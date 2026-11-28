@@ -57,6 +57,8 @@ services:
       # ingress disabled until a Kafka deployment is part of this Compose.
       SOCKET_PHOENIX_KAFKA_ENABLED: "false"
       CANARY_SOCKET_NETWORK_REV: "2"
+      API_INTERNAL_URL: http://api:5381
+      SOCKET_PHOENIX_INTERNAL_SECRET: ${SOCKET_PHOENIX_INTERNAL_SECRET:-}
     networks:
       - default
       - langboard_network
