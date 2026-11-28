@@ -21,7 +21,7 @@ import BoardActiveWorkerAvatar from "@/pages/BoardPage/components/board/BoardAct
 const BoardCardMemberList = memo(() => {
     const { projectUID, card, currentUser, canEditCard, isCardEditing } = useBoardCard();
     const { project } = useBoard();
-    const boardDirectory = project.useForeignFieldArray("all_members");
+    const boardDirectory = typeof project.useForeignFieldArray === "function" ? project.useForeignFieldArray("all_members") : [];
     const [t] = useTranslation();
     const canEdit = canEditCard;
     const projectMembers = card.useForeignFieldArray("project_members");
@@ -52,11 +52,8 @@ const BoardCardMemberList = memo(() => {
         return () => controller.abort();
     }, [memberPickerOpen, memberSearch, projectUID]);
     const detailMembers = cardDetails?.card?.useForeignFieldArray("project_members") ?? [];
-    const boardMembers = boardDirectory.length > 0
-        ? boardDirectory
-        : detailMembers.length > 0
-          ? detailMembers
-          : projectData?.project?.all_members ?? projectMembers;
+    const boardMembers =
+        boardDirectory.length > 0 ? boardDirectory : detailMembers.length > 0 ? detailMembers : (projectData?.project?.all_members ?? projectMembers);
     const cardMemberUIDs = card.useField("member_uids");
     const activeWorkers = card.useField("active_workers") ?? [];
     const visibility = card.useField("visibility");
@@ -74,7 +71,7 @@ const BoardCardMemberList = memo(() => {
         () => validProjectMembers.filter((member) => workerByUID.has(member.uid)),
         [validProjectMembers, workerByUID]
     );
-    const groups = currentUser.useForeignFieldArray("user_groups");
+    const groups = typeof currentUser.useForeignFieldArray === "function" ? currentUser.useForeignFieldArray("user_groups") : [];
     const { mutateAsync: updateCardAssignedUsersMutateAsync } = useUpdateCardAssignedUsers({ interceptToast: true });
 
     const { mutateAsync: addAssignedUser, isPending: assigningSelf } = useAddCardAssignedUser({ interceptToast: true });
