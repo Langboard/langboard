@@ -287,28 +287,55 @@ async def execute_mcp_tool(tool_name: str, request: Request):
         service.close()
 
 
+def _compact_mcp_payload(value: Any) -> Any:
+    """Drop absent optional values without changing collection semantics.
+
+    Empty lists are intentional query results and stay in the payload. Null
+    fields and empty objects carry no additional MCP meaning and only enlarge
+    the model context.
+    """
+
+    if isinstance(value, BaseModel):
+        return _compact_mcp_payload(
+            value.model_dump(mode="json", exclude_none=True, exclude_unset=True)
+        )
+    if isinstance(value, dict):
+        compacted: dict[Any, Any] = {}
+        for key, item in value.items():
+            compacted_item = _compact_mcp_payload(item)
+            if compacted_item is None or compacted_item == {}:
+                continue
+            compacted[key] = compacted_item
+        return compacted
+    if isinstance(value, (list, tuple)):
+        return [_compact_mcp_payload(item) for item in value]
+    return value
+
+
 def serialize_mcp_result(value: Any) -> Any:
-    """Recursively convert typed MCP results to JSON-native values."""
+    """Recursively convert typed MCP results to compact JSON-native values."""
 
     content = getattr(value, "content", None)
     if isinstance(content, list) and any(getattr(block, "type", None) == "image" for block in content):
         # Preserve native multimodal content instead of returning only its manifest.
         return {
             "content": [block.model_dump(mode="json", by_alias=True) for block in content],
-            "structuredContent": serialize_mcp_result(getattr(value, "structured_content", None)),
+            "structuredContent": _compact_mcp_payload(
+                serialize_mcp_result(getattr(value, "structured_content", None))
+            ),
         }
     structured_content = getattr(value, "structured_content", None)
     if structured_content is not None:
-        return serialize_mcp_result(structured_content)
+        return _compact_mcp_payload(serialize_mcp_result(structured_content))
     if isinstance(content, list) and len(content) == 1 and hasattr(content[0], "text"):
         try:
-            return json_loads(content[0].text)
+            return _compact_mcp_payload(json_loads(content[0].text))
         except (JSONDecodeError, TypeError):
             return content[0].text
     if isinstance(value, BaseModel):
-        return value.model_dump(mode="json")
+        return _compact_mcp_payload(value)
     if isinstance(value, dict):
-        return {key: serialize_mcp_result(item) for key, item in value.items()}
+        return _compact_mcp_payload(value)
     if isinstance(value, (list, tuple)):
-        return [serialize_mcp_result(item) for item in value]
+        return _compact_mcp_payload(value)
     return value

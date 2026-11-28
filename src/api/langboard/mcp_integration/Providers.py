@@ -33,7 +33,7 @@ from .Outputs import with_typed_output
 from .ProjectDiscovery import with_project_discovery
 from .ProjectOutputs import PROJECT_OUTPUTS
 from .ResourceOutputs import RESOURCE_OUTPUTS
-from .Tool import McpTool
+from .Tool import McpTool, compact_optional_schema
 from .ToolGroupMiddleware import ToolGroupMiddleware
 from .WorkOutputs import WORK_OUTPUTS
 from .WorkPlanOutputs import WORK_PLAN_OUTPUTS
@@ -139,13 +139,16 @@ def create_native_tool(name, metadata, wrap_tool, *, modern_annotations: bool = 
             or NOTIFICATION_OUTPUTS.get(name)
             or PROJECT_OUTPUTS.get(name),
         )
-    return Tool.from_function(
+    tool = Tool.from_function(
         handler,
         name=name,
         description=metadata["description"],
         annotations=tool_annotations(name) if modern_annotations else None,
         meta=WORK_PLAN_TOOL_META if modern_annotations and name == "preview_card_work_plan" else None,
     )
+    if modern_annotations:
+        tool.parameters = compact_optional_schema(tool.parameters)
+    return tool
 
 
 def create_native_domain_provider(

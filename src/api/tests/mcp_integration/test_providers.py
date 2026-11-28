@@ -123,7 +123,7 @@ async def test_registered_profiles_partition_catalog_without_changing_schemas():
         assert "format" not in catalogs["compatibility"]["list_project_cards"]["properties"]
         assert "query" not in catalogs["compatibility"]["get_projects"]["properties"]
         query = modern["get_projects"]["properties"].pop("query")
-        assert query["default"] is None
+        assert "default" not in query
         assert query["anyOf"][0]["minLength"] == 1
         assert query["anyOf"][0]["maxLength"] == 100
 
@@ -170,7 +170,12 @@ async def test_registered_profiles_partition_catalog_without_changing_schemas():
         for name, fields in modern_fields.items():
             for field in fields:
                 modern[name]["properties"].pop(field)
-        assert modern == catalogs["compatibility"]
+        from langboard.mcp_integration.Tool import compact_optional_schema
+
+        assert modern == {
+            name: compact_optional_schema(schema)
+            for name, schema in catalogs["compatibility"].items()
+        }
     finally:
         mcp_auth_context.reset(token)
 
