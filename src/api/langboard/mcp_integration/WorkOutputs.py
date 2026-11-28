@@ -15,7 +15,11 @@ class ProjectionOutput(CommandOutput):
 
     @model_serializer(mode="wrap")
     def preserve_omitted_fields(self, handler):
-        return {key: value for key, value in handler(self).items() if key in self.model_fields_set}
+        return {
+            key: value
+            for key, value in handler(self).items()
+            if key in self.model_fields_set and value is not None and value != {}
+        }
 
 
 class PublicCardOutput(ProjectionOutput):

@@ -45,6 +45,14 @@ def test_typed_mcp_outputs_exclude_unset_optional_fields() -> None:
     assert serialize_mcp_result(Result(uid="c1")) == {"uid": "c1"}
 
 
+def test_native_command_outputs_omit_explicit_null_optional_fields() -> None:
+    from langboard.mcp_tools.CommentActionsMcp import CommentActionOutput
+
+    assert serialize_mcp_result(CommentActionOutput(is_reacted=False, comment=None)) == {
+        "is_reacted": False
+    }
+
+
 @pytest.mark.parametrize(
     "mode", ["rejected", "invalid_submission", "after_write", "after_write_validation", "conflict"]
 )
