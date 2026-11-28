@@ -360,7 +360,9 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                     {t("settings.User list failed")}
                 </p>
             )}
-            <DataTable<User.TModel>
+            <div className="min-w-0 overflow-x-auto">
+                <div className="min-w-[1180px]">
+                    <DataTable<User.TModel>
                 data={rows.filter((row) => row.isValidUser() && !row.isDeletedUser())}
                 totalRecords={total}
                 itemsPerPage={pageLimit}
@@ -498,7 +500,9 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         render: ({ row }) => <UserMoreMenu user={row} />,
                     },
                 ]}
-            />
+                    />
+                </div>
+            </div>
         </div>
     );
 }
