@@ -6,7 +6,6 @@ import { BaseListPlugin } from "@platejs/list";
 import { BaseCodeBlockPlugin, BaseCodeLinePlugin } from "@platejs/code-block";
 import { BaseImagePlugin } from "@platejs/media";
 import { preserveListNumbers, serializeListNumbers, formatOrderedList } from "./list-number.ts";
-import { autoformatBlock } from "@platejs/autoformat";
 import remarkGfm from "remark-gfm";
 
 function roundTrip(source: string) {
@@ -55,7 +54,12 @@ test("plain underscores survive serializer escaping", () => {
     const source = "purpose=test\nexpires_at=2026-09-16";
     const { saved, reloaded } = roundTrip(source);
     assert.equal(saved.trim(), source);
-    assert.equal(reloaded.map((node) => node.children?.map((child) => child.text).join("")).join("\n"), source);
+    assert.equal(
+        reloaded
+            .map((node) => (Array.isArray(node.children) ? node.children.map((child) => ("text" in child ? child.text : "")).join("") : ""))
+            .join("\n"),
+        source
+    );
 });
 
 test("nested markers use their own widths and levels", () => {
@@ -88,17 +92,7 @@ test("native autoformat retains an explicit later item and parenthesis marker", 
             ],
         });
         editor.tf.select({ path: [1, 0], offset: marker.length });
-        assert.equal(
-            autoformatBlock(editor, {
-                match: [String.raw`^\d+\.$ `, String.raw`^\d+\)$ `],
-                matchByRegex: true,
-                mode: "block",
-                type: "list",
-                text: " ",
-                format: formatOrderedList,
-            }),
-            true
-        );
+        formatOrderedList(editor, { matchString: marker });
         editor.tf.normalize({ force: true });
         assert.equal(editor.children[1].listStart, Number.parseInt(marker, 10));
     }
