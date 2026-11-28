@@ -99,6 +99,18 @@ test("notification popup snoozes only the reminder in a mixed card row", async (
     await expect(surface.getByRole("button", { name: "Snooze", exact: true })).toHaveCount(0);
 });
 
+test("notification center exposes reminder snooze on the collapsed card row", async ({ page }) => {
+    await page.goto("/src/core/providers/NotificationLoad.fixture.html?center&reminder&reminder-latest");
+    const center = page.getByRole("main");
+    const row = center.getByRole("listitem").filter({ hasText: "Grouped fixture card" });
+    const snooze = row.getByRole("button", { name: "Snooze", exact: true });
+    await expect(snooze).toBeVisible();
+    await expect(row.getByRole("button", { name: "Activity", exact: true })).toBeVisible();
+    await snooze.click();
+    await page.getByRole("menuitem", { name: "10 minutes", exact: true }).click();
+    await expect(page.locator("#snoozed")).toHaveText("/notifications/inbox/events/event000001/snooze:10");
+});
+
 for (const width of [390, 1457]) {
     test(`notification center fits triage controls and keeps observed selection at ${width}px`, async ({ page }) => {
         await page.setViewportSize({ width, height: 879 });

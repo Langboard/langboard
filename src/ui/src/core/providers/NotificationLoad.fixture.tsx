@@ -28,6 +28,7 @@ const activityGate = new Promise<void>((resolve) => {
     resolveActivity = resolve;
 });
 const showReminder = new URLSearchParams(location.search).has("reminder");
+const reminderAsLatest = new URLSearchParams(location.search).has("reminder-latest");
 let snoozed = false;
 const base = { created_at: new Date(), updated_at: new Date() };
 const user = {
@@ -66,9 +67,9 @@ api.defaults.adapter = async (config) => {
             showInbox && !observedRead.length
                 ? [
                       {
-                          latest_event_uid: eventUIDs[1],
-                          latest_event_type: "mentioned_in_comment",
-                          snoozable_reminder_event_uid: showReminder && !snoozed ? eventUIDs[0] : null,
+                          latest_event_uid: reminderAsLatest ? eventUIDs[0] : eventUIDs[1],
+                          latest_event_type: reminderAsLatest ? "card_reminder" : "mentioned_in_comment",
+                          snoozable_reminder_event_uid: showReminder && !snoozed && !reminderAsLatest ? eventUIDs[0] : null,
                           latest_at: "2026-11-23T00:00:00Z",
                           project_uid: "fixture-board",
                           card_uid: "fixture-card",

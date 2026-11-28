@@ -1,6 +1,7 @@
 import Button from "@/components/base/Button";
 import IconComponent, { type TIconName } from "@/components/base/IconComponent";
 import NotificationActivity from "./NotificationActivity";
+import ReminderSnoozeMenu from "@/components/NotificationSetting/ReminderSnoozeMenu";
 import DateDistance from "@/components/DateDistance";
 import useGetProjects from "@/controllers/api/dashboard/useGetProjects";
 import {
@@ -9,6 +10,7 @@ import {
     notificationThreadKey,
     TNotificationInboxState,
     useNotificationInbox,
+    useSnoozeReminder,
     useObservedInboxCommand,
 } from "@/controllers/api/notification/useNotificationInbox";
 import { cn } from "@/core/utils/ComponentUtils";
@@ -33,6 +35,7 @@ export default function NotificationCenterPage() {
     const { data: projects } = useGetProjects();
     const inbox = useNotificationInbox({ state, unread_only: unreadOnly, project_uid: projectUID || undefined, reason });
     const command = useObservedInboxCommand();
+    const snooze = useSnoozeReminder();
     const threads = getInboxRows(inbox.data?.pages);
     const chosen = [...selected.values()];
     const availableStates = inboxStates.filter((value) => value !== state);
@@ -277,6 +280,9 @@ export default function NotificationCenterPage() {
                                                 t(`notification.inbox.subscriptionReason.${reason}`)
                                             );
                                             const priority = thread.card_priority === "P2" ? undefined : thread.card_priority;
+                                            const snoozableReminderEventUID =
+                                                thread.snoozable_reminder_event_uid ??
+                                                (thread.latest_event_type === ENotificationType.CardReminder ? thread.latest_event_uid : null);
                                             const route =
                                                 thread.project_uid && thread.card_uid
                                                     ? ROUTES.BOARD.CARD(thread.project_uid, thread.card_uid)
@@ -352,6 +358,18 @@ export default function NotificationCenterPage() {
                                                                 <IconComponent icon="list" className="size-4" aria-hidden />
                                                                 {t("notification.inbox.activity")}
                                                             </Button>
+                                                            {snoozableReminderEventUID && (
+                                                                <ReminderSnoozeMenu
+                                                                    className="gap-1.5"
+                                                                    disabled={snooze.isPending}
+                                                                    onSnooze={(minutes) =>
+                                                                        snooze.mutate({
+                                                                            uid: snoozableReminderEventUID,
+                                                                            minutes,
+                                                                        })
+                                                                    }
+                                                                />
+                                                            )}
                                                             {thread.unread_events > 0 && (
                                                                 <Button
                                                                     size="icon"
