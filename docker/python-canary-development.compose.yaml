@@ -7,13 +7,14 @@ services:
     environment:
       INSTANCE_DEFAULT_LANGUAGE: ko-KR
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
-      MAIN_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard_db_bouncer:6432/master
-      READONLY_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard_db_bouncer:6432/readonly
+      MAIN_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard-staging-db-dpxxgp:5432/${POSTGRES_DB}
+      READONLY_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard-staging-db-dpxxgp:5432/${POSTGRES_DB}
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
     networks:
       - default
       - langboard_network
+      - dokploy_network
     image: langboard-api-development:canary
     build:
       context: .
@@ -22,13 +23,14 @@ services:
   worker:
     environment:
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
-      MAIN_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard_db_bouncer:6432/master
-      READONLY_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard_db_bouncer:6432/readonly
+      MAIN_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard-staging-db-dpxxgp:5432/${POSTGRES_DB}
+      READONLY_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard-staging-db-dpxxgp:5432/${POSTGRES_DB}
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
     networks:
       - default
       - langboard_network
+      - dokploy_network
     image: langboard-worker-development:canary
     build:
       context: .
@@ -40,13 +42,14 @@ services:
   graph:
     environment:
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
-      MAIN_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard_db_bouncer:6432/master
-      READONLY_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard_db_bouncer:6432/readonly
+      MAIN_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard-staging-db-dpxxgp:5432/${POSTGRES_DB}
+      READONLY_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard-staging-db-dpxxgp:5432/${POSTGRES_DB}
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
     networks:
       - default
       - langboard_network
+      - dokploy_network
     image: langboard-graph-development:canary
     build:
       context: .
@@ -73,3 +76,6 @@ networks:
   langboard_network:
     external: true
     name: langboard_network
+  dokploy_network:
+    external: true
+    name: dokploy-network
