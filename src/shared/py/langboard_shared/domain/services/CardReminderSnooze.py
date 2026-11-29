@@ -70,7 +70,6 @@ def snooze_reminder(
                 UserNotification.id == notification_id,
                 UserNotification.receiver_id == user.id,
                 UserNotification.notification_type == NotificationType.CardReminder,
-                UserNotification.reminder_occurrence_id.is_not(None),
             )
         ).first()
         if notice is None:
