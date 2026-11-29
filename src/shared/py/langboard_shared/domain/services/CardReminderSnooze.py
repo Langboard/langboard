@@ -126,7 +126,15 @@ def snooze_reminder(
         if authorize_card is not None:
             if card is not None:
                 if not authorize_card(card):
-                    return None
+                    # Archived/legacy cards may fail the direct active-card
+                    # resolver while the notification projection still
+                    # grants this recipient access. Recheck that same scoped
+                    # projection before denying the mutation.
+                    visible = repository.get_scoped_events(
+                        user, {notification_id}, contexts=contexts, include_snoozed=True,
+                    )
+                    if not visible:
+                        return None
             else:
                 # Legacy rows can retain only an event reference after the
                 # card's rule/record shape changed. Reuse the notification
