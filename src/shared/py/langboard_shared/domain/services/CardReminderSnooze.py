@@ -79,10 +79,11 @@ def snooze_reminder(
                 raise SnoozeConflict()
             return {"snoozed_until": receipt["snoozed_until"]}
         current = reminder_utc(notice.reminder_snoozed_until) if notice.reminder_snoozed_until is not None else None
-        if current != expected_until or notice.inbox_state == "done" or not card_allows_reminders(db, card):
+        if current != expected_until or not card_allows_reminders(db, card):
             raise SnoozeConflict()
         until = now + timedelta(minutes=minutes)
         notice.reminder_snoozed_until = until
+        notice.read_at = now
         notice.reminder_snooze_receipt = {
             "request_uid": request_uid,
             "minutes": minutes,
@@ -129,7 +130,7 @@ def _wake(card_service, notice_id: int, now: datetime) -> int:
         notice.reminder_snoozed_until = None
         recipient = db.exec(SqlBuilder.select.table(User).where(User.id == notice.receiver_id)).first()
         should_wake = False
-        if card and recipient and notice.inbox_state != "done" and card_allows_reminders(db, card):
+        if card and recipient and card_allows_reminders(db, card):
             context = card_service.resolve_work_visibility_contexts(
                 recipient, CollaborationChannel.HumanUI, project_ids={int(card.project_id)}
             ).get(int(card.project_id))

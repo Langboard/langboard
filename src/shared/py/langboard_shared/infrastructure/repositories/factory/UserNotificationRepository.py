@@ -218,7 +218,6 @@ class UserNotificationRepository(BaseRepository[UserNotification]):
         snoozable = and_(
             events.c.notification_type == NotificationType.CardReminder,
             events.c.reminder_occurrence_id.is_not(None),
-            events.c.inbox_state != "done",
         )
         reminder_event = case((snoozable, events.c.event_id))
         ranked = select(
