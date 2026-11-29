@@ -32,7 +32,11 @@ def _lock_card_for_notice(db: DbSession, notice: UserNotification) -> Card | Non
             SqlBuilder.select.table(Card)
             .join(CardReminderRule, CardReminderRule.card_id == Card.id)
             .join(CardReminderOccurrence, CardReminderOccurrence.rule_id == CardReminderRule.id)
-            .where(CardReminderOccurrence.id == notice.reminder_occurrence_id, CardReminderRule.enabled.is_(True))
+            # A delivered reminder remains actionable after its rule is
+            # disabled by completion/archive. Card ACL below is the authority
+            # for the current user; rule enabled state only controls future
+            # deliveries.
+            .where(CardReminderOccurrence.id == notice.reminder_occurrence_id)
             .with_for_update(of=Card)
         ).first()
         if card is not None:
