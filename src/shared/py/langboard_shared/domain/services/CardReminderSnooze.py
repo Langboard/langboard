@@ -43,6 +43,10 @@ def _lock_card_for_notice(db: DbSession, notice: UserNotification) -> Card | Non
     card_id = next((value for table, value in (notice.record_list or []) if table == "card"), None)
     if card_id is None:
         return None
+    try:
+        card_id = int(card_id)
+    except (TypeError, ValueError):
+        return None
     return db.exec(
         SqlBuilder.select.table(Card).where(Card.id == card_id).with_for_update()
     ).first()
@@ -142,7 +146,7 @@ def _wake(card_service, notice_id: int, now: datetime) -> int:
         notice.reminder_snoozed_until = None
         recipient = db.exec(SqlBuilder.select.table(User).where(User.id == notice.receiver_id)).first()
         should_wake = False
-        if card and recipient and (notice.reminder_occurrence_id is None or card_allows_reminders(db, card)):
+        if card and recipient:
             context = card_service.resolve_work_visibility_contexts(
                 recipient, CollaborationChannel.HumanUI, project_ids={int(card.project_id)}
             ).get(int(card.project_id))
