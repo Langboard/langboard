@@ -361,13 +361,16 @@ export default function NotificationCenterPage() {
                                                                 <IconComponent icon="list" className="size-4" aria-hidden />
                                                                 {t("notification.inbox.activity")}
                                                             </Button>
-                                                            {snoozableReminderEventUID && (
+                                                            {(snoozableReminderEventUID ??
+                                                                (thread.latest_event_type === ENotificationType.CardReminder
+                                                                    ? thread.latest_event_uid
+                                                                    : null)) && (
                                                                 <ReminderSnoozeMenu
                                                                     className="gap-1.5"
                                                                     disabled={snooze.isPending}
                                                                     onSnooze={(minutes) =>
                                                                         snooze.mutate({
-                                                                            uid: snoozableReminderEventUID,
+                                                                            uid: snoozableReminderEventUID ?? thread.latest_event_uid,
                                                                             minutes,
                                                                         })
                                                                     }
