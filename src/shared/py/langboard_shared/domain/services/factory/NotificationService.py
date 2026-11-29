@@ -133,19 +133,26 @@ class NotificationService(BaseDomainService):
         *, channel: CollaborationChannel,
     ) -> dict | None:
         from ..CardReminderSnooze import snooze_reminder
+        from ..CardVisibilityPolicy import CardVisibility
         from .CardService import CardService
 
         current = self._current_recipient(user)
         if current is None:
             return None
         contexts = self._get_service(CardService).resolve_work_visibility_contexts(current, channel)
-        card_service = self._get_service(CardService)
+        def authorize_card(card):
+            context = contexts.get(int(card.project_id))
+            return bool(
+                card.deleted_at is None
+                and context is not None
+                and context.can_read_card(
+                    CardVisibility(card.visibility), owner_user_id=card.owner_user_id,
+                )
+            )
         return snooze_reminder(
             current, event_id, minutes, request_uid, expected_until,
             contexts=contexts, repository=self.repo.user_notification,
-            authorize_card=lambda card: card_service.resolve_readable_card(
-                card.project_id, card, current, channel,
-            ) is not None,
+            authorize_card=authorize_card,
         )
 
     def read_inbox_events(self, user: User, event_ids: set[int], *, channel: CollaborationChannel) -> int:
