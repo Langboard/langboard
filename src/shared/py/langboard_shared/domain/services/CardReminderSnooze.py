@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from logging import getLogger
 from typing import Literal
 from ...core.db import DbSession, SqlBuilder
-from ...core.types import SafeDateTime
+from ...core.types import SafeDateTime, SnowflakeID
 from ...publishers import UserPublisher
 from ..models import Card, CardReminderOccurrence, CardReminderRule, User, UserNotification
 from ..models.UserNotification import NotificationType
@@ -46,7 +46,10 @@ def _lock_card_for_notice(db: DbSession, notice: UserNotification) -> Card | Non
     try:
         card_id = int(card_id)
     except (TypeError, ValueError):
-        return None
+        try:
+            card_id = int(SnowflakeID.from_short_code(str(card_id)))
+        except (TypeError, ValueError):
+            return None
     return db.exec(
         SqlBuilder.select.table(Card).where(Card.id == card_id).with_for_update()
     ).first()
