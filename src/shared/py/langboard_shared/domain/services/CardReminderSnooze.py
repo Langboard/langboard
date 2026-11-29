@@ -73,6 +73,10 @@ def _lock_card_for_notice(db: DbSession, notice: UserNotification) -> Card | Non
                 table, value = "card", record.get("card")
             else:
                 table, value = record.get("table"), record.get("id")
+            # API-era records may retain the compact reference object rather
+            # than its scalar UID: {"uid": "...", "id": ...}.
+            if isinstance(value, dict):
+                value = value.get("uid", value.get("id", value.get("short_code")))
         else:
             try:
                 table, value = record
