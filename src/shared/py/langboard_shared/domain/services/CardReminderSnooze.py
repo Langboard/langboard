@@ -123,10 +123,23 @@ def snooze_reminder(
         if notice is None:
             return None
         card = _lock_card_for_notice(db, notice)
-        if card is None:
-            return None
         if authorize_card is not None:
-            if not authorize_card(card):
+            if card is not None:
+                if not authorize_card(card):
+                    return None
+            else:
+                # Legacy rows can retain only an event reference after the
+                # card's rule/record shape changed. Reuse the notification
+                # repository's current card-scoped ACL before allowing the
+                # state change; never treat a missing card as authorization.
+                visible = repository.get_scoped_events(
+                    user, {notification_id}, contexts=contexts, include_snoozed=True,
+                )
+                if not visible:
+                    return None
+        elif card is None:
+            visible = repository.get_scoped_events(user, {notification_id}, contexts=contexts, include_snoozed=True)
+            if not visible:
                 return None
         else:
             visible = repository.get_scoped_events(user, {notification_id}, contexts=contexts, include_snoozed=True)
