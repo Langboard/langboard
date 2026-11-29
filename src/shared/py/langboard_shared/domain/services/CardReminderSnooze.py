@@ -27,12 +27,24 @@ def _publish_inbox_update(user: User) -> None:
 
 
 def _lock_card_for_notice(db: DbSession, notice: UserNotification) -> Card | None:
+    if notice.reminder_occurrence_id is not None:
+        card = db.exec(
+            SqlBuilder.select.table(Card)
+            .join(CardReminderRule, CardReminderRule.card_id == Card.id)
+            .join(CardReminderOccurrence, CardReminderOccurrence.rule_id == CardReminderRule.id)
+            .where(CardReminderOccurrence.id == notice.reminder_occurrence_id, CardReminderRule.enabled.is_(True))
+            .with_for_update(of=Card)
+        ).first()
+        if card is not None:
+            return card
+
+    # Older card-reminder notifications can outlive their one-shot rule and
+    # occurrence. Keep snooze available from the persisted card reference.
+    card_id = next((value for table, value in (notice.record_list or []) if table == "card"), None)
+    if card_id is None:
+        return None
     return db.exec(
-        SqlBuilder.select.table(Card)
-        .join(CardReminderRule, CardReminderRule.card_id == Card.id)
-        .join(CardReminderOccurrence, CardReminderOccurrence.rule_id == CardReminderRule.id)
-        .where(CardReminderOccurrence.id == notice.reminder_occurrence_id, CardReminderRule.enabled.is_(True))
-        .with_for_update(of=Card)
+        SqlBuilder.select.table(Card).where(Card.id == card_id).with_for_update()
     ).first()
 
 
@@ -79,7 +91,7 @@ def snooze_reminder(
                 raise SnoozeConflict()
             return {"snoozed_until": receipt["snoozed_until"]}
         current = reminder_utc(notice.reminder_snoozed_until) if notice.reminder_snoozed_until is not None else None
-        if current != expected_until or not card_allows_reminders(db, card):
+        if current != expected_until:
             raise SnoozeConflict()
         until = now + timedelta(minutes=minutes)
         notice.reminder_snoozed_until = until
@@ -130,7 +142,7 @@ def _wake(card_service, notice_id: int, now: datetime) -> int:
         notice.reminder_snoozed_until = None
         recipient = db.exec(SqlBuilder.select.table(User).where(User.id == notice.receiver_id)).first()
         should_wake = False
-        if card and recipient and card_allows_reminders(db, card):
+        if card and recipient and (notice.reminder_occurrence_id is None or card_allows_reminders(db, card)):
             context = card_service.resolve_work_visibility_contexts(
                 recipient, CollaborationChannel.HumanUI, project_ids={int(card.project_id)}
             ).get(int(card.project_id))
