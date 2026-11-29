@@ -64,6 +64,7 @@ def snooze_reminder(
     *,
     contexts,
     repository,
+    authorize_card=None,
     now: datetime | None = None,
 ) -> dict | None:
     now = now if now is not None else SafeDateTime.now()
@@ -80,9 +81,13 @@ def snooze_reminder(
         card = _lock_card_for_notice(db, notice)
         if card is None:
             return None
-        visible = repository.get_scoped_events(user, {notification_id}, contexts=contexts, include_snoozed=True)
-        if not visible:
-            return None
+        if authorize_card is not None:
+            if not authorize_card(card):
+                return None
+        else:
+            visible = repository.get_scoped_events(user, {notification_id}, contexts=contexts, include_snoozed=True)
+            if not visible:
+                return None
         notice = db.exec(
             SqlBuilder.select.table(UserNotification)
             .where(UserNotification.id == notification_id)

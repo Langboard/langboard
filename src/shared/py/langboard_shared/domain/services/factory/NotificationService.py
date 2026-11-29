@@ -139,9 +139,13 @@ class NotificationService(BaseDomainService):
         if current is None:
             return None
         contexts = self._get_service(CardService).resolve_work_visibility_contexts(current, channel)
+        card_service = self._get_service(CardService)
         return snooze_reminder(
             current, event_id, minutes, request_uid, expected_until,
             contexts=contexts, repository=self.repo.user_notification,
+            authorize_card=lambda card: card_service.resolve_readable_card(
+                card.project_id, card, current, channel,
+            ) is not None,
         )
 
     def read_inbox_events(self, user: User, event_ids: set[int], *, channel: CollaborationChannel) -> int:
