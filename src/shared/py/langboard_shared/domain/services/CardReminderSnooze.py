@@ -81,7 +81,7 @@ def snooze_reminder(
         if card is None:
             return None
         visible = repository.get_scoped_events(user, {notification_id}, contexts=contexts, include_snoozed=True)
-        if not visible and card.deleted_at is not None:
+        if not visible:
             return None
         notice = db.exec(
             SqlBuilder.select.table(UserNotification)
