@@ -23,7 +23,6 @@ import {
 import useUserNotificationMutatedHandlers from "@/controllers/socket/user/useUserNotificationMutatedHandlers";
 import useUserNotifiedHandlers from "@/controllers/socket/user/useUserNotifiedHandlers";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
-import { ENotificationType } from "@/core/models/types/notification.type";
 import useSwitchSocketHandlers from "@/core/hooks/useSwitchSocketHandlers";
 import { AuthUser } from "@/core/models";
 import { useSocket } from "@/core/providers/SocketProvider";
@@ -206,7 +205,7 @@ const HeaderUserNotification = memo(({ currentUser }: IHeaderUserNotificationPro
                             const reason = t(`notification.inbox.reason.${row.latest_event_type}`);
                             const reminderUID =
                                 row.snoozable_reminder_event_uid ??
-                                (row.latest_event_type === ENotificationType.CardReminder || reason === t("notification.inbox.reason.card_reminder")
+                                (row.latest_event_type === "card_reminder" || reason === t("notification.inbox.reason.card_reminder")
                                     ? row.latest_event_uid
                                     : null);
                             return (

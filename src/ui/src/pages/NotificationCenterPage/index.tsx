@@ -282,7 +282,7 @@ export default function NotificationCenterPage() {
                                             const priority = thread.card_priority === "P2" ? undefined : thread.card_priority;
                                             const snoozableReminderEventUID =
                                                 thread.snoozable_reminder_event_uid ??
-                                                (thread.latest_event_type === ENotificationType.CardReminder ||
+                                                (thread.latest_event_type === "card_reminder" ||
                                                 description === t("notification.inbox.reason.card_reminder")
                                                     ? thread.latest_event_uid
                                                     : null);
