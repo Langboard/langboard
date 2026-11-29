@@ -102,7 +102,11 @@ class NotificationService(BaseDomainService):
         current = self._current_recipient(user)
         if current is None:
             return [], 0
-        contexts = self._get_service(CardService).resolve_work_visibility_contexts(current, channel)
+        # Snooze is a user-facing notification action. Re-resolve the card ACL
+        # through the human collaboration policy so browser sessions keep the
+        # same card access after archival while API credentials cannot widen it.
+        acl_channel = CollaborationChannel.HumanUI if channel == CollaborationChannel.Api else channel
+        contexts = self._get_service(CardService).resolve_work_visibility_contexts(current, acl_channel)
         return self.repo.user_notification.get_scoped_threads(
             current, limit, contexts=contexts, before=before, unread_only=unread_only, state=state,
             project_id=project_id, reason=reason,
