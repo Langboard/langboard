@@ -3,42 +3,10 @@
 # Use --project-directory .; retain the protected backend base and stable project name.
 # Product releases consume separately verified immutable images with --no-build.
 services:
-  canary-vault:
-    container_name: langboard-canary-vault
-    image: openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
-    init: true
-    environment:
-      BAO_LOCAL_CONFIG: '{"listener":{"tcp":{"address":"0.0.0.0:8200","tls_disable":true}},"storage":{"file":{"path":"/openbao/file"}},"api_addr":"http://0.0.0.0:8200","disable_mlock":true,"ui":true}'
-      ROOT_TOKEN: ${KEY_PROVIDER_OPENBAO_ROOT_TOKEN:-}
-      PROJECT_NAME: langboard-canary
-    volumes:
-      - ./vault/entrypoint.sh:/entrypoint.sh:ro
-      - ${VAULT_DATA_MOUNT:-./volumes/vault/file}:/openbao/file
-      - ./volumes/vault/logs:/openbao/logs
-      - ./volumes/vault/config:/bao/config
-      - ./volumes/.vault-credentials:/openbao/.vault-credentials
-      - ./volumes/vault-secret.json:/openbao/vault-secret.json
-    cap_add:
-      - IPC_LOCK
-    command: ["sh", "/entrypoint.sh"]
-    healthcheck:
-      test: ["CMD-SHELL", "test -s /openbao/.vault-credentials && wget -qO- 'http://127.0.0.1:8200/v1/sys/health?standbyok=true' >/dev/null"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-    networks:
-      - default
-      - langboard_network
-    restart: unless-stopped
-
   api:
-    depends_on:
-      canary-vault:
-        condition: service_healthy
     environment:
       INSTANCE_DEFAULT_LANGUAGE: ko-KR
-      KEY_PROVIDER_OPENBAO_URL: http://langboard-canary-vault:8200
+      KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
     networks:
@@ -50,11 +18,8 @@ services:
       dockerfile: docker/api-canary-development.Dockerfile
       target: development
   worker:
-    depends_on:
-      canary-vault:
-        condition: service_healthy
     environment:
-      KEY_PROVIDER_OPENBAO_URL: http://langboard-canary-vault:8200
+      KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
     networks:
@@ -69,11 +34,8 @@ services:
         API_RUNTIME_BASE: ghcr.io/yamonco/fractalops-project-7bdcad0a841cbf9cb68f7b3976cb96aa2c8acf5443df4d67b6c624af8edf504b-worker@sha256:257c62df6d106208d524925749b650fee8d2a79796173c644d1ce2da86ca3d51
         INSTALL_DOCUMENT_PROCESSING: "1"
   graph:
-    depends_on:
-      canary-vault:
-        condition: service_healthy
     environment:
-      KEY_PROVIDER_OPENBAO_URL: http://langboard-canary-vault:8200
+      KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
     networks:
