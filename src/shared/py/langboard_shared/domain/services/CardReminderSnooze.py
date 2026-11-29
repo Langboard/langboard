@@ -64,9 +64,15 @@ def _lock_card_for_notice(db: DbSession, notice: UserNotification) -> Card | Non
     # Older card-reminder notifications can outlive their one-shot rule and
     # occurrence. Keep snooze available from the persisted card reference.
     card_id = None
-    for record in notice.record_list or []:
+    records = notice.record_list or []
+    if isinstance(records, dict):
+        records = list(records.items())
+    for record in records:
         if isinstance(record, dict):
-            table, value = record.get("table"), record.get("id")
+            if "card" in record:
+                table, value = "card", record.get("card")
+            else:
+                table, value = record.get("table"), record.get("id")
         else:
             try:
                 table, value = record
