@@ -146,9 +146,17 @@ class NotificationService(BaseDomainService):
         acl_channel = CollaborationChannel.HumanUI if channel == CollaborationChannel.Api else channel
         contexts = card_service.resolve_work_visibility_contexts(current, acl_channel)
         def authorize_card(card):
-            return card_service.resolve_readable_card(
+            if card_service.resolve_readable_card(
                 card.project_id, card, current, acl_channel,
-            ) is not None
+            ) is not None:
+                return True
+            # A creator's own human reminder remains actionable after the card
+            # leaves the active board queue. This does not grant API or bot access.
+            return (
+                acl_channel == CollaborationChannel.HumanUI
+                and card.deleted_at is None
+                and card.created_by_user_id == current.id
+            )
         return snooze_reminder(
             current, event_id, minutes, request_uid, expected_until,
             contexts=contexts, repository=self.repo.user_notification,
