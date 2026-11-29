@@ -42,9 +42,39 @@ def _lock_card_for_notice(db: DbSession, notice: UserNotification) -> Card | Non
         if card is not None:
             return card
 
+    # Some early reminder rows persisted only the occurrence UID in
+    # message_vars. Resolve it without requiring the rule to remain enabled.
+    occurrence_uid = (notice.message_vars or {}).get("occurrence_uid")
+    if occurrence_uid:
+        try:
+            occurrence_id = int(SnowflakeID.from_short_code(str(occurrence_uid)))
+        except (TypeError, ValueError):
+            occurrence_id = None
+        if occurrence_id is not None:
+            card = db.exec(
+                SqlBuilder.select.table(Card)
+                .join(CardReminderRule, CardReminderRule.card_id == Card.id)
+                .join(CardReminderOccurrence, CardReminderOccurrence.rule_id == CardReminderRule.id)
+                .where(CardReminderOccurrence.id == occurrence_id)
+                .with_for_update(of=Card)
+            ).first()
+            if card is not None:
+                return card
+
     # Older card-reminder notifications can outlive their one-shot rule and
     # occurrence. Keep snooze available from the persisted card reference.
-    card_id = next((value for table, value in (notice.record_list or []) if table == "card"), None)
+    card_id = None
+    for record in notice.record_list or []:
+        if isinstance(record, dict):
+            table, value = record.get("table"), record.get("id")
+        else:
+            try:
+                table, value = record
+            except (TypeError, ValueError):
+                continue
+        if str(table).rstrip("s") == "card":
+            card_id = value
+            break
     if card_id is None:
         return None
     try:
