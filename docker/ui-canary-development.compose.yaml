@@ -26,8 +26,6 @@ services:
       API_URL: https://api-canary-langboard.yamon.io
       PUBLIC_UI_URL: https://langboard-canary.yamon.io
       SOCKET_URL: https://ws-langboard.yamon.io
-    volumes:
-      - ./docker/ui-canary-runtime-config.js:/work/src/ui/public/runtime-config.js:ro
     develop:
       watch:
         - action: sync
