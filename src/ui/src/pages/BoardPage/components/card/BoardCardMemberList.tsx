@@ -10,6 +10,7 @@ import { Routing } from "@langboard/core/constants";
 import { Utils } from "@langboard/core/utils";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import { User } from "@/core/models";
+import { ProjectRole } from "@/core/models/roles";
 import { useBoardCard } from "@/core/providers/BoardCardProvider";
 import { useBoard } from "@/core/providers/BoardProvider";
 import { cn } from "@/core/utils/ComponentUtils";
@@ -20,11 +21,11 @@ import BoardActiveWorkerAvatar from "@/pages/BoardPage/components/board/BoardAct
 
 const BoardCardMemberList = memo(() => {
     const { projectUID, card, currentUser, canEditCard, isCardEditing } = useBoardCard();
-    const { project } = useBoard();
+    const { project, hasRoleAction: hasBoardRoleAction } = useBoard();
     const boardDirectory = typeof project.useForeignFieldArray === "function" ? project.useForeignFieldArray("all_members") : [];
     const directBoardMembers = Array.isArray(project.all_members) ? project.all_members : [];
     const [t] = useTranslation();
-    const canEdit = canEditCard;
+    const canEdit = canEditCard || hasBoardRoleAction(ProjectRole.EAction.CardUpdate);
     const projectMembers = card.useForeignFieldArray("project_members");
     const { data: projectData } = useGetProject({ uid: projectUID });
     const { data: cardDetails } = useGetCardDetails({
