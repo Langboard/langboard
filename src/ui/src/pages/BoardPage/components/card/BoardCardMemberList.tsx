@@ -44,7 +44,11 @@ const BoardCardMemberList = memo(() => {
         const controller = new AbortController();
         const url = Utils.String.format(Routing.API.BOARD.GET, { uid: projectUID });
         api.get(url, { signal: controller.signal })
-            .then((response) => setAssignedMembers(User.Model.fromArray(response.data.project?.all_members ?? [], true)))
+            .then((response) => {
+                const members = User.Model.fromArray(response.data.project?.all_members ?? [], true);
+                setAssignedMembers(members);
+                setMemberCandidates(members);
+            })
             .catch(() => setAssignedMembers([]));
 
         return () => controller.abort();
