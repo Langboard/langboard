@@ -48,7 +48,11 @@ const BoardCardMemberList = memo(() => {
                 const members =
                     projectResult.status === "fulfilled"
                         ? User.Model.fromArray(
-                              projectResult.value.data.project?.all_members ?? projectResult.value.data.project?.project_members ?? [],
+                              projectResult.value.data.project?.all_members ??
+                                  projectResult.value.data.project?.project_members ??
+                                  projectResult.value.data.all_members ??
+                                  projectResult.value.data.members ??
+                                  [],
                               true
                           )
                         : [];
@@ -150,13 +154,20 @@ const BoardCardMemberList = memo(() => {
     );
     const helperMembers = useMemo(() => {
         const members = new Map<string, User.TModel>();
-        for (const member of [...boardDirectory, ...directBoardMembers, ...directProjectMembers, ...assignedMembers, ...memberCandidates]) {
+        for (const member of [
+            ...boardDirectory,
+            ...directBoardMembers,
+            ...directProjectMembers,
+            ...assignedMembers,
+            ...memberCandidates,
+            ...validProjectMembers,
+        ]) {
             if (!member?.uid) continue;
             const normalized = member.MODEL_NAME === User.Model.MODEL_NAME ? member : User.Model.fromOne(member as any, false);
             members.set(normalized.uid, normalized);
         }
         return [...members.values()];
-    }, [assignedMembers, boardDirectory, directBoardMembers, directProjectMembers, memberCandidates]);
+    }, [assignedMembers, boardDirectory, directBoardMembers, directProjectMembers, memberCandidates, validProjectMembers]);
     const activeWorkerMembers = useMemo(
         () => validProjectMembers.filter((member) => workerByUID.has(member.uid)),
         [validProjectMembers, workerByUID]
