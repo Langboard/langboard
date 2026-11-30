@@ -32,7 +32,8 @@ const BoardCardMemberList = memo(() => {
     const canEdit = canEditCard || hasBoardRoleAction(ProjectRole.EAction.CardUpdate);
     const projectMembers = card.useForeignFieldArray("project_members");
     const { data: boardDetails } = useGetProject({ uid: boardUID }, { interceptToast: true });
-    const canonicalBoardProject = boardProject ?? Project.Model.getModel(boardUID);
+    const storedBoardProject = Project.Model.useModel(boardUID, [boardUID]);
+    const canonicalBoardProject = boardProject ?? storedBoardProject ?? Project.Model.getModel(boardUID);
     const fetchedBoardMembers = canonicalBoardProject?.useForeignFieldArray("all_members") ?? boardDetails?.project?.useForeignFieldArray("all_members") ?? [];
     const { data: cardDetails } = useGetCardDetails({
         project_uid: boardUID,
