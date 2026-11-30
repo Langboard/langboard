@@ -6,8 +6,8 @@ services:
   api:
     environment:
       INSTANCE_DEFAULT_LANGUAGE: ko-KR
-      MAIN_DATABASE_URL: "postgresql://staging_owner:${POSTGRES_PASSWORD}@langboard-staging-db-dpxxgp:5432/langboard_staging"
-      READONLY_DATABASE_URL: "postgresql://staging_owner:${POSTGRES_PASSWORD}@langboard-staging-db-dpxxgp:5432/langboard_staging"
+      MAIN_DATABASE_URL: "${POSTGRES_EXTERNAL_MAIN_URL:-postgresql://staging_owner:${POSTGRES_PASSWORD}@langboard-staging-db-dpxxgp:5432/langboard_staging}"
+      READONLY_DATABASE_URL: "${POSTGRES_EXTERNAL_REPLICA_URL:-${POSTGRES_EXTERNAL_MAIN_URL:-postgresql://staging_owner:${POSTGRES_PASSWORD}@langboard-staging-db-dpxxgp:5432/langboard_staging}}"
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
