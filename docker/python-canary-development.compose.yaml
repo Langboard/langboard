@@ -20,6 +20,8 @@ services:
       context: .
       dockerfile: docker/api-canary-development.Dockerfile
       target: development
+    expose:
+      - "5381"
   worker:
     environment:
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
