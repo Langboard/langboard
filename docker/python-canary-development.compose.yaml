@@ -8,8 +8,6 @@ services:
       - ../files/runtime/api.env
     environment:
       INSTANCE_DEFAULT_LANGUAGE: ko-KR
-      MAIN_DATABASE_URL: "${MAIN_DATABASE_URL}"
-      READONLY_DATABASE_URL: "${READONLY_DATABASE_URL}"
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
