@@ -41,20 +41,26 @@ const BoardCardMemberList = memo(() => {
         const controller = new AbortController();
         const url = Utils.String.format(Routing.API.BOARD.GET, { uid: projectUID });
         const assignedUsersUrl = `/board/${projectUID}/assigned-users`;
-        Promise.all([
+        Promise.allSettled([
             api.get(url, { signal: controller.signal }),
             api.get(assignedUsersUrl, { signal: controller.signal }),
         ])
-            .then(([projectResponse, assignedUsersResponse]) => {
-                const members = User.Model.fromArray(projectResponse.data.project?.all_members ?? [], true);
-                const assignedUsers = User.Model.fromArray(assignedUsersResponse.data.users ?? [], true);
+            .then(([projectResult, assignedUsersResult]) => {
+                const members =
+                    projectResult.status === "fulfilled"
+                        ? User.Model.fromArray(projectResult.value.data.project?.all_members ?? [], true)
+                        : [];
+                const assignedUsers =
+                    assignedUsersResult.status === "fulfilled"
+                        ? User.Model.fromArray(assignedUsersResult.value.data.users ?? [], true)
+                        : [];
                 const mergedMembers = new Map(members.map((member) => [member.uid, member]));
                 assignedUsers.forEach((member) => mergedMembers.set(member.uid, member));
                 const candidates = [...mergedMembers.values()];
                 setAssignedMembers(candidates);
                 setMemberCandidates(candidates);
             })
-            .catch(() => setAssignedMembers([]));
+            .catch(() => undefined);
 
         return () => controller.abort();
     }, [projectUID]);
@@ -110,6 +116,14 @@ const BoardCardMemberList = memo(() => {
         memberCandidates.forEach((member) => members.set(member.uid, member));
         return [...members.values()];
     }, [boardMembers, memberCandidates]);
+    useEffect(() => {
+        if (!memberPickerOpen || boardMembers.length === 0) return;
+        setMemberCandidates((currentMembers) => {
+            const members = new Map(currentMembers.map((member) => [member.uid, member]));
+            boardMembers.forEach((member) => members.set(member.uid, member));
+            return [...members.values()];
+        });
+    }, [boardMembers, memberPickerOpen]);
     const cardMembers = useMemo(
         () => validProjectMembers.filter((member) => cardMemberUIDs.includes(member.uid)),
         [validProjectMembers, cardMemberUIDs]
