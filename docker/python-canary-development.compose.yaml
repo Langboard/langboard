@@ -22,6 +22,13 @@ services:
       target: development
     expose:
       - "5381"
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: dokploy-network
+      traefik.http.routers.langboard-canary-api.rule: Host(`api-canary-langboard.yamon.io`)
+      traefik.http.routers.langboard-canary-api.entrypoints: web
+      traefik.http.routers.langboard-canary-api.service: langboard-canary-api
+      traefik.http.services.langboard-canary-api.loadbalancer.server.port: "5381"
   worker:
     environment:
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
