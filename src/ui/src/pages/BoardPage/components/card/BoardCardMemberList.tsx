@@ -243,6 +243,27 @@ const BoardCardMemberList = memo(() => {
                 withUserGroups
                 groups={groups}
                 filterGroupUser={(item: User.TModel) => validProjectMembers.some((member) => member.uid === item.uid)}
+                helperContent={
+                    memberPickerOpen && validProjectMembers.length > cardMembers.length ? (
+                        <div className="flex flex-col gap-1 border-t border-base-300 pt-2" role="list" aria-label={t("card.Select members...")}>
+                            {validProjectMembers
+                                .filter((member) => !cardMemberUIDs.includes(member.uid))
+                                .map((member) => (
+                                    <Button
+                                        key={member.uid}
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        className="justify-start"
+                                        role="listitem"
+                                        onClick={() => onSave([...cardMembers, member])}
+                                    >
+                                        {`${member.firstname} ${member.lastname}`.trim() || member.email}
+                                    </Button>
+                                ))}
+                        </div>
+                    ) : null
+                }
             />
             {activeWorkerMembers.length > 0 && (
                 <div role="group" className="flex flex-wrap items-center gap-2" aria-label={t("card.Checklist workers")}>
