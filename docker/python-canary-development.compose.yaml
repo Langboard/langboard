@@ -7,8 +7,6 @@ services:
     environment:
       INSTANCE_DEFAULT_LANGUAGE: ko-KR
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
-      MAIN_DATABASE_URL: postgresql://postgres:postgres@langboard-staging-db-dpxxgp:5432/langboard
-      READONLY_DATABASE_URL: postgresql://postgres:postgres@langboard-staging-db-dpxxgp:5432/langboard
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
     networks:
@@ -23,8 +21,6 @@ services:
   worker:
     environment:
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
-      MAIN_DATABASE_URL: postgresql://postgres:postgres@langboard-staging-db-dpxxgp:5432/langboard
-      READONLY_DATABASE_URL: postgresql://postgres:postgres@langboard-staging-db-dpxxgp:5432/langboard
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
     networks:
@@ -42,8 +38,6 @@ services:
   graph:
     environment:
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
-      MAIN_DATABASE_URL: postgresql://postgres:postgres@langboard-staging-db-dpxxgp:5432/langboard
-      READONLY_DATABASE_URL: postgresql://postgres:postgres@langboard-staging-db-dpxxgp:5432/langboard
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
     networks:
