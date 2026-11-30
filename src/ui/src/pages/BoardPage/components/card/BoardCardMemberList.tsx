@@ -21,7 +21,8 @@ import BoardActiveWorkerAvatar from "@/pages/BoardPage/components/board/BoardAct
 const BoardCardMemberList = memo(() => {
     const { projectUID, card, currentUser, canEditCard, isCardEditing } = useBoardCard();
     const { project, hasRoleAction: hasBoardRoleAction } = useBoard();
-    const boardDirectory = typeof project.useForeignFieldArray === "function" ? project.useForeignFieldArray("all_members") : [];
+    const [memberPickerOpen, setMemberPickerOpen] = useState(false);
+    const boardDirectory = typeof project.useForeignFieldArray === "function" ? project.useForeignFieldArray("all_members", [memberPickerOpen]) : [];
     const fieldBoardMembers = typeof project.useField === "function" ? (project.useField("all_members") as User.TModel[] | undefined) ?? [] : [];
     const directBoardMembers = Array.isArray(project.all_members) ? project.all_members : [];
     const directProjectMembers = Array.isArray((project as any).project_members) ? (project as any).project_members : [];
@@ -33,7 +34,6 @@ const BoardCardMemberList = memo(() => {
         card_uid: card.uid,
         sections: ["description"],
     });
-    const [memberPickerOpen, setMemberPickerOpen] = useState(false);
     const [memberSearch, setMemberSearch] = useState("");
     const [assignedMembers, setAssignedMembers] = useState<User.TModel[]>([]);
     const [memberCandidates, setMemberCandidates] = useState<User.TModel[]>([]);
@@ -153,7 +153,7 @@ const BoardCardMemberList = memo(() => {
     useEffect(() => {
         if (!memberPickerOpen) return;
         const syncBoardMembers = () => {
-            const liveMembers = typeof project.useForeignFieldArray === "function" ? project.useForeignFieldArray("all_members") : [];
+            const liveMembers = typeof project.useForeignFieldArray === "function" ? project.useForeignFieldArray("all_members", [memberPickerOpen]) : [];
             if (liveMembers.length === 0) return;
             setMemberCandidates((currentMembers) => {
                 const members = new Map(currentMembers.map((member) => [member.uid, member]));
