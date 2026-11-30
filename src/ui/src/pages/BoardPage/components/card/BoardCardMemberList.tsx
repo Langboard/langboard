@@ -51,7 +51,7 @@ const BoardCardMemberList = memo(() => {
     }, [memberPickerOpen, projectUID]);
     useEffect(() => {
         const query = memberSearch.trim();
-        if (!memberPickerOpen || query.length < 2) {
+        if (!memberPickerOpen) {
             setMemberCandidates([]);
             return;
         }
