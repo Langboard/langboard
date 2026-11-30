@@ -21,7 +21,7 @@ import { UserAvatarList } from "@/components/UserAvatarList";
 import BoardActiveWorkerAvatar from "@/pages/BoardPage/components/board/BoardActiveWorkerAvatar";
 
 const BoardCardMemberList = memo(() => {
-    const { projectUID, boardProject, boardMemberSnapshot, card, currentUser, canEditCard, isCardEditing } = useBoardCard();
+    const { projectUID, boardProject, boardMemberSnapshot: boardMemberSnapshotProp, card, currentUser, canEditCard, isCardEditing } = useBoardCard();
     const boardUID = card.project_uid || projectUID;
     const { project, members: boardMemberSnapshotFromContext, hasRoleAction: hasBoardRoleAction } = useBoard();
     const [memberPickerOpen, setMemberPickerOpen] = useState(false);
@@ -37,7 +37,7 @@ const BoardCardMemberList = memo(() => {
     const storedBoardProject = Project.Model.useModel(boardUID, [boardUID]);
     const canonicalBoardProject = boardProject ?? storedBoardProject ?? Project.Model.getModel(boardUID);
     const fetchedBoardMembers = [
-        ...(boardMemberSnapshot ?? []),
+        ...(boardMemberSnapshotProp ?? []),
         ...(canonicalBoardProject?.useForeignFieldArray("all_members") ?? []),
         ...(boardDetails?.project?.useForeignFieldArray("all_members") ?? []),
         ...(boardSnapshot?.project?.useForeignFieldArray("all_members") ?? []),
@@ -128,7 +128,7 @@ const BoardCardMemberList = memo(() => {
     }, [memberPickerOpen, memberSearch, boardUID]);
     const detailMembers = cardDetails?.card?.useForeignFieldArray("project_members") ?? [];
     const directDetailMembers = Array.isArray((cardDetails?.card as any)?.project_members) ? (cardDetails?.card as any).project_members : [];
-    const boardMemberSnapshot = useMemo(() => {
+    const boardMembers = useMemo(() => {
         const members = new Map<string, User.TModel>();
         for (const member of [
             ...boardMemberSnapshotFromContext,
@@ -153,18 +153,18 @@ const BoardCardMemberList = memo(() => {
     const visibility = card.useField("visibility");
     const workerByUID = useMemo(() => new Map(activeWorkers.map((worker) => [worker.user_uid, worker])), [activeWorkers]);
     const validProjectMembers = useMemo(() => {
-        const members = new Map(boardMemberSnapshot.map((member) => [member.uid, member]));
+        const members = new Map(boardMembers.map((member) => [member.uid, member]));
         memberCandidates.forEach((member) => members.set(member.uid, member));
         return [...members.values()];
-    }, [boardMemberSnapshot, memberCandidates]);
+    }, [boardMembers, memberCandidates]);
     useEffect(() => {
-        if (!memberPickerOpen || boardMemberSnapshot.length === 0) return;
+        if (!memberPickerOpen || boardMembers.length === 0) return;
         setMemberCandidates((currentMembers) => {
             const members = new Map(currentMembers.map((member) => [member.uid, member]));
-            boardMemberSnapshot.forEach((member) => members.set(member.uid, member));
+            boardMembers.forEach((member) => members.set(member.uid, member));
             return [...members.values()];
         });
-    }, [boardMemberSnapshot, memberPickerOpen]);
+    }, [boardMembers, memberPickerOpen]);
     useEffect(() => {
         if (!memberPickerOpen) return;
         const syncBoardMembers = () => {
@@ -269,6 +269,7 @@ const BoardCardMemberList = memo(() => {
                     {t("card.Assign to me")}
                 </Button>
             )}
+            <span data-member-candidate-count className="sr-only">{helperMembers.length}</span>
             <MultiSelectAssignee.Popover
                 popoverButtonProps={{
                     size: "icon",
