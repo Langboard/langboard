@@ -33,7 +33,22 @@ const BoardCardMemberList = memo(() => {
     });
     const [memberPickerOpen, setMemberPickerOpen] = useState(false);
     const [memberSearch, setMemberSearch] = useState("");
+    const [assignedMembers, setAssignedMembers] = useState<User.TModel[]>([]);
     const [memberCandidates, setMemberCandidates] = useState<User.TModel[]>([]);
+    useEffect(() => {
+        if (!memberPickerOpen) {
+            setAssignedMembers([]);
+            return;
+        }
+
+        const controller = new AbortController();
+        const url = Utils.String.format(Routing.API.BOARD.UPDATE_ASSIGNED_USERS, { uid: projectUID });
+        api.get(url, { signal: controller.signal })
+            .then((response) => setAssignedMembers(User.Model.fromArray(response.data.users ?? [], true)))
+            .catch(() => setAssignedMembers([]));
+
+        return () => controller.abort();
+    }, [memberPickerOpen, projectUID]);
     useEffect(() => {
         const query = memberSearch.trim();
         if (!memberPickerOpen || query.length < 2) {
@@ -53,7 +68,15 @@ const BoardCardMemberList = memo(() => {
     }, [memberPickerOpen, memberSearch, projectUID]);
     const detailMembers = cardDetails?.card?.useForeignFieldArray("project_members") ?? [];
     const boardMembers =
-        boardDirectory.length > 0 ? boardDirectory : detailMembers.length > 0 ? detailMembers : (projectData?.project?.all_members ?? projectMembers);
+        boardDirectory.length > 0
+            ? boardDirectory
+            : detailMembers.length > 0
+              ? detailMembers
+              : projectData?.project?.all_members?.length
+                ? projectData.project.all_members
+                : assignedMembers.length > 0
+                  ? assignedMembers
+                  : projectMembers;
     const cardMemberUIDs = card.useField("member_uids");
     const activeWorkers = card.useField("active_workers") ?? [];
     const visibility = card.useField("visibility");
