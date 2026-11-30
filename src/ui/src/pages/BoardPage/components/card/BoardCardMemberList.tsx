@@ -34,7 +34,12 @@ const BoardCardMemberList = memo(() => {
     const { data: boardDetails } = useGetProject({ uid: boardUID }, { interceptToast: true });
     const storedBoardProject = Project.Model.useModel(boardUID, [boardUID]);
     const canonicalBoardProject = boardProject ?? storedBoardProject ?? Project.Model.getModel(boardUID);
-    const fetchedBoardMembers = canonicalBoardProject?.useForeignFieldArray("all_members") ?? boardDetails?.project?.useForeignFieldArray("all_members") ?? [];
+    const fetchedBoardMembers = [
+        ...(canonicalBoardProject?.useForeignFieldArray("all_members") ?? []),
+        ...(boardDetails?.project?.useForeignFieldArray("all_members") ?? []),
+        ...(Array.isArray(canonicalBoardProject?.all_members) ? canonicalBoardProject.all_members : []),
+        ...(Array.isArray(boardDetails?.project?.all_members) ? boardDetails.project.all_members : []),
+    ];
     const { data: cardDetails } = useGetCardDetails({
         project_uid: boardUID,
         card_uid: card.uid,
