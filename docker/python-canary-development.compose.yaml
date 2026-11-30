@@ -5,10 +5,13 @@
 services:
   api:
     env_file:
+      - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
       - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       INSTANCE_DEFAULT_LANGUAGE: ko-KR
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
+      CACHE_KEY_PREFIX: "langboard_canary_cache:"
+      BROKER_KEY_PREFIX: "langboard_canary_broker:"
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
     networks:
@@ -33,6 +36,7 @@ services:
       traefik.http.services.langboard-canary-api.loadbalancer.server.port: "5381"
   worker:
     env_file:
+      - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
       - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
@@ -52,6 +56,7 @@ services:
         INSTALL_DOCUMENT_PROCESSING: "1"
   graph:
     env_file:
+      - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
       - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
