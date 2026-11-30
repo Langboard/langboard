@@ -97,6 +97,7 @@ const BoardCardMemberList = memo(() => {
         return () => controller.abort();
     }, [memberPickerOpen, memberSearch, projectUID]);
     const detailMembers = cardDetails?.card?.useForeignFieldArray("project_members") ?? [];
+    const directDetailMembers = Array.isArray((cardDetails?.card as any)?.project_members) ? (cardDetails?.card as any).project_members : [];
     const boardMembers = useMemo(() => {
         const members = new Map<string, User.TModel>();
         for (const member of [
@@ -104,6 +105,7 @@ const BoardCardMemberList = memo(() => {
             ...directBoardMembers,
             ...directProjectMembers,
             ...detailMembers,
+            ...directDetailMembers,
             ...((projectData?.project as any)?.all_members ?? (projectData?.project as any)?.project_members ?? []),
             ...assignedMembers,
             ...projectMembers,
@@ -113,7 +115,7 @@ const BoardCardMemberList = memo(() => {
             members.set(normalized.uid, normalized);
         }
         return [...members.values()];
-    }, [assignedMembers, boardDirectory, directBoardMembers, directProjectMembers, detailMembers, (projectData?.project as any)?.all_members, (projectData?.project as any)?.project_members, projectMembers]);
+    }, [assignedMembers, boardDirectory, directBoardMembers, directProjectMembers, detailMembers, directDetailMembers, (projectData?.project as any)?.all_members, (projectData?.project as any)?.project_members, projectMembers]);
     const cardMemberUIDs = card.useField("member_uids");
     const activeWorkers = card.useField("active_workers") ?? [];
     const visibility = card.useField("visibility");
