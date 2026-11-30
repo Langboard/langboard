@@ -150,6 +150,22 @@ const BoardCardMemberList = memo(() => {
             return [...members.values()];
         });
     }, [boardMembers, memberPickerOpen]);
+    useEffect(() => {
+        if (!memberPickerOpen) return;
+        const syncBoardMembers = () => {
+            const liveMembers = typeof project.useForeignFieldArray === "function" ? project.useForeignFieldArray("all_members") : [];
+            if (liveMembers.length === 0) return;
+            setMemberCandidates((currentMembers) => {
+                const members = new Map(currentMembers.map((member) => [member.uid, member]));
+                liveMembers.forEach((member) => members.set(member.uid, member));
+                return [...members.values()];
+            });
+        };
+        syncBoardMembers();
+        const interval = window.setInterval(syncBoardMembers, 300);
+        return () => window.clearInterval(interval);
+    }, [memberPickerOpen, project]);
+
     const cardMembers = useMemo(
         () => validProjectMembers.filter((member) => cardMemberUIDs.includes(member.uid)),
         [validProjectMembers, cardMemberUIDs]
