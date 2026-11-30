@@ -1107,6 +1107,7 @@ function BoardProxyDisplay({ pageRoute, isFetching, isProjectLoading, project }:
                                             <BoardCardPage
                                                 key={pageRoute}
                                                 projectUID={project.uid}
+                                                boardProject={project}
                                                 cardUID={pageRoute}
                                                 embedded
                                                 isExpanded={isCardExpanded}
