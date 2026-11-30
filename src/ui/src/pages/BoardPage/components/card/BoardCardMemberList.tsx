@@ -21,6 +21,7 @@ import BoardActiveWorkerAvatar from "@/pages/BoardPage/components/board/BoardAct
 
 const BoardCardMemberList = memo(() => {
     const { projectUID, card, currentUser, canEditCard, isCardEditing } = useBoardCard();
+    const boardUID = card.project_uid || projectUID;
     const { project, members: boardMembersFromContext, hasRoleAction: hasBoardRoleAction } = useBoard();
     const [memberPickerOpen, setMemberPickerOpen] = useState(false);
     const boardDirectory = typeof project.useForeignFieldArray === "function" ? project.useForeignFieldArray("all_members", [memberPickerOpen]) : [];
@@ -30,10 +31,10 @@ const BoardCardMemberList = memo(() => {
     const [t] = useTranslation();
     const canEdit = canEditCard || hasBoardRoleAction(ProjectRole.EAction.CardUpdate);
     const projectMembers = card.useForeignFieldArray("project_members");
-    const { data: boardDetails } = useGetProject({ uid: projectUID }, { interceptToast: true });
+    const { data: boardDetails } = useGetProject({ uid: boardUID }, { interceptToast: true });
     const fetchedBoardMembers = boardDetails?.project?.useForeignFieldArray("all_members") ?? [];
     const { data: cardDetails } = useGetCardDetails({
-        project_uid: projectUID,
+        project_uid: boardUID,
         card_uid: card.uid,
         sections: ["description"],
     });
@@ -42,8 +43,8 @@ const BoardCardMemberList = memo(() => {
     const [memberCandidates, setMemberCandidates] = useState<User.TModel[]>([]);
     useEffect(() => {
         const controller = new AbortController();
-        const url = Utils.String.format(Routing.API.BOARD.GET, { uid: projectUID });
-        const assignedUsersUrl = `/board/${projectUID}/assigned-users`;
+        const url = Utils.String.format(Routing.API.BOARD.GET, { uid: boardUID });
+        const assignedUsersUrl = `/board/${boardUID}/assigned-users`;
         Promise.allSettled([
             api.get(url, { signal: controller.signal }),
             api.get(assignedUsersUrl, { signal: controller.signal }),
@@ -79,7 +80,7 @@ const BoardCardMemberList = memo(() => {
             .catch(() => undefined);
 
         return () => controller.abort();
-    }, [projectUID]);
+    }, [boardUID]);
     useEffect(() => {
         const query = memberSearch.trim();
         if (!memberPickerOpen) {
@@ -87,7 +88,7 @@ const BoardCardMemberList = memo(() => {
         }
 
         const controller = new AbortController();
-        api.get(Utils.String.format(Routing.API.BOARD.MEMBER_CANDIDATES, { uid: projectUID }), {
+        api.get(Utils.String.format(Routing.API.BOARD.MEMBER_CANDIDATES, { uid: boardUID }), {
             signal: controller.signal,
             params: query ? { query } : undefined,
         })
@@ -115,7 +116,7 @@ const BoardCardMemberList = memo(() => {
             .catch(() => undefined);
 
         return () => controller.abort();
-    }, [memberPickerOpen, memberSearch, projectUID]);
+    }, [memberPickerOpen, memberSearch, boardUID]);
     const detailMembers = cardDetails?.card?.useForeignFieldArray("project_members") ?? [];
     const directDetailMembers = Array.isArray((cardDetails?.card as any)?.project_members) ? (cardDetails?.card as any).project_members : [];
     const boardMembers = useMemo(() => {
@@ -221,7 +222,7 @@ const BoardCardMemberList = memo(() => {
     const onSave = async (items: User.TModel[]) => {
         notifyAssignment(
             updateCardAssignedUsersMutateAsync({
-                project_uid: projectUID,
+                project_uid: boardUID,
                 card_uid: card.uid,
                 assigned_users: items.map((item) => item.uid),
             })
@@ -236,7 +237,7 @@ const BoardCardMemberList = memo(() => {
     const assignSelf = () => {
         if (!canAssignSelf || assigningSelf) return;
         notifyAssignment(
-            addAssignedUser({ project_uid: projectUID, card_uid: card.uid, assignee_uid: currentUser.uid }).then((response) => {
+            addAssignedUser({ project_uid: boardUID, card_uid: card.uid, assignee_uid: currentUser.uid }).then((response) => {
                 card.member_uids = response.member_uids;
             })
         );
@@ -337,7 +338,7 @@ const BoardCardMemberList = memo(() => {
                         maxVisible={6}
                         size={{ initial: "sm", lg: "default" }}
                         spacing="none"
-                        scope={{ projectUID, cardUID: card.uid }}
+                        scope={{ projectUID: boardUID, cardUID: card.uid }}
                         renderAvatar={(member, avatar) => (
                             <BoardActiveWorkerAvatar
                                 avatar={avatar}
