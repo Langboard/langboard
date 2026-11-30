@@ -89,7 +89,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: yamonco/yamon-gitops/.github/workflows/remote-project-image.yml@1f0e32c313ef4e5652a9e72412dc6bab17fa521f
+    uses: yamonco/.github/.github/workflows/remote-project-image.yml@8349969e2742233f03b244d9ff2b6fa5c7a241e1
     with:
       profile: ${{ inputs.profile || vars.IMAGE_BUILD_PROFILE || 'api' }}
       source_channel: canary
