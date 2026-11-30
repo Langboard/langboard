@@ -9,7 +9,7 @@ import { api } from "@/core/helpers/Api";
 import { Routing } from "@langboard/core/constants";
 import { Utils } from "@langboard/core/utils";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
-import { User } from "@/core/models";
+import { Project, User } from "@/core/models";
 import { ProjectRole } from "@/core/models/roles";
 import { useBoardCard } from "@/core/providers/BoardCardProvider";
 import { useBoard } from "@/core/providers/BoardProvider";
@@ -22,9 +22,10 @@ import BoardActiveWorkerAvatar from "@/pages/BoardPage/components/board/BoardAct
 const BoardCardMemberList = memo(() => {
     const { projectUID, card, currentUser, canEditCard, isCardEditing } = useBoardCard();
     const { project, hasRoleAction: hasBoardRoleAction } = useBoard();
-    const boardDirectory = typeof project.useForeignFieldArray === "function" ? project.useForeignFieldArray("all_members") : [];
-    const directBoardMembers = Array.isArray(project.all_members) ? project.all_members : [];
-    const directProjectMembers = Array.isArray((project as any).project_members) ? (project as any).project_members : [];
+    const canonicalProject = Project.Model.getModel(projectUID) ?? project;
+    const boardDirectory = typeof canonicalProject.useForeignFieldArray === "function" ? canonicalProject.useForeignFieldArray("all_members") : [];
+    const directBoardMembers = Array.isArray(canonicalProject.all_members) ? canonicalProject.all_members : [];
+    const directProjectMembers = Array.isArray((canonicalProject as any).project_members) ? (canonicalProject as any).project_members : [];
     const [t] = useTranslation();
     const canEdit = canEditCard || hasBoardRoleAction(ProjectRole.EAction.CardUpdate);
     const projectMembers = card.useForeignFieldArray("project_members");
