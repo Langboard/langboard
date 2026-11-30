@@ -88,6 +88,13 @@ def run(read=False):
             with opener.open(request, timeout=30) as response:
                 receipt = json.loads(response.read(16385))
         except urllib.error.HTTPError as error:
+            if error.code == 412:
+                broker_etag = error.headers.get("ETag", "")
+                error.close()
+                raise SystemExit(
+                    f"{label} broker rejected request: HTTP 412; "
+                    f"expected={executor_commit}; broker_etag={broker_etag or 'missing'}"
+                ) from None
             error.close()
             if error.code != 429 and error.code < 500:
                 raise SystemExit(f"{label} broker rejected request: HTTP {error.code}") from None
