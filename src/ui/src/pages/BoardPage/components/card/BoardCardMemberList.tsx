@@ -22,6 +22,7 @@ const BoardCardMemberList = memo(() => {
     const { projectUID, card, currentUser, canEditCard, isCardEditing } = useBoardCard();
     const { project } = useBoard();
     const boardDirectory = typeof project.useForeignFieldArray === "function" ? project.useForeignFieldArray("all_members") : [];
+    const directBoardMembers = Array.isArray(project.all_members) ? project.all_members : [];
     const [t] = useTranslation();
     const canEdit = canEditCard;
     const projectMembers = card.useForeignFieldArray("project_members");
@@ -72,11 +73,18 @@ const BoardCardMemberList = memo(() => {
     const detailMembers = cardDetails?.card?.useForeignFieldArray("project_members") ?? [];
     const boardMembers = useMemo(() => {
         const members = new Map<string, User.TModel>();
-        for (const member of [...boardDirectory, ...detailMembers, ...(projectData?.project?.all_members ?? []), ...assignedMembers, ...projectMembers]) {
+        for (const member of [
+            ...boardDirectory,
+            ...directBoardMembers,
+            ...detailMembers,
+            ...(projectData?.project?.all_members ?? []),
+            ...assignedMembers,
+            ...projectMembers,
+        ]) {
             members.set(member.uid, member);
         }
         return [...members.values()];
-    }, [assignedMembers, boardDirectory, detailMembers, projectData?.project?.all_members, projectMembers]);
+    }, [assignedMembers, boardDirectory, directBoardMembers, detailMembers, projectData?.project?.all_members, projectMembers]);
     const cardMemberUIDs = card.useField("member_uids");
     const activeWorkers = card.useField("active_workers") ?? [];
     const visibility = card.useField("visibility");
