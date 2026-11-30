@@ -48,6 +48,24 @@ const BoardCardMemberList = memo(() => {
     const [memberSearch, setMemberSearch] = useState("");
     const [assignedMembers, setAssignedMembers] = useState<User.TModel[]>([]);
     const [memberCandidates, setMemberCandidates] = useState<User.TModel[]>([]);
+    const extractMembers = (payload: unknown): User.TModel[] => {
+        const found: User.Interface[] = [];
+        const visit = (value: unknown, depth: number) => {
+            if (depth > 4 || value === null || typeof value !== "object") return;
+            if (Array.isArray(value)) {
+                for (const item of value) visit(item, depth + 1);
+                return;
+            }
+            const record = value as Record<string, unknown>;
+            if (typeof record.uid === "string" && (typeof record.email === "string" || typeof record.firstname === "string")) {
+                found.push(record as unknown as User.Interface);
+                return;
+            }
+            for (const child of Object.values(record)) visit(child, depth + 1);
+        };
+        visit(payload, 0);
+        return User.Model.fromArray(found, true);
+    };
     useEffect(() => {
         const controller = new AbortController();
         const url = Utils.String.format(Routing.API.BOARD.GET, { uid: boardUID });
@@ -59,24 +77,11 @@ const BoardCardMemberList = memo(() => {
             .then(([projectResult, assignedUsersResult]) => {
                 const members =
                     projectResult.status === "fulfilled"
-                        ? User.Model.fromArray(
-                              projectResult.value.data.project?.all_members ??
-                                  projectResult.value.data.project?.project_members ??
-                                  projectResult.value.data.all_members ??
-                                  projectResult.value.data.members ??
-                                  [],
-                              true
-                          )
+                        ? extractMembers(projectResult.value.data)
                         : [];
                 const assignedUsers =
                     assignedUsersResult.status === "fulfilled"
-                        ? User.Model.fromArray(
-                              assignedUsersResult.value.data.users ??
-                                  assignedUsersResult.value.data.all_members ??
-                                  assignedUsersResult.value.data.members ??
-                                  [],
-                              true
-                          )
+                        ? extractMembers(assignedUsersResult.value.data)
                         : [];
                 const mergedMembers = new Map(members.map((member) => [member.uid, member]));
                 assignedUsers.forEach((member) => mergedMembers.set(member.uid, member));
@@ -100,15 +105,7 @@ const BoardCardMemberList = memo(() => {
             params: query ? { query } : undefined,
         })
             .then((response) => {
-                const fetchedMembers = User.Model.fromArray(
-                    response.data.users ??
-                        response.data.project?.all_members ??
-                        response.data.project?.project_members ??
-                        response.data.all_members ??
-                        response.data.members ??
-                        [],
-                    true
-                );
+                const fetchedMembers = extractMembers(response.data);
                 if (query) {
                     setMemberCandidates(fetchedMembers);
                     return;
