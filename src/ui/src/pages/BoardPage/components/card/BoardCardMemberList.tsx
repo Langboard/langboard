@@ -332,6 +332,25 @@ const BoardCardMemberList = memo(() => {
                     ) : null
                 }
             />
+            {memberPickerOpen && helperMembers.length > cardMembers.length && (
+                <div className="flex flex-col gap-1 basis-full border-t border-base-300 pt-2" role="list" aria-label={t("card.Select members...")}>
+                    {helperMembers
+                        .filter((member) => !cardMemberUIDs.includes(member.uid))
+                        .map((member) => (
+                            <Button
+                                key={`fallback-${member.uid}`}
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="justify-start"
+                                role="listitem"
+                                onClick={() => onSave([...cardMembers, member])}
+                            >
+                                {`${member.firstname} ${member.lastname}`.trim() || member.email}
+                            </Button>
+                        ))}
+                </div>
+            )}
             {activeWorkerMembers.length > 0 && (
                 <div role="group" className="flex flex-wrap items-center gap-2" aria-label={t("card.Checklist workers")}>
                     <span className="text-xs text-muted-foreground">{t("card.Checklist workers")}</span>
