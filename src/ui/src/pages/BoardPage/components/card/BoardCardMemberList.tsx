@@ -56,17 +56,29 @@ const BoardCardMemberList = memo(() => {
     }, [memberPickerOpen, projectUID]);
     useEffect(() => {
         const query = memberSearch.trim();
-        if (!memberPickerOpen || !query) {
+        if (!memberPickerOpen) {
             return;
         }
 
         const controller = new AbortController();
         api.get(Utils.String.format(Routing.API.BOARD.MEMBER_CANDIDATES, { uid: projectUID }), {
             signal: controller.signal,
-            params: { query },
+            params: query ? { query } : undefined,
         })
-            .then((response) => setMemberCandidates(User.Model.fromArray(response.data.users ?? [], true)))
-            .catch(() => setMemberCandidates([]));
+            .then((response) => {
+                const fetchedMembers = User.Model.fromArray(response.data.users ?? [], true);
+                if (query) {
+                    setMemberCandidates(fetchedMembers);
+                    return;
+                }
+
+                setMemberCandidates((currentMembers) => {
+                    const members = new Map(currentMembers.map((member) => [member.uid, member]));
+                    fetchedMembers.forEach((member) => members.set(member.uid, member));
+                    return [...members.values()];
+                });
+            })
+            .catch(() => undefined);
 
         return () => controller.abort();
     }, [memberPickerOpen, memberSearch, projectUID]);
