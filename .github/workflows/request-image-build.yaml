@@ -84,12 +84,3 @@ jobs:
         if: inputs.validation_only == true
         run: python3 scripts/image_build/request_validation.py
 
-  product:
-    if: inputs.validation_only != true && startsWith(github.ref, 'refs/heads/deploy/')
-    permissions:
-      contents: read
-      id-token: write
-    uses: yamonco/yamon-gitops/.github/workflows/remote-project-image.yml@531d0976358fef6819642b5b4ac29b58c566dd0d
-    with:
-      profile: ${{ inputs.profile || vars.IMAGE_BUILD_PROFILE || 'api' }}
-      source_channel: canary
