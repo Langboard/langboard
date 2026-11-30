@@ -67,16 +67,13 @@ const BoardCardMemberList = memo(() => {
         return () => controller.abort();
     }, [memberPickerOpen, memberSearch, projectUID]);
     const detailMembers = cardDetails?.card?.useForeignFieldArray("project_members") ?? [];
-    const boardMembers =
-        boardDirectory.length > 0
-            ? boardDirectory
-            : detailMembers.length > 0
-              ? detailMembers
-              : projectData?.project?.all_members?.length
-                ? projectData.project.all_members
-                : assignedMembers.length > 0
-                  ? assignedMembers
-                  : projectMembers;
+    const boardMembers = useMemo(() => {
+        const members = new Map<string, User.TModel>();
+        for (const member of [...boardDirectory, ...detailMembers, ...(projectData?.project?.all_members ?? []), ...assignedMembers, ...projectMembers]) {
+            members.set(member.uid, member);
+        }
+        return [...members.values()];
+    }, [assignedMembers, boardDirectory, detailMembers, projectData?.project?.all_members, projectMembers]);
     const cardMemberUIDs = card.useField("member_uids");
     const activeWorkers = card.useField("active_workers") ?? [];
     const visibility = card.useField("visibility");
