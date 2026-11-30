@@ -100,6 +100,13 @@ class ProjectService(BaseDomainService):
         if not project:
             return None
 
+        # An empty search is the initial card-assignment list. Keep it scoped to
+        # members already authorized for this board, even when the board has no
+        # organization identity and the global directory is unavailable.
+        if not query.strip():
+            details = self.get_details(user, project, is_setting=False)
+            return details[1].get("all_members", []) if details else []
+
         user_service = self._get_service_by_name("user")
         organization_identities = self.__organization_identities()
         if not organization_identities:
