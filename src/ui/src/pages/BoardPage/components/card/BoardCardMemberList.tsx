@@ -37,11 +37,6 @@ const BoardCardMemberList = memo(() => {
     const [assignedMembers, setAssignedMembers] = useState<User.TModel[]>([]);
     const [memberCandidates, setMemberCandidates] = useState<User.TModel[]>([]);
     useEffect(() => {
-        if (!memberPickerOpen) {
-            setAssignedMembers([]);
-            return;
-        }
-
         const controller = new AbortController();
         const url = Utils.String.format(Routing.API.BOARD.GET, { uid: projectUID });
         api.get(url, { signal: controller.signal })
@@ -53,7 +48,7 @@ const BoardCardMemberList = memo(() => {
             .catch(() => setAssignedMembers([]));
 
         return () => controller.abort();
-    }, [memberPickerOpen, projectUID]);
+    }, [projectUID]);
     useEffect(() => {
         const query = memberSearch.trim();
         if (!memberPickerOpen) {
