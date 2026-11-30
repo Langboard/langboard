@@ -9,6 +9,7 @@ services:
       - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       INSTANCE_DEFAULT_LANGUAGE: ko-KR
+      API_HOST: "0.0.0.0"
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       CACHE_KEY_PREFIX: "langboard_canary_cache:"
       BROKER_KEY_PREFIX: "langboard_canary_broker:"
