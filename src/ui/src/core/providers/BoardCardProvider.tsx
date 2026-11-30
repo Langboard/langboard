@@ -2,7 +2,7 @@ import { getCardDraftStore } from "@/core/stores/CardDraftStore";
 import { NativeImageCommentProvider } from "@/components/ImagePreviewDialog/NativeImageCommentProvider";
 import { flipDraftKey, useCardFlipDraftStore } from "@/pages/BoardPage/components/card/CardFlipDraftStore";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { AuthUser, ProjectCard } from "@/core/models";
+import { AuthUser, Project, ProjectCard } from "@/core/models";
 import useRoleActionFilter from "@/core/hooks/useRoleActionFilter";
 import { ISocketContext, useSocket } from "@/core/providers/SocketProvider";
 import { TUserLikeModel } from "@/core/models/ModelRegistry";
@@ -14,6 +14,7 @@ const COMMENT_PANEL_MIN_SURFACE_WIDTH = 760;
 
 export interface IBoardCardContext {
     projectUID: string;
+    boardProject?: Project.TModel;
     card: ProjectCard.TModel;
     currentUser: AuthUser.TModel;
     viewportRef: React.RefObject<HTMLDivElement | null>;
@@ -36,6 +37,7 @@ export interface IBoardCardContext {
 
 interface IBoardCardProviderProps {
     projectUID: string;
+    boardProject?: Project.TModel;
     card: ProjectCard.TModel;
     currentUser: AuthUser.TModel;
     viewportRef: React.RefObject<HTMLDivElement | null>;
@@ -44,6 +46,7 @@ interface IBoardCardProviderProps {
 
 const initialContext = {
     projectUID: "",
+    boardProject: undefined,
     card: {} as ProjectCard.TModel,
     currentUser: {} as AuthUser.TModel,
     viewportRef: { current: null },
@@ -88,7 +91,7 @@ const initialPanelContext = {
 
 const BoardCardPanelContext = createContext<IBoardCardPanelContext>(initialPanelContext);
 
-export const BoardCardProvider = ({ projectUID, card, currentUser, viewportRef, children }: IBoardCardProviderProps): React.ReactNode => {
+export const BoardCardProvider = ({ projectUID, boardProject, card, currentUser, viewportRef, children }: IBoardCardProviderProps): React.ReactNode => {
     const socket = useSocket();
     const replyRef = useRef<(target: TUserLikeModel) => void>(() => {});
     const anchoredCommentRef = useRef<(anchor: ICardCommentAnchor) => void>(() => {});
@@ -167,6 +170,7 @@ export const BoardCardProvider = ({ projectUID, card, currentUser, viewportRef, 
     const contextValue = useMemo(
         () => ({
             projectUID,
+            boardProject,
             card,
             currentUser,
             viewportRef,
@@ -186,6 +190,7 @@ export const BoardCardProvider = ({ projectUID, card, currentUser, viewportRef, 
         }),
         [
             projectUID,
+            boardProject,
             card,
             currentUser,
             viewportRef,

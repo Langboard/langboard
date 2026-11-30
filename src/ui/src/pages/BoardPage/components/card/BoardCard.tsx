@@ -103,6 +103,7 @@ function saveCommentPanelWidth(width: number): void {
 
 export interface IBoardCardProps {
     projectUID: string;
+    boardProject?: Project.TModel;
     cardUID: string;
     currentUser: AuthUser.TModel;
     viewportRef: React.RefObject<HTMLDivElement | null>;
@@ -116,6 +117,7 @@ export interface IBoardCardProps {
 const BoardCard = memo(
     ({
         projectUID,
+        boardProject,
         cardUID,
         currentUser,
         viewportRef,
@@ -301,6 +303,7 @@ const BoardCard = memo(
                     <BoardCardProvider
                         key={identity}
                         projectUID={projectUID}
+                        boardProject={boardProject}
                         card={cardData.card}
                         currentUser={currentUser}
                         viewportRef={viewportRef}

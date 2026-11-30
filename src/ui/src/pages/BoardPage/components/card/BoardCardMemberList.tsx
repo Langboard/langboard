@@ -20,7 +20,7 @@ import { UserAvatarList } from "@/components/UserAvatarList";
 import BoardActiveWorkerAvatar from "@/pages/BoardPage/components/board/BoardActiveWorkerAvatar";
 
 const BoardCardMemberList = memo(() => {
-    const { projectUID, card, currentUser, canEditCard, isCardEditing } = useBoardCard();
+    const { projectUID, boardProject, card, currentUser, canEditCard, isCardEditing } = useBoardCard();
     const boardUID = card.project_uid || projectUID;
     const { project, members: boardMembersFromContext, hasRoleAction: hasBoardRoleAction } = useBoard();
     const [memberPickerOpen, setMemberPickerOpen] = useState(false);
@@ -32,7 +32,7 @@ const BoardCardMemberList = memo(() => {
     const canEdit = canEditCard || hasBoardRoleAction(ProjectRole.EAction.CardUpdate);
     const projectMembers = card.useForeignFieldArray("project_members");
     const { data: boardDetails } = useGetProject({ uid: boardUID }, { interceptToast: true });
-    const fetchedBoardMembers = boardDetails?.project?.useForeignFieldArray("all_members") ?? [];
+    const fetchedBoardMembers = boardProject?.useForeignFieldArray("all_members") ?? boardDetails?.project?.useForeignFieldArray("all_members") ?? [];
     const { data: cardDetails } = useGetCardDetails({
         project_uid: boardUID,
         card_uid: card.uid,

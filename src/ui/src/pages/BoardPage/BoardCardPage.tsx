@@ -19,6 +19,7 @@ import { Navigate, useParams } from "react-router";
 import { usePageLocation } from "@/core/hooks/usePageLocation";
 import { animate } from "framer-motion";
 import { useBoardController } from "@/core/providers/BoardController";
+import useGetProject from "@/controllers/api/board/useGetProject";
 import {
     CARD_ANIMATION_DURATION_MS,
     clearCardOpenAnimationSession,
@@ -63,6 +64,7 @@ const BoardCardPageComponent = ({
     const params = useParams();
     const projectUID = projectUIDProp ?? params.projectUID;
     const cardUID = cardUIDProp ?? params.cardUID;
+    const { data: boardDetails } = useGetProject({ uid: projectUID ?? "" }, { enabled: !!projectUID, interceptToast: true });
     const viewportRef = useRef<HTMLDivElement | null>(null);
     const contentRef = useRef<HTMLDivElement | null>(null);
     const originRef = useRef<CardRect | null | undefined>(undefined);
@@ -453,6 +455,7 @@ const BoardCardPageComponent = ({
                         >
                             <BoardCard
                                 projectUID={projectUID}
+                                boardProject={boardDetails?.project}
                                 cardUID={cardUID}
                                 currentUser={currentUser}
                                 viewportRef={viewportRef}
