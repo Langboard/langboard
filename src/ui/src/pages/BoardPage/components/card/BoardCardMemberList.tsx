@@ -104,7 +104,7 @@ const BoardCardMemberList = memo(() => {
             ...directBoardMembers,
             ...directProjectMembers,
             ...detailMembers,
-            ...(projectData?.project?.all_members ?? projectData?.project?.project_members ?? []),
+            ...((projectData?.project as any)?.all_members ?? (projectData?.project as any)?.project_members ?? []),
             ...assignedMembers,
             ...projectMembers,
         ]) {
@@ -113,7 +113,7 @@ const BoardCardMemberList = memo(() => {
             members.set(normalized.uid, normalized);
         }
         return [...members.values()];
-    }, [assignedMembers, boardDirectory, directBoardMembers, directProjectMembers, detailMembers, projectData?.project?.all_members, projectData?.project?.project_members, projectMembers]);
+    }, [assignedMembers, boardDirectory, directBoardMembers, directProjectMembers, detailMembers, (projectData?.project as any)?.all_members, (projectData?.project as any)?.project_members, projectMembers]);
     const cardMemberUIDs = card.useField("member_uids");
     const activeWorkers = card.useField("active_workers") ?? [];
     const visibility = card.useField("visibility");
