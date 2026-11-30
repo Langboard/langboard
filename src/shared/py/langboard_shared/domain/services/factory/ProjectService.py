@@ -107,17 +107,33 @@ class ProjectService(BaseDomainService):
             details = self.get_details(user, project, is_setting=False)
             return details[1].get("all_members", []) if details else []
 
+        details = self.get_details(user, project, is_setting=False)
+        board_members = details[1].get("all_members", []) if details else []
+        normalized_query = query.strip().casefold()
+        board_matches = [
+            member
+            for member in board_members
+            if normalized_query in " ".join(
+                str(member.get(field, "")) for field in ("firstname", "lastname", "email")
+            ).casefold()
+        ]
+
         user_service = self._get_service_by_name("user")
         organization_identities = self.__organization_identities()
         if not organization_identities:
-            return []
+            return board_matches
         users = self.repo.user.search_project_member_candidates(
             user,
             query,
             can_search_all_users=user_service.can_search_all_users(user),
             organization_identities=organization_identities,
         )
-        return [user.api_response() for user in users]
+        merged = {member["uid"]: member for member in board_matches if member.get("uid")}
+        for candidate in users:
+            response = candidate.api_response()
+            if response.get("uid"):
+                merged[response["uid"]] = response
+        return list(merged.values())
 
     @staticmethod
     def __organization_identities() -> list[tuple[IdentityProvider, str]]:
