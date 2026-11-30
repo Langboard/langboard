@@ -148,6 +148,15 @@ const BoardCardMemberList = memo(() => {
         () => validProjectMembers.filter((member) => cardMemberUIDs.includes(member.uid)),
         [validProjectMembers, cardMemberUIDs]
     );
+    const helperMembers = useMemo(() => {
+        const members = new Map<string, User.TModel>();
+        for (const member of [...boardDirectory, ...directBoardMembers, ...directProjectMembers, ...assignedMembers, ...memberCandidates]) {
+            if (!member?.uid) continue;
+            const normalized = member.MODEL_NAME === User.Model.MODEL_NAME ? member : User.Model.fromOne(member as any, false);
+            members.set(normalized.uid, normalized);
+        }
+        return [...members.values()];
+    }, [assignedMembers, boardDirectory, directBoardMembers, directProjectMembers, memberCandidates]);
     const activeWorkerMembers = useMemo(
         () => validProjectMembers.filter((member) => workerByUID.has(member.uid)),
         [validProjectMembers, workerByUID]
@@ -262,9 +271,9 @@ const BoardCardMemberList = memo(() => {
                 groups={groups}
                 filterGroupUser={(item: User.TModel) => validProjectMembers.some((member) => member.uid === item.uid)}
                 helperContent={
-                    validProjectMembers.length > cardMembers.length ? (
+                    helperMembers.length > cardMembers.length ? (
                         <div className="flex flex-col gap-1 border-t border-base-300 pt-2" role="list" aria-label={t("card.Select members...")}>
-                            {validProjectMembers
+                            {helperMembers
                                 .filter((member) => !cardMemberUIDs.includes(member.uid))
                                 .map((member) => (
                                     <Button
