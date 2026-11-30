@@ -5,7 +5,7 @@ import Dialog from "@/components/base/Dialog";
 import { isNotificationInteraction } from "@/components/Header/useNotificationNavigation";
 import { CARD_WINDOW_EMBEDDED_OVERLAY_CLASS, CARD_WINDOW_HEIGHT_CLASS, CARD_WINDOW_OVERLAY_CLASS } from "./cardWindowLayout";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
-import { Project } from "@/core/models";
+import { Project, User } from "@/core/models";
 import { useAuth } from "@/core/providers/AuthProvider";
 import { ROUTES } from "@/core/routing/constants";
 import { getEditorStore } from "@/core/stores/EditorStore";
@@ -36,6 +36,7 @@ import {
 interface IBoardCardPageProps {
     projectUID?: string;
     boardProject?: Project.TModel;
+    boardMembers?: User.TModel[];
     cardUID?: string;
     embedded?: bool;
     isExpanded?: bool;
@@ -52,6 +53,7 @@ const isWorkbenchInteraction = (target: EventTarget | null) =>
 const BoardCardPageComponent = ({
     projectUID: projectUIDProp,
     boardProject: boardProjectProp,
+    boardMembers: boardMembersProp,
     cardUID: cardUIDProp,
     embedded = false,
     isExpanded: controlledIsExpanded,
@@ -459,6 +461,7 @@ const BoardCardPageComponent = ({
                             <BoardCard
                                 projectUID={projectUID}
                                 boardProject={boardProjectProp ?? boardDetails?.project}
+                                boardMembers={boardMembersProp}
                                 cardUID={cardUID}
                                 currentUser={currentUser}
                                 viewportRef={viewportRef}

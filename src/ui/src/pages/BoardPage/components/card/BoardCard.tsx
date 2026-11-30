@@ -55,7 +55,7 @@ import { usePageHeader } from "@/core/providers/PageHeaderProvider";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import { useSocket } from "@/core/providers/SocketProvider";
 import BoardCardLabelList from "@/pages/BoardPage/components/card/label/BoardCardLabelList";
-import { AuthUser, Project, ProjectCard, ProjectCardAttachment, ProjectChecklist } from "@/core/models";
+import { AuthUser, Project, ProjectCard, ProjectCardAttachment, ProjectChecklist, User } from "@/core/models";
 import useCardDeletedHandlers from "@/controllers/socket/card/useCardDeletedHandlers";
 import { SocketEvents } from "@langboard/core/constants";
 import { EHttpStatus, ESocketTopic } from "@langboard/core/enums";
@@ -104,6 +104,7 @@ function saveCommentPanelWidth(width: number): void {
 export interface IBoardCardProps {
     projectUID: string;
     boardProject?: Project.TModel;
+    boardMembers?: User.TModel[];
     cardUID: string;
     currentUser: AuthUser.TModel;
     viewportRef: React.RefObject<HTMLDivElement | null>;
@@ -118,6 +119,7 @@ const BoardCard = memo(
     ({
         projectUID,
         boardProject,
+        boardMembers,
         cardUID,
         currentUser,
         viewportRef,
@@ -304,6 +306,7 @@ const BoardCard = memo(
                         key={identity}
                         projectUID={projectUID}
                         boardProject={boardProject}
+                        boardMembers={boardMembers}
                         card={cardData.card}
                         currentUser={currentUser}
                         viewportRef={viewportRef}
