@@ -88,44 +88,6 @@ services:
       - default
       - langboard_network
 
-  web:
-    image: langboard-ui-development:canary
-    environment:
-      UI_CANARY_DEV: "true"
-      NODE_OPTIONS: --max-old-space-size=1536
-      PROJECT_NAME: Langboard
-      PROJECT_SHORT_NAME: LB
-      API_URL: https://api-canary-langboard.yamon.io
-      PUBLIC_UI_URL: https://langboard-canary.yamon.io
-      SOCKET_URL: https://ws-langboard.yamon.io
-    networks:
-      - default
-      - langboard_network
-      - dokploy_network
-    expose:
-      - "8080"
-    labels:
-      traefik.enable: "true"
-      traefik.docker.network: dokploy-network
-      traefik.http.routers.langboard-canary-ui-web.rule: Host(`langboard-canary.yamon.io`)
-      traefik.http.routers.langboard-canary-ui-web.entrypoints: web
-      traefik.http.routers.langboard-canary-ui-web.middlewares: redirect-to-https@file
-      traefik.http.routers.langboard-canary-ui-websecure.rule: Host(`langboard-canary.yamon.io`)
-      traefik.http.routers.langboard-canary-ui-websecure.entrypoints: websecure
-      traefik.http.routers.langboard-canary-ui-websecure.tls: "true"
-      traefik.http.routers.langboard-canary-ui-websecure.tls.certresolver: letsencrypt
-      traefik.http.services.langboard-canary-ui.loadbalancer.server.port: "8080"
-    restart: unless-stopped
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    healthcheck:
-      test: [CMD-SHELL, "wget -q -O /dev/null http://127.0.0.1:8080/index.html"]
-      interval: 5s
-      timeout: 5s
-      retries: 12
-
 
 networks:
   langboard_network:

@@ -29,7 +29,3 @@ def test_python_canary_uses_retained_openbao_network_for_all_python_services():
     assert compose["services"]["api"]["environment"]["BROKER_KEY_PREFIX"] == "langboard_canary_broker:"
     assert compose["services"]["worker"]["env_file"] == compose["services"]["api"]["env_file"]
     assert compose["services"]["graph"]["env_file"] == compose["services"]["api"]["env_file"]
-    web = compose["services"]["web"]
-    assert web["environment"]["API_URL"] == "https://api-canary-langboard.yamon.io"
-    assert web["environment"]["PUBLIC_UI_URL"] == "https://langboard-canary.yamon.io"
-    assert web["labels"]["traefik.http.services.langboard-canary-ui.loadbalancer.server.port"] == "8080"
