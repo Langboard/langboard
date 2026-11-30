@@ -22,6 +22,7 @@ const BoardCardMemberList = memo(() => {
     const { projectUID, card, currentUser, canEditCard, isCardEditing } = useBoardCard();
     const { project, hasRoleAction: hasBoardRoleAction } = useBoard();
     const boardDirectory = typeof project.useForeignFieldArray === "function" ? project.useForeignFieldArray("all_members") : [];
+    const fieldBoardMembers = typeof project.useField === "function" ? (project.useField("all_members") as User.TModel[] | undefined) ?? [] : [];
     const directBoardMembers = Array.isArray(project.all_members) ? project.all_members : [];
     const directProjectMembers = Array.isArray((project as any).project_members) ? (project as any).project_members : [];
     const [t] = useTranslation();
@@ -118,6 +119,7 @@ const BoardCardMemberList = memo(() => {
         const members = new Map<string, User.TModel>();
         for (const member of [
             ...boardDirectory,
+            ...fieldBoardMembers,
             ...directBoardMembers,
             ...directProjectMembers,
             ...detailMembers,
@@ -156,6 +158,7 @@ const BoardCardMemberList = memo(() => {
         const members = new Map<string, User.TModel>();
         for (const member of [
             ...boardDirectory,
+            ...fieldBoardMembers,
             ...directBoardMembers,
             ...directProjectMembers,
             ...assignedMembers,
@@ -167,7 +170,7 @@ const BoardCardMemberList = memo(() => {
             members.set(normalized.uid, normalized);
         }
         return [...members.values()];
-    }, [assignedMembers, boardDirectory, directBoardMembers, directProjectMembers, memberCandidates, validProjectMembers]);
+    }, [assignedMembers, boardDirectory, fieldBoardMembers, directBoardMembers, directProjectMembers, memberCandidates, validProjectMembers]);
     const activeWorkerMembers = useMemo(
         () => validProjectMembers.filter((member) => workerByUID.has(member.uid)),
         [validProjectMembers, workerByUID]
