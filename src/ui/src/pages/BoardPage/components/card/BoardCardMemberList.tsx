@@ -39,11 +39,19 @@ const BoardCardMemberList = memo(() => {
     useEffect(() => {
         const controller = new AbortController();
         const url = Utils.String.format(Routing.API.BOARD.GET, { uid: projectUID });
-        api.get(url, { signal: controller.signal })
-            .then((response) => {
-                const members = User.Model.fromArray(response.data.project?.all_members ?? [], true);
-                setAssignedMembers(members);
-                setMemberCandidates(members);
+        const assignedUsersUrl = `/board/${projectUID}/assigned-users`;
+        Promise.all([
+            api.get(url, { signal: controller.signal }),
+            api.get(assignedUsersUrl, { signal: controller.signal }),
+        ])
+            .then(([projectResponse, assignedUsersResponse]) => {
+                const members = User.Model.fromArray(projectResponse.data.project?.all_members ?? [], true);
+                const assignedUsers = User.Model.fromArray(assignedUsersResponse.data.users ?? [], true);
+                const mergedMembers = new Map(members.map((member) => [member.uid, member]));
+                assignedUsers.forEach((member) => mergedMembers.set(member.uid, member));
+                const candidates = [...mergedMembers.values()];
+                setAssignedMembers(candidates);
+                setMemberCandidates(candidates);
             })
             .catch(() => setAssignedMembers([]));
 
