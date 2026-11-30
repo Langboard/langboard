@@ -9,7 +9,7 @@ import { api } from "@/core/helpers/Api";
 import { Routing } from "@langboard/core/constants";
 import { Utils } from "@langboard/core/utils";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
-import { User } from "@/core/models";
+import { Project, User } from "@/core/models";
 import { ProjectRole } from "@/core/models/roles";
 import { useBoardCard } from "@/core/providers/BoardCardProvider";
 import { useBoard } from "@/core/providers/BoardProvider";
@@ -32,7 +32,8 @@ const BoardCardMemberList = memo(() => {
     const canEdit = canEditCard || hasBoardRoleAction(ProjectRole.EAction.CardUpdate);
     const projectMembers = card.useForeignFieldArray("project_members");
     const { data: boardDetails } = useGetProject({ uid: boardUID }, { interceptToast: true });
-    const fetchedBoardMembers = boardProject?.useForeignFieldArray("all_members") ?? boardDetails?.project?.useForeignFieldArray("all_members") ?? [];
+    const canonicalBoardProject = boardProject ?? Project.Model.getModel(boardUID);
+    const fetchedBoardMembers = canonicalBoardProject?.useForeignFieldArray("all_members") ?? boardDetails?.project?.useForeignFieldArray("all_members") ?? [];
     const { data: cardDetails } = useGetCardDetails({
         project_uid: boardUID,
         card_uid: card.uid,
