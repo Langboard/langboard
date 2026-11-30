@@ -24,6 +24,7 @@ const BoardCardMemberList = memo(() => {
     const { project, hasRoleAction: hasBoardRoleAction } = useBoard();
     const boardDirectory = typeof project.useForeignFieldArray === "function" ? project.useForeignFieldArray("all_members") : [];
     const directBoardMembers = Array.isArray(project.all_members) ? project.all_members : [];
+    const directProjectMembers = Array.isArray((project as any).project_members) ? (project as any).project_members : [];
     const [t] = useTranslation();
     const canEdit = canEditCard || hasBoardRoleAction(ProjectRole.EAction.CardUpdate);
     const projectMembers = card.useForeignFieldArray("project_members");
@@ -48,7 +49,10 @@ const BoardCardMemberList = memo(() => {
             .then(([projectResult, assignedUsersResult]) => {
                 const members =
                     projectResult.status === "fulfilled"
-                        ? User.Model.fromArray(projectResult.value.data.project?.all_members ?? [], true)
+                        ? User.Model.fromArray(
+                              projectResult.value.data.project?.all_members ?? projectResult.value.data.project?.project_members ?? [],
+                              true
+                          )
                         : [];
                 const assignedUsers =
                     assignedUsersResult.status === "fulfilled"
@@ -98,8 +102,9 @@ const BoardCardMemberList = memo(() => {
         for (const member of [
             ...boardDirectory,
             ...directBoardMembers,
+            ...directProjectMembers,
             ...detailMembers,
-            ...(projectData?.project?.all_members ?? []),
+            ...(projectData?.project?.all_members ?? projectData?.project?.project_members ?? []),
             ...assignedMembers,
             ...projectMembers,
         ]) {
@@ -108,7 +113,7 @@ const BoardCardMemberList = memo(() => {
             members.set(normalized.uid, normalized);
         }
         return [...members.values()];
-    }, [assignedMembers, boardDirectory, directBoardMembers, detailMembers, projectData?.project?.all_members, projectMembers]);
+    }, [assignedMembers, boardDirectory, directBoardMembers, directProjectMembers, detailMembers, projectData?.project?.all_members, projectData?.project?.project_members, projectMembers]);
     const cardMemberUIDs = card.useField("member_uids");
     const activeWorkers = card.useField("active_workers") ?? [];
     const visibility = card.useField("visibility");
