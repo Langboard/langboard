@@ -103,7 +103,9 @@ const BoardCardMemberList = memo(() => {
             ...assignedMembers,
             ...projectMembers,
         ]) {
-            members.set(member.uid, member);
+            if (!member?.uid) continue;
+            const normalized = member.MODEL_NAME === User.Model.MODEL_NAME ? member : User.Model.fromOne(member as any, false);
+            members.set(normalized.uid, normalized);
         }
         return [...members.values()];
     }, [assignedMembers, boardDirectory, directBoardMembers, detailMembers, projectData?.project?.all_members, projectMembers]);
