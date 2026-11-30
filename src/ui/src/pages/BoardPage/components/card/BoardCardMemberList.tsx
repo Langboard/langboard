@@ -4,6 +4,7 @@ import Button from "@/components/base/Button";
 import useAddCardAssignedUser from "@/controllers/api/card/useAddCardAssignedUser";
 import useUpdateCardAssignedUsers from "@/controllers/api/card/useUpdateCardAssignedUsers";
 import useGetCardDetails from "@/controllers/api/card/useGetCardDetails";
+import useGetProject from "@/controllers/api/board/useGetProject";
 import { api } from "@/core/helpers/Api";
 import { Routing } from "@langboard/core/constants";
 import { Utils } from "@langboard/core/utils";
@@ -29,6 +30,8 @@ const BoardCardMemberList = memo(() => {
     const [t] = useTranslation();
     const canEdit = canEditCard || hasBoardRoleAction(ProjectRole.EAction.CardUpdate);
     const projectMembers = card.useForeignFieldArray("project_members");
+    const { data: boardDetails } = useGetProject({ uid: projectUID }, { interceptToast: true });
+    const fetchedBoardMembers = boardDetails?.project?.useForeignFieldArray("all_members") ?? [];
     const { data: cardDetails } = useGetCardDetails({
         project_uid: projectUID,
         card_uid: card.uid,
@@ -119,6 +122,7 @@ const BoardCardMemberList = memo(() => {
         const members = new Map<string, User.TModel>();
         for (const member of [
             ...boardMembersFromContext,
+            ...fetchedBoardMembers,
             ...boardDirectory,
             ...fieldBoardMembers,
             ...directBoardMembers,
@@ -133,7 +137,7 @@ const BoardCardMemberList = memo(() => {
             members.set(normalized.uid, normalized);
         }
         return [...members.values()];
-    }, [assignedMembers, boardMembersFromContext, boardDirectory, fieldBoardMembers, directBoardMembers, directProjectMembers, detailMembers, directDetailMembers, projectMembers]);
+    }, [assignedMembers, boardMembersFromContext, fetchedBoardMembers, boardDirectory, fieldBoardMembers, directBoardMembers, directProjectMembers, detailMembers, directDetailMembers, projectMembers]);
     const cardMemberUIDs = card.useField("member_uids");
     const activeWorkers = card.useField("active_workers") ?? [];
     const visibility = card.useField("visibility");
@@ -175,6 +179,7 @@ const BoardCardMemberList = memo(() => {
         const members = new Map<string, User.TModel>();
         for (const member of [
             ...boardMembersFromContext,
+            ...fetchedBoardMembers,
             ...boardDirectory,
             ...fieldBoardMembers,
             ...directBoardMembers,
@@ -188,7 +193,7 @@ const BoardCardMemberList = memo(() => {
             members.set(normalized.uid, normalized);
         }
         return [...members.values()];
-    }, [assignedMembers, boardMembersFromContext, boardDirectory, fieldBoardMembers, directBoardMembers, directProjectMembers, memberCandidates, validProjectMembers]);
+    }, [assignedMembers, boardMembersFromContext, fetchedBoardMembers, boardDirectory, fieldBoardMembers, directBoardMembers, directProjectMembers, memberCandidates, validProjectMembers]);
     const activeWorkerMembers = useMemo(
         () => validProjectMembers.filter((member) => workerByUID.has(member.uid)),
         [validProjectMembers, workerByUID]
