@@ -22,6 +22,8 @@ services:
       target: development
     expose:
       - "5381"
+    ports:
+      - "5381:5381"
     labels:
       traefik.enable: "true"
       traefik.docker.network: dokploy-network
