@@ -12,8 +12,8 @@ services:
       args:
         UI_NODE_IMAGE: public.ecr.aws/docker/library/node:22@sha256:0e5f906573693feaa1e21057ebdcfdb5bd5021f050b2dc7c9deceb629c7da2a8
         UI_BUILD_MINIFY: "false"
-        API_URL: https://api-canary-langboard.yamon.io
-        PUBLIC_UI_URL: https://langboard-canary.yamon.io
+        API_URL: https://api-langboard.yamon.io
+        PUBLIC_UI_URL: https://langboard.yamon.io
         SOCKET_URL: https://ws-langboard.yamon.io
     user: 1000:1000
     mem_limit: 3g
@@ -23,8 +23,8 @@ services:
       NODE_OPTIONS: --max-old-space-size=1536
       PROJECT_NAME: Langboard
       PROJECT_SHORT_NAME: LB
-      API_URL: https://api-canary-langboard.yamon.io
-      PUBLIC_UI_URL: https://langboard-canary.yamon.io
+      API_URL: https://api-langboard.yamon.io
+      PUBLIC_UI_URL: https://langboard.yamon.io
       SOCKET_URL: https://ws-langboard.yamon.io
     develop:
       watch:
@@ -47,24 +47,10 @@ services:
       - no-new-privileges:true
     expose:
       - '8080'
-    labels:
-      traefik.enable: "true"
-      traefik.docker.network: dokploy-network
-      traefik.http.routers.langboard-canary-ui-web.rule: Host(`langboard-canary.yamon.io`)
-      traefik.http.routers.langboard-canary-ui-web.entrypoints: web
-      traefik.http.routers.langboard-canary-ui-web.middlewares: redirect-to-https@file
-      traefik.http.routers.langboard-canary-ui-websecure.rule: Host(`langboard-canary.yamon.io`)
-      traefik.http.routers.langboard-canary-ui-websecure.entrypoints: websecure
-      traefik.http.routers.langboard-canary-ui-websecure.tls: "true"
-      traefik.http.routers.langboard-canary-ui-websecure.tls.certresolver: letsencrypt
-      traefik.http.services.langboard-canary-ui.loadbalancer.server.port: "8080"
     networks:
       legacy:
         aliases:
           - ui
-      dokploy:
-        aliases:
-          - langboard-canary-ui
     logging:
       driver: json-file
       options:
@@ -79,6 +65,3 @@ networks:
   legacy:
     external: true
     name: langboard_network
-  dokploy:
-    external: true
-    name: dokploy-network
