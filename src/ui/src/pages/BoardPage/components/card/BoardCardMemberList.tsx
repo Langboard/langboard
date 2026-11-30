@@ -57,7 +57,13 @@ const BoardCardMemberList = memo(() => {
                         : [];
                 const assignedUsers =
                     assignedUsersResult.status === "fulfilled"
-                        ? User.Model.fromArray(assignedUsersResult.value.data.users ?? [], true)
+                        ? User.Model.fromArray(
+                              assignedUsersResult.value.data.users ??
+                                  assignedUsersResult.value.data.all_members ??
+                                  assignedUsersResult.value.data.members ??
+                                  [],
+                              true
+                          )
                         : [];
                 const mergedMembers = new Map(members.map((member) => [member.uid, member]));
                 assignedUsers.forEach((member) => mergedMembers.set(member.uid, member));
@@ -81,7 +87,15 @@ const BoardCardMemberList = memo(() => {
             params: query ? { query } : undefined,
         })
             .then((response) => {
-                const fetchedMembers = User.Model.fromArray(response.data.users ?? [], true);
+                const fetchedMembers = User.Model.fromArray(
+                    response.data.users ??
+                        response.data.project?.all_members ??
+                        response.data.project?.project_members ??
+                        response.data.all_members ??
+                        response.data.members ??
+                        [],
+                    true
+                );
                 if (query) {
                     setMemberCandidates(fetchedMembers);
                     return;
