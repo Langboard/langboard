@@ -132,7 +132,7 @@ const BoardCardMemberList = memo(() => {
             members.set(normalized.uid, normalized);
         }
         return [...members.values()];
-    }, [assignedMembers, boardDirectory, directBoardMembers, directProjectMembers, detailMembers, directDetailMembers, projectMembers]);
+    }, [assignedMembers, boardDirectory, fieldBoardMembers, directBoardMembers, directProjectMembers, detailMembers, directDetailMembers, projectMembers]);
     const cardMemberUIDs = card.useField("member_uids");
     const activeWorkers = card.useField("active_workers") ?? [];
     const visibility = card.useField("visibility");
