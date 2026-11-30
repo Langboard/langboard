@@ -244,7 +244,7 @@ const BoardCardMemberList = memo(() => {
                 groups={groups}
                 filterGroupUser={(item: User.TModel) => validProjectMembers.some((member) => member.uid === item.uid)}
                 helperContent={
-                    memberPickerOpen && validProjectMembers.length > cardMembers.length ? (
+                    validProjectMembers.length > cardMembers.length ? (
                         <div className="flex flex-col gap-1 border-t border-base-300 pt-2" role="list" aria-label={t("card.Select members...")}>
                             {validProjectMembers
                                 .filter((member) => !cardMemberUIDs.includes(member.uid))
