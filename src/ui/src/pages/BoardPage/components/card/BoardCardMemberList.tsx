@@ -36,7 +36,7 @@ const BoardCardMemberList = memo(() => {
     const [assignedMembers, setAssignedMembers] = useState<User.TModel[]>([]);
     const [memberCandidates, setMemberCandidates] = useState<User.TModel[]>([]);
     useEffect(() => {
-        if (!memberPickerOpen) {
+        if (!memberPickerOpen || !query) {
             setAssignedMembers([]);
             return;
         }
