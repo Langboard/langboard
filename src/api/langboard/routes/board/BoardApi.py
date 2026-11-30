@@ -189,12 +189,17 @@ def get_project_automation(project_uid: str, service: DomainService = DomainServ
 )
 @RoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
 @AuthFilter.add()
-def get_project_assigned_users(project_uid: str, service: DomainService = DomainService.scope()) -> JsonResponse:
+def get_project_assigned_users(
+    project_uid: str,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
     project = service.project.get_by_id_like(project_uid)
     if not project:
         raise ApiException.NotFound_404(ApiErrorCode.NF2001)
 
-    users = service.project.get_api_assigned_user_list(project)
+    details = service.project.get_details(user, project, is_setting=False)
+    users = details[1].get("all_members", []) if details else []
 
     return JsonResponse(content={"users": users})
 
