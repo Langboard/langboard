@@ -36,7 +36,7 @@ import {
 interface IBoardCardPageProps {
     projectUID?: string;
     boardProject?: Project.TModel;
-    boardMembers?: User.TModel[];
+    boardMemberSnapshot?: User.TModel[];
     cardUID?: string;
     embedded?: bool;
     isExpanded?: bool;
@@ -53,7 +53,7 @@ const isWorkbenchInteraction = (target: EventTarget | null) =>
 const BoardCardPageComponent = ({
     projectUID: projectUIDProp,
     boardProject: boardProjectProp,
-    boardMembers: boardMembersProp,
+    boardMemberSnapshot: boardMemberSnapshotProp,
     cardUID: cardUIDProp,
     embedded = false,
     isExpanded: controlledIsExpanded,
@@ -461,7 +461,7 @@ const BoardCardPageComponent = ({
                             <BoardCard
                                 projectUID={projectUID}
                                 boardProject={boardProjectProp ?? boardDetails?.project}
-                                boardMembers={boardMembersProp}
+                                boardMemberSnapshot={boardMemberSnapshotProp}
                                 cardUID={cardUID}
                                 currentUser={currentUser}
                                 viewportRef={viewportRef}

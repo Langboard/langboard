@@ -1108,7 +1108,7 @@ function BoardProxyDisplay({ pageRoute, isFetching, isProjectLoading, project }:
                                                 key={pageRoute}
                                                 projectUID={project.uid}
                                                 boardProject={project}
-                                                boardMembers={project.useForeignFieldArray("all_members")}
+                                                boardMemberSnapshot={project.useForeignFieldArray("all_members")}
                                                 cardUID={pageRoute}
                                                 embedded
                                                 isExpanded={isCardExpanded}

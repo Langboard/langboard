@@ -15,7 +15,7 @@ const COMMENT_PANEL_MIN_SURFACE_WIDTH = 760;
 export interface IBoardCardContext {
     projectUID: string;
     boardProject?: Project.TModel;
-    boardMembers?: User.TModel[];
+    boardMemberSnapshot?: User.TModel[];
     card: ProjectCard.TModel;
     currentUser: AuthUser.TModel;
     viewportRef: React.RefObject<HTMLDivElement | null>;
@@ -39,7 +39,7 @@ export interface IBoardCardContext {
 interface IBoardCardProviderProps {
     projectUID: string;
     boardProject?: Project.TModel;
-    boardMembers?: User.TModel[];
+    boardMemberSnapshot?: User.TModel[];
     card: ProjectCard.TModel;
     currentUser: AuthUser.TModel;
     viewportRef: React.RefObject<HTMLDivElement | null>;
@@ -49,7 +49,7 @@ interface IBoardCardProviderProps {
 const initialContext = {
     projectUID: "",
     boardProject: undefined,
-    boardMembers: [],
+    boardMemberSnapshot: [],
     card: {} as ProjectCard.TModel,
     currentUser: {} as AuthUser.TModel,
     viewportRef: { current: null },
@@ -94,7 +94,7 @@ const initialPanelContext = {
 
 const BoardCardPanelContext = createContext<IBoardCardPanelContext>(initialPanelContext);
 
-export const BoardCardProvider = ({ projectUID, boardProject, boardMembers, card, currentUser, viewportRef, children }: IBoardCardProviderProps): React.ReactNode => {
+export const BoardCardProvider = ({ projectUID, boardProject, boardMemberSnapshot, card, currentUser, viewportRef, children }: IBoardCardProviderProps): React.ReactNode => {
     const socket = useSocket();
     const replyRef = useRef<(target: TUserLikeModel) => void>(() => {});
     const anchoredCommentRef = useRef<(anchor: ICardCommentAnchor) => void>(() => {});
@@ -174,7 +174,7 @@ export const BoardCardProvider = ({ projectUID, boardProject, boardMembers, card
         () => ({
             projectUID,
             boardProject,
-            boardMembers,
+            boardMemberSnapshot,
             card,
             currentUser,
             viewportRef,
@@ -195,7 +195,7 @@ export const BoardCardProvider = ({ projectUID, boardProject, boardMembers, card
         [
             projectUID,
             boardProject,
-            boardMembers,
+            boardMemberSnapshot,
             card,
             currentUser,
             viewportRef,

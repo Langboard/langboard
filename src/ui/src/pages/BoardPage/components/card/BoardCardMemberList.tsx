@@ -5,6 +5,7 @@ import useAddCardAssignedUser from "@/controllers/api/card/useAddCardAssignedUse
 import useUpdateCardAssignedUsers from "@/controllers/api/card/useUpdateCardAssignedUsers";
 import useGetCardDetails from "@/controllers/api/card/useGetCardDetails";
 import useGetProject from "@/controllers/api/board/useGetProject";
+import useGetProjectDetails from "@/controllers/api/board/useGetProjectDetails";
 import { api } from "@/core/helpers/Api";
 import { Routing } from "@langboard/core/constants";
 import { Utils } from "@langboard/core/utils";
@@ -20,9 +21,9 @@ import { UserAvatarList } from "@/components/UserAvatarList";
 import BoardActiveWorkerAvatar from "@/pages/BoardPage/components/board/BoardActiveWorkerAvatar";
 
 const BoardCardMemberList = memo(() => {
-    const { projectUID, boardProject, boardMembers, card, currentUser, canEditCard, isCardEditing } = useBoardCard();
+    const { projectUID, boardProject, boardMemberSnapshot, card, currentUser, canEditCard, isCardEditing } = useBoardCard();
     const boardUID = card.project_uid || projectUID;
-    const { project, members: boardMembersFromContext, hasRoleAction: hasBoardRoleAction } = useBoard();
+    const { project, members: boardMemberSnapshotFromContext, hasRoleAction: hasBoardRoleAction } = useBoard();
     const [memberPickerOpen, setMemberPickerOpen] = useState(false);
     const boardDirectory = typeof project.useForeignFieldArray === "function" ? project.useForeignFieldArray("all_members", [memberPickerOpen]) : [];
     const fieldBoardMembers = typeof project.useField === "function" ? (project.useField("all_members") as User.TModel[] | undefined) ?? [] : [];
@@ -32,14 +33,17 @@ const BoardCardMemberList = memo(() => {
     const canEdit = canEditCard || hasBoardRoleAction(ProjectRole.EAction.CardUpdate);
     const projectMembers = card.useForeignFieldArray("project_members");
     const { data: boardDetails } = useGetProject({ uid: boardUID }, { interceptToast: true });
+    const { data: boardSnapshot } = useGetProjectDetails({ uid: boardUID, includeCards: false }, { interceptToast: true });
     const storedBoardProject = Project.Model.useModel(boardUID, [boardUID]);
     const canonicalBoardProject = boardProject ?? storedBoardProject ?? Project.Model.getModel(boardUID);
     const fetchedBoardMembers = [
-        ...(boardMembers ?? []),
+        ...(boardMemberSnapshot ?? []),
         ...(canonicalBoardProject?.useForeignFieldArray("all_members") ?? []),
         ...(boardDetails?.project?.useForeignFieldArray("all_members") ?? []),
+        ...(boardSnapshot?.project?.useForeignFieldArray("all_members") ?? []),
         ...(Array.isArray(canonicalBoardProject?.all_members) ? canonicalBoardProject.all_members : []),
         ...(Array.isArray(boardDetails?.project?.all_members) ? boardDetails.project.all_members : []),
+        ...(Array.isArray(boardSnapshot?.project?.all_members) ? boardSnapshot.project.all_members : []),
     ];
     const { data: cardDetails } = useGetCardDetails({
         project_uid: boardUID,
@@ -124,10 +128,10 @@ const BoardCardMemberList = memo(() => {
     }, [memberPickerOpen, memberSearch, boardUID]);
     const detailMembers = cardDetails?.card?.useForeignFieldArray("project_members") ?? [];
     const directDetailMembers = Array.isArray((cardDetails?.card as any)?.project_members) ? (cardDetails?.card as any).project_members : [];
-    const boardMembers = useMemo(() => {
+    const boardMemberSnapshot = useMemo(() => {
         const members = new Map<string, User.TModel>();
         for (const member of [
-            ...boardMembersFromContext,
+            ...boardMemberSnapshotFromContext,
             ...fetchedBoardMembers,
             ...boardDirectory,
             ...fieldBoardMembers,
@@ -143,24 +147,24 @@ const BoardCardMemberList = memo(() => {
             members.set(normalized.uid, normalized);
         }
         return [...members.values()];
-    }, [assignedMembers, boardMembersFromContext, fetchedBoardMembers, boardDirectory, fieldBoardMembers, directBoardMembers, directProjectMembers, detailMembers, directDetailMembers, projectMembers]);
+    }, [assignedMembers, boardMemberSnapshotFromContext, fetchedBoardMembers, boardDirectory, fieldBoardMembers, directBoardMembers, directProjectMembers, detailMembers, directDetailMembers, projectMembers]);
     const cardMemberUIDs = card.useField("member_uids");
     const activeWorkers = card.useField("active_workers") ?? [];
     const visibility = card.useField("visibility");
     const workerByUID = useMemo(() => new Map(activeWorkers.map((worker) => [worker.user_uid, worker])), [activeWorkers]);
     const validProjectMembers = useMemo(() => {
-        const members = new Map(boardMembers.map((member) => [member.uid, member]));
+        const members = new Map(boardMemberSnapshot.map((member) => [member.uid, member]));
         memberCandidates.forEach((member) => members.set(member.uid, member));
         return [...members.values()];
-    }, [boardMembers, memberCandidates]);
+    }, [boardMemberSnapshot, memberCandidates]);
     useEffect(() => {
-        if (!memberPickerOpen || boardMembers.length === 0) return;
+        if (!memberPickerOpen || boardMemberSnapshot.length === 0) return;
         setMemberCandidates((currentMembers) => {
             const members = new Map(currentMembers.map((member) => [member.uid, member]));
-            boardMembers.forEach((member) => members.set(member.uid, member));
+            boardMemberSnapshot.forEach((member) => members.set(member.uid, member));
             return [...members.values()];
         });
-    }, [boardMembers, memberPickerOpen]);
+    }, [boardMemberSnapshot, memberPickerOpen]);
     useEffect(() => {
         if (!memberPickerOpen) return;
         const syncBoardMembers = () => {
@@ -184,7 +188,7 @@ const BoardCardMemberList = memo(() => {
     const helperMembers = useMemo(() => {
         const members = new Map<string, User.TModel>();
         for (const member of [
-            ...boardMembersFromContext,
+            ...boardMemberSnapshotFromContext,
             ...fetchedBoardMembers,
             ...boardDirectory,
             ...fieldBoardMembers,
@@ -199,7 +203,7 @@ const BoardCardMemberList = memo(() => {
             members.set(normalized.uid, normalized);
         }
         return [...members.values()];
-    }, [assignedMembers, boardMembersFromContext, fetchedBoardMembers, boardDirectory, fieldBoardMembers, directBoardMembers, directProjectMembers, memberCandidates, validProjectMembers]);
+    }, [assignedMembers, boardMemberSnapshotFromContext, fetchedBoardMembers, boardDirectory, fieldBoardMembers, directBoardMembers, directProjectMembers, memberCandidates, validProjectMembers]);
     const activeWorkerMembers = useMemo(
         () => validProjectMembers.filter((member) => workerByUID.has(member.uid)),
         [validProjectMembers, workerByUID]
