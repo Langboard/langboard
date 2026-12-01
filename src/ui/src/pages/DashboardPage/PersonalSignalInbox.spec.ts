@@ -60,7 +60,7 @@ for (const action of ["Turn off subscription", "Remove destination"]) {
         const subscription = page.getByRole("combobox", { name: "Subscription" });
         const deadline = page.getByRole("checkbox", { name: "Receive deadline notices for this board" });
         await destination.selectOption("room");
-        await subscription.selectOption("subscription");
+        await expect(subscription).toHaveValue("subscription");
         await expect(deadline).toBeChecked();
         await page.getByRole("button", { name: action, exact: true }).click();
         await page.getByRole("button", { name: "Confirm", exact: true }).click();
@@ -83,9 +83,9 @@ for (const mode of ["personal", "shared"]) {
         await page.getByRole("combobox", { name: "App", exact: true }).selectOption("example");
         await page.getByRole("combobox", { name: "Personal connection" }).selectOption("connection");
         await page.getByRole("combobox", { name: "Destination", exact: true }).selectOption("room");
+        await expect(page.getByRole("combobox", { name: "Subscription" })).toHaveValue("subscription");
+        await expect(page.getByRole("checkbox", { name: "Receive deadline notices for this board" })).toBeChecked({ checked: mode === "shared" });
         const summary = page.getByRole("checkbox", { name: /Summarize.*for this subscription/ });
-        if (mode === "shared") await expect(summary).toHaveCount(0);
-        await page.getByRole("combobox", { name: "Subscription" }).selectOption("subscription");
         const initiallyEnabled = mode === "personal";
         await expect(summary).toBeChecked({ checked: initiallyEnabled });
         await summary.setChecked(!initiallyEnabled);
@@ -101,10 +101,20 @@ for (const mode of ["personal", "shared"]) {
         await expect(summary).toBeChecked({ checked: !initiallyEnabled });
         const writes = await page.evaluate(() => (window as unknown as { inboxScopeWrites: unknown[] }).inboxScopeWrites);
         const topic = mode === "personal" ? "card_activity" : "card_deadline";
-        const projectUIDs = mode === "personal" ? [] : ["board2"];
+        const projectUIDs = ["board2"];
         expect(writes).toEqual([
-            { expected_generation: 1, event_kinds: ["test", topic, ...(initiallyEnabled ? ["missed_summary"] : [])], project_uids: projectUIDs, ...(mode === "personal" ? { reminder_project_uids: [] } : {}) },
-            { expected_generation: 1, event_kinds: ["test", topic, ...(!initiallyEnabled ? ["missed_summary"] : [])], project_uids: projectUIDs, ...(mode === "personal" ? { reminder_project_uids: [] } : {}) },
+            {
+                expected_generation: 1,
+                event_kinds: ["test", topic, ...(initiallyEnabled ? ["missed_summary"] : [])],
+                project_uids: projectUIDs,
+                ...(mode === "personal" ? { reminder_project_uids: [] } : {}),
+            },
+            {
+                expected_generation: 1,
+                event_kinds: ["test", topic, ...(!initiallyEnabled ? ["missed_summary"] : [])],
+                project_uids: projectUIDs,
+                ...(mode === "personal" ? { reminder_project_uids: [] } : {}),
+            },
         ]);
     });
 }
@@ -120,8 +130,65 @@ const chooseTest = async (page: import("@playwright/test").Page, query = "") => 
     await page.getByRole("combobox", { name: "App", exact: true }).selectOption("example");
     await page.getByRole("combobox", { name: "Personal connection" }).selectOption("connection");
     await page.getByRole("combobox", { name: "Destination", exact: true }).selectOption("room");
-    await page.getByRole("combobox", { name: "Subscription", exact: true }).selectOption("subscription");
 };
+const inboxWrites = (page: import("@playwright/test").Page) =>
+    page.evaluate(() => (window as unknown as { inboxCalls: { method: string }[] }).inboxCalls.filter((call) => call.method !== "get"));
+
+test("opening a destination restores its only enabled subscription and keeps an explicit new choice", async ({ page }) => {
+    await chooseTest(page, "&savedConsent");
+    const subscription = page.getByRole("combobox", { name: "Subscription", exact: true });
+    const deadline = page.getByRole("checkbox", { name: "Receive deadline notices for this board" });
+    const reminders = page.getByRole("checkbox", { name: /Receive card reminders/ });
+    const privateDeadline = page.getByRole("checkbox", { name: /Send my private card deadlines/ });
+    const summary = page.getByRole("checkbox", { name: /Summarize notifications/ });
+    await expect(subscription).toHaveValue("subscription");
+    await expect(subscription.getByRole("option")).toHaveCount(2);
+    await expect(deadline).toBeChecked();
+    await expect(reminders).toBeChecked();
+    await expect(privateDeadline).toBeChecked();
+    await expect(summary).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: /I confirm this personal destination/ })).not.toBeChecked();
+    await expect(page.getByRole("button", { name: "Send TEST notification", exact: true })).toBeDisabled();
+
+    await subscription.selectOption("");
+    await page.getByRole("button", { name: "Refresh settings", exact: true }).click();
+    await expect(subscription).toHaveValue("");
+    await expect(deadline).not.toBeChecked();
+    await expect(reminders).not.toBeChecked();
+    await expect(privateDeadline).toHaveCount(0);
+    await expect(summary).not.toBeChecked();
+    await expect(page.getByRole("region", { name: "Personal TEST notification" })).toHaveCount(0);
+    expect(await inboxWrites(page)).toEqual([]);
+});
+
+test("partial and ambiguous subscription lists require a choice", async ({ page }) => {
+    await chooseTest(page, "&savedConsent&subscriptionPages");
+    const subscription = page.getByRole("combobox", { name: "Subscription", exact: true });
+    const destination = page.getByRole("combobox", { name: "Destination", exact: true });
+    const reminders = page.getByRole("checkbox", { name: /Receive card reminders/ });
+    await expect(subscription.getByRole("option")).toHaveCount(2);
+    await expect(subscription).toHaveValue("");
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await expect(subscription.getByRole("option")).toHaveCount(3);
+    await destination.selectOption("");
+    await destination.selectOption("room");
+    await expect(subscription).toHaveValue("");
+    await expect(reminders).not.toBeChecked();
+    await subscription.selectOption("subscription");
+    await expect(reminders).toBeChecked();
+    await subscription.selectOption("another");
+    await expect(reminders).not.toBeChecked();
+    expect(await inboxWrites(page)).toEqual([]);
+});
+
+test("a reapproved destination does not restore consent from its revoked revision", async ({ page }) => {
+    await chooseTest(page, "&savedConsent&reactivated");
+    await expect(page.getByRole("combobox", { name: "Subscription", exact: true })).toHaveValue("");
+    await expect(page.getByRole("checkbox", { name: /Receive card reminders/ })).not.toBeChecked();
+    await expect(page.getByRole("region", { name: "Personal TEST notification" })).toHaveCount(0);
+    expect(await inboxWrites(page)).toEqual([]);
+});
+
 const fillTest = async (page: import("@playwright/test").Page) => {
     await page.getByRole("textbox", { name: "Test title (120 characters maximum)" }).fill("Synthetic title");
     await page.getByRole("textbox", { name: "Test body (2000 characters maximum)" }).fill("Synthetic body");
