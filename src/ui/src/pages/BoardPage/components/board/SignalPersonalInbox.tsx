@@ -38,6 +38,7 @@ type Subscription = {
     scope: Mode;
     subscription_uid: string;
     destination_uid: string;
+    destination_revision: number;
     state: string;
     generation: number;
     event_kinds: string[];
@@ -70,7 +71,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
     const [destinations, setDestinations] = useState<Destination[]>([]);
     const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
     const [destCursor, setDestCursor] = useState<string | null>(null);
-    const [subCursor, setSubCursor] = useState<string | null>(null);
+    const [subCursor, setSubCursor] = useState<string | null>();
     const [destination, setDestination] = useState("");
     const [subscription, setSubscription] = useState("");
     const [deadline, setDeadline] = useState(false);
@@ -197,7 +198,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
         setDestinations([]);
         setSubscriptions([]);
         setDestCursor(null);
-        setSubCursor(null);
+        setSubCursor(undefined);
         setDestination("");
         setSubscription("");
         setRecoverySummary(undefined);
@@ -245,6 +246,12 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
         ]);
         return { meta, auth, dest, subs };
     };
+    const updateSettingsPages = (dest: Page<Destination>, subs: Page<Subscription>) => {
+        setDestinations(dest.items);
+        setDestCursor(dest.next_cursor);
+        setSubscriptions(subs.items);
+        setSubCursor(subs.next_cursor);
+    };
     const refresh = (uid = connection) =>
         run(async (signal, current) => {
             const pending = pendingLookup.current;
@@ -256,10 +263,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
             if (!alive(signal, current)) return;
             setOnboarding(data.meta);
             setCustody(data.auth);
-            setDestinations(data.dest.items);
-            setSubscriptions(data.subs.items);
-            setDestCursor(data.dest.next_cursor);
-            setSubCursor(data.subs.next_cursor);
+            updateSettingsPages(data.dest, data.subs);
             setRecoverySummary(undefined);
             setUncertain(false);
         });
@@ -271,7 +275,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
         setDestinations([]);
         setSubscriptions([]);
         setDestCursor(null);
-        setSubCursor(null);
+        setSubCursor(undefined);
         setDestination("");
         setSubscription("");
         setRecoverySummary(undefined);
@@ -526,8 +530,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
             ]);
             if (alive(signal, current)) {
                 setChallenge(checked);
-                setDestinations(data.dest.items);
-                setSubscriptions(data.subs.items);
+                updateSettingsPages(data.dest, data.subs);
                 setConfirmProof(false);
                 if (
                     result &&
@@ -540,9 +543,30 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                     setUncertain(false);
             }
         });
+    const subscriptionsForDestination = (uid: string) =>
+        subscriptions.filter((item) => item.destination_uid === uid && item.state === "enabled" && item.scope === mode);
+    const availableSubscriptions = subscriptionsForDestination(destination);
+    const selectedSubscription = availableSubscriptions.find((item) => item.subscription_uid === subscription);
+    const chooseSubscription = (selected?: Subscription) => {
+        setSubscription(selected?.subscription_uid ?? "");
+        setRecoverySummary(undefined);
+        setDeadline(!!selected?.event_kinds.includes("card_deadline") && selected.project_uids.includes(projectUID));
+        setReminders(mode === "personal" && !!selected?.reminder_project_uids?.includes(projectUID));
+        setPrivateDeadline(mode === "personal" && !!selected?.private_deadline_project_uids?.includes(projectUID));
+        setConfirmRevoke(null);
+    };
+    const chooseDestination = (uid: string) => {
+        setDestination(uid);
+        const dest = destinations.find((item) => item.destination_uid === uid);
+        // An enabled row can survive revocation and belong to an earlier approval of this destination.
+        const options = subscriptionsForDestination(uid).filter((item) => dest && item.destination_revision === dest.revision);
+        chooseSubscription(subCursor === null && options.length === 1 ? options[0] : undefined);
+    };
     const configure = async (selected: Subscription, includeDeadline: boolean, signal: AbortSignal) => {
+        const hasDeadlines = selected.event_kinds.includes("card_deadline");
         const projects = selected.project_uids.filter((uid) => uid !== projectUID);
-        if (includeDeadline) projects.push(projectUID);
+        // Personal activity can already be limited to this board without any deadline consent.
+        if (includeDeadline || (mode === "personal" && !hasDeadlines && selected.project_uids.includes(projectUID))) projects.push(projectUID);
         const reminderProjects = (selected.reminder_project_uids ?? []).filter((uid) => uid !== projectUID);
         if (mode === "personal" && reminders) reminderProjects.push(projectUID);
         const privateProjects = (selected.private_deadline_project_uids ?? []).filter((uid) => uid !== projectUID);
@@ -553,7 +577,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                 : Array.from(new Set([...selected.event_kinds, "test", "card_activity"])).filter(
                       (kind) => kind !== "card_deadline" && kind !== "card_reminder" && kind !== "missed_summary"
                   );
-        if (includeDeadline || (selected.event_kinds.includes("card_deadline") && projects.length > 0)) kinds.push("card_deadline");
+        if (includeDeadline || (hasDeadlines && projects.length > 0)) kinds.push("card_deadline");
         if (mode === "personal" && reminderProjects.length) kinds.push("card_reminder");
         if ((mode === "personal" || kinds.includes("card_deadline")) && (recoverySummary ?? selected.event_kinds.includes("missed_summary"))) {
             kinds.push("missed_summary");
@@ -581,10 +605,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                 (item) => item.destination_uid === destination && item.state === "verified" && item.kind === mode
             );
             if (!selectedDestination) return;
-            let selected = subscriptions.find(
-                (item) =>
-                    item.subscription_uid === subscription && item.destination_uid === destination && item.state === "enabled" && item.scope === mode
-            );
+            let selected = selectedSubscription;
             if (subscription && !selected) return;
             if (mode === "shared" && !deadline && (!selected || !selected.project_uids.some((uid) => uid !== projectUID))) return;
             setUncertain(true);
@@ -613,6 +634,8 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                     if (alive(signal, current)) {
                         pendingLookup.current = null;
                         setSubscriptions(reconciled.items);
+                        // A request-ID lookup covers only that creation attempt.
+                        setSubCursor(undefined);
                     }
                     return;
                 }
@@ -640,8 +663,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
             }
             const data = await readSettings(connection, signal);
             if (alive(signal, current)) {
-                setDestinations(data.dest.items);
-                setSubscriptions(data.subs.items);
+                updateSettingsPages(data.dest, data.subs);
                 setSubscription(selected.subscription_uid);
                 if (
                     result &&
@@ -686,8 +708,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
             } else return;
             const data = await readSettings(connection, signal);
             if (alive(signal, current)) {
-                setDestinations(data.dest.items);
-                setSubscriptions(data.subs.items);
+                updateSettingsPages(data.dest, data.subs);
                 if (
                     result &&
                     (kind === "destination"
@@ -715,7 +736,6 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                 }
             }
         });
-    const selectedSubscription = subscriptions.find((item) => item.subscription_uid === subscription);
     const availableApps = (catalog.data ?? []).filter(
         (item) => item.capabilities.includes("events.receive") && item.is_available !== false && item.app_revision
     );
@@ -941,15 +961,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                             value={destination}
                             disabled={busy}
-                            onChange={(event) => {
-                                setDestination(event.target.value);
-                                setSubscription("");
-                                setRecoverySummary(undefined);
-                                setDeadline(false);
-                                setReminders(false);
-                                setPrivateDeadline(false);
-                                setConfirmRevoke(null);
-                            }}
+                            onChange={(event) => chooseDestination(event.target.value)}
                         >
                             <option value="">{text("chooseDestination")}</option>
                             {destinations
@@ -974,28 +986,16 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                                     value={subscription}
                                     disabled={busy}
-                                    onChange={(event) => {
-                                        const uid = event.target.value;
-                                        setSubscription(uid);
-                                        setRecoverySummary(undefined);
-                                        const selected = subscriptions.find((item) => item.subscription_uid === uid && item.scope === mode);
-                                        setDeadline(
-                                            !!selected?.project_uids.includes(projectUID) &&
-                                                (mode === "personal" || selected.event_kinds.includes("card_deadline"))
-                                        );
-                                        setReminders(mode === "personal" && !!selected?.reminder_project_uids?.includes(projectUID));
-                                        setPrivateDeadline(mode === "personal" && !!selected?.private_deadline_project_uids?.includes(projectUID));
-                                        setConfirmRevoke(null);
-                                    }}
+                                    onChange={(event) =>
+                                        chooseSubscription(availableSubscriptions.find((item) => item.subscription_uid === event.target.value))
+                                    }
                                 >
                                     <option value="">{text("newSubscription")}</option>
-                                    {subscriptions
-                                        .filter((item) => item.destination_uid === destination && item.state === "enabled" && item.scope === mode)
-                                        .map((item) => (
-                                            <option key={item.subscription_uid} value={item.subscription_uid}>
-                                                {item.subscription_uid}
-                                            </option>
-                                        ))}
+                                    {availableSubscriptions.map((item) => (
+                                        <option key={item.subscription_uid} value={item.subscription_uid}>
+                                            {item.subscription_uid}
+                                        </option>
+                                    ))}
                                 </select>
                             </label>
                             {subCursor && (

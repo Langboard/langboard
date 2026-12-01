@@ -20,11 +20,18 @@ const showSettings = params.has("revoke") || params.has("summary") || params.has
 const testWrites: { subscription_uid: string; request_id: string; expected_generation: number }[] = [];
 const testState = { recovered: false, denied: false, revokeConsent: false, refreshes: 0 };
 Object.assign(window, { inboxTestWrites: testWrites, inboxTestState: testState });
-const destination = { kind: mode, destination_uid: "room", revision: 1, state: "verified", display_name: "Example room" };
+const destination = {
+    kind: mode,
+    destination_uid: "room",
+    revision: params.has("reactivated") ? 3 : 1,
+    state: "verified",
+    display_name: "Example room",
+};
 const subscription = {
     scope: mode,
     subscription_uid: "subscription",
     destination_uid: "room",
+    destination_revision: 1,
     state: "enabled",
     generation: 1,
     event_kinds: params.has("noConsent")
@@ -32,7 +39,15 @@ const subscription = {
         : mode === "personal"
           ? ["test", "card_activity", "missed_summary"]
           : ["test", "card_deadline"],
-    project_uids: mode === "personal" ? [] : ["board2"],
+    project_uids: mode === "shared" || params.has("summary") ? ["board2"] : [],
+    ...(params.has("savedConsent")
+        ? {
+              event_kinds: ["test", "card_activity", "card_deadline", "card_reminder", "missed_summary"],
+              project_uids: ["board2"],
+              reminder_project_uids: ["board2"],
+              private_deadline_project_uids: ["board2"],
+          }
+        : {}),
 };
 const socket = { on: () => {}, off: () => {} };
 const signal = {
@@ -90,19 +105,39 @@ api.defaults.adapter = async (config) => {
                       last_handoff: { handoff_uid: "handoff", state: "delivered", custody_revision: 3 },
                   }
                 : {};
-        else if (url.endsWith("/notification-settings"))
-            data = {
-                items: [
-                    config.params.section === "destinations"
-                        ? destination
-                        : {
-                              ...subscription,
-                              ...(testState.revokeConsent ? { event_kinds: ["card_activity"], generation: 2 } : {}),
-                          },
-                ],
-                next_cursor: null,
-            };
-        else if (url.endsWith("/notification-subscriptions/subscription/test")) {
+        else if (url.endsWith("/notification-settings")) {
+            if (config.params.section === "destinations") data = { items: [destination], next_cursor: null };
+            else if (params.has("subscriptionPages") && config.params.after === "next-subscriptions") {
+                data = {
+                    items: [
+                        {
+                            ...subscription,
+                            subscription_uid: "another",
+                            event_kinds: ["test"],
+                            project_uids: [],
+                            reminder_project_uids: [],
+                            private_deadline_project_uids: [],
+                        },
+                    ],
+                    next_cursor: null,
+                };
+            } else {
+                const current = { ...subscription, ...(testState.revokeConsent ? { event_kinds: ["card_activity"], generation: 2 } : {}) };
+                data = {
+                    items: [
+                        current,
+                        ...(params.has("savedConsent")
+                            ? [
+                                  { ...current, subscription_uid: "revoked", state: "revoked" },
+                                  { ...current, subscription_uid: "elsewhere", destination_uid: "other-room" },
+                                  { ...current, subscription_uid: "other-scope", scope: "shared" },
+                              ]
+                            : []),
+                    ],
+                    next_cursor: params.has("subscriptionPages") ? "next-subscriptions" : null,
+                };
+            }
+        } else if (url.endsWith("/notification-subscriptions/subscription/test")) {
             const body = JSON.parse(config.data);
             testWrites.push({ subscription_uid: "subscription", request_id: body.request_id, expected_generation: body.expected_generation });
             if (params.has("slowTest")) await new Promise((resolve) => setTimeout(resolve, 450));
