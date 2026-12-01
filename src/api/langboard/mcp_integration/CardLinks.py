@@ -15,6 +15,11 @@ class LinkedCardBundleResponse(CardBundleResponse):
     @model_serializer(mode="wrap")
     def serialize_selected_payload(self, handler):
         payload = {key: value for key, value in handler(self).items() if value is not None}
+        if "card" in payload:
+            card = payload["card"]
+            for section in ("core", "workflow", "work_state"):
+                if section in card:
+                    card[section] = {key: value for key, value in card[section].items() if value is not None}
         if "continuation" in payload:
             payload["continuation"] = {
                 key: value for key, value in payload["continuation"].items() if value is not None
