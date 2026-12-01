@@ -8,7 +8,7 @@ from ...core.types import SafeDateTime, SnowflakeID
 from ...publishers import UserPublisher
 from ..models import Card, CardReminderOccurrence, CardReminderRule, User, UserNotification
 from ..models.UserNotification import NotificationType
-from .CardReminderPersistence import card_allows_reminders, reminder_utc
+from .CardReminderPersistence import reminder_utc
 
 
 SnoozeMinutes = Literal[10, 60, 1440]
@@ -108,7 +108,6 @@ def snooze_reminder(
     *,
     contexts,
     repository,
-    authorize_card=None,
     now: datetime | None = None,
 ) -> dict | None:
     now = now if now is not None else SafeDateTime.now()
@@ -123,36 +122,10 @@ def snooze_reminder(
         if notice is None:
             return None
         card = _lock_card_for_notice(db, notice)
-        if authorize_card is not None:
-            if card is not None:
-                if not authorize_card(card):
-                    # Archived/legacy cards may fail the direct active-card
-                    # resolver while the notification projection still
-                    # grants this recipient access. Recheck that same scoped
-                    # projection before denying the mutation.
-                    visible = repository.get_scoped_events(
-                        user, {notification_id}, contexts=contexts, include_snoozed=True,
-                    )
-                    if not visible:
-                        return None
-            else:
-                # Legacy rows can retain only an event reference after the
-                # card's rule/record shape changed. Reuse the notification
-                # repository's current card-scoped ACL before allowing the
-                # state change; never treat a missing card as authorization.
-                visible = repository.get_scoped_events(
-                    user, {notification_id}, contexts=contexts, include_snoozed=True,
-                )
-                if not visible:
-                    return None
-        elif card is None:
-            visible = repository.get_scoped_events(user, {notification_id}, contexts=contexts, include_snoozed=True)
-            if not visible:
-                return None
-        else:
-            visible = repository.get_scoped_events(user, {notification_id}, contexts=contexts, include_snoozed=True)
-            if not visible:
-                return None
+        if card is None or not repository.get_scoped_events(
+            user, {notification_id}, contexts=contexts, include_snoozed=True,
+        ):
+            return None
         notice = db.exec(
             SqlBuilder.select.table(UserNotification)
             .where(UserNotification.id == notification_id)

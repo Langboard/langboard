@@ -403,6 +403,11 @@ export default function NotificationCenterPage() {
                                                             ))}
                                                         </div>
                                                     </div>
+                                                    {snooze.isError && snooze.variables?.uid === snoozableReminderEventUID && (
+                                                        <p role="alert" className="px-3 pb-2 text-sm text-destructive">
+                                                            {t("notification.inbox.snoozeError")}
+                                                        </p>
+                                                    )}
                                                     {expanded === key && <NotificationActivity thread={thread} />}
                                                 </li>
                                             );

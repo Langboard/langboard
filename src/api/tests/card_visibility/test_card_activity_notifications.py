@@ -702,7 +702,6 @@ def test_reminder_snooze_is_recipient_scoped_and_preserves_occurrence(activity, 
     from langboard_shared.domain.models.ProjectRole import ProjectRoleAction
     from langboard_shared.domain.services import CardReminderSnooze
     from langboard_shared.domain.services.CardReminderPersistence import (
-        card_allows_reminders,
         create_rule,
         materialize_due_occurrence,
         reschedule_rule,
@@ -722,7 +721,6 @@ def test_reminder_snooze_is_recipient_scoped_and_preserves_occurrence(activity, 
 
     active = ProjectColumn(id=0, project_id=project.id, name="Active")
     monkeypatch.setattr(notifications, "_NotificationService__get_column_by_card", lambda _: active)
-    monkeypatch.setattr(CardReminderSnooze, "card_allows_reminders", lambda db, card: card_allows_reminders(db, card, active))
     monkeypatch.setattr(CardReminderSnooze.UserPublisher, "notification_mutated", lambda *_: None)
 
     now = SafeDateTime.now()
@@ -790,9 +788,20 @@ def test_reminder_snooze_is_recipient_scoped_and_preserves_occurrence(activity, 
     threads, _ = notifications.get_inbox_threads(owner, 20, None, True, channel=channel)
     assert [(row.event_id, row.snoozable_reminder_event_id) for row in threads] == [(comment.id, uid)]
 
+    assert reschedule_rule(rule.id, rule.revision, schedule, now, is_runnable=True, enabled=False)
     assert snooze(owner, 10, "third") == receipt
     threads, _ = notifications.get_inbox_threads(owner, 20, None, True, channel=channel)
     assert [(row.event_id, row.snoozable_reminder_event_id) for row in threads] == [(comment.id, None)]
-    assert reschedule_rule(rule.id, rule.revision, schedule, now, is_runnable=True, enabled=False)
+    assert CardReminderSnooze.wake_due_snoozes(cards, now + timedelta(minutes=10)) == 1
     assert CardReminderSnooze.wake_due_snoozes(cards, now + timedelta(minutes=10)) == 0
-    assert notifications.get_inbox_events(owner, {uid}, channel=channel)[0]["read_at"] is not None
+    assert notifications.get_inbox_events(owner, {uid}, channel=channel)[0]["read_at"] is None
+
+    with DbSession.atomic() as db:
+        current = db.exec(SqlBuilder.select.table(Card).where(Card.id == card.id)).first()
+        assert current is not None
+        current.visibility = "PRIVATE"
+        current.owner_user_id = owner.id
+        db.update(current)
+    assert notifications.snooze_card_reminder(
+        participant, peer.id, 10, "revoked-card", None, channel=channel,
+    ) is None
