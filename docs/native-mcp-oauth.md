@@ -10,6 +10,11 @@ allow the application's `mcp:access` scope; the scope string is an application
 contract, not a standardized MCP permission name. `openid`/`profile` describe
 identity claims, not permission to write a board.
 
+A public MCP client can request only `mcp:access`. Langboard adds `openid` to
+its upstream OIDC exchange to obtain the signed ID token used for user
+identification. The scopes issued to the MCP client on initial exchange and
+refresh are limited to those the client requested and the identity provider granted.
+
 Only a verified issuer/subject with an explicit existing identity link resolves
 to a Langboard user. Inactive and deleted users are denied on each request.
 OAuth scopes control access to the MCP surface. Existing domain role checks
