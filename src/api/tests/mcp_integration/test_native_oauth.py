@@ -160,6 +160,7 @@ def settings(**changes):
                 MCP_OAUTH_SIGNING_KEY="example-test-signing-key-32-bytes-long",
                 MCP_OAUTH_SCOPES="openid profile mcp:access",
                 MCP_OAUTH_PROMPT="",
+                MCP_OAUTH_CLIENT_REDIRECT_URIS="",
             ),
             **changes,
         }
@@ -180,6 +181,7 @@ async def test_native_storage_preserves_registration_and_encrypts_state(monkeypa
         id_token_signing_alg_values_supported=["RS256"],
     )
     monkeypatch.setattr(OAuth.OIDCProxy, "get_oidc_configuration", lambda *args, **kwargs: configuration)
+    monkeypatch.setattr(OAuth, "Env", settings(MCP_OAUTH_CLIENT_REDIRECT_URIS="https://client.example/callback"))
     first = OAuth.create_oauth_provider()
     client = OAuthClientInformationFull(
         client_id="persistence-test-client",
@@ -187,6 +189,8 @@ async def test_native_storage_preserves_registration_and_encrypts_state(monkeypa
         redirect_uris=[AnyUrl("https://client.example/callback")],
         scope="mcp:access",
     )
+    with pytest.raises(proxy.RegistrationError, match="not allowed"):
+        await first.register_client(client.model_copy(update={"redirect_uris": [AnyUrl("https://other.example/callback")]}))
     await first.register_client(client)
     restored = OAuth.create_oauth_provider()
     loaded = await restored.get_client(client.client_id)
@@ -236,6 +240,7 @@ def test_provider_uses_native_storage_and_generic_configuration(monkeypatch):
         {"MCP_OAUTH_BASE_URL": "http://board.example"},
         {"MCP_OAUTH_SIGNING_KEY": "short"},
         {"MCP_OAUTH_SCOPES": "openid profile"},
+        {"MCP_OAUTH_CLIENT_REDIRECT_URIS": "https://*.example/callback"},
     ],
 )
 def test_incomplete_configuration_fails_closed(monkeypatch, changes):
