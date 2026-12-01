@@ -65,8 +65,12 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: yamonco/yamon-gitops/.github/workflows/remote-project-image.yml@1f0e32c313ef4e5652a9e72412dc6bab17fa521f
-    with:
-      profile: ${{ inputs.profile || vars.IMAGE_BUILD_PROFILE || 'api' }}
-      source_channel: canary
-
+    runs-on: ${{ vars.BUILD_REQUEST_RUNNER || 'fractalops-ci-native' }}
+    timeout-minutes: 5
+    steps:
+      - name: Submit product image to the central broker
+        uses: yamonco/yamon-gitops/.github/actions/request-project-image@9d62afac9a8919f89f69297a6f42d5f1423cd41b
+        with:
+          profile: ${{ inputs.profile || vars.IMAGE_BUILD_PROFILE || 'api' }}
+          broker-url: ${{ vars.IMAGE_BUILD_BROKER_URL }}
+          source_channel: canary

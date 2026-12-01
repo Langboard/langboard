@@ -1,15 +1,15 @@
 # Federated image requests
 
 Review validation uses the existing standard-library OIDC client. Product images
-use the public company reusable workflow at the immutable commit declared in
+use the company image-request action at the immutable commit declared in
 `.github/workflows/request-image-build.yaml`; no local product request client or
-stored dispatch token is used. The shared workflow resolves the current executor
+stored dispatch token is used. The shared action resolves the current executor
 from the broker, then submits schemaVersion 3 with a profile-scoped request ID
 and the resolved If-Match precondition.
 
 The validation job runs directly on `IMAGE_BUILD_REQUEST_RUNNER`, falling back to
-`CI_RUNNER`, with standard Python setup and no job container. The public product
-workflow uses the standard `BUILD_REQUEST_RUNNER` selector. Configure that value
+`CI_RUNNER`, with standard Python setup and no job container. The product
+job uses the standard `BUILD_REQUEST_RUNNER` selector. Configure that value
 with an existing trusted runner label when the repository has a dedicated pool.
 Validation and image building remain central executor operations.
 
@@ -21,7 +21,7 @@ python3 scripts/image_build/request_validation.py
 python3 scripts/image_build/request_validation.py --read
 ```
 
-The public product workflow uses `/v1/builds/project-images`; the validation endpoint
+The product action uses `/v1/builds/project-images`; the validation endpoint
 remains `/v1/builds/project-validations`. `SOURCE_CHANNEL` is `default` or
 `canary`; the current workflow explicitly selects `canary`. The broker verifies
 the current actor, repository, workflow, run, branch and approved source. The

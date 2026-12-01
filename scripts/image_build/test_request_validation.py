@@ -157,17 +157,19 @@ class BrokerClientTest(unittest.TestCase):
         self.assertNotIn("Request product through federated identity", steps)
         self.assertNotIn("secrets.", json.dumps(job))
 
-    def test_product_uses_pinned_public_shared_workflow(self):
+    def test_product_uses_central_action_only_on_deployment(self):
         import yaml
 
         workflow = Path(__file__).resolve().parents[2] / ".github/workflows/request-image-build.yaml"
         job = yaml.safe_load(workflow.read_text())["jobs"]["product"]
-        self.assertEqual(job["uses"], "yamonco/yamon-gitops/.github/workflows/remote-project-image.yml@1f0e32c313ef4e5652a9e72412dc6bab17fa521f")
-        self.assertEqual(job["with"]["source_channel"], "canary")
-        self.assertEqual(job["with"]["profile"], "${{ inputs.profile || vars.IMAGE_BUILD_PROFILE || 'api' }}")
+        dispatch, = job["steps"]
+        self.assertEqual(dispatch["uses"], "yamonco/yamon-gitops/.github/actions/request-project-image@9d62afac9a8919f89f69297a6f42d5f1423cd41b")
+        self.assertEqual(dispatch["with"]["source_channel"], "canary")
+        self.assertEqual(dispatch["with"]["profile"], "${{ inputs.profile || vars.IMAGE_BUILD_PROFILE || 'api' }}")
+        self.assertEqual(dispatch["with"]["broker-url"], "${{ vars.IMAGE_BUILD_BROKER_URL }}")
         self.assertEqual(job["permissions"], {"contents": "read", "id-token": "write"})
         self.assertNotIn("secrets", job)
-        self.assertNotIn("steps", job)
+        self.assertNotIn("uses", job)
         self.assertIn("inputs.validation_only != true", job["if"])
         self.assertIn("refs/heads/deploy/", job["if"])
 
