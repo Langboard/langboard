@@ -69,7 +69,8 @@ const BoardCardPageComponent = ({
     const params = useParams();
     const projectUID = projectUIDProp ?? params.projectUID;
     const cardUID = cardUIDProp ?? params.cardUID;
-    const { data: boardDetails } = useGetProject({ uid: projectUID ?? "" }, { enabled: !!projectUID, interceptToast: true });
+    const boardProject = boardProjectProp?.uid === projectUID ? boardProjectProp : undefined;
+    const { data: boardDetails } = useGetProject({ uid: projectUID ?? "" }, { enabled: !!projectUID && !boardProject, interceptToast: true });
     const viewportRef = useRef<HTMLDivElement | null>(null);
     const contentRef = useRef<HTMLDivElement | null>(null);
     const originRef = useRef<CardRect | null | undefined>(undefined);
@@ -460,7 +461,7 @@ const BoardCardPageComponent = ({
                         >
                             <BoardCard
                                 projectUID={projectUID}
-                                boardProject={boardProjectProp ?? boardDetails?.project}
+                                boardProject={boardProject ?? boardDetails?.project}
                                 boardMemberSnapshot={boardMemberSnapshotProp}
                                 cardUID={cardUID}
                                 currentUser={currentUser}
