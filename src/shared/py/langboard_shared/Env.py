@@ -142,6 +142,10 @@ class Env:
         return self.__get_from_cache("MCP_OAUTH_PROMPT", "")
 
     @property
+    def MCP_OAUTH_CLIENT_REDIRECT_URIS(self) -> str:
+        return self.__get_from_cache("MCP_OAUTH_CLIENT_REDIRECT_URIS", "")
+
+    @property
     def UI_PORT(self) -> int:
         return int(self.__get_from_cache("UI_PORT", "5173"))
 

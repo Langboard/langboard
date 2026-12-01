@@ -36,6 +36,7 @@ async def main():
         else "isolated-stable-signing-key-at-least-32-characters",
         MCP_OAUTH_SCOPES="openid mcp:access",
         MCP_OAUTH_PROMPT="select_account",
+        MCP_OAUTH_CLIENT_REDIRECT_URIS="https://client.example/callback",
     )
     provider = OAuth.create_oauth_provider()
     assert (await provider.storage_readiness())["status"] == "ready"
