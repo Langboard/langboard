@@ -9,9 +9,13 @@ on:
 permissions:
   contents: read
   id-token: write
+concurrency:
+  group: image-build-request-${{ github.ref }}-graph
+  cancel-in-progress: false
+
 jobs:
   request:
-    uses: ./.github/workflows/request-image-build.yaml
+    uses: ./.github/workflows/validate-image-profile.yaml
     with:
       profile: graph
       validation_only: true

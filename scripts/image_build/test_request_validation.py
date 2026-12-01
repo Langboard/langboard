@@ -136,7 +136,7 @@ class BrokerClientTest(unittest.TestCase):
     def test_workflow_reuses_federated_client_without_product_credentials(self):
         import yaml
 
-        workflow = Path(__file__).resolve().parents[2] / ".github/workflows/request-image-build.yaml"
+        workflow = Path(__file__).resolve().parents[2] / ".github/workflows/validate-image-profile.yaml"
         job = yaml.safe_load(workflow.read_text())["jobs"]["request"]
         steps = {step.get("name"): step for step in job["steps"]}
         self.assertEqual(job["permissions"]["id-token"], "write")
