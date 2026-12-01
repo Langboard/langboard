@@ -465,7 +465,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         key: "created_at",
                         header: t("settings.Created"),
                         align: "center",
-                        width: "w-[calc(calc(100%_/_12_*_1.5))]",
+                        width: "min-w-40",
                         sortable: true,
                         render: ({ row }) => <UserListItemCreatedAt user={row} />,
                     },
