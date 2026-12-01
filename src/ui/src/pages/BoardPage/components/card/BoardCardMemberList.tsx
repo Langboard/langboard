@@ -133,6 +133,7 @@ const BoardCardMemberList = memo(() => {
                 addIconSize={{ initial: "4", lg: "6" }}
                 canEdit={canEdit}
                 saveOnChange
+                inlineOptions
                 save={onSave as TSaveHandler}
                 allSelectables={validProjectMembers}
                 selectedAssignees={cardMembers}
