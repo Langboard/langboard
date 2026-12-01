@@ -1,5 +1,6 @@
 """Modern card links reach independent clients; legacy contracts stay intact."""
 
+from json import loads
 from types import SimpleNamespace
 import pytest
 from fastmcp import Client, FastMCP
@@ -21,7 +22,12 @@ async def test_card_links_keep_schema_and_continuation(monkeypatch, modern, cont
                 "page": {"items": [], "total_count": 0, "next_cursor": None, "limit": 1},
             }
         else:
-            payload["card"] = {"core": {"uid": card_uid}, "workflow": {}}
+            payload["card"] = {
+                "core": {"uid": card_uid, "next_action": None, "completed": False},
+                "workflow": {"deadline_at": None},
+                "work_state": {"execution_state": None, "pending_approval_count": 0},
+                "attachments": {"items": [], "total_count": 0, "next_cursor": None, "limit": 1},
+            }
         return CardBundleResponse.model_validate(payload)
 
     monkeypatch.setattr(CardLinks, "Env", SimpleNamespace(PUBLIC_UI_URL="https://board.example/"))
@@ -35,11 +41,28 @@ async def test_card_links_keep_schema_and_continuation(monkeypatch, modern, cont
         assert ("card_url" in schema["properties"]) is modern
         result = await client.call_tool("get_card_bundle", {"project_uid": "p/one", "card_uid": "c)#two"})
         data = result.structured_content
-        assert (data["continuation"] is not None) is continuation
+        assert (data.get("continuation") is not None) is continuation
         assert ("card_url" in data) is modern
         if modern:
+            assert loads(result.content[0].text) == data
+            assert ("continuation" in data) is continuation
+            assert ("card" in data) is not continuation
+            if continuation:
+                assert data["continuation"] == {
+                    "section": "comments",
+                    "page": {"items": [], "total_count": 0, "next_cursor": None, "limit": 1},
+                }
+            else:
+                assert data["card"]["core"] == {"uid": "c)#two", "completed": False}
+                assert data["card"]["workflow"] == {}
+                assert data["card"]["work_state"] == {"pending_approval_count": 0}
+                assert data["card"]["attachments"] == {"items": [], "total_count": 0, "next_cursor": None, "limit": 1}
             assert data["card_url"] == "https://board.example/board/p%2Fone/c%29%23two"
             assert data["card_link_markdown"] == f"[Open card in Langboard]({data['card_url']})"
+        else:
+            assert "card" in data and "continuation" in data
+            if not continuation:
+                assert data["card"]["core"]["next_action"] is None
 
 
 async def test_denied_card_read_never_produces_links(monkeypatch):

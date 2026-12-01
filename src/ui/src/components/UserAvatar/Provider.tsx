@@ -1,6 +1,6 @@
 import useHoverEffect from "@/core/hooks/useHoverEffect";
 import { TUserLikeModel } from "@/core/models/ModelRegistry";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useId, useState } from "react";
 
 export interface IUserAvatarContext {
     userOrBot: TUserLikeModel;
@@ -8,14 +8,15 @@ export interface IUserAvatarContext {
     isOpened: bool;
     setIsOpened: React.Dispatch<React.SetStateAction<bool>>;
     setIsHoverLocked: React.Dispatch<React.SetStateAction<bool>>;
-    onPointerEnter: () => void;
-    onPointerLeave: () => void;
+    onPointerEnter?: () => void;
+    onPointerLeave?: () => void;
     getAvatarHoverCardAttrs: () => Record<string, string>;
 }
 
 interface IUserAvatarProps {
     userOrBot: TUserLikeModel;
     hoverProps?: Record<string, string>;
+    openOnHover?: boolean;
     children: React.ReactNode;
 }
 
@@ -33,19 +34,22 @@ const UserAvatarContext = createContext<IUserAvatarContext>(initialContext);
 
 export const HOVER_DELAY = 500;
 export const HOVER_USER_UID_ATTR = "data-avatar-user";
-export const UserAvatarProvider = ({ userOrBot, hoverProps, children }: IUserAvatarProps): React.ReactNode => {
+export const AVATAR_POPOVER_SCOPE_ATTR = "data-avatar-popover";
+export const UserAvatarProvider = ({ userOrBot, hoverProps, openOnHover = true, children }: IUserAvatarProps): React.ReactNode => {
+    const scope = useId();
     const [isOpened, setIsOpened] = useState(false);
     const [isHoverLocked, setIsHoverLocked] = useState(false);
     const { onPointerEnter, onPointerLeave } = useHoverEffect({
-        isOpened: isOpened && !isHoverLocked,
+        isOpened: openOnHover && isOpened && !isHoverLocked,
         setIsOpened,
-        scopeAttr: HOVER_USER_UID_ATTR,
-        expectedScopeValue: userOrBot.uid,
+        scopeAttr: AVATAR_POPOVER_SCOPE_ATTR,
+        expectedScopeValue: scope,
         delay: HOVER_DELAY,
     });
     const getAvatarHoverCardAttrs = (): Record<string, string> => {
         return {
             [HOVER_USER_UID_ATTR]: userOrBot.uid,
+            [AVATAR_POPOVER_SCOPE_ATTR]: scope,
         };
     };
 
@@ -57,8 +61,8 @@ export const UserAvatarProvider = ({ userOrBot, hoverProps, children }: IUserAva
                 isOpened,
                 setIsOpened,
                 setIsHoverLocked,
-                onPointerEnter,
-                onPointerLeave,
+                onPointerEnter: openOnHover ? onPointerEnter : undefined,
+                onPointerLeave: openOnHover ? onPointerLeave : undefined,
                 getAvatarHoverCardAttrs,
             }}
         >
