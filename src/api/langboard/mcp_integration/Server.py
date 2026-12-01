@@ -154,8 +154,17 @@ class McpServer:
 
             if set(kwargs).intersection(exclude):
                 raise ValueError("Injected arguments are not allowed")
-            async with resolve_dependencies(native_handler, kwargs) as arguments:
-                return await native_handler(**arguments)
+            try:
+                async with resolve_dependencies(native_handler, kwargs) as arguments:
+                    return await native_handler(**arguments)
+            except RuntimeError as error:
+                # FastMCP wraps constructor failures with a generic dependency
+                # message. Preserve the original exception for callers and
+                # cleanup diagnostics while retaining FastMCP's context.
+                cause = error.__cause__
+                if cause is not None:
+                    raise cause from error
+                raise
 
         # Use the filtered signature so FastMCP only sees the non-excluded parameters
         setattr(wrapper, "__signature__", filtered_sig)
