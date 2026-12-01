@@ -35,11 +35,20 @@ async def test_card_links_keep_schema_and_continuation(monkeypatch, modern, cont
         assert ("card_url" in schema["properties"]) is modern
         result = await client.call_tool("get_card_bundle", {"project_uid": "p/one", "card_uid": "c)#two"})
         data = result.structured_content
-        assert (data["continuation"] is not None) is continuation
+        assert (data.get("continuation") is not None) is continuation
         assert ("card_url" in data) is modern
         if modern:
+            assert ("continuation" in data) is continuation
+            assert ("card" in data) is not continuation
+            if continuation:
+                assert data["continuation"] == {
+                    "section": "comments",
+                    "page": {"items": [], "total_count": 0, "next_cursor": None, "limit": 1},
+                }
             assert data["card_url"] == "https://board.example/board/p%2Fone/c%29%23two"
             assert data["card_link_markdown"] == f"[Open card in Langboard]({data['card_url']})"
+        else:
+            assert "card" in data and "continuation" in data
 
 
 async def test_denied_card_read_never_produces_links(monkeypatch):
