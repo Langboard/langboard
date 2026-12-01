@@ -50,7 +50,7 @@ async def main():
         await provider.register_client(
             OAuthClientInformationFull(
                 client_id="durable-fixture",
-                redirect_uris=["http://localhost:8765/callback"],
+                redirect_uris=["https://client.example/callback"],
                 token_endpoint_auth_method="none",
                 grant_types=["authorization_code", "refresh_token"],
                 scope="openid mcp:access",
