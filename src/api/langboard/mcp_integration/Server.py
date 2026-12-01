@@ -160,10 +160,10 @@ class McpServer:
             except RuntimeError as error:
                 # FastMCP wraps constructor failures with a generic dependency
                 # message. Preserve the original exception for callers and
-                # cleanup diagnostics while retaining FastMCP's context.
+                # cleanup diagnostics without creating a circular cause chain.
                 cause = error.__cause__
                 if cause is not None:
-                    raise cause from error
+                    raise cause from None
                 raise
 
         # Use the filtered signature so FastMCP only sees the non-excluded parameters
