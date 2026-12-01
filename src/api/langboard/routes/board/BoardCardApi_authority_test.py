@@ -124,10 +124,11 @@ def test_details_selects_only_requested_sections_after_current_authority(monkeyp
 
         return get
 
+    card_members = [] if linked else [{"uid": "board-member"}]
     service = SimpleNamespace(
         card=SimpleNamespace(
             resolve_canonical_card=read("resolve", (project, card, context)),
-            get_details=read("details", {"uid": "card-a"}),
+            get_details=read("details", {"uid": "card-a", "project_members": card_members}),
             can_delete=read("can_delete", False),
             get_api_bot_scope_list=read("bot_scopes"),
         ),
@@ -162,6 +163,7 @@ def test_details_selects_only_requested_sections_after_current_authority(monkeyp
     if selection is not None:
         expected = (expected | {"agent_execution"}) & set(selection.split(","))
     assert set(result) == expected | {"card", "whispers_allowed"}
+    assert result["card"]["project_members"] == card_members
     assert reads[0] == ("resolve", {"metadata_only": selection is not None and "description" not in selection.split(",")})
     assert dict(reads)["details"]["include_description"] is (selection is None or "description" in selection.split(","))
     for name in {
@@ -269,7 +271,7 @@ def test_real_details_service_skips_inactive_body_and_preserves_default(
     monkeypatch.setattr(CardService, "get_api_assigned_user_list", lambda *args, **kwargs: [])
     monkeypatch.setattr(CardService, "get_active_workers", lambda *args: {})
     helper = SimpleNamespace(
-        get_api_assigned_user_list=lambda *args: [],
+        get_details=lambda *args, **kwargs: (None, {"all_members": [{"uid": "board-member"}]}),
         get_api_list_by_card=lambda *args, **kwargs: [],
         api_blocks_by_card=lambda *args: reads.append(("blocks", True)) or [{"block_uid": "body"}],
     )
@@ -278,6 +280,7 @@ def test_real_details_service_skips_inactive_body_and_preserves_default(
     service.repo = SimpleNamespace(card_comment=SimpleNamespace(count_by_card=lambda *args: 0))
     kwargs = {} if include_description is None else {"include_description": include_description}
     result = service.get_details(None, None, None, **kwargs)
+    assert result["project_members"] == ([] if linked else [{"uid": "board-member"}])
     expected = include_description is not False
     assert result["can_cross_board"] is (not linked and not app_owned)
     assert ("description" in result) is expected
