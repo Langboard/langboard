@@ -46,6 +46,7 @@ const ProjectCompactItem = memo(({ project, updateStarredProjects, dense, showRe
                         <Button
                             draggable
                             title={title}
+                            aria-label={title}
                             titleAlign="start"
                             onDragStart={(event) => {
                                 event.stopPropagation();
