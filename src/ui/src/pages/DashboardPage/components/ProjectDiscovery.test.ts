@@ -230,6 +230,7 @@ test("dashboard name and activity directions keep favorites pinned and ties stab
     assert.deepEqual(ordered("name"), ["fav", "unknown", "first", "tie", "late"]);
     assert.deepEqual(ordered("name-desc", "Project"), ["fav", "late", "first", "tie", "unknown"]);
     assert.equal(parseProjectDiscoverySort("activity-oldest"), "activity-oldest");
+    assert.equal(parseProjectDiscoverySort("name-desc"), "name-desc");
     assert.equal(parseProjectDiscoverySort("invalid"), "default");
     assert.notEqual(projectDiscoverySortStorageKey("a"), projectDiscoverySortStorageKey("b"));
 });

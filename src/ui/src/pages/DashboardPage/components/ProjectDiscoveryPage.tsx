@@ -18,6 +18,8 @@ import {
     projectListViewStorageKey,
     selectDiscoveryProjects,
     buildProjectSearchSections,
+    parseProjectDiscoverySort,
+    projectDiscoverySortStorageKey,
     type TProjectDiscoveryFilter,
     type TProjectDiscoverySort,
     PROJECT_QUICK_SWITCHER_EVENT,
@@ -65,15 +67,31 @@ function ProjectDiscoveryObserver({ project, onChange }: { project: Project.TMod
 }
 
 const filterKeys = ["unread", "related", "favorites", "unfinished"] as const;
-const sortKeys = ["default", "activity", "viewed", "name", "unread"] as const;
+const sortKeys = ["default", "activity", "activity-oldest", "viewed", "name", "name-desc", "unread"] as const;
 const filterLabels = { unread: "Unread changes", related: "Related to me", favorites: "Favorites", unfinished: "Unfinished work" };
-const sortLabels = { default: "Default order", activity: "Recent activity", viewed: "Recently viewed", name: "Name", unread: "Unread first" };
+const sortLabels = {
+    default: "Default order",
+    activity: "Recent activity",
+    "activity-oldest": "Oldest activity",
+    viewed: "Recently viewed",
+    name: "Name (ascending)",
+    "name-desc": "Name (descending)",
+    unread: "Unread first",
+};
 
 function readView(userUID: string): TProjectListView {
     try {
         return parseProjectListView(localStorage.getItem(projectListViewStorageKey(userUID)));
     } catch {
         return "compact";
+    }
+}
+
+function readSort(userUID: string): TProjectDiscoverySort {
+    try {
+        return parseProjectDiscoverySort(localStorage.getItem(projectDiscoverySortStorageKey(userUID)));
+    } catch {
+        return "default";
     }
 }
 
@@ -95,7 +113,7 @@ function ProjectDiscoverySession({
     const [view, setView] = useState<TProjectListView>(() => readView(userUID));
     const [filters, setFilters] = useState<TProjectDiscoveryFilter[]>([]);
     const [projectType, setProjectType] = useState("");
-    const [sort, setSort] = useState<TProjectDiscoverySort>("default");
+    const [sort, setSort] = useState<TProjectDiscoverySort>(() => readSort(userUID));
     const [expanded, setExpanded] = useState<Record<string, boolean>>({});
     const [pages, setPages] = useState<Record<string, number>>({});
     const projectUIDs = useMemo(() => [...new Set((projectsData?.projects ?? []).map((project) => project.uid))], [projectsData]);
@@ -142,6 +160,14 @@ function ProjectDiscoverySession({
         setView(next);
         try {
             localStorage.setItem(projectListViewStorageKey(userUID), next);
+        } catch {
+            /* Storage can be unavailable in private sessions. */
+        }
+    };
+    const changeSort = (next: TProjectDiscoverySort) => {
+        setSort(next);
+        try {
+            localStorage.setItem(projectDiscoverySortStorageKey(userUID), next);
         } catch {
             /* Storage can be unavailable in private sessions. */
         }
@@ -245,7 +271,7 @@ function ProjectDiscoverySession({
                         className="h-8 max-w-full rounded-md border bg-background px-2 text-sm"
                         aria-label={t("dashboard.Sort projects")}
                         value={sort}
-                        onChange={(event) => setSort(event.currentTarget.value as TProjectDiscoverySort)}
+                        onChange={(event) => changeSort(parseProjectDiscoverySort(event.currentTarget.value))}
                     >
                         {sortKeys.map((key) => (
                             <option key={key} value={key}>
