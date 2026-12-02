@@ -130,12 +130,23 @@ def _receipt(connection, project_id, row, available):
     """Report the owner's saved grant separately from current board authority."""
     from ...core.types import SnowflakeID
 
+    state = "pending"
+    if row is not None:
+        if row.scopes:
+            state = "approved" if available else "unavailable"
+        else:
+            state = "rejected" if row.revision == 1 else "revoked"
+
     return {
         "connection_uid": connection.get_uid(),
         "project_uid": SnowflakeID(project_id).to_short_code(),
         "revision": row.revision if row else None,
         "scopes": list(row.scopes) if row else [],
         "available_scopes": available,
+        "state": state,
+        # Native board consent is intentionally board-scoped. Card, resource,
+        # and destination scopes are omitted until a caller supplies them.
+        "scope_context": {"board_uid": SnowflakeID(project_id).to_short_code()},
     }
 
 

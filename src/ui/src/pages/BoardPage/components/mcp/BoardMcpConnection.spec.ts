@@ -4,6 +4,7 @@ const url = "https://langboard.example/mcp";
 async function transport(page: Page, enabled = true, hasConnection = enabled) {
     const writes: { path: string; body: unknown }[] = [];
     let scopes: string[] = [];
+    let state: "pending" | "approved" | "rejected" | "revoked" = "pending";
     await page.route("**/mcp/connections**", (route) => {
         const path = new URL(route.request().url()).pathname;
         if (path.endsWith("/connections"))
@@ -17,6 +18,7 @@ async function transport(page: Page, enabled = true, hasConnection = enabled) {
             const body = route.request().postDataJSON();
             writes.push({ path, body });
             scopes = body.scopes;
+            state = scopes.length ? "approved" : state === "approved" ? "revoked" : "rejected";
         }
         return route.fulfill({
             json: {
@@ -25,6 +27,8 @@ async function transport(page: Page, enabled = true, hasConnection = enabled) {
                 revision: scopes.length ? 1 : null,
                 scopes,
                 available_scopes: ["read", "write"],
+                state,
+                scope_context: { board_uid: path.split("/").at(-1) },
             },
         });
     });
@@ -124,18 +128,35 @@ test("client switching preserves board consent; copies never approve; consent sa
     }
     expect(writes).toHaveLength(0);
     await page.getByLabel("Choose your verified client connection").selectOption("ConnectionA");
+    await expect(page.locator('[data-consent-state="pending"]')).toBeVisible();
+    await expect(page.getByText("langboard", { exact: true }).last()).toBeVisible();
+    await expect(page.getByText(url, { exact: true }).last()).toBeVisible();
+    await expect(page.getByText("BoardA", { exact: true }).last()).toBeVisible();
     await page.getByRole("checkbox", { name: "Read this board" }).check();
     await page.getByRole("button", { name: "Save board access" }).click();
     await expect.poll(() => writes.length).toBe(1);
+    await expect(page.locator('[data-consent-state="approved"]')).toBeVisible();
     expect(writes[0]).toEqual({ path: "/mcp/connections/ConnectionA/boards/BoardA", body: { scopes: ["read"], expected_revision: null } });
     await page.getByRole("button", { name: "Revoke this board" }).click();
     await expect.poll(() => writes.length).toBe(2);
+    await expect(page.locator('[data-consent-state="revoked"]')).toBeVisible();
     expect(writes[1].body).toEqual({ scopes: [], expected_revision: 1 });
     await page.getByRole("button", { name: "Switch board" }).click();
     await page.getByRole("checkbox", { name: "Read this board" }).check();
     await page.getByRole("button", { name: "Save board access" }).click();
     await expect.poll(() => writes.length).toBe(3);
     expect(writes[2].path).toContain("/boards/BoardB");
+});
+
+test("pending consent can be rejected explicitly without granting a scope", async ({ page }) => {
+    const writes = await transport(page);
+    await page.getByLabel("Choose your verified client connection").selectOption("ConnectionA");
+    await expect(page.locator('[data-consent-state="pending"]')).toBeVisible();
+    await page.getByRole("button", { name: "Reject access", exact: true }).click();
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0].body).toEqual({ scopes: [], expected_revision: null });
+    await expect(page.locator('[data-consent-state="rejected"]')).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save board access", exact: true })).toBeDisabled();
 });
 
 test("disabled configuration hides installation and cannot fabricate an authenticated connection", async ({ page }) => {
