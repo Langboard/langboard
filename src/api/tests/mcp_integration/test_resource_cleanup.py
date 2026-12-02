@@ -38,8 +38,11 @@ async def test_every_created_resource_is_closed_after_failure(monkeypatch, failu
     monkeypatch.setattr(McpServer, "_validate_role", lambda *args, **kwargs: True)
     token = mcp_auth_context.set({"user_or_bot": object()})
     try:
-        with pytest.raises(RuntimeError, match=f"{failure} failure"):
+        expected = "Failed to resolve dependency 'second'" if failure == "injection" else f"{failure} failure"
+        with pytest.raises(RuntimeError, match=expected) as caught:
             await McpServer._wrap_tool("test_cleanup", handler)()
+        if failure == "injection":
+            assert str(caught.value.__cause__) == "injection failure"
         assert closed == list(reversed(created))
     finally:
         mcp_auth_context.reset(token)

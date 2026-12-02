@@ -114,6 +114,14 @@ def create_oauth_provider(*, client_storage=None):
         raise ValueError("Native MCP OAuth requires a client and stable signing key")
     if "mcp:access" not in Env.MCP_OAUTH_SCOPES.split():
         raise ValueError("Native MCP OAuth scopes must include mcp:access")
+    callbacks = None
+    if Env.MCP_OAUTH_CLIENT_REDIRECT_URIS:
+        callbacks = [uri.strip() for uri in Env.MCP_OAUTH_CLIENT_REDIRECT_URIS.split(",")]
+        for uri in callbacks:
+            parsed = urlsplit(uri)
+            if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+                    or not parsed.path or any(char in uri for char in "*?[]#")):
+                raise ValueError("Native MCP OAuth client callbacks require explicit HTTPS hosts and paths")
     return LangboardOIDCProxy(
         config_url=Env.MCP_OAUTH_DISCOVERY_URL,
         client_id=Env.MCP_OAUTH_CLIENT_ID,
@@ -124,6 +132,7 @@ def create_oauth_provider(*, client_storage=None):
         valid_scopes=Env.MCP_OAUTH_SCOPES.split(),
         extra_authorize_params={"prompt": Env.MCP_OAUTH_PROMPT} if Env.MCP_OAUTH_PROMPT else None,
         require_authorization_consent=True,
+        allowed_client_redirect_uris=callbacks,
         client_storage=client_storage,
     )
 

@@ -28,6 +28,7 @@ def test_standard_environment_generator_forwards_native_oauth(tmp_path, configur
         "MCP_OAUTH_SIGNING_KEY": "fixture-signing-key-at-least-32-characters",
         "MCP_OAUTH_SCOPES": "openid profile mcp:access",
         "MCP_OAUTH_PROMPT": "select_account",
+        "MCP_OAUTH_CLIENT_REDIRECT_URIS": "https://client.example/callback",
         "MCP_EMPLOYEE_GROUP_IDS": "fixture-group-1,fixture-group-2",
     }
     (tmp_path / ".env").write_text(

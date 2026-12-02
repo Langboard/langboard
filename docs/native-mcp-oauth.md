@@ -48,7 +48,10 @@ MCP_OAUTH_CLIENT_SECRET=<dedicated-client-secret>
 MCP_OAUTH_SIGNING_KEY=<stable-random-key-at-least-32-characters>
 MCP_OAUTH_SCOPES="openid profile mcp:access"
 MCP_OAUTH_PROMPT=select_account
+MCP_OAUTH_CLIENT_REDIRECT_URIS=https://client.example/callback
 ```
+
+Set the optional comma-separated client callback list to restrict FastMCP registration to the configured HTTPS hosts and paths. Supply the callback returned by the browser extension. An empty setting preserves the host’s existing client registration policy.
 
 API containers use `FASTMCP_HOME=/app/.fastmcp` on the `mcp-oauth-state` named
 volume. FastMCP owns encrypted storage inside that directory. Preserve both

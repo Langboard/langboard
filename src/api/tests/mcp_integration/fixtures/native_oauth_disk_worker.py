@@ -36,6 +36,7 @@ async def main():
         else "isolated-stable-signing-key-at-least-32-characters",
         MCP_OAUTH_SCOPES="openid mcp:access",
         MCP_OAUTH_PROMPT="select_account",
+        MCP_OAUTH_CLIENT_REDIRECT_URIS="https://client.example/callback",
     )
     provider = OAuth.create_oauth_provider()
     assert (await provider.storage_readiness())["status"] == "ready"
@@ -49,7 +50,7 @@ async def main():
         await provider.register_client(
             OAuthClientInformationFull(
                 client_id="durable-fixture",
-                redirect_uris=["http://localhost:8765/callback"],
+                redirect_uris=["https://client.example/callback"],
                 token_endpoint_auth_method="none",
                 grant_types=["authorization_code", "refresh_token"],
                 scope="openid mcp:access",
