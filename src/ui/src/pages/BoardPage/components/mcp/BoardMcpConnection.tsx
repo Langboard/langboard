@@ -1,6 +1,7 @@
 import BoardMcpClientInstall from "./BoardMcpClientInstall";
 import Button from "@/components/base/Button";
 import Checkbox from "@/components/base/Checkbox";
+import IconComponent from "@/components/base/IconComponent";
 import { api } from "@/core/helpers/Api";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -87,6 +88,10 @@ function BoardConsent({
         rejected: t("mcp.Rejected", { defaultValue: "Rejected" }),
         unavailable: t("mcp.Unavailable", { defaultValue: "Unavailable" }),
     }[state];
+    const scopeDescriptions: Record<Scope, string> = {
+        read: t("mcp.Scope read help", { defaultValue: "Read this board's cards and activity." }),
+        write: t("mcp.Scope write help", { defaultValue: "Create or update content on this board." }),
+    };
     const refresh = async () => {
         const result = await query.refetch();
         setFailed(result.isError);
@@ -108,84 +113,115 @@ function BoardConsent({
         }
     };
     return (
-        <section className="space-y-3 rounded-md border p-3" aria-busy={pending || query.isFetching}>
-            <h3 className="text-sm font-semibold">{t("mcp.Board access")}</h3>
-            <dl className="grid min-w-0 gap-2 text-xs sm:grid-cols-[auto_minmax(0,1fr)]">
-                <dt className="font-medium">{t("mcp.Server name")}</dt>
-                <dd className="break-words">{server.name}</dd>
-                <dt className="font-medium">{t("mcp.Server URL")}</dt>
-                <dd className="break-all">{server.resource ?? t("mcp.Native connection unavailable")}</dd>
-                <dt className="font-medium">{t("mcp.Board scope", { defaultValue: "Board scope" })}</dt>
-                <dd className="break-words">{projectTitle}</dd>
-                {consent?.scope_context?.card_uid && (
-                    <>
-                        <dt className="font-medium">{t("mcp.Card scope", { defaultValue: "Card scope" })}</dt>
-                        <dd className="break-all">{consent.scope_context.card_uid}</dd>
-                    </>
+        <section className="card card-border w-full" aria-busy={pending || query.isFetching}>
+            <div className="card-body gap-4 p-4">
+                <header className="flex items-start gap-3">
+                    <div
+                        className="rounded-box bg-base-200 text-base-content/70 flex size-10 shrink-0 items-center justify-center border"
+                        aria-hidden="true"
+                    >
+                        <IconComponent icon="shield-check" size="5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="card-title text-base">{t("mcp.Board access")}</h3>
+                            <span className="badge badge-sm badge-outline" data-consent-state={state}>
+                                {stateLabel}
+                            </span>
+                        </div>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                            {t("mcp.Consent review summary", {
+                                defaultValue: "Review the app, source, board and requested scopes before approving.",
+                            })}
+                        </p>
+                    </div>
+                </header>
+                <dl className="rounded-box bg-base-200/40 grid min-w-0 gap-3 border p-3 text-xs sm:grid-cols-[auto_minmax(0,1fr)]">
+                    <dt className="font-medium">{t("mcp.App identity", { defaultValue: "Authenticated client" })}</dt>
+                    <dd className="break-all">{connection.client_id}</dd>
+                    <dt className="font-medium">{t("mcp.Server name")}</dt>
+                    <dd className="break-words">{server.name}</dd>
+                    <dt className="font-medium">{t("mcp.Registration source", { defaultValue: "Registration source" })}</dt>
+                    <dd className="break-all">{server.resource ?? t("mcp.Native connection unavailable")}</dd>
+                    <dt className="font-medium">{t("mcp.Board scope", { defaultValue: "Board scope" })}</dt>
+                    <dd className="break-words">{projectTitle}</dd>
+                    <dt className="font-medium">{t("mcp.Recipient", { defaultValue: "Recipient" })}</dt>
+                    <dd>{t("mcp.Current signed-in user", { defaultValue: "Current signed-in user" })}</dd>
+                    {consent?.scope_context?.card_uid && (
+                        <>
+                            <dt className="font-medium">{t("mcp.Card scope", { defaultValue: "Card scope" })}</dt>
+                            <dd className="break-all">{consent.scope_context.card_uid}</dd>
+                        </>
+                    )}
+                    {consent?.scope_context?.resource_uid && (
+                        <>
+                            <dt className="font-medium">{t("mcp.Resource scope", { defaultValue: "Resource scope" })}</dt>
+                            <dd className="break-all">{consent.scope_context.resource_uid}</dd>
+                        </>
+                    )}
+                    {consent?.scope_context?.destination_uid && (
+                        <>
+                            <dt className="font-medium">{t("mcp.Destination scope", { defaultValue: "Destination scope" })}</dt>
+                            <dd className="break-all">{consent.scope_context.destination_uid}</dd>
+                        </>
+                    )}
+                </dl>
+                <div role="alert" className="alert alert-info alert-soft items-start gap-2 py-3 text-xs">
+                    <IconComponent icon="info" size="4" className="mt-0.5 shrink-0" aria-hidden="true" />
+                    <span>
+                        {t("mcp.Consent before delivery", {
+                            defaultValue: "No board or Teams notification access is granted until you approve a scope.",
+                        })}
+                    </span>
+                </div>
+                <fieldset className="space-y-2">
+                    <legend className="text-xs font-medium">{t("mcp.Requested scopes", { defaultValue: "Requested scopes" })}</legend>
+                    <p className="text-xs text-muted-foreground">{t("mcp.Board access help")}</p>
+                    <div className="space-y-2">
+                        {(["read", "write"] as Scope[]).map((scope) => (
+                            <div key={scope} className="rounded-box border p-3">
+                                <Checkbox
+                                    label={t(`mcp.Scope ${scope}`)}
+                                    checked={scopes.includes(scope)}
+                                    disabled={disabled || !consent?.available_scopes.includes(scope)}
+                                    onCheckedChange={(checked) =>
+                                        setDraft(
+                                            checked === true
+                                                ? [...scopes.filter((value) => value !== scope), scope]
+                                                : scopes.filter((value) => value !== scope)
+                                        )
+                                    }
+                                />
+                                <p className="mt-1 pl-6 text-xs text-muted-foreground">{scopeDescriptions[scope]}</p>
+                            </div>
+                        ))}
+                    </div>
+                </fieldset>
+                {(failed || query.isError) && (
+                    <p role="alert" className="alert alert-error alert-soft py-2 text-sm">
+                        {t("mcp.Refresh required")}
+                    </p>
                 )}
-                {consent?.scope_context?.resource_uid && (
-                    <>
-                        <dt className="font-medium">{t("mcp.Resource scope", { defaultValue: "Resource scope" })}</dt>
-                        <dd className="break-all">{consent.scope_context.resource_uid}</dd>
-                    </>
-                )}
-                {consent?.scope_context?.destination_uid && (
-                    <>
-                        <dt className="font-medium">{t("mcp.Destination scope", { defaultValue: "Destination scope" })}</dt>
-                        <dd className="break-all">{consent.scope_context.destination_uid}</dd>
-                    </>
-                )}
-            </dl>
-            <p data-consent-state={state} role="status" className="text-xs font-medium">
-                {stateLabel}
-            </p>
-            <p className="break-all text-xs">
-                <span className="font-medium">{t("mcp.App identity", { defaultValue: "Authenticated client" })}: </span>
-                {connection.client_id}
-            </p>
-            <p className="text-xs text-muted-foreground">{t("mcp.Board access help")}</p>
-            <p className="text-xs text-muted-foreground">
-                {t("mcp.Consent decision help", {
-                    defaultValue: "Review the client, board and requested scopes before approving. Reject leaves this board unapproved.",
-                })}
-            </p>
-            <fieldset className="space-y-2">
-                <legend className="text-xs font-medium">{t("mcp.Requested scopes", { defaultValue: "Requested scopes" })}</legend>
-                {(["read", "write"] as Scope[]).map((scope) => (
-                    <Checkbox
-                        key={scope}
-                        label={t(`mcp.Scope ${scope}`)}
-                        checked={scopes.includes(scope)}
-                        disabled={disabled || !consent?.available_scopes.includes(scope)}
-                        onCheckedChange={(checked) =>
-                            setDraft(
-                                checked === true ? [...scopes.filter((value) => value !== scope), scope] : scopes.filter((value) => value !== scope)
-                            )
-                        }
-                    />
-                ))}
-            </fieldset>
-            {(failed || query.isError) && (
-                <p role="alert" className="text-sm">
-                    {t("mcp.Refresh required")}
+                {query.isPending && <p role="status">{t("mcp.Loading connections")}</p>}
+                <p role="status" className="sr-only">
+                    {stateLabel}
                 </p>
-            )}
-            {query.isPending && <p role="status">{t("mcp.Loading connections")}</p>}
-            <div className="flex flex-wrap gap-2">
-                <Button size="sm" disabled={disabled || state === "unavailable" || !scopes.length} onClick={() => void save(scopes)}>
-                    {t("mcp.Save board access")}
-                </Button>
-                {state === "pending" && (
-                    <Button size="sm" variant="outline" disabled={disabled} onClick={() => void save([])}>
-                        {t("mcp.Reject access", { defaultValue: "Reject access" })}
+                <div className="card-actions flex-wrap gap-2">
+                    <Button size="sm" disabled={disabled || state === "unavailable" || !scopes.length} onClick={() => void save(scopes)}>
+                        {t("mcp.Save board access")}
                     </Button>
-                )}
-                <Button size="sm" variant="outline" disabled={revokeDisabled} onClick={() => void save([])}>
-                    {t("mcp.Revoke board access")}
-                </Button>
-                <Button size="sm" variant="ghost" disabled={pending || query.isFetching} onClick={() => void refresh()}>
-                    {t("mcp.Refresh")}
-                </Button>
+                    {state === "pending" && (
+                        <Button size="sm" variant="outline" disabled={disabled} onClick={() => void save([])}>
+                            {t("mcp.Reject access", { defaultValue: "Reject access" })}
+                        </Button>
+                    )}
+                    <Button size="sm" variant="outline" disabled={revokeDisabled} onClick={() => void save([])}>
+                        {t("mcp.Revoke board access")}
+                    </Button>
+                    <Button size="sm" variant="ghost" disabled={pending || query.isFetching} onClick={() => void refresh()}>
+                        {t("mcp.Refresh")}
+                    </Button>
+                </div>
             </div>
         </section>
     );
