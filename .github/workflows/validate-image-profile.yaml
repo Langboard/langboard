@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   request:
-    if: (vars.IMAGE_BUILD_REQUEST_RUNNER != '' || vars.CI_RUNNER != '') && github.event_name == 'workflow_dispatch' && inputs.validation_only == true && startsWith(github.ref, 'refs/heads/review/')
+    if: (vars.IMAGE_BUILD_REQUEST_RUNNER != '' || vars.CI_RUNNER != '') && github.event_name == 'workflow_dispatch' && inputs.validation_only == true && (startsWith(github.ref, 'refs/heads/review/') || startsWith(github.ref, 'refs/heads/codex/'))
     permissions:
       contents: read
       id-token: write
