@@ -8,8 +8,9 @@ ENV UV_HTTP_TIMEOUT=120
 
 COPY --from=uv /uv /uvx /bin/
 
+# Allow Debian security updates that need new dependencies without removing packages.
 RUN apt-get update \
-    && apt-get upgrade -y \
+    && apt-get --no-remove dist-upgrade -y \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' librsvg2-2)" ge '2.60.0+dfsg-1+deb13u1' \
     && apt-get install -y --no-install-recommends \
         build-essential \
