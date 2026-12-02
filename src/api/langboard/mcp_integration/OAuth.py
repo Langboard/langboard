@@ -14,12 +14,13 @@ from langboard_shared.core.security.CollaborationChannel import CollaborationCha
 from langboard_shared.domain.models import IdentityProvider
 from langboard_shared.domain.services import DomainService
 from langboard_shared.Env import Env
-from mcp.server.auth.provider import RefreshToken, TokenError
+from mcp.server.auth.provider import AuthorizationCode, RefreshToken, TokenError
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from ..middlewares.McpAuthMiddleware import mcp_auth_context
 
 
 _refresh_scope_limit = ContextVar("native_oauth_refresh_scope_limit", default=None)
+_code_scope_limit = ContextVar[frozenset[str] | None]("native_oauth_code_scope_limit", default=None)
 
 
 class LangboardOIDCProxy(OIDCProxy):
@@ -53,7 +54,35 @@ class LangboardOIDCProxy(OIDCProxy):
     def _translate_scopes_from_idp(self, scopes: list[str]) -> list[str]:
         translated = super()._translate_scopes_from_idp(scopes)
         limit = _refresh_scope_limit.get()
+        if limit is None:
+            limit = _code_scope_limit.get()
         return translated if limit is None else [scope for scope in translated if scope in limit]
+
+    def _upstream_identity_scopes(self, scopes: list[str]) -> list[str]:
+        if self._verify_id_token and "openid" not in scopes:
+            return [*scopes, "openid"]
+        return scopes
+
+    def _build_upstream_authorize_url(self, txn_id: str, transaction: dict) -> str:
+        scopes = transaction.get("scopes") or self.required_scopes or []
+        return super()._build_upstream_authorize_url(
+            txn_id, {**transaction, "scopes": self._upstream_identity_scopes(scopes)}
+        )
+
+    def _prepare_scopes_for_token_exchange(self, scopes: list[str]) -> list[str]:
+        return self._upstream_identity_scopes(super()._prepare_scopes_for_token_exchange(scopes))
+
+    def _prepare_scopes_for_upstream_refresh(self, scopes: list[str]) -> list[str]:
+        return self._upstream_identity_scopes(super()._prepare_scopes_for_upstream_refresh(scopes))
+
+    async def exchange_authorization_code(
+        self, client: OAuthClientInformationFull, authorization_code: AuthorizationCode
+    ) -> OAuthToken:
+        scope_token = _code_scope_limit.set(frozenset(authorization_code.scopes))
+        try:
+            return await super().exchange_authorization_code(client, authorization_code)
+        finally:
+            _code_scope_limit.reset(scope_token)
 
     async def storage_readiness(self, *, timeout=3):
         """Probe the existing encrypted store without touching client credentials."""
