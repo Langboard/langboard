@@ -71,6 +71,7 @@ COPY --chown=validation:validation src ./src
 COPY --chown=validation:validation Makefile tach.toml conftest.py ./
 COPY --chown=validation:validation scripts ./scripts
 COPY --chown=validation:validation .github/workflows/request-image-build.yaml ./.github/workflows/request-image-build.yaml
+COPY --chown=validation:validation .github/workflows/validate-image-profile.yaml ./.github/workflows/validate-image-profile.yaml
 COPY --chown=validation:validation docker ./docker
 RUN --mount=type=cache,id=langboard-phoenix-uv,target=/home/validation/.cache/uv,uid=10001,gid=10001 uv sync --locked --extra keyword-search
 RUN --mount=type=cache,id=langboard-phoenix-uv,target=/home/validation/.cache/uv,uid=10001,gid=10001 uv sync --project src/graph --locked
