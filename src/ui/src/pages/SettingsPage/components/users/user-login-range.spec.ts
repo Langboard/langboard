@@ -127,6 +127,18 @@ test("range converts local times to UTC, resets page, clears, and reports reques
     expect(state.reads.at(-1)?.searchParams.has("last_signed_in_before")).toBe(false);
 });
 
+test("users table keeps its columns in an internal scroller on narrow screens", async ({ page }) => {
+    await setup(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    const table = page.locator("table");
+    const scroller = page.locator("div.overflow-x-auto");
+    await expect(table).toBeVisible();
+    await expect.poll(() => table.evaluate((element) => element.scrollWidth)).toBeGreaterThanOrEqual(1200);
+    await expect.poll(() => scroller.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test("identity source resets pagination and preserves independent filters", async ({ page }) => {
     const state = await setup(page);
     await page.getByPlaceholder("Search...", { exact: true }).fill("Range");
