@@ -1,8 +1,10 @@
 """Additive assignment command boundaries; persistence concurrency is tested by its repository."""
 
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 import pytest
+from langboard_shared.domain.models import User
 from .CardService import CardService
 
 
@@ -10,7 +12,13 @@ MODULE = "langboard_shared.domain.services.factory.CardService"
 
 
 def make_command(changed: bool = True):
-    actor = SimpleNamespace(id=1)
+    actor = User(
+        firstname="Test",
+        lastname="Actor",
+        email="test@example.invalid",
+        password="test-password",
+        activated_at=datetime.now(timezone.utc),
+    )
     assignee = SimpleNamespace(id=2, deleted_at=None, activated_at=object(), get_uid=lambda: "member")
     existing = SimpleNamespace(id=3, get_uid=lambda: "existing")
     project, card, membership = object(), object(), object()
