@@ -137,6 +137,16 @@ for (const width of [390, 1457]) {
     });
 }
 
+test("notification center exposes reminder snooze on the card row", async ({ page }) => {
+    await page.goto("/src/core/providers/NotificationLoad.fixture.html?center&reminder");
+    const center = page.getByRole("main");
+    const row = center.getByRole("listitem").filter({ hasText: "Grouped fixture card" });
+    await row.getByRole("button", { name: "Snooze", exact: true }).click();
+    await page.getByRole("menuitem", { name: "10 minutes", exact: true }).click();
+    await expect(page.locator("#snoozed")).toHaveText("/notifications/inbox/events/event000001/snooze:10");
+    await expect(page.locator("#observed-read")).toBeEmpty();
+});
+
 test("keyboard can cancel and reopen the snooze menu without closing notifications", async ({ page }) => {
     await page.goto("/src/core/providers/NotificationLoad.fixture.html?inbox&reminder");
     await page.getByRole("button", { name: "Notifications", exact: true }).press("Enter");

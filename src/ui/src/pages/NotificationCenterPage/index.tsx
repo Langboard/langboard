@@ -1,5 +1,6 @@
 import Button from "@/components/base/Button";
 import IconComponent, { type TIconName } from "@/components/base/IconComponent";
+import ReminderSnoozeMenu from "@/components/NotificationSetting/ReminderSnoozeMenu";
 import NotificationActivity from "./NotificationActivity";
 import DateDistance from "@/components/DateDistance";
 import useGetProjects from "@/controllers/api/dashboard/useGetProjects";
@@ -10,6 +11,7 @@ import {
     TNotificationInboxState,
     useNotificationInbox,
     useObservedInboxCommand,
+    useSnoozeReminder,
 } from "@/controllers/api/notification/useNotificationInbox";
 import { cn } from "@/core/utils/ComponentUtils";
 import { ENotificationType } from "@/core/models/types/notification.type";
@@ -33,6 +35,8 @@ export default function NotificationCenterPage() {
     const { data: projects } = useGetProjects();
     const inbox = useNotificationInbox({ state, unread_only: unreadOnly, project_uid: projectUID || undefined, reason });
     const command = useObservedInboxCommand();
+    const snooze = useSnoozeReminder();
+    const busy = command.isPending || snooze.isPending;
     const threads = getInboxRows(inbox.data?.pages);
     const chosen = [...selected.values()];
     const availableStates = inboxStates.filter((value) => value !== state);
@@ -63,6 +67,7 @@ export default function NotificationCenterPage() {
         setSelected(new Map());
         setExpanded(undefined);
         command.reset();
+        snooze.reset();
     };
 
     const apply = async (rows: INotificationInboxThread[], target: "read" | TNotificationInboxState) => {
@@ -97,7 +102,7 @@ export default function NotificationCenterPage() {
                                 variant={state === value ? "secondary" : "ghost"}
                                 className="justify-start gap-2"
                                 aria-pressed={state === value}
-                                disabled={command.isPending}
+                                disabled={busy}
                                 onClick={() => {
                                     resetSelection();
                                     setState(value);
@@ -117,7 +122,7 @@ export default function NotificationCenterPage() {
                                         size="sm"
                                         variant={unreadOnly === value ? "secondary" : "ghost"}
                                         aria-pressed={unreadOnly === value}
-                                        disabled={command.isPending}
+                                        disabled={busy}
                                         onClick={() => {
                                             resetSelection();
                                             setUnreadOnly(value);
@@ -131,7 +136,7 @@ export default function NotificationCenterPage() {
                                 className={selectClass}
                                 value={projectUID}
                                 aria-label={t("notification.inbox.boards")}
-                                disabled={command.isPending}
+                                disabled={busy}
                                 onChange={(event) => {
                                     resetSelection();
                                     setProjectUID(event.currentTarget.value);
@@ -148,7 +153,7 @@ export default function NotificationCenterPage() {
                                 className={selectClass}
                                 value={reason ?? ""}
                                 aria-label={t("notification.inbox.reasons")}
-                                disabled={command.isPending}
+                                disabled={busy}
                                 onChange={(event) => {
                                     resetSelection();
                                     setReason((event.currentTarget.value as ENotificationType) || undefined);
@@ -182,7 +187,7 @@ export default function NotificationCenterPage() {
                                         ref={(input) => {
                                             if (input) input.indeterminate = !allVisibleSelected && chosen.length > 0;
                                         }}
-                                        disabled={command.isPending}
+                                        disabled={busy}
                                         onChange={(event) => selectRows(threads, event.currentTarget.checked)}
                                     />
                                     {t("notification.inbox.selectVisible")}
@@ -193,19 +198,13 @@ export default function NotificationCenterPage() {
                                         <Button
                                             size="sm"
                                             variant="ghost"
-                                            disabled={command.isPending || !chosen.some((row) => row.unread_events)}
+                                            disabled={busy || !chosen.some((row) => row.unread_events)}
                                             onClick={() => void apply(chosen, "read")}
                                         >
                                             {t("notification.Read notification")}
                                         </Button>
                                         {availableStates.map((value) => (
-                                            <Button
-                                                key={value}
-                                                size="sm"
-                                                variant="ghost"
-                                                disabled={command.isPending}
-                                                onClick={() => void apply(chosen, value)}
-                                            >
+                                            <Button key={value} size="sm" variant="ghost" disabled={busy} onClick={() => void apply(chosen, value)}>
                                                 {t(`notification.inbox.action.${value}`)}
                                             </Button>
                                         ))}
@@ -213,9 +212,9 @@ export default function NotificationCenterPage() {
                                 )}
                             </div>
                         )}
-                        {command.isError && (
+                        {(command.isError || snooze.isError) && (
                             <p role="alert" className="text-sm text-destructive">
-                                {t("notification.inbox.changeError")}
+                                {t(snooze.isError ? "notification.inbox.snoozeError" : "notification.inbox.changeError")}
                             </p>
                         )}
                         {inbox.isPending && (
@@ -254,7 +253,7 @@ export default function NotificationCenterPage() {
                                                 ref={(input) => {
                                                     if (input) input.indeterminate = partiallySelected;
                                                 }}
-                                                disabled={command.isPending}
+                                                disabled={busy}
                                                 onChange={(event) => selectRows(rows, event.currentTarget.checked)}
                                             />
                                             <h2 className="min-w-0 truncate text-sm font-semibold">
@@ -294,7 +293,7 @@ export default function NotificationCenterPage() {
                                                             type="checkbox"
                                                             className="mt-1 size-4 accent-primary sm:mt-0"
                                                             checked={selected.has(key)}
-                                                            disabled={command.isPending}
+                                                            disabled={busy}
                                                             aria-label={title}
                                                             onChange={(event) => selectRows([thread], event.currentTarget.checked)}
                                                         />
@@ -358,11 +357,20 @@ export default function NotificationCenterPage() {
                                                                     variant="ghost"
                                                                     aria-label={t("notification.Read notification")}
                                                                     title={t("notification.Read notification")}
-                                                                    disabled={command.isPending}
+                                                                    disabled={busy}
                                                                     onClick={() => void apply([thread], "read")}
                                                                 >
                                                                     <IconComponent icon="mail-open" className="size-4" aria-hidden />
                                                                 </Button>
+                                                            )}
+                                                            {thread.snoozable_reminder_event_uid && (
+                                                                <ReminderSnoozeMenu
+                                                                    className="gap-1"
+                                                                    disabled={busy}
+                                                                    onSnooze={(minutes) =>
+                                                                        snooze.mutate({ uid: thread.snoozable_reminder_event_uid!, minutes })
+                                                                    }
+                                                                />
                                                             )}
                                                             {availableStates.map((value) => (
                                                                 <Button
@@ -371,7 +379,7 @@ export default function NotificationCenterPage() {
                                                                     variant="ghost"
                                                                     aria-label={t(`notification.inbox.action.${value}`)}
                                                                     title={t(`notification.inbox.action.${value}`)}
-                                                                    disabled={command.isPending}
+                                                                    disabled={busy}
                                                                     onClick={() => void apply([thread], value)}
                                                                 >
                                                                     <IconComponent icon={stateIcons[value]} className="size-4" aria-hidden />
@@ -392,7 +400,7 @@ export default function NotificationCenterPage() {
                                 size="sm"
                                 variant="outline"
                                 className="self-start"
-                                disabled={inbox.isFetching || command.isPending}
+                                disabled={inbox.isFetching || busy}
                                 onClick={() => void inbox.fetchNextPage()}
                             >
                                 {t("notification.inbox.more")}
