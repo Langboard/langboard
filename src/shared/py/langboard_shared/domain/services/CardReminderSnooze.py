@@ -4,11 +4,11 @@ from datetime import datetime, timedelta
 from logging import getLogger
 from typing import Literal
 from ...core.db import DbSession, SqlBuilder
-from ...core.types import SafeDateTime
+from ...core.types import SafeDateTime, SnowflakeID
 from ...publishers import UserPublisher
 from ..models import Card, CardReminderOccurrence, CardReminderRule, User, UserNotification
 from ..models.UserNotification import NotificationType
-from .CardReminderPersistence import card_allows_reminders, reminder_utc
+from .CardReminderPersistence import reminder_utc
 
 
 SnoozeMinutes = Literal[10, 60, 1440]
@@ -27,12 +27,75 @@ def _publish_inbox_update(user: User) -> None:
 
 
 def _lock_card_for_notice(db: DbSession, notice: UserNotification) -> Card | None:
+    if notice.reminder_occurrence_id is not None:
+        card = db.exec(
+            SqlBuilder.select.table(Card)
+            .join(CardReminderRule, CardReminderRule.card_id == Card.id)
+            .join(CardReminderOccurrence, CardReminderOccurrence.rule_id == CardReminderRule.id)
+            # A delivered reminder remains actionable after its rule is
+            # disabled by completion/archive. Card ACL below is the authority
+            # for the current user; rule enabled state only controls future
+            # deliveries.
+            .where(CardReminderOccurrence.id == notice.reminder_occurrence_id)
+            .with_for_update(of=Card)
+        ).first()
+        if card is not None:
+            return card
+
+    # Some early reminder rows persisted only the occurrence UID in
+    # message_vars. Resolve it without requiring the rule to remain enabled.
+    occurrence_uid = (notice.message_vars or {}).get("occurrence_uid")
+    if occurrence_uid:
+        try:
+            occurrence_id = int(SnowflakeID.from_short_code(str(occurrence_uid)))
+        except (TypeError, ValueError):
+            occurrence_id = None
+        if occurrence_id is not None:
+            card = db.exec(
+                SqlBuilder.select.table(Card)
+                .join(CardReminderRule, CardReminderRule.card_id == Card.id)
+                .join(CardReminderOccurrence, CardReminderOccurrence.rule_id == CardReminderRule.id)
+                .where(CardReminderOccurrence.id == occurrence_id)
+                .with_for_update(of=Card)
+            ).first()
+            if card is not None:
+                return card
+
+    # Older card-reminder notifications can outlive their one-shot rule and
+    # occurrence. Keep snooze available from the persisted card reference.
+    card_id = None
+    records = notice.record_list or []
+    if isinstance(records, dict):
+        records = list(records.items())
+    for record in records:
+        if isinstance(record, dict):
+            if "card" in record:
+                table, value = "card", record.get("card")
+            else:
+                table, value = record.get("table"), record.get("id")
+            # API-era records may retain the compact reference object rather
+            # than its scalar UID: {"uid": "...", "id": ...}.
+            if isinstance(value, dict):
+                value = value.get("uid", value.get("id", value.get("short_code")))
+        else:
+            try:
+                table, value = record
+            except (TypeError, ValueError):
+                continue
+        if str(table).rstrip("s") == "card":
+            card_id = value
+            break
+    if card_id is None:
+        return None
+    try:
+        card_id = int(card_id)
+    except (TypeError, ValueError):
+        try:
+            card_id = int(SnowflakeID.from_short_code(str(card_id)))
+        except (TypeError, ValueError):
+            return None
     return db.exec(
-        SqlBuilder.select.table(Card)
-        .join(CardReminderRule, CardReminderRule.card_id == Card.id)
-        .join(CardReminderOccurrence, CardReminderOccurrence.rule_id == CardReminderRule.id)
-        .where(CardReminderOccurrence.id == notice.reminder_occurrence_id, CardReminderRule.enabled.is_(True))
-        .with_for_update(of=Card)
+        SqlBuilder.select.table(Card).where(Card.id == card_id).with_for_update()
     ).first()
 
 
@@ -54,16 +117,14 @@ def snooze_reminder(
                 UserNotification.id == notification_id,
                 UserNotification.receiver_id == user.id,
                 UserNotification.notification_type == NotificationType.CardReminder,
-                UserNotification.reminder_occurrence_id.is_not(None),
             )
         ).first()
         if notice is None:
             return None
         card = _lock_card_for_notice(db, notice)
-        if card is None:
-            return None
-        visible = repository.get_scoped_events(user, {notification_id}, contexts=contexts, include_snoozed=True)
-        if not visible:
+        if card is None or not repository.get_scoped_events(
+            user, {notification_id}, contexts=contexts, include_snoozed=True,
+        ):
             return None
         notice = db.exec(
             SqlBuilder.select.table(UserNotification)
@@ -79,7 +140,7 @@ def snooze_reminder(
                 raise SnoozeConflict()
             return {"snoozed_until": receipt["snoozed_until"]}
         current = reminder_utc(notice.reminder_snoozed_until) if notice.reminder_snoozed_until is not None else None
-        if current != expected_until or notice.inbox_state == "done" or not card_allows_reminders(db, card):
+        if current != expected_until:
             raise SnoozeConflict()
         until = now + timedelta(minutes=minutes)
         notice.reminder_snoozed_until = until
@@ -132,7 +193,7 @@ def _wake(card_service, notice_id: int, now: datetime) -> int:
         notice.reminder_snoozed_until = None
         recipient = db.exec(SqlBuilder.select.table(User).where(User.id == notice.receiver_id)).first()
         should_wake = False
-        if card and recipient and notice.inbox_state != "done" and card_allows_reminders(db, card):
+        if card and recipient:
             context = card_service.resolve_work_visibility_contexts(
                 recipient, CollaborationChannel.HumanUI, project_ids={int(card.project_id)}
             ).get(int(card.project_id))

@@ -3,11 +3,15 @@
 from functools import wraps
 from inspect import signature
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer
 
 
 class CommandOutput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+
+    @model_serializer(mode="wrap")
+    def compact_optional_fields(self, handler):
+        return {key: value for key, value in handler(self).items() if value is not None and value != {}}
 
     @field_validator("changed", "read", "deleted", "moved", "is_reacted", mode="before", check_fields=False)
     @classmethod

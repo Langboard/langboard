@@ -3,69 +3,40 @@ import Toast from "@/components/base/Toast";
 import Button from "@/components/base/Button";
 import useAddCardAssignedUser from "@/controllers/api/card/useAddCardAssignedUser";
 import useUpdateCardAssignedUsers from "@/controllers/api/card/useUpdateCardAssignedUsers";
-import useGetProject from "@/controllers/api/board/useGetProject";
-import useGetCardDetails from "@/controllers/api/card/useGetCardDetails";
-import { api } from "@/core/helpers/Api";
-import { Routing } from "@langboard/core/constants";
-import { Utils } from "@langboard/core/utils";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import { User } from "@/core/models";
+import { ProjectRole } from "@/core/models/roles";
 import { useBoardCard } from "@/core/providers/BoardCardProvider";
 import { useBoard } from "@/core/providers/BoardProvider";
 import { cn } from "@/core/utils/ComponentUtils";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { UserAvatarList } from "@/components/UserAvatarList";
 import BoardActiveWorkerAvatar from "@/pages/BoardPage/components/board/BoardActiveWorkerAvatar";
 
 const BoardCardMemberList = memo(() => {
-    const { projectUID, card, currentUser, canEditCard, isCardEditing } = useBoardCard();
-    const { project } = useBoard();
-    const boardDirectory = project.useForeignFieldArray("all_members");
+    const { projectUID, boardProject, boardMemberSnapshot, card, currentUser, canEditCard, isCardEditing } = useBoardCard();
+    const boardUID = card.project_uid || projectUID;
+    const { project, members: boardMembers, hasRoleAction } = useBoard();
     const [t] = useTranslation();
-    const canEdit = canEditCard;
-    const projectMembers = card.useForeignFieldArray("project_members");
-    const { data: projectData } = useGetProject({ uid: projectUID });
-    const { data: cardDetails } = useGetCardDetails({
-        project_uid: projectUID,
-        card_uid: card.uid,
-        sections: ["description"],
-    });
-    const [memberPickerOpen, setMemberPickerOpen] = useState(false);
-    const [memberSearch, setMemberSearch] = useState("");
-    const [memberCandidates, setMemberCandidates] = useState<User.TModel[]>([]);
-    useEffect(() => {
-        const query = memberSearch.trim();
-        if (!memberPickerOpen || query.length < 2) {
-            setMemberCandidates([]);
-            return;
-        }
-
-        const controller = new AbortController();
-        api.get(Utils.String.format(Routing.API.BOARD.MEMBER_CANDIDATES, { uid: projectUID }), {
-            signal: controller.signal,
-            params: { query },
-        })
-            .then((response) => setMemberCandidates(User.Model.fromArray(response.data.users ?? [], true)))
-            .catch(() => setMemberCandidates([]));
-
-        return () => controller.abort();
-    }, [memberPickerOpen, memberSearch, projectUID]);
-    const detailMembers = cardDetails?.card?.useForeignFieldArray("project_members") ?? [];
-    const boardMembers = boardDirectory.length > 0
-        ? boardDirectory
-        : detailMembers.length > 0
-          ? detailMembers
-          : projectData?.project?.all_members ?? projectMembers;
+    const canEdit = canEditCard || (project.uid === boardUID && hasRoleAction(ProjectRole.EAction.CardUpdate));
+    const cardProjectMembers = card.useForeignFieldArray("project_members");
     const cardMemberUIDs = card.useField("member_uids");
     const activeWorkers = card.useField("active_workers") ?? [];
     const visibility = card.useField("visibility");
     const workerByUID = useMemo(() => new Map(activeWorkers.map((worker) => [worker.user_uid, worker])), [activeWorkers]);
     const validProjectMembers = useMemo(() => {
-        const members = new Map(boardMembers.map((member) => [member.uid, member]));
-        memberCandidates.forEach((member) => members.set(member.uid, member));
+        const members = new Map<string, User.TModel>();
+        for (const group of [
+            cardProjectMembers,
+            boardProject?.uid === boardUID ? boardProject.all_members : [],
+            boardMemberSnapshot ?? [],
+            project.uid === boardUID ? boardMembers : [],
+        ]) {
+            for (const member of group) members.set(member.uid, member);
+        }
         return [...members.values()];
-    }, [boardMembers, memberCandidates]);
+    }, [boardUID, boardProject, boardMemberSnapshot, boardMembers, cardProjectMembers, project.uid]);
     const cardMembers = useMemo(
         () => validProjectMembers.filter((member) => cardMemberUIDs.includes(member.uid)),
         [validProjectMembers, cardMemberUIDs]
@@ -74,7 +45,7 @@ const BoardCardMemberList = memo(() => {
         () => validProjectMembers.filter((member) => workerByUID.has(member.uid)),
         [validProjectMembers, workerByUID]
     );
-    const groups = currentUser.useForeignFieldArray("user_groups");
+    const groups = typeof currentUser.useForeignFieldArray === "function" ? currentUser.useForeignFieldArray("user_groups") : [];
     const { mutateAsync: updateCardAssignedUsersMutateAsync } = useUpdateCardAssignedUsers({ interceptToast: true });
 
     const { mutateAsync: addAssignedUser, isPending: assigningSelf } = useAddCardAssignedUser({ interceptToast: true });
@@ -95,13 +66,13 @@ const BoardCardMemberList = memo(() => {
     };
 
     const onSave = async (items: User.TModel[]) => {
-        notifyAssignment(
-            updateCardAssignedUsersMutateAsync({
-                project_uid: projectUID,
-                card_uid: card.uid,
-                assigned_users: items.map((item) => item.uid),
-            })
-        );
+        const assignment = updateCardAssignedUsersMutateAsync({
+            project_uid: boardUID,
+            card_uid: card.uid,
+            assigned_users: items.map((item) => item.uid),
+        });
+        notifyAssignment(assignment);
+        await assignment;
     };
     const canAssignSelf =
         canEditCard &&
@@ -112,7 +83,7 @@ const BoardCardMemberList = memo(() => {
     const assignSelf = () => {
         if (!canAssignSelf || assigningSelf) return;
         notifyAssignment(
-            addAssignedUser({ project_uid: projectUID, card_uid: card.uid, assignee_uid: currentUser.uid }).then((response) => {
+            addAssignedUser({ project_uid: boardUID, card_uid: card.uid, assignee_uid: currentUser.uid }).then((response) => {
                 card.member_uids = response.member_uids;
             })
         );
@@ -151,10 +122,6 @@ const BoardCardMemberList = memo(() => {
                     ),
                     align: "start",
                 }}
-                onOpenChange={(open) => {
-                    setMemberPickerOpen(open);
-                    if (!open) setMemberSearch("");
-                }}
                 userAvatarListProps={{
                     groupByMembership: true,
                     maxVisible: 6,
@@ -166,6 +133,7 @@ const BoardCardMemberList = memo(() => {
                 addIconSize={{ initial: "4", lg: "6" }}
                 canEdit={canEdit}
                 saveOnChange
+                inlineOptions
                 save={onSave as TSaveHandler}
                 allSelectables={validProjectMembers}
                 selectedAssignees={cardMembers}
@@ -176,7 +144,6 @@ const BoardCardMemberList = memo(() => {
                     },
                 }}
                 originalAssignees={cardMembers}
-                onSearchChange={setMemberSearch}
                 createSearchKeywords={((item: User.TModel) => [item.email, item.firstname, item.lastname]) as IFormProps["createSearchKeywords"]}
                 createLabel={((item: User.TModel) => `${item.firstname} ${item.lastname}`.trim()) as IFormProps["createLabel"]}
                 placeholder={t("card.Select members...")}
@@ -192,7 +159,7 @@ const BoardCardMemberList = memo(() => {
                         maxVisible={6}
                         size={{ initial: "sm", lg: "default" }}
                         spacing="none"
-                        scope={{ projectUID, cardUID: card.uid }}
+                        scope={{ projectUID: boardUID, cardUID: card.uid }}
                         renderAvatar={(member, avatar) => (
                             <BoardActiveWorkerAvatar
                                 avatar={avatar}

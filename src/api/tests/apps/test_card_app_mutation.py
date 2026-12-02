@@ -17,9 +17,11 @@ from langboard_shared.domain.models import (
     CardAppOwnershipAudit,
     CardAssignedUser,
     GraphApprovalRequest,
+    EmployeeMembershipPolicy,
     InternalBot,
     ManualScopeRunGraphApprovalRequest,
     ProjectAssignedUser,
+    UserCardNotificationPreference,
     User,
 )
 from langboard_shared.domain.services import DomainService
@@ -50,8 +52,11 @@ def native_assignment(board, monkeypatch):
     engine = DbEngine.get_main_engine()
     CardAssignedUser.__table__.create(engine)
     Bot.__table__.create(engine)
+    EmployeeMembershipPolicy.__table__.create(engine)
+    UserCardNotificationPreference.__table__.create(engine)
     monkeypatch.setattr(DbEngine, "get_readonly_engine", lambda: engine)
     with DbSession.atomic() as db:
+        db.insert(EmployeeMembershipPolicy(key="global", issuer="https://fixture.invalid", group_uids=[]))
         board[4].actions = ["read", "update", "card_update"]
         db.update(board[4])
         assignee = User(

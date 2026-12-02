@@ -360,7 +360,9 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                     {t("settings.User list failed")}
                 </p>
             )}
-            <DataTable<User.TModel>
+            <div className="min-w-0 overflow-x-auto">
+                <div className="min-w-[1180px]">
+                    <DataTable<User.TModel>
                 data={rows.filter((row) => row.isValidUser() && !row.isDeletedUser())}
                 totalRecords={total}
                 itemsPerPage={pageLimit}
@@ -408,7 +410,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         key: "email",
                         header: t("user.Email"),
                         align: "center",
-                        width: "w-[calc(calc(100%_/_12_*_3)_-_theme(spacing.12))]",
+                        width: "min-w-64",
                         sortable: true,
                         filterable: true,
                         render: ({ row }) => <UserListItemEmail user={row} />,
@@ -417,7 +419,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         key: "firstname",
                         header: t("user.First Name"),
                         align: "center",
-                        width: "w-1/6 truncate",
+                        width: "min-w-32",
                         sortable: true,
                         filterable: true,
                         render: ({ row }) => <UserFirstname user={row} />,
@@ -426,7 +428,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         key: "lastname",
                         header: t("user.Last Name"),
                         align: "center",
-                        width: "w-1/6 truncate",
+                        width: "min-w-32",
                         sortable: true,
                         filterable: true,
                         render: ({ row }) => <UserLastname user={row} />,
@@ -463,7 +465,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         key: "created_at",
                         header: t("settings.Created"),
                         align: "center",
-                        width: "w-[calc(calc(100%_/_12_*_1.5))]",
+                        width: "min-w-40",
                         sortable: true,
                         render: ({ row }) => <UserListItemCreatedAt user={row} />,
                     },
@@ -498,7 +500,9 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         render: ({ row }) => <UserMoreMenu user={row} />,
                     },
                 ]}
-            />
+                    />
+                </div>
+            </div>
         </div>
     );
 }

@@ -132,7 +132,7 @@ test("users table keeps its columns in an internal scroller on narrow screens", 
     await page.setViewportSize({ width: 390, height: 844 });
 
     const table = page.locator("table");
-    const scroller = page.locator("div.overflow-x-auto");
+    const scroller = table.locator("..");
     await expect(table).toBeVisible();
     await expect.poll(() => table.evaluate((element) => element.scrollWidth)).toBeGreaterThanOrEqual(1200);
     await expect.poll(() => scroller.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);

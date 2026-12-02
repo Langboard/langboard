@@ -11,7 +11,7 @@ import Separator from "@/components/base/Separator";
 import { BotModel, User } from "@/core/models";
 import { cn } from "@/core/utils/ComponentUtils";
 import { Utils } from "@langboard/core/utils";
-import { HOVER_USER_UID_ATTR, UserAvatarProvider, useUserAvatar } from "@/components/UserAvatar/Provider";
+import { AVATAR_POPOVER_SCOPE_ATTR, UserAvatarProvider, useUserAvatar } from "@/components/UserAvatar/Provider";
 import UserAvatarTrigger, { TriggerVariants } from "@/components/UserAvatar/Trigger";
 import { IUserAvatarProps } from "@/components/UserAvatar/types";
 import UserLikeComponent from "@/components/UserLikeComponent";
@@ -58,7 +58,6 @@ function UserRoot(props: IUserAvatarRootProps & { user: User.TModel }) {
 
     return (
         <HoverableRoot
-            userOrBotUID={user.uid}
             isCustomTrigger={props.isCustomTrigger}
             triggerLabel={`${firstname} ${lastname}`}
             trigger={trigger}
@@ -67,10 +66,12 @@ function UserRoot(props: IUserAvatarRootProps & { user: User.TModel }) {
             avatarUrl={userAvatar}
             avatarFallback={isPresentableUnknownUser ? <IconComponent icon="user" className="size-[80%]" /> : initials}
             cardTitle={
-                <Card.Title className="min-w-0 flex-1 break-words text-sm leading-5">
+                <Card.Title className="min-w-0 flex-1 break-words text-sm font-semibold leading-5">
                     {firstname} {lastname}
                     {!isPresentableUnknownUser ? (
-                        <Card.Description className="mt-0.5 break-all text-xs font-normal text-muted-foreground">@{username}</Card.Description>
+                        <Card.Description className="mt-0.5 truncate text-xs font-normal text-muted-foreground" title={`@${username}`}>
+                            @{username}
+                        </Card.Description>
                     ) : null}
                 </Card.Title>
             }
@@ -93,7 +94,6 @@ function BotRoot(props: IUserAvatarRootProps & { bot: BotModel.TModel }) {
 
     return (
         <HoverableRoot
-            userOrBotUID={bot.uid}
             isCustomTrigger={props.isCustomTrigger}
             triggerLabel={botName}
             trigger={trigger}
@@ -102,9 +102,11 @@ function BotRoot(props: IUserAvatarRootProps & { bot: BotModel.TModel }) {
             avatarUrl={botAvatar}
             avatarFallback={<IconComponent icon="bot" className="size-[80%]" />}
             cardTitle={
-                <Card.Title className="min-w-0 flex-1 break-words text-sm leading-5">
+                <Card.Title className="min-w-0 flex-1 break-words text-sm font-semibold leading-5">
                     {botName}
-                    <Card.Description className="mt-0.5 break-all text-xs font-normal text-muted-foreground">@{botUName}</Card.Description>
+                    <Card.Description className="mt-0.5 truncate text-xs font-normal text-muted-foreground" title={`@${botUName}`}>
+                        @{botUName}
+                    </Card.Description>
                 </Card.Title>
             }
         >
@@ -115,7 +117,6 @@ function BotRoot(props: IUserAvatarRootProps & { bot: BotModel.TModel }) {
 
 interface IHoverableRootProps {
     isCustomTrigger: boolean;
-    userOrBotUID: string;
     triggerLabel: string;
     trigger: React.ReactNode;
     initials: string;
@@ -128,7 +129,6 @@ interface IHoverableRootProps {
 
 function HoverableRoot({
     isCustomTrigger,
-    userOrBotUID,
     triggerLabel,
     trigger,
     initials,
@@ -155,7 +155,7 @@ function HoverableRoot({
         <Popover.Root open={isOpened} onOpenChange={setIsOpened} {...hoverAttrs}>
             <Popover.Trigger onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave} asChild>
                 <span
-                    {...{ [HOVER_USER_UID_ATTR]: userOrBotUID }}
+                    {...getAvatarHoverCardAttrs()}
                     role={isCustomTrigger ? undefined : "button"}
                     tabIndex={isCustomTrigger ? undefined : 0}
                     aria-label={isCustomTrigger ? undefined : triggerLabel}
@@ -170,17 +170,25 @@ function HoverableRoot({
                 </span>
             </Popover.Trigger>
             <Popover.Content
-                className="w-72 max-w-[calc(100vw-1rem)] rounded-2xl border-none bg-transparent p-0 shadow-none"
+                className="w-72 max-w-[calc(100vw-1rem)] rounded-xl border-none bg-transparent p-0 shadow-none"
                 sideOffset={8}
                 align={listAlign}
-                onInteractOutside={(e) => {
-                    e.preventDefault();
+                aria-label={triggerLabel}
+                onInteractOutside={(event) => {
+                    const target = event.target;
+                    if (
+                        target instanceof Element &&
+                        target.closest(`[${AVATAR_POPOVER_SCOPE_ATTR}]`)?.getAttribute(AVATAR_POPOVER_SCOPE_ATTR) ===
+                            hoverAttrs[AVATAR_POPOVER_SCOPE_ATTR]
+                    ) {
+                        event.preventDefault();
+                    }
                 }}
                 {...hoverAttrs}
             >
-                <Card.Root className="overflow-hidden rounded-2xl border-border/70 bg-popover text-popover-foreground shadow-xl shadow-black/20">
-                    <Card.Header className="flex-row items-center gap-3 space-y-0 border-b border-border/60 bg-muted/30 p-4">
-                        <Avatar.Root className="border border-border/60 ring-4 ring-background/60" size="lg">
+                <Card.Root className="overflow-hidden rounded-xl border-border bg-popover text-popover-foreground shadow-lg shadow-black/15">
+                    <Card.Header className="flex-row items-center gap-3 space-y-0 border-b border-border/60 p-3">
+                        <Avatar.Root className="border border-border/60" size="default">
                             <Avatar.Image src={avatarUrl} />
                             <Avatar.Fallback className="bg-[--avatar-bg] font-semibold text-[--avatar-text-color]" style={styles}>
                                 {avatarFallback}
@@ -188,7 +196,7 @@ function HoverableRoot({
                         </Avatar.Root>
                         {cardTitle}
                     </Card.Header>
-                    <Card.Content className="p-1.5">{children}</Card.Content>
+                    <Card.Content className="p-2 empty:hidden">{children}</Card.Content>
                 </Card.Root>
             </Popover.Content>
         </Popover.Root>
@@ -222,7 +230,7 @@ const ListItem = forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<typeo
                 position="relative"
                 cursor="default"
                 className={cn(
-                    "min-h-10 cursor-pointer select-none gap-3 rounded-xl outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[disabled]:pointer-events-none data-[disabled]:opacity-50 motion-reduce:transition-none [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
+                    "min-h-10 cursor-pointer select-none gap-3 rounded-md outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[disabled]:pointer-events-none data-[disabled]:opacity-50 motion-reduce:transition-none [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
                     className
                 )}
                 ref={ref}

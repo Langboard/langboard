@@ -4,20 +4,41 @@
 # Product releases consume separately verified immutable images with --no-build.
 services:
   api:
+    env_file:
+      - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
+      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       INSTANCE_DEFAULT_LANGUAGE: ko-KR
+      API_HOST: "0.0.0.0"
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
+      CACHE_KEY_PREFIX: "langboard_canary_cache:"
+      BROKER_KEY_PREFIX: "langboard_canary_broker:"
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
     networks:
       - default
       - langboard_network
+      - dokploy_network
     image: langboard-api-development:canary
     build:
       context: .
       dockerfile: docker/api-canary-development.Dockerfile
       target: development
+    expose:
+      - "5381"
+    ports:
+      - "5381:5381"
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: dokploy-network
+      traefik.http.routers.langboard-canary-api.rule: Host(`api-canary-langboard.yamon.io`)
+      traefik.http.routers.langboard-canary-api.entrypoints: web
+      traefik.http.routers.langboard-canary-api.service: langboard-canary-api
+      traefik.http.services.langboard-canary-api.loadbalancer.server.port: "5381"
   worker:
+    env_file:
+      - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
+      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
@@ -25,6 +46,7 @@ services:
     networks:
       - default
       - langboard_network
+      - dokploy_network
     image: langboard-worker-development:canary
     build:
       context: .
@@ -34,6 +56,9 @@ services:
         API_RUNTIME_BASE: ghcr.io/yamonco/fractalops-project-7bdcad0a841cbf9cb68f7b3976cb96aa2c8acf5443df4d67b6c624af8edf504b-worker@sha256:257c62df6d106208d524925749b650fee8d2a79796173c644d1ce2da86ca3d51
         INSTALL_DOCUMENT_PROCESSING: "1"
   graph:
+    env_file:
+      - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
+      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
@@ -41,6 +66,7 @@ services:
     networks:
       - default
       - langboard_network
+      - dokploy_network
     image: langboard-graph-development:canary
     build:
       context: .
@@ -52,9 +78,21 @@ services:
       context: ./src
       dockerfile: socket/Dockerfile
       target: runtime
+    environment:
+      # The retained canary broker provides Redis only. Keep Phoenix Kafka
+      # ingress disabled until a Kafka deployment is part of this Compose.
+      SOCKET_PHOENIX_KAFKA_ENABLED: "false"
+      CANARY_SOCKET_NETWORK_REV: "2"
+      API_INTERNAL_URL: http://api:5381
+    networks:
+      - default
+      - langboard_network
 
 
 networks:
   langboard_network:
     external: true
     name: langboard_network
+  dokploy_network:
+    external: true
+    name: dokploy-network

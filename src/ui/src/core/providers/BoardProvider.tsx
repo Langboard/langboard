@@ -78,6 +78,7 @@ export const BOARD_FILTER_KEYS = [
 export interface IBoardContext {
     socket: ISocketContext;
     project: Project.TModel;
+    members: User.TModel[];
     columns: ProjectColumn.TModel[];
     cards: ProjectCard.TModel[];
     cardsSnapshot?: IBoardCardsSnapshot;
@@ -109,6 +110,7 @@ interface IBoardProviderProps {
 const initialContext = {
     socket: {} as ISocketContext,
     project: {} as Project.TModel,
+    members: [],
     columns: [],
     cards: [],
     cardsMap: {},
@@ -506,6 +508,7 @@ export const BoardProvider = memo(({ project, currentUser, children }: IBoardPro
             value={{
                 socket,
                 project,
+                members,
                 columns,
                 cards,
                 cardsSnapshot,

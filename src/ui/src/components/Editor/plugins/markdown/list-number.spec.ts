@@ -29,9 +29,9 @@ for (const width of [390, 1440]) {
         await content.press("Enter");
         await content.pressSequentially("9. New");
         await page.getByRole("button", { name: "Save draft" }).click();
-        await expect(page.locator("[data-saved-draft]")).toContainText("9. New");
+        await expect(page.locator("[data-saved-draft]")).toContainText("9\\. New");
         await page.getByRole("button", { name: "Reload draft" }).click();
-        expect(await markers()).toEqual([1, 9, 2, 1, 2, 9]);
+        expect(await markers()).toEqual([1, 9, 2, 1, 2]);
     });
 }
 

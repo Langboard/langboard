@@ -5,6 +5,7 @@ import Dialog from "@/components/base/Dialog";
 import { isNotificationInteraction } from "@/components/Header/useNotificationNavigation";
 import { CARD_WINDOW_EMBEDDED_OVERLAY_CLASS, CARD_WINDOW_HEIGHT_CLASS, CARD_WINDOW_OVERLAY_CLASS } from "./cardWindowLayout";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
+import { Project, User } from "@/core/models";
 import { useAuth } from "@/core/providers/AuthProvider";
 import { ROUTES } from "@/core/routing/constants";
 import { getEditorStore } from "@/core/stores/EditorStore";
@@ -19,6 +20,7 @@ import { Navigate, useParams } from "react-router";
 import { usePageLocation } from "@/core/hooks/usePageLocation";
 import { animate } from "framer-motion";
 import { useBoardController } from "@/core/providers/BoardController";
+import useGetProject from "@/controllers/api/board/useGetProject";
 import {
     CARD_ANIMATION_DURATION_MS,
     clearCardOpenAnimationSession,
@@ -33,6 +35,8 @@ import {
 
 interface IBoardCardPageProps {
     projectUID?: string;
+    boardProject?: Project.TModel;
+    boardMemberSnapshot?: User.TModel[];
     cardUID?: string;
     embedded?: bool;
     isExpanded?: bool;
@@ -48,6 +52,8 @@ const isWorkbenchInteraction = (target: EventTarget | null) =>
 
 const BoardCardPageComponent = ({
     projectUID: projectUIDProp,
+    boardProject: boardProjectProp,
+    boardMemberSnapshot: boardMemberSnapshotProp,
     cardUID: cardUIDProp,
     embedded = false,
     isExpanded: controlledIsExpanded,
@@ -63,6 +69,8 @@ const BoardCardPageComponent = ({
     const params = useParams();
     const projectUID = projectUIDProp ?? params.projectUID;
     const cardUID = cardUIDProp ?? params.cardUID;
+    const boardProject = boardProjectProp?.uid === projectUID ? boardProjectProp : undefined;
+    const { data: boardDetails } = useGetProject({ uid: projectUID ?? "" }, { enabled: !!projectUID && !boardProject, interceptToast: true });
     const viewportRef = useRef<HTMLDivElement | null>(null);
     const contentRef = useRef<HTMLDivElement | null>(null);
     const originRef = useRef<CardRect | null | undefined>(undefined);
@@ -453,6 +461,8 @@ const BoardCardPageComponent = ({
                         >
                             <BoardCard
                                 projectUID={projectUID}
+                                boardProject={boardProject ?? boardDetails?.project}
+                                boardMemberSnapshot={boardMemberSnapshotProp}
                                 cardUID={cardUID}
                                 currentUser={currentUser}
                                 viewportRef={viewportRef}

@@ -19,6 +19,40 @@ def test_typed_results_are_recursively_dumped_as_json() -> None:
     assert serialize_mcp_result({"page": [Result(card=Card(uid="c1"))]}) == {"page": [{"card": {"uid": "c1"}}]}
 
 
+def test_mcp_results_omit_absent_fields_but_keep_empty_query_collections() -> None:
+    """Null projections do not spend context while empty results stay explicit."""
+
+    payload = {
+        "card": {"uid": "c1", "description": None, "metadata": {}},
+        "items": [],
+        "count": 0,
+        "enabled": False,
+    }
+
+    assert serialize_mcp_result(payload) == {
+        "card": {"uid": "c1"},
+        "items": [],
+        "count": 0,
+        "enabled": False,
+    }
+
+
+def test_typed_mcp_outputs_exclude_unset_optional_fields() -> None:
+    class Result(BaseModel):
+        uid: str
+        optional: str | None = None
+
+    assert serialize_mcp_result(Result(uid="c1")) == {"uid": "c1"}
+
+
+def test_native_command_outputs_omit_explicit_null_optional_fields() -> None:
+    from langboard.mcp_tools.CommentActionsMcp import CommentActionOutput
+
+    assert serialize_mcp_result(CommentActionOutput(is_reacted=False, comment=None)) == {
+        "is_reacted": False
+    }
+
+
 @pytest.mark.parametrize(
     "mode", ["rejected", "invalid_submission", "after_write", "after_write_validation", "conflict"]
 )

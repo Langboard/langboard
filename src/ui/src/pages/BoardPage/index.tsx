@@ -286,6 +286,7 @@ function BoardHeaderCardTitle({ card }: { card: ProjectCard.TModel }) {
 
 function BoardProxyDisplay({ pageRoute, isFetching, isProjectLoading, project }: IBoardProxyDisplayProps): React.JSX.Element {
     const boardTitle = project.useField("title");
+    const boardMemberSnapshot = project.useForeignFieldArray("all_members");
     const currentUserRoleActions = project.useField("current_auth_role_actions");
     const { hasRoleAction } = useRoleActionFilter(currentUserRoleActions);
     const split = useBoardSplitContext();
@@ -1107,6 +1108,8 @@ function BoardProxyDisplay({ pageRoute, isFetching, isProjectLoading, project }:
                                             <BoardCardPage
                                                 key={pageRoute}
                                                 projectUID={project.uid}
+                                                boardProject={project}
+                                                boardMemberSnapshot={boardMemberSnapshot}
                                                 cardUID={pageRoute}
                                                 embedded
                                                 isExpanded={isCardExpanded}

@@ -203,7 +203,11 @@ const HeaderUserNotification = memo(({ currentUser }: IHeaderUserNotificationPro
                     <ul className="divide-y">
                         {rows.map((row) => {
                             const reason = t(`notification.inbox.reason.${row.latest_event_type}`);
-                            const reminderUID = row.snoozable_reminder_event_uid;
+                            const reminderUID =
+                                row.snoozable_reminder_event_uid ??
+                                (row.latest_event_type === "card_reminder" || reason === t("notification.inbox.reason.card_reminder")
+                                    ? row.latest_event_uid
+                                    : null);
                             return (
                                 <li key={notificationThreadKey(row)} className="flex items-center gap-2 px-3 py-2">
                                     <Button

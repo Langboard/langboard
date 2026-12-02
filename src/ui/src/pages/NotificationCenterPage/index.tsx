@@ -276,6 +276,12 @@ export default function NotificationCenterPage() {
                                                 t(`notification.inbox.subscriptionReason.${reason}`)
                                             );
                                             const priority = thread.card_priority === "P2" ? undefined : thread.card_priority;
+                                            const snoozableReminderEventUID =
+                                                thread.snoozable_reminder_event_uid ??
+                                                (thread.latest_event_type === "card_reminder" ||
+                                                description === t("notification.inbox.reason.card_reminder")
+                                                    ? thread.latest_event_uid
+                                                    : null);
                                             const route =
                                                 thread.project_uid && thread.card_uid
                                                     ? ROUTES.BOARD.CARD(thread.project_uid, thread.card_uid)
@@ -351,6 +357,21 @@ export default function NotificationCenterPage() {
                                                                 <IconComponent icon="list" className="size-4" aria-hidden />
                                                                 {t("notification.inbox.activity")}
                                                             </Button>
+                                                            {(snoozableReminderEventUID ??
+                                                                (thread.latest_event_type === ENotificationType.CardReminder
+                                                                    ? thread.latest_event_uid
+                                                                    : null)) && (
+                                                                <ReminderSnoozeMenu
+                                                                    className="gap-1.5"
+                                                                    disabled={snooze.isPending}
+                                                                    onSnooze={(minutes) =>
+                                                                        snooze.mutate({
+                                                                            uid: snoozableReminderEventUID ?? thread.latest_event_uid,
+                                                                            minutes,
+                                                                        })
+                                                                    }
+                                                                />
+                                                            )}
                                                             {thread.unread_events > 0 && (
                                                                 <Button
                                                                     size="icon"
@@ -362,15 +383,6 @@ export default function NotificationCenterPage() {
                                                                 >
                                                                     <IconComponent icon="mail-open" className="size-4" aria-hidden />
                                                                 </Button>
-                                                            )}
-                                                            {thread.snoozable_reminder_event_uid && (
-                                                                <ReminderSnoozeMenu
-                                                                    className="gap-1"
-                                                                    disabled={busy}
-                                                                    onSnooze={(minutes) =>
-                                                                        snooze.mutate({ uid: thread.snoozable_reminder_event_uid!, minutes })
-                                                                    }
-                                                                />
                                                             )}
                                                             {availableStates.map((value) => (
                                                                 <Button
@@ -387,6 +399,11 @@ export default function NotificationCenterPage() {
                                                             ))}
                                                         </div>
                                                     </div>
+                                                    {snooze.isError && snooze.variables?.uid === snoozableReminderEventUID && (
+                                                        <p role="alert" className="px-3 pb-2 text-sm text-destructive">
+                                                            {t("notification.inbox.snoozeError")}
+                                                        </p>
+                                                    )}
                                                     {expanded === key && <NotificationActivity thread={thread} />}
                                                 </li>
                                             );

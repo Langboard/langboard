@@ -1,6 +1,4 @@
-# Replace ui-canary-development.compose.yaml with this file; do not merge both.
-# Keep the development overlay available for source-sync sessions.
-# Build the selected native Git checkout; runtime does not need a source watcher.
+# Build and run the selected Git checkout as a standalone static UI.
 services:
   web:
     image: langboard-ui-runtime:canary
@@ -15,10 +13,6 @@ services:
         API_URL: https://api-langboard.yamon.io
         PUBLIC_UI_URL: https://langboard.yamon.io
         SOCKET_URL: https://ws-langboard.yamon.io
-    # Reset development fields retained by an existing Compose base.
-    command: !reset null
-    entrypoint: !reset null
-    develop: !reset null
     user: 101:101
     mem_limit: 512m
     cpus: 0.5

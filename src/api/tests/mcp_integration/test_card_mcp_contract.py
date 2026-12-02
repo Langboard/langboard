@@ -25,9 +25,9 @@ def test_card_partial_edit_schema_excludes_unguarded_description_write() -> None
     schema = McpTool.get_tool("change_card_details")["input_schema"]
 
     assert schema["required"] == ["project_uid", "card_uid"]
-    assert schema["properties"]["title"]["default"] is None
+    assert "default" not in schema["properties"]["title"]
     assert "description" not in schema["properties"]
-    assert schema["properties"]["deadline_at"]["default"] is None
+    assert "default" not in schema["properties"]["deadline_at"]
 
 
 def test_description_patch_schema_supports_atomic_multi_hunk_edits() -> None:
@@ -36,8 +36,8 @@ def test_description_patch_schema_supports_atomic_multi_hunk_edits() -> None:
     schema = McpTool.get_tool("patch_card_description")["input_schema"]
 
     assert schema["required"] == ["project_uid", "card_uid"]
-    assert schema["properties"]["old_text"]["default"] is None
-    assert schema["properties"]["edits"]["default"] is None
+    assert "default" not in schema["properties"]["old_text"]
+    assert "default" not in schema["properties"]["edits"]
     assert schema["$defs"]["ExactTextReplacement"]["required"] == ["old_text", "new_text"]
 
 
@@ -55,7 +55,7 @@ def test_card_move_schema_makes_column_an_optional_destination() -> None:
     schema = McpTool.get_tool("change_card_order_or_move_column")["input_schema"]
 
     assert schema["required"] == ["project_uid", "card_uid", "order"]
-    assert schema["properties"]["column_uid"]["default"] is None
+    assert "default" not in schema["properties"]["column_uid"]
 
 
 def test_attachment_upload_requires_card_update_permission() -> None:
@@ -415,7 +415,7 @@ def test_card_bundle_schema_exposes_opt_in_sections() -> None:
         "automation",
         "content_blocks",
     ]
-    assert schema["properties"]["include"]["default"] is None
+    assert "default" not in schema["properties"]["include"]
 
 
 def test_comment_reaction_schema_exposes_only_native_reactions() -> None:
@@ -495,8 +495,7 @@ def test_mcp_serializer_omits_unrequested_card_sections() -> None:
 
     assert result == {
         "card_uid": "card-1",
-        "card": {"core": {"uid": "card-1", "title": "Work"}, "workflow": {}},
-        "continuation": None,
+        "card": {"core": {"uid": "card-1", "title": "Work"}},
     }
 
 
