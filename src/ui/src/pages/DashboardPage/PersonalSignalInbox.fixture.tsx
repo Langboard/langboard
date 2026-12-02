@@ -16,7 +16,7 @@ const scopeWrites: { expected_generation: number; event_kinds: string[]; project
 Object.assign(window, { inboxCalls: calls, inboxScopeWrites: scopeWrites });
 const queryClient = new QueryClient();
 const mode = params.get("summary") === "personal" || params.has("testNotification") ? "personal" : "shared";
-const showSettings = params.has("revoke") || params.has("summary") || params.has("testNotification");
+const showSettings = params.has("revoke") || params.has("summary") || params.has("testNotification") || params.has("consent");
 const testWrites: { subscription_uid: string; request_id: string; expected_generation: number }[] = [];
 const testState = { recovered: false, denied: false, revokeConsent: false, refreshes: 0 };
 Object.assign(window, { inboxTestWrites: testWrites, inboxTestState: testState });
@@ -61,7 +61,35 @@ api.defaults.adapter = async (config) => {
             data = { apps: [{ key: "example", name: "Example app", app_revision: "revision", capabilities: ["events.receive"] }] };
         else if (url.endsWith("/inbound-connections"))
             data = { items: [{ connection_uid: "connection", state: "connected", revision: "revision" }], next_cursor: null };
-        else if (url.endsWith("/notification-onboarding")) data = { available: false };
+        else if (url.endsWith("/notification-onboarding"))
+            data = params.has("consent")
+                ? {
+                      connection_uid: "connection",
+                      app_key: "example",
+                      app_revision: "revision",
+                      connection_revision: "revision",
+                      available: true,
+                      entry: { url: "https://example.test/connect", origin: "https://example.test", protocol_version: 1 },
+                  }
+                : { available: false };
+        else if (url.endsWith("/credential-custody"))
+            data = params.has("consent")
+                ? {
+                      connection_uid: "connection",
+                      connection_revision: "revision",
+                      custody: {
+                          custody_uid: "custody",
+                          revision: 4,
+                          state: "enabled",
+                          destination_uid: "destination",
+                          destination_revision: 2,
+                      },
+                      current: true,
+                      approved_by_me: true,
+                      destination: { destination_uid: "destination", revision: 2, origin: "https://example.test" },
+                      last_handoff: { handoff_uid: "handoff", state: "delivered", custody_revision: 3 },
+                  }
+                : {};
         else if (url.endsWith("/notification-settings"))
             data = {
                 items: [

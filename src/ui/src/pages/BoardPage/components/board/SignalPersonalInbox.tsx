@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Button from "@/components/base/Button";
+import AppPackageIcon from "@/components/AppPackageIcon";
 import SignalTestNotification from "./SignalTestNotification";
 import { api } from "@/core/helpers/Api";
 import useBoardAppCatalog from "@/controllers/api/board/useBoardAppCatalog";
@@ -80,6 +81,8 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
     const [uncertain, setUncertain] = useState(false);
     const [error, setError] = useState(false);
     const [confirmProof, setConfirmProof] = useState(false);
+    const [showConsentReview, setShowConsentReview] = useState(false);
+    const [consentConfirmed, setConsentConfirmed] = useState(false);
     const [phase, setPhase] = useState("");
     const ctrl = useRef(new AbortController());
     const generation = useRef(0);
@@ -203,6 +206,8 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
         setPrivateDeadline(false);
         setConfirmRevoke(null);
         setConfirmProof(false);
+        setShowConsentReview(false);
+        setConsentConfirmed(false);
         setPhase("");
     };
     const listConnections = (key: string, after?: string, reconcile = false) =>
@@ -274,6 +279,8 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
         setReminders(false);
         setPrivateDeadline(false);
         setConfirmProof(false);
+        setShowConsentReview(false);
+        setConsentConfirmed(false);
         setConfirmRevoke(null);
         setPhase("");
         setOnboarding(null);
@@ -712,6 +719,16 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
     const availableApps = (catalog.data ?? []).filter(
         (item) => item.capabilities.includes("events.receive") && item.is_available !== false && item.app_revision
     );
+    const selectedApp = availableApps.find((item) => item.key === app);
+    const consentScopes = [
+        text("consentCardActivity"),
+        ...(mode === "personal" ? [text("consentPersonalDestination")] : [text("consentSharedRoom")]),
+    ];
+    const openConsentReview = () => {
+        if (busy || custodyBusy || uncertain || !canHandoffCustody(custody ?? undefined)) return;
+        setShowConsentReview(true);
+        setConsentConfirmed(false);
+    };
     return (
         <section className="space-y-3 border-b p-3" aria-busy={busy || custodyBusy}>
             <h3 className="font-semibold">{text("title")}</h3>
@@ -805,9 +822,91 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                     {onboarding?.available && (
                         <>
                             <p className="text-sm">{text("custodyHelp")}</p>
-                            <Button size="sm" disabled={busy || custodyBusy || uncertain || !canHandoffCustody(custody ?? undefined)} onClick={begin}>
-                                {text("connect")}
-                            </Button>
+                            {!showConsentReview && !consentConfirmed && (
+                                <Button
+                                    size="sm"
+                                    disabled={busy || custodyBusy || uncertain || !canHandoffCustody(custody ?? undefined)}
+                                    onClick={openConsentReview}
+                                >
+                                    {text("reviewConnection")}
+                                </Button>
+                            )}
+                            {showConsentReview && (
+                                <div className="card card-border bg-base-100 shadow-sm" aria-label={text("consentTitle")}>
+                                    <div className="card-body gap-4 p-4">
+                                        <header className="flex items-start gap-3">
+                                            {selectedApp && (
+                                                <AppPackageIcon
+                                                    appKey={selectedApp.key}
+                                                    installation={selectedApp.installation}
+                                                    fallbackUrl={selectedApp.panel?.icon ?? undefined}
+                                                />
+                                            )}
+                                            <div className="min-w-0">
+                                                <h4 className="card-title text-base">{text("consentTitle")}</h4>
+                                                <p className="text-base-content/70 text-sm">{text("consentHelp")}</p>
+                                            </div>
+                                        </header>
+                                        <dl className="grid gap-2 text-sm sm:grid-cols-2">
+                                            <div>
+                                                <dt className="text-base-content/70 font-medium">{text("consentApp")}</dt>
+                                                <dd>{selectedApp?.name ?? app}</dd>
+                                            </div>
+                                            <div>
+                                                <dt className="text-base-content/70 font-medium">{text("consentBoard")}</dt>
+                                                <dd className="break-all">{projectUID}</dd>
+                                            </div>
+                                            <div>
+                                                <dt className="text-base-content/70 font-medium">{text("consentUser")}</dt>
+                                                <dd className="break-all">{userUID}</dd>
+                                            </div>
+                                            <div>
+                                                <dt className="text-base-content/70 font-medium">{text("consentMode")}</dt>
+                                                <dd>{mode === "personal" ? text("personalMode") : text("sharedMode")}</dd>
+                                            </div>
+                                            <div className="sm:col-span-2">
+                                                <dt className="text-base-content/70 font-medium">{text("consentOrigin")}</dt>
+                                                <dd className="break-all">{onboarding.entry?.origin}</dd>
+                                            </div>
+                                        </dl>
+                                        <div>
+                                            <p className="mb-2 text-sm font-medium">{text("consentScopes")}</p>
+                                            <ul className="list-disc space-y-1 pl-5 text-sm">
+                                                {consentScopes.map((scope) => (
+                                                    <li key={scope}>{scope}</li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                        <div role="alert" className="alert alert-info alert-soft items-start gap-2 py-3 text-sm">
+                                            <span>{text("consentNoAccess")}</span>
+                                        </div>
+                                        <label className="flex items-start gap-2 text-sm">
+                                            <input
+                                                className="checkbox checkbox-sm mt-0.5"
+                                                type="checkbox"
+                                                checked={consentConfirmed}
+                                                onChange={(event) => setConsentConfirmed(event.target.checked)}
+                                            />
+                                            <span>{text("consentConfirm")}</span>
+                                        </label>
+                                        <div className="card-actions justify-end gap-2">
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() => {
+                                                    setShowConsentReview(false);
+                                                    setConsentConfirmed(false);
+                                                }}
+                                            >
+                                                {text("cancelReview")}
+                                            </Button>
+                                            <Button size="sm" disabled={!consentConfirmed || busy || custodyBusy} onClick={begin}>
+                                                {text("connect")}
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
                         </>
                     )}
                     {phase === "waitingProof" && <p role="status">{text("waitingProof")}</p>}

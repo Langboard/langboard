@@ -41,6 +41,36 @@ test("readonly source handoff cannot expose mutation forms", async ({ page }) =>
     await expect(page.getByRole("button", { name: "Link evidence", exact: true })).toHaveCount(0);
 });
 
+test("external inbox sign-in requires an explicit consent review", async ({ page }) => {
+    await page.goto(path + "?consent");
+    await page.getByRole("combobox", { name: "App", exact: true }).selectOption("example");
+    await page.getByRole("combobox", { name: "Personal connection" }).selectOption("connection");
+
+    const review = page.getByRole("button", { name: "Review connection", exact: true });
+    await expect(review).toBeEnabled();
+    await page.evaluate(() => {
+        Object.assign(window, { openedUrls: [] as string[] });
+        window.open = ((url?: string | URL) => {
+            (window as unknown as { openedUrls: string[] }).openedUrls.push(String(url));
+            return { closed: false, close: () => undefined } as unknown as Window;
+        }) as typeof window.open;
+    });
+    await review.click();
+    const consentCard = page.locator('[aria-label="Review inbox connection"]');
+    await expect(consentCard.getByRole("heading", { name: "Review inbox connection" })).toBeVisible();
+    await expect(consentCard.getByText("Example app", { exact: true })).toBeVisible();
+    await expect(consentCard.getByText("https://example.test", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Connect inbox", exact: true })).toBeDisabled();
+    expect(await page.evaluate(() => (window as unknown as { openedUrls: string[] }).openedUrls)).toEqual([]);
+
+    await page.getByRole("checkbox", { name: "I reviewed these details and want to continue to external sign-in." }).check();
+    await expect(page.getByRole("button", { name: "Connect inbox", exact: true })).toBeEnabled();
+    await page.getByRole("button", { name: "Connect inbox", exact: true }).click();
+    await expect
+        .poll(() => page.evaluate(() => (window as unknown as { openedUrls: string[] }).openedUrls))
+        .toEqual(["https://example.test/connect"]);
+});
+
 test("mixed providers retain their source names without empty commit separators", async ({ page }) => {
     await page.goto(path + "?providers");
     await expect(page.getByText("second/repo · GitHub · #55 · aaaaaaaaaaaa", { exact: true })).toBeVisible();
@@ -103,8 +133,18 @@ for (const mode of ["personal", "shared"]) {
         const topic = mode === "personal" ? "card_activity" : "card_deadline";
         const projectUIDs = mode === "personal" ? [] : ["board2"];
         expect(writes).toEqual([
-            { expected_generation: 1, event_kinds: ["test", topic, ...(initiallyEnabled ? ["missed_summary"] : [])], project_uids: projectUIDs, ...(mode === "personal" ? { reminder_project_uids: [] } : {}) },
-            { expected_generation: 1, event_kinds: ["test", topic, ...(!initiallyEnabled ? ["missed_summary"] : [])], project_uids: projectUIDs, ...(mode === "personal" ? { reminder_project_uids: [] } : {}) },
+            {
+                expected_generation: 1,
+                event_kinds: ["test", topic, ...(initiallyEnabled ? ["missed_summary"] : [])],
+                project_uids: projectUIDs,
+                ...(mode === "personal" ? { reminder_project_uids: [] } : {}),
+            },
+            {
+                expected_generation: 1,
+                event_kinds: ["test", topic, ...(!initiallyEnabled ? ["missed_summary"] : [])],
+                project_uids: projectUIDs,
+                ...(mode === "personal" ? { reminder_project_uids: [] } : {}),
+            },
         ]);
     });
 }
