@@ -92,6 +92,12 @@ class BrokerClientTest(unittest.TestCase):
             self.assertNotEqual(outcome, "0")
             self.assertEqual(calls, [])
 
+    def test_codex_review_ref_is_accepted(self):
+        outcome, calls, output = self.invoke(changes={"SOURCE_REF": "refs/heads/codex/add-twizzer-catalog"})
+        self.assertEqual(outcome, "0")
+        self.assertEqual(len(calls), 2)
+        self.assertIn("codex/add-twizzer-catalog", calls[1].args[0].data.decode())
+
     def test_named_profile_is_transmitted_unchanged(self):
         for profile in ["api", "worker", "ui", "socket", "graph", "default"]:
             with self.subTest(profile=profile):
