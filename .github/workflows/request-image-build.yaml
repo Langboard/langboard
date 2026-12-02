@@ -50,46 +50,27 @@ concurrency:
 
 jobs:
   request:
-    if: (vars.IMAGE_BUILD_REQUEST_RUNNER != '' || vars.CI_RUNNER != '') && github.event_name == 'workflow_dispatch' && inputs.validation_only == true && startsWith(github.ref, 'refs/heads/review/')
+    if: inputs.validation_only == true
     permissions:
       contents: read
       id-token: write
-    # Transport only; validation and image builds run in the central executor.
-    runs-on: ${{ fromJSON(vars.IMAGE_BUILD_REQUEST_RUNNER || vars.CI_RUNNER || '"unconfigured"') }}
-    defaults:
-      run:
-        shell: bash
-    timeout-minutes: 15
-    env:
-      IMAGE_BUILD_COMMIT: ${{ vars.IMAGE_BUILD_COMMIT }}
-      IMAGE_BUILD_PROFILE: ${{ inputs.profile || vars.IMAGE_BUILD_PROFILE || 'api' }}
-      SOURCE_REPOSITORY: ${{ github.repository }}
-      SOURCE_REVISION: ${{ github.sha }}
-      SOURCE_REF: ${{ github.ref }}
-      SOURCE_PR: ${{ inputs.source_pr }}
-      SOURCE_CHANNEL: canary
-      IMAGE_BUILD_BROKER_URL: ${{ vars.IMAGE_BUILD_BROKER_URL }}
-      IMAGE_BUILD_OIDC_AUDIENCE: ${{ vars.IMAGE_BUILD_OIDC_AUDIENCE }}
-      REQUEST_ID: ${{ github.repository_id }}-${{ github.run_id }}-${{ github.run_attempt }}
-    steps:
-      - name: Prepare standard Python request runtime
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Checkout federated request client
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Request validation through federated identity
-        if: inputs.validation_only == true
-        run: python3 scripts/image_build/request_validation.py
+    uses: ./.github/workflows/validate-image-profile.yaml
+    with:
+      profile: ${{ inputs.profile }}
+      validation_only: true
+      source_pr: ${{ inputs.source_pr }}
 
   product:
     if: inputs.validation_only != true && startsWith(github.ref, 'refs/heads/deploy/')
     permissions:
       contents: read
       id-token: write
-    uses: yamonco/yamon-gitops/.github/workflows/remote-project-image.yml@1f0e32c313ef4e5652a9e72412dc6bab17fa521f
-    with:
-      profile: ${{ inputs.profile || vars.IMAGE_BUILD_PROFILE || 'api' }}
-      source_channel: canary
+    runs-on: ${{ vars.BUILD_REQUEST_RUNNER || 'fractalops-ci-native' }}
+    timeout-minutes: 5
+    steps:
+      - name: Submit product image to the central broker
+        uses: yamonco/yamon-gitops/.github/actions/request-project-image@130079a7e1c76eb7e41005a6e913987c3c0405a3b
+        with:
+          profile: ${{ inputs.profile || vars.IMAGE_BUILD_PROFILE || 'api' }}
+          broker-url: ${{ vars.IMAGE_BUILD_BROKER_URL }}
+          source_channel: canary

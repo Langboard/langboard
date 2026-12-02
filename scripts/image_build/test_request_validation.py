@@ -136,7 +136,7 @@ class BrokerClientTest(unittest.TestCase):
     def test_workflow_reuses_federated_client_without_product_credentials(self):
         import yaml
 
-        workflow = Path(__file__).resolve().parents[2] / ".github/workflows/request-image-build.yaml"
+        workflow = Path(__file__).resolve().parents[2] / ".github/workflows/validate-image-profile.yaml"
         job = yaml.safe_load(workflow.read_text())["jobs"]["request"]
         steps = {step.get("name"): step for step in job["steps"]}
         self.assertEqual(job["permissions"]["id-token"], "write")
@@ -157,17 +157,19 @@ class BrokerClientTest(unittest.TestCase):
         self.assertNotIn("Request product through federated identity", steps)
         self.assertNotIn("secrets.", json.dumps(job))
 
-    def test_product_uses_pinned_public_shared_workflow(self):
+    def test_product_uses_central_action_only_on_deployment(self):
         import yaml
 
         workflow = Path(__file__).resolve().parents[2] / ".github/workflows/request-image-build.yaml"
         job = yaml.safe_load(workflow.read_text())["jobs"]["product"]
-        self.assertEqual(job["uses"], "yamonco/yamon-gitops/.github/workflows/remote-project-image.yml@1f0e32c313ef4e5652a9e72412dc6bab17fa521f")
-        self.assertEqual(job["with"]["source_channel"], "canary")
-        self.assertEqual(job["with"]["profile"], "${{ inputs.profile || vars.IMAGE_BUILD_PROFILE || 'api' }}")
+        dispatch, = job["steps"]
+        self.assertEqual(dispatch["uses"], "yamonco/yamon-gitops/.github/actions/request-project-image@130079a7e1c76eb7e41005a6e913987c3c0405a3b")
+        self.assertEqual(dispatch["with"]["source_channel"], "canary")
+        self.assertEqual(dispatch["with"]["profile"], "${{ inputs.profile || vars.IMAGE_BUILD_PROFILE || 'api' }}")
+        self.assertEqual(dispatch["with"]["broker-url"], "${{ vars.IMAGE_BUILD_BROKER_URL }}")
         self.assertEqual(job["permissions"], {"contents": "read", "id-token": "write"})
         self.assertNotIn("secrets", job)
-        self.assertNotIn("steps", job)
+        self.assertNotIn("uses", job)
         self.assertIn("inputs.validation_only != true", job["if"])
         self.assertIn("refs/heads/deploy/", job["if"])
 
