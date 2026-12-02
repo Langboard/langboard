@@ -38,7 +38,7 @@ def run(read=False):
         "requestId": request_id,
     }
     payload.update(
-        sourceRef=required("SOURCE_REF", r"refs/heads/review/[^\s]+"),
+        sourceRef=required("SOURCE_REF", r"refs/heads/(?:review|codex)/[^\s]+"),
         sourcePr=int(required("SOURCE_PR", r"[1-9][0-9]*")),
     )
     oidc_url = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL", "")
