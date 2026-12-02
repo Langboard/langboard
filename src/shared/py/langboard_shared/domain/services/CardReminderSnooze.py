@@ -83,6 +83,9 @@ def snooze_reminder(
             raise SnoozeConflict()
         until = now + timedelta(minutes=minutes)
         notice.reminder_snoozed_until = until
+        # Snoozing acknowledges the current reminder. The scheduler clears this
+        # watermark when the reminder resurfaces so it becomes unread again.
+        notice.read_at = now
         notice.reminder_snooze_receipt = {
             "request_uid": request_uid,
             "minutes": minutes,

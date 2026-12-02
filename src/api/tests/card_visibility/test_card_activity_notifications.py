@@ -705,6 +705,7 @@ def test_reminder_snooze_is_recipient_scoped_and_preserves_occurrence(activity, 
         card_allows_reminders,
         create_rule,
         materialize_due_occurrence,
+        reminder_utc,
         reschedule_rule,
     )
     from langboard_shared.domain.services.CardReminderSchedule import ReminderSchedule
@@ -758,6 +759,11 @@ def test_reminder_snooze_is_recipient_scoped_and_preserves_occurrence(activity, 
     assert [row.snoozable_reminder_event_id for row in threads] == [uid]
     receipt = snooze(owner, 10, "original")
     assert receipt == {"snoozed_until": (now + timedelta(minutes=10)).isoformat()}
+    with DbSession.use(readonly=False) as db:
+        snoozed = db.exec(SqlBuilder.select.table(UserNotification).where(UserNotification.id == uid)).first()
+        assert reminder_utc(snoozed.read_at) == reminder_utc(now)
+        assert reminder_utc(snoozed.reminder_snoozed_until) == reminder_utc(now + timedelta(minutes=10))
+    assert repository.count_unread(owner) == 0
     assert snooze(owner, 10, "original") == receipt
     with pytest.raises(CardReminderSnooze.SnoozeConflict):
         snooze(owner, 60, "original")
@@ -770,6 +776,11 @@ def test_reminder_snooze_is_recipient_scoped_and_preserves_occurrence(activity, 
     assert CardReminderSnooze.wake_due_snoozes(cards, now + timedelta(minutes=10)) == 1
     assert CardReminderSnooze.wake_due_snoozes(cards, now + timedelta(minutes=10)) == 0
     assert notifications.get_inbox_events(owner, {uid}, channel=channel)
+    assert repository.count_unread(owner) == 1
+    with DbSession.use(readonly=False) as db:
+        resurfaced = db.exec(SqlBuilder.select.table(UserNotification).where(UserNotification.id == uid)).first()
+        assert resurfaced.read_at is None
+        assert resurfaced.reminder_snoozed_until is None
     assert snooze(owner, 10, "second") == receipt
     assert notifications.read_inbox_events(owner, {uid}, channel=channel) == 1
     assert CardReminderSnooze.wake_due_snoozes(cards, now + timedelta(minutes=10)) == 0

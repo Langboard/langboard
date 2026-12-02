@@ -512,7 +512,7 @@ class UserNotificationRepository(BaseRepository[UserNotification]):
         query = SqlBuilder.select.count(UserNotification, UserNotification.column("id")).where(
             (UserNotification.column("receiver_id") == user_id)
             & (UserNotification.column("web_visible") == True)  # noqa: E712
-            & (UserNotification.read_at.is_(None) | UserNotification.reminder_snoozed_until.is_not(None))
+            & UserNotification.read_at.is_(None)
         )
         if time_range.endswith("d"):
             query = query.where(
