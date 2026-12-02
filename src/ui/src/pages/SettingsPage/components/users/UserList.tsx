@@ -191,7 +191,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
     };
 
     return (
-        <div aria-busy={loading}>
+        <div aria-busy={loading} className="min-w-0 [&_table]:!min-w-[1200px] xl:[&_table]:!min-w-full">
             {!loading && !error && summary?.identity === summaryIdentity && (
                 <section aria-label={t("settings.Account summary")} className="mb-3 space-y-1">
                     <p className="text-xs text-muted-foreground">{t("settings.Account summary scope")}</p>
