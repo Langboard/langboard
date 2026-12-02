@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 15
     env:
       # Federated validation must match the executor currently deployed by the broker.
-      IMAGE_BUILD_COMMIT: 91996a2f3ab4d05e4e7506d608c7930baa04f320
+      IMAGE_BUILD_COMMIT: 96d167a65e71ef5d69bc1dd5ed14139f3da6f9b2
       IMAGE_BUILD_PROFILE: ${{ inputs.profile || vars.IMAGE_BUILD_PROFILE || 'api' }}
       SOURCE_REPOSITORY: ${{ github.repository }}
       SOURCE_REVISION: ${{ github.sha }}
