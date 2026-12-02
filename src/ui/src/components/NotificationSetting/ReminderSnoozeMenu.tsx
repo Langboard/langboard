@@ -3,6 +3,7 @@ import DropdownMenu from "@/components/base/DropdownMenu";
 import IconComponent from "@/components/base/IconComponent";
 import { reminderSnoozeMinutes } from "@/controllers/api/notification/useNotificationInbox";
 import { useTranslation } from "react-i18next";
+import { DISABLE_DRAGGING_ATTR } from "@/constants";
 
 interface ReminderSnoozeMenuProps {
     className?: string;
@@ -15,7 +16,7 @@ export default function ReminderSnoozeMenu({ className, disabled, onSnooze }: Re
     return (
         <DropdownMenu.Root modal={false}>
             <DropdownMenu.Trigger asChild>
-                <Button type="button" variant="ghost" size="sm" className={className} disabled={disabled}>
+                <Button type="button" variant="ghost" size="sm" className={className} disabled={disabled} {...{ [DISABLE_DRAGGING_ATTR]: "" }}>
                     <IconComponent icon="clock" className="size-4" />
                     {t("notification.inbox.snooze")}
                 </Button>

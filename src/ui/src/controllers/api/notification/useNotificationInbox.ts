@@ -166,7 +166,7 @@ export const useInboxActivity = (eventUIDs: readonly string[]) => {
 
 export const reminderSnoozeMinutes = [10, 60, 1440] as const;
 
-export const useSnoozeReminder = () => {
+export const useSnoozeReminder = (projectUID?: string) => {
     const queryClient = useQueryClient();
     const actorUID = useAuthStore((state) => state.currentUser?.uid);
     return useMutation({
@@ -182,5 +182,11 @@ export const useSnoozeReminder = () => {
             });
         },
         onSettled: () => queryClient.invalidateQueries({ queryKey: notificationInboxKey(actorUID) }),
+        onSuccess: () => {
+            if (projectUID) {
+                void queryClient.invalidateQueries({ queryKey: [`get-cards-${projectUID}`] });
+                void queryClient.invalidateQueries({ queryKey: ["get-archived-cards", projectUID] });
+            }
+        },
     });
 };

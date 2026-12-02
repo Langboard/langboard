@@ -42,6 +42,8 @@ import { BoardCardAttachmentDocumentProgress } from "@/pages/BoardPage/component
 import BoardTaskMetadataBadges from "@/pages/BoardPage/components/task/BoardTaskMetadataBadges";
 import { getBoardCardWidgetVisibility } from "@/pages/BoardPage/components/board/BoardCardWidgetVisibility";
 import useSetCardCompleted from "@/controllers/api/board/useSetCardCompleted";
+import ReminderSnoozeMenu from "@/components/NotificationSetting/ReminderSnoozeMenu";
+import { useSnoozeReminder } from "@/controllers/api/notification/useNotificationInbox";
 import { captureCardOrigin } from "@/pages/BoardPage/components/board/CardAnimation";
 import CardTimestamps from "@/pages/BoardPage/components/card/CardTimestamps";
 import BoardActiveWorkerAvatar from "@/pages/BoardPage/components/board/BoardActiveWorkerAvatar";
@@ -130,6 +132,7 @@ function BoardColumnTaskCard({ isDragging, compact = false }: IBoardColumnCardCo
     const motionVisibility = useCardMotionVisibility();
     const deadlineAt = card.useField("deadline_at");
     const nextReminderAt = card.useField("next_reminder_at");
+    const reminderEventUID = card.useField("reminder_event_uid");
     const archivedAt = card.useField("archived_at");
     const updatedAt = card.useField("updated_at");
     const checklistCompletedCount = card.useField("checklist_completed_count") ?? 0;
@@ -187,6 +190,7 @@ function BoardColumnTaskCard({ isDragging, compact = false }: IBoardColumnCardCo
         [hasDescription, commentCount]
     );
     const { mutateAsync: setCardCompletedAsync, isPending: isCompletionPending } = useSetCardCompleted({ interceptToast: true });
+    const snoozeReminder = useSnoozeReminder(project.uid);
     const hasUnreadChange = card.useField("has_unread_change") ?? false;
     const labels = card.useForeignFieldArray("labels");
     const cardRelationships = card.useForeignFieldArray("relationships");
@@ -359,12 +363,28 @@ function BoardColumnTaskCard({ isDragging, compact = false }: IBoardColumnCardCo
                                 <CardPriorityIndicator priority={priority} />
                             </div>
                         )}
-                        {nextReminderAt && !archivedAt && !workState?.completed && Date.parse(nextReminderAt) >= deadlineClock.getTime() && (
-                            <span className="mb-1 inline-flex items-center gap-1 text-xs text-muted-foreground" title={t("card.reminder.title")}>
-                                <IconComponent icon="bell" size="3" aria-hidden="true" />
-                                <span className="sr-only">{t("card.reminder.title")}</span>
-                                <time dateTime={nextReminderAt}>{Utils.String.formatDateLocale(new Date(nextReminderAt))}</time>
-                            </span>
+                        {!archivedAt && !workState?.completed && (nextReminderAt || reminderEventUID) && (
+                            <div className="mb-1 flex flex-wrap items-center gap-1">
+                                {nextReminderAt && Date.parse(nextReminderAt) >= deadlineClock.getTime() && (
+                                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title={t("card.reminder.title")}>
+                                        <IconComponent icon="bell" size="3" aria-hidden="true" />
+                                        <span className="sr-only">{t("card.reminder.title")}</span>
+                                        <time dateTime={nextReminderAt}>{Utils.String.formatDateLocale(new Date(nextReminderAt))}</time>
+                                    </span>
+                                )}
+                                {reminderEventUID && (
+                                    <ReminderSnoozeMenu
+                                        className="h-7 gap-1 px-2 text-xs"
+                                        disabled={snoozeReminder.isPending}
+                                        onSnooze={(minutes) => snoozeReminder.mutate({ uid: reminderEventUID, minutes })}
+                                    />
+                                )}
+                                {snoozeReminder.isError && snoozeReminder.variables?.uid === reminderEventUID && (
+                                    <span role="alert" className="text-xs text-destructive">
+                                        {t("notification.inbox.snoozeError")}
+                                    </span>
+                                )}
+                            </div>
                         )}
                         {!!labels.length && (
                             <Flex items="center" gap="1" mb="1.5" wrap>

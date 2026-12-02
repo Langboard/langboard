@@ -36,7 +36,10 @@ from langboard_shared.domain.models.bases import ALL_GRANTED
 from langboard_shared.domain.models.ProjectRole import ProjectRoleAction
 from langboard_shared.domain.services import DomainService
 from langboard_shared.domain.services.CardChangeTransaction import card_change_snapshot
-from langboard_shared.domain.services.CardReminderPersistence import next_due_reminders_for_cards
+from langboard_shared.domain.services.CardReminderPersistence import (
+    current_reminder_events_for_cards,
+    next_due_reminders_for_cards,
+)
 from langboard_shared.filter import RoleFilter
 from langboard_shared.security import Auth, RoleFinder
 from ...card_workspace.domain import ArchivedCardCursor
@@ -473,6 +476,11 @@ def get_archived_project_cards(
     if result is None:
         raise ApiException.NotFound_404(ApiErrorCode.NF2001)
     cards, total_count, next_fields = result
+    if isinstance(user_or_bot, User):
+        card_ids = [int(SnowflakeID.from_short_code(card["uid"])) for card in cards]
+        reminder_events = current_reminder_events_for_cards(card_ids, user_or_bot.id)
+        for card in cards:
+            card["reminder_event_uid"] = reminder_events.get(int(SnowflakeID.from_short_code(card["uid"])))
     next_cursor = ArchivedCardCursor(*next_fields).encode() if next_fields else None
     return JsonResponse(
         content={"cards": cards, "total_count": total_count, "next_cursor": next_cursor, "limit": limit}
@@ -497,6 +505,7 @@ def get_archived_project_cards(
                                 "project_column_name": "string",
                                 "count_comment": "integer",
                                 "next_reminder_at?": "string?",
+                                "reminder_event_uid?": "string?",
                                 "has_description": "boolean",
                                 "completed": "boolean",
                                 "is_check_card": "boolean",
@@ -583,8 +592,10 @@ def get_project_cards(
             and not card.get("work_state", {}).get("completed")
         }
         next_due = next_due_reminders_for_cards(list(reminder_cards), user_or_bot.id, SafeDateTime.now())
+        reminder_events = current_reminder_events_for_cards(list(reminder_cards), user_or_bot.id)
         for card_id, card in reminder_cards.items():
             card["next_reminder_at"] = next_due.get(card_id)
+            card["reminder_event_uid"] = reminder_events.get(card_id)
     column_names_by_uid = {col["uid"]: col["name"] for col in columns}
     for card in cards:
         card["project_column_name"] = column_names_by_uid.get(card["project_column_uid"], "")

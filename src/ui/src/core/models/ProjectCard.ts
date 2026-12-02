@@ -39,6 +39,7 @@ export interface Interface extends IBaseModel {
     order: number;
     deadline_at?: Date;
     next_reminder_at?: string | null;
+    reminder_event_uid?: string | null;
     archived_at?: Date;
     can_delete?: bool;
     can_cross_board?: boolean;

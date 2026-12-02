@@ -7,9 +7,11 @@ import pytest
 from langboard_shared.core.db import DbSession, SqlBuilder
 from langboard_shared.core.db.DbEngine import DbEngine
 from langboard_shared.domain.models import ProjectColumn, UserNotification, WorkflowStageDefinition
+from langboard_shared.domain.models.UserNotification import NotificationType
 from langboard_shared.domain.models.CardReminder import CardReminderOccurrence, CardReminderRule
 from langboard_shared.domain.services.CardReminderPersistence import (
     change_next_occurrence,
+    current_reminder_events_for_cards,
     create_automatic_deadline_reminder,
     create_rule,
     materialize_due_occurrence,
@@ -175,6 +177,28 @@ def test_board_projects_only_earliest_visible_next_reminder(current_card):
     assert next_due_reminders_for_cards([card.id], owner.id, at(4)) == {card.id: at(5).isoformat()}
     assert next_due_reminders_for_cards([], owner.id, at(1)) == {}
     assert next_due_reminders_for_cards([card.id], owner.id, at(6)) == {}
+
+
+@pytest.mark.parametrize("current_card", ["sqlite://", "postgresql-test"], indirect=True)
+def test_current_reminder_events_are_scoped_to_the_recipient(current_card):
+    owner, project, card, _ = current_card
+    for model in (CardReminderRule, CardReminderOccurrence, UserNotification):
+        model.__table__.create(DbEngine.get_main_engine())
+    rule = create_rule(card.id, owner.id, ReminderSchedule("UTC", anchor=at(2)), at(1))
+    occurrence = materialize_due_occurrence(rule.id, 1, at(3))
+    assert occurrence is not None
+    with DbSession.atomic() as db:
+        notification = UserNotification(
+            notifier_type="user",
+            notifier_id=owner.id,
+            receiver_id=owner.id,
+            notification_type=NotificationType.CardReminder,
+            record_list=[("project", project.id), ("card", card.id)],
+            reminder_occurrence_id=occurrence.id,
+        )
+        db.insert(notification)
+    assert current_reminder_events_for_cards([card.id], owner.id) == {card.id: notification.get_uid()}
+    assert current_reminder_events_for_cards([card.id], int(owner.id) + 1) == {}
 
 
 

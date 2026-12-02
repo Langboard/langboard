@@ -4,12 +4,12 @@ from datetime import datetime, timedelta, timezone
 from pydantic import TypeAdapter
 from sqlalchemy import func, or_, select, type_coerce, update
 from ...core.db import DbSession, SqlBuilder
-from ...core.types import SafeDateTime
+from ...core.types import SafeDateTime, SnowflakeID
 from ..models.Card import Card
 from ..models.CardReminder import CardReminderOccurrence, CardReminderRule
 from ..models.ProjectColumn import ProjectColumn
 from ..models.User import User
-from ..models.UserNotification import UserNotification
+from ..models.UserNotification import NotificationType, UserNotification
 from ..models.WorkflowStageDefinition import WorkflowStageDefinition
 from .CardReminderSchedule import ReminderSchedule, next_reminder
 
@@ -38,6 +38,42 @@ def next_due_reminders_for_cards(card_ids: list[int], actor_id: int, now: dateti
             .group_by(CardReminderRule.card_id)
         ).all()
     return {card_id: reminder_utc(due).isoformat() for card_id, due in rows}
+
+
+def current_reminder_events_for_cards(
+    card_ids: list[int], actor_id: int,
+) -> dict[int, str]:
+    """Return the latest actionable reminder event for each authorized card.
+
+    The event belongs to the current recipient, so board surfaces can reuse the
+    notification snooze contract without exposing another user's event UID.
+    """
+    if not card_ids:
+        return {}
+    with DbSession.use(readonly=False) as db:
+        rows = db.exec(
+            select(
+                CardReminderRule.card_id,
+                UserNotification.id,
+            )
+            .join(CardReminderOccurrence, CardReminderOccurrence.rule_id == CardReminderRule.id)
+            .join(UserNotification, UserNotification.reminder_occurrence_id == CardReminderOccurrence.id)
+            .where(
+                CardReminderRule.card_id.in_(card_ids),
+                UserNotification.receiver_id == actor_id,
+                UserNotification.notification_type == NotificationType.CardReminder,
+                UserNotification.web_visible.is_(True),
+                UserNotification.reminder_snoozed_until.is_(None),
+                or_(UserNotification.inbox_state.is_(None), UserNotification.inbox_state != "done"),
+            )
+            .order_by(UserNotification.created_at.desc(), UserNotification.id.desc())
+        ).all()
+    result: dict[int, str] = {}
+    for card_id, event_id in rows:
+        if card_id in result:
+            continue
+        result[int(card_id)] = SnowflakeID(event_id).to_short_code()
+    return result
 
 
 def create_rule(

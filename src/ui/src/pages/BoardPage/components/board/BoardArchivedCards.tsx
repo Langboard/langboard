@@ -6,9 +6,11 @@ import { ROUTES } from "@/core/routing/constants";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import ReminderSnoozeMenu from "@/components/NotificationSetting/ReminderSnoozeMenu";
+import { useSnoozeReminder } from "@/controllers/api/notification/useNotificationInbox";
 
 interface ArchivePage {
-    cards: { uid: string; title: string }[];
+    cards: { uid: string; title: string; reminder_event_uid?: string | null }[];
     total_count: number;
     next_cursor: string | null;
 }
@@ -20,6 +22,7 @@ export default function BoardArchivedCards({ onClose }: { onClose: () => void })
     const visibleDays = project.useField("archive_visible_days") ?? 3;
     const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
     const cursor = cursors[cursors.length - 1];
+    const snoozeReminder = useSnoozeReminder(project.uid);
     const page = useQuery({
         queryKey: ["get-archived-cards", project.uid, cursor],
         queryFn: async ({ signal }): Promise<ArchivePage> => {
@@ -61,10 +64,10 @@ export default function BoardArchivedCards({ onClose }: { onClose: () => void })
                             </p>
                             <ul className="space-y-1">
                                 {page.data.cards.map((card) => (
-                                    <li key={card.uid}>
+                                    <li key={card.uid} className="flex min-w-0 items-center gap-1">
                                         <Button
                                             variant="ghost"
-                                            className="h-auto w-full justify-start whitespace-normal break-words py-2 text-left"
+                                            className="h-auto min-w-0 flex-1 justify-start whitespace-normal break-words py-2 text-left"
                                             onClick={() => {
                                                 onClose();
                                                 navigateWithFilters(ROUTES.BOARD.CARD(project.uid, card.uid));
@@ -72,6 +75,13 @@ export default function BoardArchivedCards({ onClose }: { onClose: () => void })
                                         >
                                             {card.title}
                                         </Button>
+                                        {card.reminder_event_uid && (
+                                            <ReminderSnoozeMenu
+                                                className="shrink-0"
+                                                disabled={snoozeReminder.isPending}
+                                                onSnooze={(minutes) => snoozeReminder.mutate({ uid: card.reminder_event_uid!, minutes })}
+                                            />
+                                        )}
                                     </li>
                                 ))}
                             </ul>
