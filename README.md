@@ -1,4 +1,4 @@
-﻿# Langboard
+# Langboard
 
 Langboard is an **AI Agent Orchestration Platform** that helps organizations run AI workflows with operational control and human oversight.
 
@@ -18,30 +18,33 @@ Langboard's mission is to enable enterprises to harness AI efficiency without sa
 
 ## 🚀 Quick Start
 
-- Prerequisite: Install **Docker** and **Docker Compose** first.
+- Prerequisite: Install **Docker Engine 25.0+**, **Docker Compose 2.24.4+**, and **uv** first. Run `docker compose version` to confirm that the Compose plugin is available. Kafka uses native startup healthcheck intervals; Compose selection also uses native `!reset` overrides. The Make preflight uses uv to run Python; external PostgreSQL proof additionally requires the project dependencies installed with `uv sync`.
 
-- For Windows users
-  - You can run one of `quickstart.ps1`, `quickstart-ollama-cpu.ps1`, and `quickstart-ollama-gpu.ps1` in `scripts` directory with powershell
-    - If the system opens Notepad when you double-click the files, you should select 'Run with powershell' by right-click menu.
-  - You can run powershell scripts below
+- Before running Quick Start, copy `.env.example` to `.env` in the repository root (keep an existing `.env`). Set `SOCKET_PHOENIX_INTERNAL_SECRET` to a random secret of at least 32 characters, replace the example `COMMON_SECRET_KEY` and `JWT_SECRET_KEY`, and configure `MAIL_SERVER`, `MAIL_FROM`, and a positive `MAIL_PORT` for your SMTP service. This configuration requires the notification email outbox and Phoenix Kafka to remain enabled; blank SMTP settings do not disable email. Never commit `.env` or generated credentials.
+- PostgreSQL is bundled by default. To use an existing database, set `POSTGRES_EXTERNAL_MAIN_URL` (for example, `postgresql://user:password@host:5432/database`) and optionally `POSTGRES_EXTERNAL_REPLICA_URL`. Without a replica URL, reads use the external main database. External mode excludes the bundled PostgreSQL services and pooler; ensure the application can reach the external database before starting. URL diagnostics go to stderr so Compose argument capture remains valid. Selecting an external database does not migrate existing data.
+- `make start_docker` proves a first installation before requiring a previous API container: the local Docker project must have no containers or retained volumes, and its application, queue, vault and editor bind storage must be empty. With external PostgreSQL, the existing Python environment (`uv sync`) must be available and the effective main and read-only databases must be reachable from the installer; read-only catalog queries must prove they contain no user objects, including empty tables. Retained data always requires the existing Phoenix cutover checks for Kafka offsets, SMTP, workers and editor restore. Missing evidence, remote Docker daemons and external queue/editor/key-provider storage cannot select the first-install path; there is no skip flag. Stop concurrent installers and database writers while installing into a new database.
 
-  ```powershell
-  cd .\scripts
-  .\quickstart.ps1    REM default
-  .\quickstart-ollama-cpu.ps1   REM if you want CPU mode
-  .\quickstart-ollama-gpu.ps1   REM if you want GPU mode
-  ```
+Run the command for your system from the repository root. The default starts
+Langboard without an Ollama service.
 
-- For other OS users,
-  - You can double-click one of `quickstart.sh`, `quickstart-ollama-cpu.sh`, and `quickstart-ollama-gpu.sh` in `scripts` directory
-  - You can run bash scripts below
+**Windows PowerShell** (GNU Make must be on PATH)
 
-  ```bash
-  cd ./scripts
-  ./quickstart.sh              # default
-  ./quickstart-ollama-cpu.sh   # if you want CPU mode
-  ./quickstart-ollama-gpu.sh   # if you want GPU mode
-  ```
+```powershell
+.\scripts\quickstart.ps1
+```
+
+**Linux or macOS**
+
+```bash
+bash scripts/quickstart.sh
+```
+
+To include Ollama, substitute exactly one script from the `scripts` directory.
+
+| Mode | Windows PowerShell | Linux or macOS |
+| --- | --- | --- |
+| CPU | `quickstart-ollama-cpu.ps1` | `quickstart-ollama-cpu.sh` |
+| GPU | `quickstart-ollama-gpu.ps1` | `quickstart-ollama-gpu.sh` |
 
 ---
 
@@ -57,35 +60,63 @@ Langboard's mission is to enable enterprises to harness AI efficiency without sa
 
 3. **AI-assisted work execution**
    - Project bots and internal bots can run tasks, schedules, and scoped automations.
-   - Editor chat/copilot flows are available for card and wiki writing workflows.
+   - Editor chat/copilot graph execution is available for card and wiki writing workflows.
 
 ---
 
-## 🤖 AI Orchestration with Langflow
+## 🤖 AI Orchestration with LangGraph
 
 - Supported bot platforms: `default`, `Langflow`, `n8n`.
-- Langflow running modes: `endpoint` and `flow_json`.
-- Flow execution endpoints: `/api/v1/run/{anypath}` and `/api/v1/webhook/{anypath}`.
-- Built-in packaged flows include `default`, `ollama`, and `lm_studio`.
+- The built-in `default` platform runs on LangGraph.
+- External Langflow remains supported through user-provided endpoint bots.
+- Graph execution endpoints: `/api/v1/graph/run/{bot_id}`, `/api/v1/graph/resume/{thread_id}`, and `/api/v1/graph/status/{thread_id}`.
+- Built-in graph execution supports human-in-the-loop interrupt/resume, bot triggers, schedules, freeze state, and scoped project/card context.
 
 ---
 
 ## 🧩 MCP Integration
 
-- Embedded **FastMCP** server is mounted at `/mcp` (streamable HTTP transport).
+- Embedded standalone **FastMCP 4** server is mounted at `/mcp/stream` and serves both legacy MCP and `2026-07-28` clients.
 - MCP tool groups support admin/global and user-scoped governance.
 - Requests must include `X-MCP-Tool-Group-UID` for tool-group validation.
-- Middleware enforces authentication, ownership checks, and MCP role permissions.
+- Native FastMCP middleware filters both tool discovery and execution; Langboard retains only ownership and role policy.
 - Built-in MCP tools cover project, card, bot, activity, and metadata operations.
 
 ---
 
+### App integration and SDKs
+
+The [external app integration guide](docs/external-app-sdk.md) covers authenticated
+app registration, board consent, connections, resources, workflow mapping, and
+signed event delivery. See [panel lifecycle and host APIs](docs/external-app-sdk.md#panel-lifecycle-reads-and-drafts)
+for JavaScript app panels and [native command composition](docs/native-extension-contract.md)
+for host commands. SDK package availability depends on the release and your distribution access.
+
 ## 🔐 API Keys and Key Vault
+
 
 - API key lifecycle operations include create, update, activate/deactivate, expiration, and delete.
 - IP whitelist validation and API key usage logging are built in.
 - Key material is issued through `KeyVault` providers.
 - Supported providers: **OpenBao**, **HashiCorp Vault**, **AWS KMS**, **Azure Key Vault**.
+
+---
+
+## 🪝 Webhooks
+
+- Project and card events are delivered asynchronously through the existing Celery worker.
+- New webhook registrations return a signing secret once; only its KeyVault reference is stored.
+- Payloads include `schema_version`, `event_id`, `occurred_at`, `event`, and `data`.
+- Verify `X-Langboard-Webhook-Signature` as HMAC-SHA256 over
+  `<X-Langboard-Webhook-Timestamp>.<raw request body>`, then reject stale timestamps
+  and deduplicate `X-Langboard-Webhook-Id`.
+- Delivery uses bounded timeouts and retries. Consumers must therefore support
+  at-least-once delivery.
+- The live event schemas and signing headers are documented at `/schema/webhook`.
+- Opt-in execution events use a CloudEvents 1.0 structured body. Their `source` and
+  `subject` carry project and card identity; `data` contains execution metadata.
+  The CloudEvent `time` records the work transition. Verify freshness using
+  `X-Langboard-Webhook-Timestamp`, including when retrying an older event.
 
 ---
 
@@ -103,7 +134,7 @@ Langboard combines five operational layers:
 
 - **Workspace layer**: board-centric collaboration and AI-assisted editing UI.
 - **Application layer**: API and Socket services for orchestration and real-time events.
-- **Flow layer**: Langflow runtime service for flow execution and webhooks.
+- **Graph layer**: LangGraph runtime service for internal graph execution, checkpoints, and resumable human-in-the-loop events.
 - **Tool layer**: MCP gateway with role-aware tool access and tool-group boundaries.
 - **Data and security layer**: PostgreSQL (+ replica/PgBouncer), Redis, Kafka, and KeyVault providers.
 
@@ -111,7 +142,7 @@ Langboard combines five operational layers:
 
 ## 🚚 Deployment Options
 
-Langboard ships as a containerized stack with core services for `server`, `ui`, `api`, `socket`, `flows`, and `celeryworker`.
+Langboard ships as a containerized stack with core services for `server`, `ui`, `api`, `socket`, `graph`, and `celeryworker`.
 
 - Data and messaging services: PostgreSQL, PgBouncer, Redis, Kafka.
 - Optional services: OpenBao (`KEY_PROVIDER_TYPE=openbao-local`) and Ollama CPU/GPU profiles.
@@ -121,7 +152,7 @@ Langboard ships as a containerized stack with core services for `server`, `ui`, 
 ## 🆚 Differentiation
 
 - **vs raw AI libraries**: Langboard adds a collaborative workspace and governance controls, not just SDK primitives.
-- **vs standalone flow builders**: Langboard keeps Langflow compatibility while adding user roles, API key governance, and MCP policy boundaries.
+- **vs standalone graph builders**: Langboard keeps external Langflow compatibility while adding internal LangGraph execution, user roles, API key governance, and MCP policy boundaries.
 - **vs generic automation tools**: Langboard is built around board collaboration plus AI execution, not only background jobs.
 
 ---

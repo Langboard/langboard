@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useTranslation } from "react-i18next";
-import Alert from "@/components/base/Alert";
 import Box from "@/components/base/Box";
 import Button from "@/components/base/Button";
 import Checkbox from "@/components/base/Checkbox";
@@ -11,33 +10,69 @@ import Form from "@/components/base/Form";
 import Label from "@/components/base/Label";
 import SubmitButton from "@/components/base/SubmitButton";
 import Toast from "@/components/base/Toast";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useCreateBot from "@/controllers/api/settings/bots/useCreateBot";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import { ROUTES } from "@/core/routing/constants";
 import FormErrorMessage from "@/components/FormErrorMessage";
 import AvatarUploader from "@/components/AvatarUploader";
+import AvatarGeneration from "@/components/AvatarGeneration";
 import { BotModel } from "@/core/models";
+import useAuthStore from "@/core/stores/AuthStore";
 import { Utils } from "@langboard/core/utils";
 import { EHttpStatus } from "@langboard/core/enums";
 import CopyInput from "@/components/CopyInput";
 import MultiSelect from "@/components/MultiSelect";
 import PasswordInput from "@/components/PasswordInput";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
-import { ALLOWED_ALL_IPS_BY_PLATFORMS, EBotPlatform, EBotPlatformRunningType } from "@langboard/core/ai";
-import { getValueType, requirements } from "@/components/bots/BotValueInput/utils";
+import { ALLOWED_ALL_IPS_BY_PLATFORMS, AVAILABLE_RUNNING_TYPES_BY_PLATFORM, EBotPlatform, EBotPlatformRunningType } from "@langboard/core/ai";
+import { getValueType, requirements, syncPendingBotValueInputChange } from "@/components/bots/BotValueInput/utils";
 import { TBotValueDefaultInputRefLike } from "@/components/bots/BotValueInput/types";
 import BotValueInput from "@/components/bots/BotValueInput";
 import BotPlatformSelect from "@/components/bots/BotPlatformSelect";
 import BotPlatformRunningTypeSelect from "@/components/bots/BotPlatformRunningTypeSelect";
 import { ISharedSettingsModalProps } from "@/pages/SettingsPage/types";
+import BotCreateAssistantPanel from "@/pages/SettingsPage/components/bots/BotCreateAssistantPanel";
+import type { AvatarGenerationRequest } from "@/components/AvatarGeneration";
+import type { IBotDraft } from "@/controllers/api/settings/bots/useDraftBotFromInstruction";
+import type { IBotActionSuggestion } from "@/controllers/api/settings/bots/useSuggestBotActions";
 
-function BotCreateFormDialog({ opened, setOpened }: ISharedSettingsModalProps): React.JSX.Element {
+function BotCreateFormDialog({ opened, setOpened, currentUser }: ISharedSettingsModalProps): React.JSX.Element {
     const [t] = useTranslation();
+    const actor = useAuthStore((state) => state.currentUser);
+    const identityVersion = useAuthStore((state) => state.getIdentityVersion());
+    const [avatarScope, setAvatarScope] = useState(0);
     const navigate = usePageNavigateRef();
     const [isValidating, setIsValidating] = useState(false);
+    const [textPending, setTextPending] = useState(false);
+    const textPendingRef = useRef(false);
+    const updateTextPending = useCallback((pending: boolean) => {
+        textPendingRef.current = pending;
+        setTextPending(pending);
+    }, []);
+    const formRevision = useRef(0);
+    const creationScope = useRef(0);
     const [revealedToken, setRevealedToken] = useState<string>();
+    const [generatedAvatar, setGeneratedAvatar] = useState<File>();
+    const [avatarRevision, setAvatarRevision] = useState(0);
+    const [avatarRequest, setAvatarRequest] = useState<AvatarGenerationRequest>();
+    const [draftActionSuggestions, setDraftActionSuggestions] = useState<IBotActionSuggestion[]>([]);
+    const dialogContentRef = useRef<HTMLDivElement | null>(null);
     const dataTransferRef = useRef(new DataTransfer());
+    useEffect(() => {
+        const clearAvatarDraft = () => {
+            ++formRevision.current;
+            ++creationScope.current;
+            setIsValidating(false);
+            setRevealedToken(undefined);
+            dataTransferRef.current.items.clear();
+            setGeneratedAvatar(undefined);
+            setAvatarRequest(undefined);
+            setAvatarScope((scope) => scope + 1);
+        };
+        clearAvatarDraft();
+        return actor?.subscribeFields(["is_admin", "setting_role_actions"], clearAvatarDraft);
+    }, [actor, identityVersion]);
     const inputsRef = useRef({
         name: null as HTMLInputElement | null,
         uname: null as HTMLInputElement | null,
@@ -60,11 +95,58 @@ function BotCreateFormDialog({ opened, setOpened }: ISharedSettingsModalProps): 
     const { mutate } = useCreateBot();
     const [errors, setErrors] = useState<Record<string, string>>({});
     const ipWhitelistRef = useRef<string[]>([]);
-    const save = () => {
-        if (isValidating || !inputsRef.current.name || !inputsRef.current.uname) {
+    const getCurrentBotValue = () => {
+        if (!Utils.String.isJsonString(valueRef.current)) {
+            return {};
+        }
+
+        return JSON.parse(valueRef.current) as Record<string, unknown>;
+    };
+    const getDraftIdentity = () =>
+        JSON.stringify([
+            opened,
+            currentUser.uid,
+            selectedPlatform,
+            selectedPlatformRunningType,
+            formRevision.current,
+            inputsRef.current.name?.value,
+            inputsRef.current.uname?.value,
+            valueRef.current,
+        ]);
+    const applyBotDraft = (draft: IBotDraft) => {
+        setDraftActionSuggestions(draft.suggestions);
+        if (inputsRef.current.name) {
+            inputsRef.current.name.value = draft.bot_name;
+        }
+        if (inputsRef.current.uname) {
+            inputsRef.current.uname.value = draft.bot_uname;
+        }
+
+        const valueInput = inputsRef.current.value;
+        if (valueInput?.type === "default-bot-json") {
+            (valueInput as TBotValueDefaultInputRefLike).patchValue(draft.value_patch);
             return;
         }
 
+        valueRef.current = JSON.stringify({
+            ...getCurrentBotValue(),
+            ...draft.value_patch,
+        });
+    };
+    const save = async () => {
+        if (isValidating || textPendingRef.current || !inputsRef.current.name || !inputsRef.current.uname) {
+            return;
+        }
+
+        const revision = creationScope.current;
+        const requestActor = useAuthStore.getState().currentUser;
+        const identity = useAuthStore.getState().getIdentityVersion();
+        const isCurrent = () =>
+            revision === creationScope.current &&
+            requestActor === useAuthStore.getState().currentUser &&
+            identity === useAuthStore.getState().getIdentityVersion();
+        await syncPendingBotValueInputChange(inputsRef.current.value);
+        if (textPendingRef.current || !isCurrent()) return;
         setIsValidating(true);
 
         const values = {} as Record<keyof typeof inputsRef.current, string>;
@@ -84,7 +166,9 @@ function BotCreateFormDialog({ opened, setOpened }: ISharedSettingsModalProps): 
 
             const value = input!.value.trim();
             if (!value) {
-                newErrors[key as keyof typeof inputsRef.current] = t(`settings.errors.missing.bot_${key}`);
+                newErrors[key as keyof typeof inputsRef.current] = t(
+                    key === "value" ? "settings.errors.missing.internal_bot_value" : `settings.errors.missing.bot_${key}`
+                );
                 if (!focusableInput) {
                     focusableInput = input;
                 }
@@ -128,6 +212,7 @@ function BotCreateFormDialog({ opened, setOpened }: ISharedSettingsModalProps): 
             },
             {
                 onSuccess: (data) => {
+                    if (!isCurrent()) return;
                     Toast.Add.success(t("successes.Bot created successfully."));
                     if (dataTransferRef.current.items.length) {
                         dataTransferRef.current.items.clear();
@@ -140,6 +225,7 @@ function BotCreateFormDialog({ opened, setOpened }: ISharedSettingsModalProps): 
                     setRevealedToken(data.revealed_app_api_token);
                 },
                 onError: (error) => {
+                    if (!isCurrent()) return;
                     const { handle } = setupApiErrorHandler({
                         [EHttpStatus.HTTP_403_FORBIDDEN]: {
                             after: () => navigate(ROUTES.ERROR(EHttpStatus.HTTP_403_FORBIDDEN), { replace: true }),
@@ -157,7 +243,7 @@ function BotCreateFormDialog({ opened, setOpened }: ISharedSettingsModalProps): 
                     handle(error);
                 },
                 onSettled: () => {
-                    setIsValidating(false);
+                    if (isCurrent()) setIsValidating(false);
                 },
             }
         );
@@ -168,25 +254,91 @@ function BotCreateFormDialog({ opened, setOpened }: ISharedSettingsModalProps): 
             return;
         }
 
+        ++formRevision.current;
+        ++creationScope.current;
+        dataTransferRef.current.items.clear();
         setRevealedToken(undefined);
+        setGeneratedAvatar(undefined);
+        setAvatarRequest(undefined);
+        setDraftActionSuggestions([]);
         setOpened(opened);
     };
 
+    useEffect(() => {
+        if (AVAILABLE_RUNNING_TYPES_BY_PLATFORM[selectedPlatform].includes(selectedPlatformRunningType)) {
+            return;
+        }
+
+        setSelectedPlatformRunningType(AVAILABLE_RUNNING_TYPES_BY_PLATFORM[selectedPlatform][0]);
+    }, [selectedPlatform, selectedPlatformRunningType]);
+
+    useEffect(() => {
+        if (!opened) {
+            return;
+        }
+
+        const resetScroll = () => dialogContentRef.current?.scrollTo({ top: 0, left: 0 });
+        resetScroll();
+        const animationFrame = requestAnimationFrame(() => {
+            resetScroll();
+            requestAnimationFrame(resetScroll);
+        });
+
+        return () => cancelAnimationFrame(animationFrame);
+    }, [opened]);
+
     return (
         <Dialog.Root open={opened} onOpenChange={changeOpenedState}>
-            <Dialog.Content className="sm:max-w-md" aria-describedby="">
+            <Dialog.Content
+                ref={dialogContentRef}
+                className="max-h-[calc(100vh-2rem)] w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] overflow-y-auto sm:max-w-2xl"
+                aria-describedby=""
+            >
                 <Dialog.Header>
                     <Dialog.Title>{t("settings.Create bot")}</Dialog.Title>
                 </Dialog.Header>
                 {!revealedToken && (
-                    <Form.Root className="mt-4">
+                    <Form.Root
+                        className="mt-4"
+                        onInputCapture={(event) => {
+                            if (!(event.target as HTMLElement).closest("[data-bot-assistant]")) ++formRevision.current;
+                        }}
+                    >
+                        <Box mb="4" data-bot-assistant>
+                            {opened && (
+                                <BotCreateAssistantPanel
+                                    key={avatarScope}
+                                    disabled={isValidating}
+                                    getCurrentValue={getCurrentBotValue}
+                                    onApplyDraft={applyBotDraft}
+                                    onRequestAvatar={setAvatarRequest}
+                                    getDraftIdentity={getDraftIdentity}
+                                    onPendingChange={updateTextPending}
+                                />
+                            )}
+                        </Box>
                         <AvatarUploader
+                            key={avatarScope}
                             isBot
                             dataTransferRef={dataTransferRef}
                             isValidating={isValidating}
                             errorMessage={errors.avatar}
                             avatarSize="3xl"
+                            selectedFile={generatedAvatar}
+                            onChange={() => setAvatarRevision((revision) => revision + 1)}
+                            onDeleted={() => setAvatarRevision((revision) => revision + 1)}
                         />
+                        <Flex justify="center" mt="3">
+                            <AvatarGeneration
+                                key={`${opened}:${avatarScope}`}
+                                base="/settings/bot/avatar"
+                                canUpdate={opened}
+                                disabled={isValidating}
+                                onDraftApplied={setGeneratedAvatar}
+                                generationRequest={avatarRequest}
+                                revisionKey={`${currentUser.uid}:${selectedPlatform}:${selectedPlatformRunningType}:${avatarRevision}`}
+                            />
+                        </Flex>
                         <Box mt="10">
                             <Floating.LabelInput
                                 label={t("settings.Bot name")}
@@ -260,18 +412,15 @@ function BotCreateFormDialog({ opened, setOpened }: ISharedSettingsModalProps): 
                         )}
                         {formRequirements.includes("value") && (
                             <Box mt="4">
-                                {selectedPlatformRunningType === EBotPlatformRunningType.FlowJson && (
-                                    <Alert variant="warning" icon="alert-triangle" title={t("common.Warning")} className="mb-2">
-                                        {t("settings.The internal flows server should be running to use.")}
-                                    </Alert>
-                                )}
                                 <BotValueInput
+                                    currentUser={currentUser}
                                     platform={selectedPlatform}
                                     platformRunningType={selectedPlatformRunningType}
                                     value=""
                                     label={t(`bot.platformRunningTypes.${selectedPlatformRunningType}`)}
                                     valueType={valueType}
                                     newValueRef={valueRef}
+                                    initialActionSuggestions={draftActionSuggestions}
                                     isValidating={isValidating}
                                     previewByDialog
                                     required
@@ -341,7 +490,7 @@ function BotCreateFormDialog({ opened, setOpened }: ISharedSettingsModalProps): 
                         </Button>
                     </Dialog.Close>
                     {!revealedToken && (
-                        <SubmitButton type="button" isValidating={isValidating} onClick={save}>
+                        <SubmitButton type="button" disabled={textPending} isValidating={isValidating} onClick={save}>
                             {t("common.Create")}
                         </SubmitButton>
                     )}

@@ -1,12 +1,28 @@
-from enum import Enum
+from functools import wraps
 from inspect import Parameter, signature
-from types import UnionType
-from typing import Any, Callable, Literal, TypedDict, _UnionGenericAlias, get_origin  # type: ignore
+from typing import Callable, Literal, TypedDict, get_args
+from fastmcp.tools import Tool
 from langboard_shared.core.utils.decorators import class_instance, thread_safe_singleton
-from pydantic import BaseModel
 
 
 _TAccessibleType = Literal["all", "user", "bot"]
+
+
+def compact_optional_schema(schema: dict) -> dict:
+    """Remove nullable defaults that encourage clients to send explicit nulls."""
+
+    def visit(value):
+        if isinstance(value, dict):
+            return {
+                key: visit(item)
+                for key, item in value.items()
+                if not (key == "default" and item is None)
+            }
+        if isinstance(value, list):
+            return [visit(item) for item in value]
+        return value
+
+    return visit(schema)
 
 
 class McpToolMetadata(TypedDict):
@@ -15,6 +31,7 @@ class McpToolMetadata(TypedDict):
     input_schema: dict
     accessible_type: _TAccessibleType
     exclude: list[str]
+    modern_only: tuple[str, ...]
 
 
 @class_instance()
@@ -24,47 +41,40 @@ class McpTool:
         self._tools: dict[str, McpToolMetadata] = {}
 
     def add(
-        self, accessible_type: _TAccessibleType = "all", description: str | None = None
+        self,
+        accessible_type: _TAccessibleType = "all",
+        description: str | None = None,
+        modern_only: tuple[str, ...] = (),
     ) -> Callable[[Callable], Callable]:
+        """Register a model-visible MCP tool and derive its input schema."""
+
         def decorator(func: Callable) -> Callable:
+            if func.__name__ in self._tools:
+                raise ValueError(f"MCP tool already registered: {func.__name__}")
             sig = signature(func)
             params = sig.parameters
-            exclude = []
+            exclude = [name for name, param in params.items() if self._is_injected_parameter(param)]
 
-            for param_name, param in params.items():
-                if param.default != Parameter.empty:
-                    exclude.append(param_name)
-                elif param.annotation != Parameter.empty:
-                    annotation_str = str(param.annotation)
-                    if "User" in annotation_str or "Bot" in annotation_str:
-                        exclude.append(param_name)
-                    elif "DomainService" in annotation_str:
-                        exclude.append(param_name)
+            @wraps(func)
+            def visible_handler(*args, **kwargs):
+                return func(*args, **kwargs)
 
-            properties = {}
-            required = []
-
-            for param_name, param in params.items():
-                if param_name in exclude:
-                    continue
-
-                param_annotation = param.annotation
-
-                prop = self._get_param_type(param_annotation, param)
-
-                if param.default != Parameter.empty:
-                    prop["default"] = param.default
-
-                properties[param_name] = prop
-                if param.default == Parameter.empty:
-                    required.append(param_name)
+            visible_handler.__signature__ = sig.replace(
+                parameters=[param for name, param in params.items() if name not in exclude and name not in modern_only]
+            )
+            tool = Tool.from_function(
+                visible_handler,
+                name=func.__name__,
+                description=description or func.__doc__ or func.__name__,
+            )
 
             self._tools[func.__name__] = {
-                "description": description or func.__doc__ or func.__name__,
+                "description": tool.description or func.__name__,
                 "handler": func,
-                "input_schema": {"type": "object", "properties": properties, "required": required},
+                "input_schema": compact_optional_schema(tool.parameters),
                 "accessible_type": accessible_type,
                 "exclude": exclude,
+                "modern_only": modern_only,
             }
 
             return func
@@ -72,50 +82,23 @@ class McpTool:
         return decorator
 
     def get_tools(self) -> dict[str, McpToolMetadata]:
+        """Return all registered MCP tool metadata."""
+
         return self._tools
 
     def get_tool(self, tool_name: str) -> McpToolMetadata | None:
+        """Return one registered MCP tool, if present."""
+
         return self._tools.get(tool_name)
 
-    def _get_param_type(self, param_annotation: Any, param: Parameter) -> dict:
-        schema: dict = {"type": "string"}
+    @staticmethod
+    def _is_injected_parameter(param: Parameter) -> bool:
+        """Identify parameters supplied by the Langboard MCP runtime."""
 
-        if isinstance(param_annotation, type) and issubclass(param_annotation, Enum):
-            schema["type"] = "string"
-            schema["enum"] = [e.value for e in param_annotation]
-        elif param_annotation is int:
-            schema["type"] = "integer"
-        elif param_annotation is bool:
-            schema["type"] = "boolean"
-        elif param.annotation is not Parameter.empty:
-            if isinstance(param_annotation, UnionType) or isinstance(param_annotation, _UnionGenericAlias):
-                args = [a for a in param_annotation.__args__ if a not in (type(None), None)]
-                if args and args[0] is int:
-                    schema["type"] = "integer"
-                elif args and args[0] is bool:
-                    schema["type"] = "boolean"
-                elif args and args[0] is float:
-                    schema["type"] = "number"
-            elif hasattr(param_annotation, "__origin__"):
-                origin = get_origin(param_annotation)
-                if origin is list:
-                    schema["type"] = "array"
-                elif origin is dict:
-                    schema["type"] = "object"
-        elif isinstance(param_annotation, type) and issubclass(param_annotation, BaseModel):
-            schema["type"] = "object"
-            api_schema: Callable[[], str] | None = getattr(param_annotation, "api_schema", None)
-            if api_schema and callable(api_schema):
-                schema["properties"] = api_schema()
-            else:
-                # Use Pydantic's built-in schema generation
-                try:
-                    json_schema = param_annotation.model_json_schema()
-                    if "properties" in json_schema:
-                        schema["properties"] = json_schema["properties"]
-                    if "required" in json_schema:
-                        schema["required"] = json_schema["required"]
-                except Exception:
-                    pass
+        annotation = param.annotation
+        if annotation is Parameter.empty:
+            return False
 
-        return schema
+        annotations = {item for item in get_args(annotation) if item is not type(None)} or {annotation}
+        names = {getattr(item, "__name__", "") for item in annotations}
+        return bool(names) and (names <= {"User", "Bot"} or names <= {"DomainService", "Repository"})

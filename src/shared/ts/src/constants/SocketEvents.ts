@@ -1,11 +1,15 @@
 const SERVER = {
+    SUBSCRIPTION_REVOKED: "subscription:revoked",
     DASHBOARD: {
         PROJECT: {
+            ACTIVITY_RECORDED: "dashboard:project:activity:recorded:{uid}",
             ASSIGNED_USERS_UPDATED: "dashboard:project:assigned-users:updated:{uid}",
             DELETED: "dashboard:project:deleted:{uid}",
             COLUMN: {
                 CREATED: "dashboard:project:column:created:{uid}",
                 NAME_CHANGED: "dashboard:project:column:name:changed:{uid}",
+                DESCRIPTION_CHANGED: "dashboard:project:column:description:changed:{uid}",
+                WORKFLOW_STAGE_CHANGED: "dashboard:project:column:workflow-stage:changed:{uid}",
                 ORDER_CHANGED: "dashboard:project:column:order:changed:{uid}",
                 DELETED: "dashboard:project:column:deleted:{uid}",
             },
@@ -18,6 +22,7 @@ const SERVER = {
         },
         CHECKITEM: {
             TITLE_CHANGED: "dashboard:checkitem:title:changed:{uid}",
+            DEADLINE_CHANGED: "dashboard:checkitem:deadline:changed:{uid}",
             STATUS_CHANGED: "dashboard:checkitem:status:changed:{uid}",
             CHECKED_CHANGED: "dashboard:checkitem:checked:changed:{uid}",
             DELETED: "dashboard:checkitem:deleted:{uid}",
@@ -32,12 +37,22 @@ const SERVER = {
             IS_AVAILABLE: "board:chat:available",
             SESSION: "board:chat:session",
             SENT: "board:chat:sent",
+            SEND_FAILED: "board:chat:send:failed",
             STREAM: "board:chat:stream",
             TEMPLATE: {
                 CREATED: "board:chat:template:created:{uid}",
                 UPDATED: "board:chat:template:updated:{uid}",
                 DELETED: "board:chat:template:deleted:{uid}",
             },
+        },
+        GRAPH_APPROVAL: {
+            REQUESTED: "board:graph:approval:requested",
+            UPDATED: "board:graph:approval:updated",
+            DELETED: "board:graph:approval:deleted",
+            RESUME_RESULT: "board:editor:approval:resume:result",
+        },
+        EDITOR_AI: {
+            STATUS_RESULT: "board:editor:ai:status:result",
         },
         LABEL: {
             CREATED: "board:label:created:{uid}",
@@ -47,7 +62,10 @@ const SERVER = {
         },
         COLUMN: {
             CREATED: "board:column:created:{uid}",
+            DOCK_CHANGED: "board:column:dock:changed:{uid}",
             NAME_CHANGED: "board:column:name:changed:{uid}",
+            DESCRIPTION_CHANGED: "board:column:description:changed:{uid}",
+            WORKFLOW_STAGE_CHANGED: "board:column:workflow-stage:changed:{uid}",
             ORDER_CHANGED: "board:column:order:changed:{uid}",
             DELETED: "board:column:deleted:{uid}",
         },
@@ -55,6 +73,7 @@ const SERVER = {
             CREATED: "board:card:created:{uid}",
             ORDER_CHANGED: "board:card:order:changed:{uid}",
             DETAILS_CHANGED: "board:card:details:changed:{uid}",
+            LINKED_RESOURCE_CHANGED: "board:card:linked-resource:changed:{uid}",
             ASSIGNED_USERS_UPDATED: "board:card:assigned-users:updated:{uid}",
             RELATIONSHIPS_UPDATED: "board:card:relationships:updated:{uid}",
             LABELS_UPDATED: "board:card:labels:updated:{uid}",
@@ -79,11 +98,13 @@ const SERVER = {
                 TITLE_CHANGED: "board:card:checklist:title:changed:{uid}",
                 ORDER_CHANGED: "board:card:checklist:order:changed:{uid}",
                 CHECKED_CHANGED: "board:card:checklist:checked:changed:{uid}",
+                PROGRESS_CHANGED: "board:card:checklist:progress:changed:{uid}",
                 DELETED: "board:card:checklist:deleted:{uid}",
             },
             CHECKITEM: {
                 CREATED: "board:card:checkitem:created:{uid}",
                 TITLE_CHANGED: "board:card:checkitem:title:changed:{uid}",
+                DEADLINE_CHANGED: "board:card:checkitem:deadline:changed:{uid}",
                 ORDER_CHANGED: "board:card:checkitem:order:changed:{uid}",
                 STATUS_CHANGED: "board:card:checkitem:status:changed:{uid}",
                 CHECKED_CHANGED: "board:card:checkitem:checked:changed:{uid}",
@@ -108,6 +129,7 @@ const SERVER = {
             SCOPE: {
                 CREATED: "board:bot:scope:created",
                 TRIGGER_CONDITION_TOGGLED: "board:bot:scope:conditions:updated",
+                FREEZE_UPDATED: "board:bot:scope:freeze:updated",
                 DELETED: "board:bot:scope:deleted",
             },
             SCHEDULE: {
@@ -134,15 +156,19 @@ const SERVER = {
     USER: {
         UPDATED: "user:updated",
         NOTIFIED: "user:notified",
+        NOTIFICATION_MUTATED: "user:notification:mutated",
         NOTIFICATION_DELETED: "user:notification:deleted",
         API_KEY_ROLES_UPDATED: "user:api-key-roles:updated:{uid}",
         SETTING_ROLES_UPDATED: "user:setting-roles:updated:{uid}",
         MCP_ROLES_UPDATED: "user:mcp-roles:updated:{uid}",
+        PROJECT_ASSIGNED: "user:project:assigned",
         PROJECT_ROLES_UPDATED: "user:project-roles:updated",
         DELETED: "user:deleted:{uid}",
         DEACTIVATED: "user:deactivated:{uid}",
     },
     GLOBALS: {
+        APP_REGISTRY_CHANGED: "apps:changed",
+        WORKFLOW_STAGES_CHANGED: "workflow-stages:changed",
         BOTS: {
             CREATED: "bot:created",
             UPDATED: "bot:updated:{uid}",
@@ -168,6 +194,8 @@ const SERVER = {
     },
     SETTINGS: {
         USERS: {
+            CREATED: "settings:user:created",
+            UPDATED: "settings:user:updated:{uid}",
             SELECTIONS_DELETED: "user:deleted",
         },
         BOTS: {
@@ -195,14 +223,34 @@ const SERVER = {
             DELETED: "settings:webhook:deleted:{uid}",
             SELECTIONS_DELETED: "settings:webhook:deleted",
         },
+        NOTIFICATION_SCHEDULE: {
+            RULE: {
+                CREATED: "settings:notification-schedule:rule:created",
+                UPDATED: "settings:notification-schedule:rule:updated:{uid}",
+                DELETED: "settings:notification-schedule:rule:deleted:{uid}",
+                SELECTIONS_DELETED: "settings:notification-schedule:rule:deleted",
+            },
+        },
+        API_COMFORT_TOOL: {
+            CREATED: "settings:api-comfort-tool:created",
+            UPDATED_ANY: "settings:api-comfort-tool:updated",
+            UPDATED: "settings:api-comfort-tool:updated:{uid}",
+            DELETED_ANY: "settings:api-comfort-tool:deleted",
+            DELETED: "settings:api-comfort-tool:deleted:{uid}",
+        },
     },
 } as const;
 
 const CLIENT = {
     BOARD: {
+        EDITOR_APPROVAL_RESUME: "board:editor:approval:resume",
+        EDITOR_AI: {
+            STATUS: "board:editor:ai:status",
+        },
         CHAT: {
             IS_AVAILABLE: "board:chat:available",
             SEND: "board:chat:send",
+            RESUME: "board:chat:resume",
             CANCEL: "board:chat:cancel",
         },
         WIKI: {

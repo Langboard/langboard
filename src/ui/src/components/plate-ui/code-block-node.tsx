@@ -14,6 +14,7 @@ import { cn } from "@/core/utils/ComponentUtils";
 import { useTranslation } from "react-i18next";
 
 export function CodeBlockElement(props: PlateElementProps<TCodeBlockElement>) {
+    const [t] = useTranslation();
     const { editor, element } = props;
 
     return (
@@ -33,7 +34,7 @@ export function CodeBlockElement(props: PlateElementProps<TCodeBlockElement>) {
                             variant="ghost"
                             className="size-6 text-xs"
                             onClick={() => formatCodeBlock(editor, { element })}
-                            title="Format code"
+                            title={t("card.Format code")}
                         >
                             <BracesIcon className="!size-3.5 text-muted-foreground" />
                         </Button>
@@ -63,8 +64,19 @@ function CodeBlockCombobox() {
     const [searchValue, setSearchValue] = React.useState("");
 
     const items = React.useMemo(
-        () => languages.filter((language) => !searchValue || language.label.toLowerCase().includes(searchValue.toLowerCase())),
-        [searchValue]
+        () =>
+            languages
+                .map((language) => ({
+                    ...language,
+                    label: language.value === "auto" ? t("editor.Auto") : language.value === "plaintext" ? t("editor.Plain Text") : language.label,
+                }))
+                .filter(
+                    (language) =>
+                        !searchValue ||
+                        language.label.toLowerCase().includes(searchValue.toLowerCase()) ||
+                        language.value.toLowerCase().includes(searchValue.toLowerCase())
+                ),
+        [searchValue, t]
     );
 
     if (readOnly) return null;
@@ -76,10 +88,15 @@ function CodeBlockCombobox() {
                     size="sm"
                     variant="ghost"
                     className="h-6 select-none justify-between gap-1 px-2 text-xs text-muted-foreground"
+                    aria-label={t("editor.Code language")}
                     aria-expanded={open}
                     role="combobox"
                 >
-                    {languages.find((language) => language.value === value)?.label ?? "Plain Text"}
+                    {value === "auto"
+                        ? t("editor.Auto")
+                        : value === "plaintext"
+                          ? t("editor.Plain Text")
+                          : (languages.find((language) => language.value === value)?.label ?? t("editor.Plain Text"))}
                 </Button>
             </Popover.Trigger>
             <Popover.Content className="w-[200px] p-0" onCloseAutoFocus={() => setSearchValue("")}>
@@ -118,6 +135,7 @@ function CodeBlockCombobox() {
 }
 
 function CopyButton({ value, ...props }: { value: (() => string) | string } & Omit<React.ComponentProps<typeof Button>, "value">) {
+    const [t] = useTranslation();
     const [hasCopied, setHasCopied] = React.useState(false);
 
     React.useEffect(() => {
@@ -134,7 +152,7 @@ function CopyButton({ value, ...props }: { value: (() => string) | string } & Om
             }}
             {...props}
         >
-            <span className="sr-only">Copy</span>
+            <span className="sr-only">{t("common.Copy")}</span>
             {hasCopied ? <CheckIcon className="!size-3" /> : <CopyIcon className="!size-3" />}
         </Button>
     );

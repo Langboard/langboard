@@ -1,4 +1,3 @@
-import Box from "@/components/base/Box";
 import Button from "@/components/base/Button";
 import Dialog from "@/components/base/Dialog";
 import Flex from "@/components/base/Flex";
@@ -6,10 +5,9 @@ import ScrollArea from "@/components/base/ScrollArea";
 import { ModelRegistry } from "@/core/models/ModelRegistry";
 import { useBoard } from "@/core/providers/BoardProvider";
 import { useBoardController } from "@/core/providers/BoardController";
-import { cn } from "@/core/utils/ComponentUtils";
-import { Utils } from "@langboard/core/utils";
 import { IBoardColumnCardContextParams } from "@/pages/BoardPage/components/board/BoardConstants";
-import { memo, useEffect, useState } from "react";
+import RelationshipTypePicker from "@/pages/BoardPage/components/board/RelationshipTypePicker";
+import { memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export interface ISelectRelationshipDialogProps {
@@ -22,27 +20,34 @@ const SelectRelationshipDialog = memo(({ isOpened, setIsOpened }: ISelectRelatio
     const { selectCardViewType, selectedRelationshipUIDs, setCardSelection } = useBoardController();
     const { globalRelationshipTypes } = useBoard();
     const [t] = useTranslation();
-    const [selectedRelationshipUID, setSelectedRelationshipUID] = useState<string | undefined>(
-        selectedRelationshipUIDs.find(([selectedCardUID]) => selectedCardUID === card.uid)?.[1]
-    );
+    const currentSelectedRelationshipUID = selectedRelationshipUIDs.find(([selectedCardUID]) => selectedCardUID === card.uid)?.[1];
+    const [selectedRelationshipUID, setSelectedRelationshipUID] = useState(currentSelectedRelationshipUID);
+    const selectedRelationshipUIDRef = useRef(currentSelectedRelationshipUID);
     const isParent = selectCardViewType === "parents";
 
     useEffect(() => {
-        setSelectedRelationshipUID(selectedRelationshipUIDs.find(([selectedCardUID]) => selectedCardUID === card.uid)?.[1]);
-    }, [selectedRelationshipUIDs]);
+        selectedRelationshipUIDRef.current = currentSelectedRelationshipUID;
+        setSelectedRelationshipUID(currentSelectedRelationshipUID);
+    }, [currentSelectedRelationshipUID]);
 
     if (!selectCardViewType) {
         return null;
     }
 
     const changeIsOpened = (isOpened: bool) => {
-        setCardSelection(card.uid, selectedRelationshipUID);
+        setCardSelection(card.uid, selectedRelationshipUIDRef.current);
         setIsOpened(isOpened);
     };
 
     const changeIsOpenedWithoutSave = (isOpened: bool) => {
-        setSelectedRelationshipUID(selectedRelationshipUIDs.find(([selectedCardUID]) => selectedCardUID === card.uid)?.[1]);
+        selectedRelationshipUIDRef.current = currentSelectedRelationshipUID;
+        setSelectedRelationshipUID(currentSelectedRelationshipUID);
         setIsOpened(isOpened);
+    };
+
+    const updateSelectedRelationshipUID = (nextRelationshipUID?: string) => {
+        selectedRelationshipUIDRef.current = nextRelationshipUID;
+        setSelectedRelationshipUID(nextRelationshipUID);
     };
 
     return (
@@ -55,37 +60,17 @@ const SelectRelationshipDialog = memo(({ isOpened, setIsOpened }: ISelectRelatio
                 </Flex>
                 <ScrollArea.Root className="border">
                     <Flex direction="col" position="relative" textSize="sm" className="h-[min(theme(spacing.48),35vh)] select-none">
-                        {globalRelationshipTypes.map((relationship) => {
-                            const relationshipName = isParent ? relationship.parent_name : relationship.child_name;
-                            return (
-                                <Button
-                                    key={Utils.String.Token.shortUUID()}
-                                    type="button"
-                                    variant="ghost"
-                                    title={relationshipName}
-                                    className={cn(
-                                        "justify-start rounded-none border-b p-0",
-                                        selectedRelationshipUID === relationship.uid && "bg-accent/70 text-accent-foreground"
-                                    )}
-                                    onClick={() => {
-                                        if (selectedRelationshipUID === relationship.uid) {
-                                            setSelectedRelationshipUID(undefined);
-                                            return;
-                                        }
-                                        setSelectedRelationshipUID(relationship.uid);
-                                    }}
-                                >
-                                    <Box py="1" px="2" className="truncate">
-                                        {relationshipName}
-                                    </Box>
-                                </Button>
-                            );
-                        })}
+                        <RelationshipTypePicker
+                            types={globalRelationshipTypes}
+                            selectedUid={selectedRelationshipUID}
+                            isParent={isParent}
+                            onSelect={(uid) => updateSelectedRelationshipUID(selectedRelationshipUID === uid ? undefined : uid)}
+                        />
                     </Flex>
                 </ScrollArea.Root>
                 <Flex items="center" justify="end" gap="1" mt="2">
                     {!!selectedRelationshipUID && (
-                        <Button type="button" size="sm" variant="destructive" onClick={() => setSelectedRelationshipUID(undefined)}>
+                        <Button type="button" size="sm" variant="destructive" onClick={() => updateSelectedRelationshipUID(undefined)}>
                             {t("common.Clear")}
                         </Button>
                     )}

@@ -1,5 +1,5 @@
 import { SOCKET_URL } from "@/constants";
-import { ESocketTopic } from "@langboard/core/enums";
+import { ESocketTopic, SOCKET_MAX_TOPIC_IDS } from "@langboard/core/enums";
 import {
     canCloseSocket,
     getSocket,
@@ -8,9 +8,12 @@ import {
     isSocketTopicWithoutId,
     resetSocketConnectionState,
     setSocket,
+    setSocketConnectionStatus,
 } from "@/core/stores/socket/state";
-import { queueSubscribedCallback, queueUnsubscribedCallback } from "@/core/stores/socket/registry";
+import { addRestorableTopicId, queueSubscribedCallback, queueUnsubscribedCallback, removeRestorableTopicIds } from "@/core/stores/socket/registry";
 import type { ISocketCreateSocketProps, ISocketStore } from "@/core/stores/socket/types";
+
+export { getEditorWebSocketAuth } from "@/core/stores/socket/editorWebSocketAuth";
 
 const clearSocketHandlers = (socket: WebSocket) => {
     socket.onopen = null;
@@ -43,25 +46,32 @@ const sendTopicMessage = (
     topic: Exclude<ESocketTopic, ESocketTopic.None | ESocketTopic.Global>,
     topicIds: string[]
 ) => {
-    send(
-        JSON.stringify({
-            event,
-            topic,
-            topic_id: topicIds,
-        })
-    );
+    for (let offset = 0; offset < Math.max(1, topicIds.length); offset += SOCKET_MAX_TOPIC_IDS) {
+        send(
+            JSON.stringify({
+                event,
+                topic,
+                topic_id: topicIds.slice(offset, offset + SOCKET_MAX_TOPIC_IDS),
+            })
+        );
+    }
 };
 
-const restoreTopicSubscriptions = (subscribe: ISocketStore["subscribe"], subscriptions: ReturnType<typeof getSocketMap>["subscriptions"]) => {
-    const subscriptionEntries = Object.entries(subscriptions);
-    for (let i = 0; i < subscriptionEntries.length; ++i) {
-        const [topic, topicMap] = subscriptionEntries[i];
+const openingSubscriptions = new WeakMap<WebSocket, Map<string, Set<string>>>();
 
-        if (!topicMap || isSocketTopicWithoutId(topic as ESocketTopic)) {
+const restoreTopicSubscriptions = (subscribe: ISocketStore["subscribe"], sent: Map<string, Set<string>>) => {
+    const { restorableTopics } = getSocketMap();
+    const topicEntries = Object.entries(restorableTopics);
+    for (let i = 0; i < topicEntries.length; ++i) {
+        const [topic, topicIds] = topicEntries[i];
+
+        if (!topicIds?.length || isSocketTopicWithoutId(topic as ESocketTopic)) {
             continue;
         }
 
-        subscribe(topic as Exclude<ESocketTopic, ESocketTopic.None | ESocketTopic.Global>, Object.keys(topicMap));
+        const alreadySent = sent.get(topic);
+        const remaining = alreadySent ? topicIds.filter((id) => !alreadySent.has(id)) : topicIds;
+        if (remaining.length) subscribe(topic as Exclude<ESocketTopic, ESocketTopic.None | ESocketTopic.Global>, remaining);
     }
 };
 
@@ -86,6 +96,13 @@ const notifyDisconnectedTopicNotifiers = () => {
             }
         }
     }
+};
+
+const markSocketConnectionDisconnected = () => {
+    const socketMap = getSocketMap();
+
+    notifyDisconnectedTopicNotifiers();
+    socketMap.subscribedTopics = {};
 };
 
 const handleSubscriptionResponse = (
@@ -113,6 +130,27 @@ const handleSubscriptionResponse = (
     return true;
 };
 
+export const createAuthorizedWebSocketUrl = (accessToken: string, path: string = "") => {
+    const socketUrl = new URL(SOCKET_URL);
+    if (socketUrl.protocol === "http:") {
+        socketUrl.protocol = "ws:";
+    } else if (socketUrl.protocol === "https:") {
+        socketUrl.protocol = "wss:";
+    }
+
+    if (path) {
+        const normalizedPath = path.replace(/^\/+/, "");
+        const basePath = socketUrl.pathname.replace(/\/+$/, "");
+        socketUrl.pathname = `${basePath}/${normalizedPath}`.replace(/\/{2,}/g, "/");
+    }
+
+    socketUrl.searchParams.set("authorization", accessToken);
+
+    return socketUrl.toString();
+};
+
+let connectionOwner: { userUID: string; accessToken: string } | undefined;
+
 export const createSocketConnection = <TResponse>({
     props,
     subscribe,
@@ -124,26 +162,44 @@ export const createSocketConnection = <TResponse>({
     onSubscribed: (topic: ESocketTopic, topicIds: string[]) => void;
     onUnsubscribed: (topic: ESocketTopic, topicIds: string[]) => void;
 }) => {
-    const { accessToken, onOpen, onMessage, onError, onClose } = props;
+    const { accessToken, userUID, onOpen, onMessage, onError, onClose } = props;
     const currentSocket = getSocket();
+    if (connectionOwner && connectionOwner.userUID !== userUID) resetSocketConnectionState();
 
     if (currentSocket) {
-        if (isSocketOpenOrConnecting(currentSocket)) {
+        if (isSocketOpenOrConnecting(currentSocket) && connectionOwner?.userUID === userUID && connectionOwner.accessToken === accessToken) {
             return currentSocket;
         }
 
         clearSocketHandlers(currentSocket);
+        markSocketConnectionDisconnected();
+        if (canCloseSocket(currentSocket)) currentSocket.close();
     }
 
-    const nextSocket = new WebSocket(`${SOCKET_URL}?authorization=${accessToken}`);
+    const url = new URL(createAuthorizedWebSocketUrl(accessToken));
+    url.searchParams.set("socket_route_key", userUID);
+    const nextSocket = new WebSocket(url.toString());
+    connectionOwner = { userUID, accessToken };
     setSocket(nextSocket);
-    restoreTopicSubscriptions(subscribe, getSocketMap().subscriptions);
+    setSocketConnectionStatus({ status: "connecting", userUID });
 
     nextSocket.onopen = async (event) => {
-        await onOpen(event);
+        if (getSocket() !== nextSocket) return;
+        const sent = new Map<string, Set<string>>();
+        openingSubscriptions.set(nextSocket, sent);
+        try {
+            setSocketConnectionStatus({ status: "open", userUID });
+            await onOpen(event);
+            if (getSocket() !== nextSocket) return;
+            restoreTopicSubscriptions(subscribe, sent);
+            flushSocketQueue();
+        } finally {
+            openingSubscriptions.delete(nextSocket);
+        }
     };
 
     nextSocket.onmessage = async (event) => {
+        if (getSocket() !== nextSocket) return;
         if (!event.data) {
             return;
         }
@@ -157,10 +213,15 @@ export const createSocketConnection = <TResponse>({
     };
 
     nextSocket.onerror = async (event) => {
+        if (getSocket() !== nextSocket) return;
+        setSocketConnectionStatus({ status: "error", userUID });
         await onError(event);
     };
 
     nextSocket.onclose = async (event) => {
+        if (getSocket() !== nextSocket) return;
+        setSocketConnectionStatus({ status: "closed", userUID });
+        markSocketConnectionDisconnected();
         await onClose(event);
     };
 
@@ -192,26 +253,35 @@ export const flushSocketQueue = () => {
     }
 };
 
-export const sendSocketMessage = (json: string) => {
+export const sendSocketMessage = (json: string, queueIfDisconnected = true) => {
     const socketMap = getSocketMap();
     const currentSocket = getSocket();
 
     if (!currentSocket || currentSocket.readyState !== WebSocket.OPEN) {
+        if (!queueIfDisconnected) {
+            return false;
+        }
         socketMap.sendingQueue.push(json);
         scheduleSocketQueueFlush();
         return true;
     }
 
+    flushSocketQueue();
     currentSocket.send(json);
     return true;
 };
 
-export const closeSocketConnection = () => {
+export const closeSocketConnection = ({ preserveSubscriptions = false }: { preserveSubscriptions?: bool } = {}) => {
     const currentSocket = getSocket();
 
-    notifyDisconnectedTopicNotifiers();
+    markSocketConnectionDisconnected();
     clearSocketQueueTimeout();
-    resetSocketConnectionState();
+    if (preserveSubscriptions) {
+        const state = getSocketMap();
+        state.sendingQueue.splice(0);
+        state.subscribedCallbackQueue = {};
+        state.unsubscribedCallbackQueue = {};
+    } else resetSocketConnectionState();
 
     if (currentSocket) {
         clearSocketHandlers(currentSocket);
@@ -221,6 +291,7 @@ export const closeSocketConnection = () => {
         currentSocket?.close();
     }
 
+    if (!preserveSubscriptions) connectionOwner = undefined;
     setSocket(null);
 };
 
@@ -230,11 +301,22 @@ export const subscribeToTopics = (
     topicIds: string[],
     callback?: () => void
 ) => {
-    if (!getSocket()) {
-        return;
+    const socket = getSocket();
+    if (!socket && !connectionOwner) return;
+
+    for (let i = 0; i < topicIds.length; ++i) {
+        addRestorableTopicId(topic, topicIds[i]);
     }
 
     queueSubscribedCallback(topic, topicIds, callback);
+    // The open handler restores desired subscriptions, so do not enqueue those frames while connecting.
+    if (!socket || (topicIds.length && socket.readyState !== WebSocket.OPEN)) return;
+    const opening = openingSubscriptions.get(socket);
+    if (opening && topicIds.length) {
+        const sent = opening.get(topic) ?? new Set<string>();
+        topicIds.forEach((id) => sent.add(id));
+        opening.set(topic, sent);
+    }
     sendTopicMessage(send, "subscribe", topic, topicIds);
 };
 
@@ -244,18 +326,13 @@ export const unsubscribeFromTopics = (
     topicIds: string[],
     callback?: () => void
 ) => {
-    const socketMap = getSocketMap();
+    removeRestorableTopicIds(topic, topicIds);
+    const socket = getSocket();
+    const sent = socket && openingSubscriptions.get(socket)?.get(topic);
+    if (sent) topicIds.forEach((id) => sent.delete(id));
 
-    if (!getSocket() || !socketMap.subscriptions[topic]) {
+    if (!isSocketOpenOrConnecting()) {
         return;
-    }
-
-    for (let i = 0; i < topicIds.length; ++i) {
-        const topicId = topicIds[i];
-
-        if (socketMap.subscriptions[topic][topicId]) {
-            delete socketMap.subscriptions[topic][topicId];
-        }
     }
 
     queueUnsubscribedCallback(topic, topicIds, callback);

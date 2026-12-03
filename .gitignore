@@ -15,6 +15,7 @@ downloads/
 eggs/
 .eggs/
 lib/
+!/src/socket/lib/
 lib64/
 parts/
 sdist/
@@ -201,6 +202,7 @@ dist-ssr
 
 # Custom
 local
+**/erl_crash.dump
 
 docker/volumes
 *.db*
@@ -208,15 +210,26 @@ uploads
 
 **/tests/**
 !**/tests/**/.gitkeep
+!src/api/tests/
+!src/api/tests/**/
+!src/api/tests/**/*.py
+!src/api/tests/mcp_integration/fixtures/*.json
+src/api/tests/**/__pycache__/
 
 **/api/**/seeds/*
 !**/api/**/seeds/.gitkeep
 
 bundler
 
-# Claude Code and Specify
+test-results
+
+# AI tools
+.agents
+.abathur
 .claude
+.codex
 .specify
 .serena
-
-graph/
+.playwright-cli
+.playwright-mcp
+skills-lock.json

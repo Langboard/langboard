@@ -9,10 +9,20 @@ export interface IDataTableContext {
     searchText: string;
     itemsPerPage: number;
     totalRecords: number;
+    setTotalRecords: React.Dispatch<React.SetStateAction<number>>;
     paginate: (opts: IPaginateOptions) => void;
 }
 
+export interface IRemoteDataTable {
+    page: number;
+    search?: string;
+    columnFilters?: Record<string, string>;
+    sort?: { key: string; direction: "asc" | "desc" };
+    onChange: (options: IPaginateOptions) => void;
+}
+
 interface IDataTableProviderProps {
+    remote?: IRemoteDataTable;
     itemsPerPage?: number;
     totalRecords: number;
     onPaginated?: () => void;
@@ -33,14 +43,16 @@ const initialContext = {
     searchText: "",
     itemsPerPage: 15,
     totalRecords: 0,
+    setTotalRecords: () => {},
     paginate: () => {},
 };
 
 const DataTableContext = createContext<IDataTableContext>(initialContext);
 
-export const DataTableProvider = ({ itemsPerPage = 10, totalRecords, onPaginated, children }: IDataTableProviderProps): React.ReactNode => {
+export const DataTableProvider = ({ itemsPerPage = 10, totalRecords, onPaginated, children, remote }: IDataTableProviderProps): React.ReactNode => {
     const location = useLocation();
     const navigate = usePageNavigateRef();
+    const [displayTotalRecords, setDisplayTotalRecords] = useState(totalRecords);
     const [state, setState] = useState<{
         currentPage: number;
         columnFilters: Exclude<IPaginateOptions["columnFilters"], undefined>;
@@ -55,6 +67,10 @@ export const DataTableProvider = ({ itemsPerPage = 10, totalRecords, onPaginated
 
     const paginate = useCallback(
         (opts: IPaginateOptions) => {
+            if (remote) {
+                remote.onChange(opts);
+                return;
+            }
             navigate(
                 {
                     pathname: location.pathname,
@@ -73,8 +89,12 @@ export const DataTableProvider = ({ itemsPerPage = 10, totalRecords, onPaginated
 
             onPaginated?.();
         },
-        [state, location, onPaginated]
+        [state, location, onPaginated, remote]
     );
+
+    useEffect(() => {
+        setDisplayTotalRecords(totalRecords);
+    }, [totalRecords]);
 
     useEffect(() => {
         if (location.state) {
@@ -90,12 +110,13 @@ export const DataTableProvider = ({ itemsPerPage = 10, totalRecords, onPaginated
     return (
         <DataTableContext.Provider
             value={{
-                currentPage: state.currentPage,
-                columnFilters: state.columnFilters,
-                sortConfig: state.sortConfig,
-                searchText: state.searchText,
+                currentPage: remote?.page ?? state.currentPage,
+                columnFilters: remote?.columnFilters ?? state.columnFilters,
+                sortConfig: remote?.sort ?? state.sortConfig,
+                searchText: remote?.search ?? state.searchText,
                 itemsPerPage,
-                totalRecords,
+                totalRecords: remote ? totalRecords : displayTotalRecords,
+                setTotalRecords: setDisplayTotalRecords,
                 paginate,
             }}
         >

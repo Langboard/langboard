@@ -18,9 +18,11 @@ export interface ICreateDndColumnEventsProps<TColumnModel extends TOrderableMode
     symbolSet: TColumnRowSymbolSet;
     draggable: HTMLElement;
     dropTarget: HTMLElement;
-    scrollable: HTMLElement;
+    scrollable?: HTMLElement;
     settings: TColumnRowSettings;
     isIndicator?: bool;
+    canDrag?: boolean;
+    canDropRows?: boolean | ((row: TOrderableModel<TOrderableModelName>) => boolean);
     setState: React.Dispatch<React.SetStateAction<TColumnState>>;
     renderPreview: Parameters<typeof setCustomNativeDragPreview>[0]["render"];
 }
@@ -57,6 +59,10 @@ const createDndColumnEvents = <TColumnModel extends TOrderableModel<TOrderableMo
     return combine(
         draggableFn({
             element: draggable,
+            canDrag: () => props.canDrag ?? true,
+            // React DnD's global backend otherwise cancels unrecognized native drags.
+            // Keep model data in Pragmatic DnD; export only an empty text marker.
+            getInitialDataForExternal: () => ({ "text/plain": "" }),
             getInitialData: ({ element }) => getColumnData({ column, rect: element.getBoundingClientRect() }),
             onGenerateDragPreview({ source, location, nativeSetDragImage }) {
                 const data = source.data;
@@ -77,7 +83,10 @@ const createDndColumnEvents = <TColumnModel extends TOrderableModel<TOrderableMo
         dropTargetForElements({
             element: dropTarget,
             canDrop({ source }) {
-                return isDraggingARow({ source }) || isDraggingAColumn({ source });
+                if (isRowData(source.data)) {
+                    return typeof props.canDropRows === "function" ? props.canDropRows(source.data.row) : (props.canDropRows ?? true);
+                }
+                return isDraggingAColumn({ source });
             },
             getIsSticky: () => true,
             getData: ({ element, input, source }) => {
@@ -164,42 +173,46 @@ const createDndColumnEvents = <TColumnModel extends TOrderableModel<TOrderableMo
                 setState(COLUMN_IDLE);
             },
         }),
-        autoScrollForElements({
-            canScroll({ source }) {
-                if (!settings.isOverElementAutoScrollEnabled) {
-                    return false;
-                }
+        ...(scrollable
+            ? [
+                  autoScrollForElements({
+                      canScroll({ source }) {
+                          if (!settings.isOverElementAutoScrollEnabled) {
+                              return false;
+                          }
 
-                return isDraggingARow({ source });
-            },
-            getConfiguration: () => ({ maxScrollSpeed: settings.columnScrollSpeed }),
-            element: scrollable,
-        }),
-        unsafeOverflowAutoScrollForElements({
-            element: scrollable,
-            getConfiguration: () => ({ maxScrollSpeed: settings.columnScrollSpeed }),
-            canScroll({ source }) {
-                if (!settings.isOverElementAutoScrollEnabled) {
-                    return false;
-                }
+                          return isDraggingARow({ source });
+                      },
+                      getConfiguration: () => ({ maxScrollSpeed: settings.columnScrollSpeed }),
+                      element: scrollable,
+                  }),
+                  unsafeOverflowAutoScrollForElements({
+                      element: scrollable,
+                      getConfiguration: () => ({ maxScrollSpeed: settings.columnScrollSpeed }),
+                      canScroll({ source }) {
+                          if (!settings.isOverElementAutoScrollEnabled) {
+                              return false;
+                          }
 
-                if (!settings.isOverflowScrollingEnabled) {
-                    return false;
-                }
+                          if (!settings.isOverflowScrollingEnabled) {
+                              return false;
+                          }
 
-                return isDraggingARow({ source });
-            },
-            getOverflow() {
-                return {
-                    forTopEdge: {
-                        top: 1000,
-                    },
-                    forBottomEdge: {
-                        bottom: 1000,
-                    },
-                };
-            },
-        })
+                          return isDraggingARow({ source });
+                      },
+                      getOverflow() {
+                          return {
+                              forTopEdge: {
+                                  top: 1000,
+                              },
+                              forBottomEdge: {
+                                  bottom: 1000,
+                              },
+                          };
+                      },
+                  }),
+              ]
+            : [])
     );
 };
 

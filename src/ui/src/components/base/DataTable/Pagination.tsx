@@ -1,3 +1,4 @@
+import { formatNumber } from "@/core/utils/LocaleFormat";
 import Button from "@/components/base/Button";
 import { useDataTable } from "@/components/base/DataTable/Provider";
 import IconComponent from "@/components/base/IconComponent";
@@ -41,7 +42,7 @@ function DataTablePagination() {
         }
 
         return pageNumbers;
-    }, [totalPages]);
+    }, [currentPage, totalPages]);
 
     return (
         <div className="flex flex-col items-center justify-between gap-4 border-t border-border bg-card p-6 pt-4 sm:flex-row">
@@ -66,7 +67,7 @@ function DataTablePagination() {
 }
 
 function DataTablePaginationPage({ type, totalPages }: { type: "previous" | "next" | "ellipsis" | number; totalPages: number }) {
-    const [t] = useTranslation();
+    const [t, i18n] = useTranslation();
     const { currentPage, paginate } = useDataTable();
     const isDisabled = useMemo(() => {
         switch (type) {
@@ -100,7 +101,7 @@ function DataTablePaginationPage({ type, totalPages }: { type: "previous" | "nex
             title = t("datatable.More Pages");
             break;
         default:
-            content = type;
+            content = formatNumber(type, i18n.language);
             variant = currentPage === type ? ("default" as const) : ("ghost" as const);
             title = t("datatable.Page {page}", { page: type });
             break;
@@ -123,7 +124,7 @@ function DataTablePaginationPage({ type, totalPages }: { type: "previous" | "nex
     };
 
     return (
-        <Button variant={variant} size="icon-sm" onClick={handleClick} disabled={isDisabled} title={title}>
+        <Button variant={variant} size="icon-sm" onClick={handleClick} disabled={isDisabled} title={title} aria-label={title}>
             {content}
         </Button>
     );

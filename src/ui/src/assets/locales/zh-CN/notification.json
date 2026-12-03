@@ -1,0 +1,232 @@
+{
+  "Notifications": "通知",
+  "{count} notifications received": "收到 {{count, number}} 条通知",
+  "Only show unread": "仅显示未读",
+  "You have a new notification.": "您有一条新通知。",
+  "Read all notifications": "将所有通知标为已读",
+  "Delete all notifications": "删除所有通知",
+  "Read notification": "将通知标为已读",
+  "Delete notification": "删除通知",
+  "No notifications received.": "未收到通知。",
+  "timeRanges": {
+    "3d": "最近3天",
+    "7d": "最近7天",
+    "1m": "最近一个月",
+    "all": "全部"
+  },
+  "titles": {
+    "project_invited": "<Who/> <Span>邀请您加入项目。</Span>",
+    "mentioned_in_card": "<Who/> <Span>在卡片中提及了您。</Span>",
+    "mentioned_in_comment": "<Who/> <Span>在评论中提及了您。</Span>",
+    "mentioned_in_wiki": "<Who/> <Span>在 Wiki 中提及了您。</Span>",
+    "assigned_to_card": "<Who/> <Span>将您指定为卡片负责人。</Span>",
+    "reacted_to_comment": "<Who/> <Span>回应了您的评论。</Span>",
+    "notified_from_checklist": "<Who/> <Span>在检查清单中通知了您。</Span>",
+    "scheduled_rule": "<Span>满足了定时通知规则。</Span>",
+    "card_reminder": "<Span>卡片提醒时间已到。</Span>",
+    "workflow_stage_entered": "<Who/> <Span>将您创建的卡片移至 {{message_vars.column_name}}。</Span>",
+    "bot_schedule_failed": "<Span>请检查机器人计划的接收状态。</Span>",
+    "card_comment_added": "<Who/> <Span>添加了评论。</Span>",
+    "card_moved": "<Who/> <Span>移动了卡片。</Span>"
+  },
+  "subtitles": {
+    "project_invited": "{{records.project.title}}",
+    "mentioned_in_card": "{{records.project.title}} 中的 {{records.card.title}}",
+    "mentioned_in_comment": "{{records.project.title}} 中的 {{records.card.title}}",
+    "mentioned_in_wiki": "{{records.project.title}} 中的 {{records.wiki.title}}",
+    "assigned_to_card": "{{records.project.title}} 中的 {{records.card.title}}",
+    "reacted_to_comment": "{{records.project.title}} 中的 {{records.card.title}}",
+    "notified_from_checklist": "{{records.project.title}} 中的 {{records.card.title}}",
+    "scheduled_rule": "{{records.project.title}} 中的 {{message_vars.rule_name}}",
+    "card_reminder": "{{records.card.title}}",
+    "workflow_stage_entered": "{{records.project.title}} 中的 {{records.card.title}}",
+    "bot_schedule_failed": "{{records.project.title}} · {{message_vars.state}} · {{message_vars.attempt}}/{{message_vars.max_attempts}} · {{message_vars.error_code}}",
+    "card_comment_added": "{{records.project.title}} 中的 {{records.card.title}}",
+    "card_moved": "{{records.project.title}} 中的 {{records.card.title}}"
+  },
+  "ruleTitles": {
+    "project": {
+      "created_at": {
+        "older_than_days": "<Span>项目创建已超过 {{message_vars.days_delta}} 天。</Span>"
+      },
+      "updated_at": {
+        "older_than_days": "<Span>项目已超过 {{message_vars.days_delta}} 天没有活动。</Span>"
+      }
+    },
+    "card": {
+      "deadline_at": {
+        "within_next_days": "<Span>卡片即将到期。</Span>",
+        "overdue": "<Span>卡片已逾期。</Span>"
+      },
+      "created_at": {
+        "older_than_days": "<Span>卡片创建已超过 {{message_vars.days_delta}} 天。</Span>"
+      },
+      "archived_at": {
+        "is_empty": "<Span>卡片尚未归档。</Span>",
+        "is_not_empty": "<Span>卡片已归档。</Span>"
+      }
+    },
+    "checkitem": {
+      "status": {
+        "equals": "<Span>检查项状态与 {{message_vars.value}} 匹配。</Span>"
+      },
+      "is_checked": {
+        "equals": "<Span>检查项的勾选状态与 {{message_vars.value}} 匹配。</Span>"
+      },
+      "deadline_at": {
+        "within_next_days": "<Span>检查项即将到期。</Span>",
+        "overdue": "<Span>检查项已逾期。</Span>"
+      },
+      "created_at": {
+        "older_than_days": "<Span>检查项创建已超过 {{message_vars.days_delta}} 天。</Span>"
+      },
+      "accumulated_seconds": {
+        "greater_than_seconds": "<Span>检查项计时器已超过 {{message_vars.value}} 秒。</Span>"
+      }
+    }
+  },
+  "ruleSubtitles": {
+    "project": {
+      "created_at": {
+        "older_than_days": "{{records.project.title}} 创建于 {{message_vars.days_delta}} 天前。"
+      },
+      "updated_at": {
+        "older_than_days": "{{records.project.title}} 已有 {{message_vars.days_delta}} 天未更新。"
+      }
+    },
+    "card": {
+      "deadline_at": {
+        "within_next_days": "{{records.card.title}} 将于 {{message_vars.days_delta}} 天后到期。",
+        "overdue": "{{records.card.title}} 已逾期 {{message_vars.days_delta}} 天。"
+      },
+      "created_at": {
+        "older_than_days": "{{records.card.title}} 创建于 {{message_vars.days_delta}} 天前。"
+      },
+      "archived_at": {
+        "is_empty": "{{records.card.title}} 尚未归档。",
+        "is_not_empty": "{{records.card.title}} 已归档。"
+      }
+    },
+    "checkitem": {
+      "status": {
+        "equals": "{{records.checkitem.title}} 的状态为 {{message_vars.value}}。"
+      },
+      "is_checked": {
+        "equals": "{{records.checkitem.title}} 的勾选状态为 {{message_vars.value}}。"
+      },
+      "deadline_at": {
+        "within_next_days": "{{records.checkitem.title}} 将于 {{message_vars.days_delta}} 天后到期。",
+        "overdue": "{{records.checkitem.title}} 已逾期 {{message_vars.days_delta}} 天。"
+      },
+      "created_at": {
+        "older_than_days": "{{records.checkitem.title}} 创建于 {{message_vars.days_delta}} 天前。"
+      },
+      "accumulated_seconds": {
+        "greater_than_seconds": "{{records.checkitem.title}} 已记录超过 {{message_vars.value}} 秒。"
+      }
+    }
+  },
+  "settings": {
+    "automaticDeadlineReminder": "到期时自动提醒我",
+    "automaticDeadlineReminderDescription": "设置将来的截止时间时，在该时间创建仅自己接收的应用内提醒。",
+    "Notification settings": "通知设置",
+    "channels": {
+      "web": "网页",
+      "email": "邮件",
+      "mobile": "移动端",
+      "iot": "IoT"
+    },
+    "typeKeyMap": {
+      "project": "项目",
+      "column": "列",
+      "card": "卡片",
+      "wiki": "Wiki"
+    },
+    "types": {
+      "mentioned_in_card": "在卡片中被提及",
+      "mentioned_in_comment": "在评论中被提及",
+      "mentioned_in_wiki": "在 Wiki 中被提及",
+      "assigned_to_card": "被指定为卡片负责人",
+      "reacted_to_comment": "评论收到回应",
+      "notified_from_checklist": "来自检查清单的通知",
+      "scheduled_rule": "定时规则",
+      "card_reminder": "卡片提醒",
+      "workflow_stage_entered": "工作流阶段进入",
+      "bot_schedule_failed": "机器人计划失败",
+      "card_comment_added": "添加评论",
+      "card_moved": "移动卡片"
+    },
+    "Card activity": "卡片动态",
+    "Ignore": "忽略",
+    "Comments only": "仅评论",
+    "Comments and card moves": "评论和卡片移动",
+    "Do not notify me of ordinary card activity.": "不接收普通卡片动态通知。",
+    "Notify me when a comment is added.": "添加评论时通知我。",
+    "Notify me when a comment is added or the card moves.": "添加评论或移动卡片时通知我。",
+    "Unable to load or save card activity settings.": "无法加载或保存卡片动态设置。",
+    "Reload settings": "重新加载设置",
+    "Mentions and assignments use your existing channel settings.": "提及和负责人分配遵循现有渠道设置。"
+  },
+  "inbox": {
+    "groupBy": "通知分组",
+    "groupByBoard": "按看板",
+    "noGrouping": "单一列表",
+    "other": "其他通知",
+    "selectBoard": "选择{{board}}中显示的通知",
+    "priority": "优先级 {{priority}}",
+    "unread": "未读",
+    "selectVisible": "选择显示的通知",
+    "readVisible": "将显示的通知标为已读",
+    "snooze": "稍后提醒",
+    "snoozeFor": {
+      "10": "10 分钟",
+      "60": "1 小时",
+      "1440": "24 小时"
+    },
+    "snoozeError": "无法推迟此提醒。",
+    "activity": "活动",
+    "title": "通知中心",
+    "open": "前往通知中心",
+    "inbox": "收件箱",
+    "later": "稍后查看",
+    "done": "已处理",
+    "boards": "所有看板",
+    "reasons": "所有接收原因",
+    "bulk": "批量操作",
+    "mention": "未读提及",
+    "unreadCount": "{{count}} 条未读",
+    "loading": "正在加载通知…",
+    "loadError": "无法加载通知。",
+    "changeError": "无法确认更改结果。重试前请查看当前列表。",
+    "retry": "重试",
+    "more": "加载更多",
+    "action": {
+      "inbox": "移至收件箱",
+      "later": "保存以供稍后查看",
+      "done": "标为已处理"
+    },
+    "reason": {
+      "project_invited": "看板邀请",
+      "mentioned_in_card": "卡片中提及",
+      "mentioned_in_comment": "评论中提及",
+      "mentioned_in_wiki": "知识库中提及",
+      "assigned_to_card": "卡片分配",
+      "reacted_to_comment": "评论回应",
+      "notified_from_checklist": "检查清单通知",
+      "scheduled_rule": "计划规则",
+      "card_reminder": "卡片提醒",
+      "bot_schedule_failed": "机器人计划问题",
+      "workflow_stage_entered": "进入工作流阶段",
+      "card_comment_added": "新增评论",
+      "card_moved": "卡片移列"
+    },
+    "subscriptionReasons": "订阅原因 · {{reasons}}",
+    "subscriptionReason": {
+      "creator": "创建卡片",
+      "assignee": "被分配卡片",
+      "commenter": "参与评论",
+      "mentioned": "被提及",
+      "direct": "个人设置"
+    }
+  }
+}

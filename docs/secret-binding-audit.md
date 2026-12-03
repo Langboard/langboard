@@ -1,0 +1,68 @@
+# Secret binding audit
+
+Successful native Dokploy and GlitchTip connection registration and resource selection, GitHub manifest connection registration, and Dokploy receiver credential configuration record a `bound` secret audit fact in the destination transaction. This is distinct from resolving a credential for provider I/O. Failure or rollback of that transaction removes both the destination change and its binding audit fact.
+
+The trusted host operation requires an active destination transaction, an `app_connection` source identifier, current reference authority, active state, and the expected reference revision. It does not read or write vault material or increment the reference revision. Audit pages retain the existing current-reference access checks and never expose raw source identifiers, credentials, or vault paths. The fixed reason is `reference_bound`; labels support English, Korean, Japanese, and Chinese.
+
+Browser input create and rotation facts correlate through the SHA-256 digest of
+their one-use input nonce. The bearer URL nonce and browser proof are never recorded
+as audit identifiers. This changes new facts only; existing history is not rewritten.
+History projections also digest legacy 43-character browser-input request IDs.
+
+The migration expands the existing audit constraint and preserves historical records. Downgrade refuses while binding facts exist. It neither synthesizes old binding events nor backfills prior connections.
+
+Audit source links require current native board and card/wiki visibility. App-use policy is independent: disabling apps does not hide a source that the user can still read. Secret ownership alone never grants source access, and deleted sources or revoked membership remain hidden.
+
+Canonical `secret://ref/<uid>` links in the editor and static renderer
+open the native authenticated per-reference history route. Only a complete canonical
+identifier is accepted; aliases, query strings, fragments, and arbitrary Secret
+destinations are not history targets. Existing external links retain their confirmation
+dialog. The editor stores reference metadata only; a link caption is not a mechanism
+for converting or removing plaintext secrets. Creating a reference link does not
+copy a secret or move plaintext into the vault. History access still checks current
+reference authority on every request, and readable source links require their own
+native ACL.
+
+A failed GitHub connection transaction rolls back its binding fact and revokes the independently stored reference; a failed receiver transaction preserves the previous configuration and history. A binding fact is not evidence of deployment success or workflow approval.
+
+Browser input offers bounded operation-specific audit reasons. Creation accepts explicit
+user input or integration setup; rotation additionally distinguishes routine rotation,
+expired credentials, and security response. The authenticated native endpoint validates
+the reason before claiming the one-use input. Invalid free text and reasons for another
+operation cannot write a value or consume the input. Older clients that omit the reason
+retain `user_input`. English, Korean, Japanese, and Chinese labels share the same stored
+reason codes; no credential material is accepted in an audit reason.
+
+## Native copy producer
+
+`POST /secret-references/{uid}/copy` accepts only a new logical name and the
+current source revision. The host rechecks current source ownership/update
+authority and active state. A copy stays in the source scope; this endpoint
+cannot share it into another user, board, or organization. Each successful copy
+has an independent URI and opaque vault location. It returns metadata only and
+is deliberately not exposed as a credential-resolving MCP operation.
+
+The source receives `copied` and the destination receives `created`, correlated
+by one generated request ID and the fixed `reference_copied` reason. Copying
+does not change the source revision or retire source material. Both database
+facts commit together; a database/audit failure removes the newly stored vault
+material. A duplicate logical name or stale revision returns a conflict rather
+than replacing an existing secret. The migration preserves old audit records
+and refuses downgrade while copy facts exist. The native history screen offers an explicit copy form, fetches current metadata
+only when opened, and submits the selected name with the fetched revision.
+Revoked references cannot be submitted; successful receipts link to the new
+history and refresh source facts. Navigation discards late responses. Ambiguous
+failures do not claim that no copy was created and do not automatically replay
+the mutation.
+
+## Masked reference links
+
+Canonical `secret://ref/<uid>` Markdown links display a fixed mask in editable
+and static content. Saving a reference stores its canonical URI without the
+original link caption. The mask links to the authenticated native history route;
+rendering does not fetch metadata or resolve vault material.
+
+Ordinary links remain ordinary links. Incomplete references, aliases, query strings
+and fragments are not treated as masked references. This behavior does not move
+plaintext into the vault, purge old wiki revisions or sanitize unrelated stored
+content. Use the dedicated secret input and copy operations for secret material.

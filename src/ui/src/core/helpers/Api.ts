@@ -6,6 +6,7 @@ import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import { getAuthStore } from "@/core/stores/AuthStore";
 import { Utils } from "@langboard/core/utils";
 import { EHttpStatus } from "@langboard/core/enums";
+import { reportBrowserError } from "@/core/helpers/BrowserTelemetry";
 
 export const api = axios.create({
     baseURL: API_URL,
@@ -26,21 +27,45 @@ export const api = axios.create({
     }),
 });
 
-export const refresh = async (): Promise<bool> => {
+const requestSessions = new WeakMap<AxiosRequestConfig, number>();
+const isPreviousSession = (config?: AxiosRequestConfig) => {
+    const version = config ? requestSessions.get(config) : undefined;
+    return version !== undefined && version !== getAuthStore().getSessionVersion();
+};
+
+let pendingRefresh: { session: number; promise: Promise<bool> } | undefined;
+
+export const refresh = (): Promise<bool> => {
+    const session = getAuthStore().getSessionVersion();
+    if (pendingRefresh?.session === session) return pendingRefresh.promise;
+    const promise = refreshSession().finally(() => {
+        if (pendingRefresh?.promise === promise) pendingRefresh = undefined;
+    });
+    pendingRefresh = { session, promise };
+    return promise;
+};
+
+const refreshSession = async (): Promise<bool> => {
     const authStore = getAuthStore();
+    let session = authStore.getSessionVersion();
 
     try {
         const response = await api.post(Routing.API.AUTH.REFRESH);
 
         if (response.status !== EHttpStatus.HTTP_200_OK) {
-            authStore.removeToken();
             throw new Error("Failed to refresh token");
         }
 
-        await authStore.updateToken(response.data.access_token, api);
+        const identity = authStore.updateToken(response.data.access_token, api);
+        session = authStore.getSessionVersion();
+        // Token rotation changes the version synchronously; identity hydration still belongs to this refresh.
+        if (pendingRefresh) pendingRefresh.session = authStore.getSessionVersion();
+        await identity;
+        if (session !== authStore.getSessionVersion()) return false;
+        if (!getAuthStore().currentUser) throw new Error("Failed to refresh identity");
         return true;
     } catch (e) {
-        authStore.removeToken();
+        if (!axios.isCancel(e) && session === authStore.getSessionVersion()) authStore.removeToken();
         return false;
     }
 };
@@ -64,9 +89,32 @@ api.interceptors.request.use(
     }
 );
 
+// Axios request interceptors run in reverse registration order. Capture before
+// asynchronous token attachment, including cookie-based refresh requests.
+api.interceptors.request.use((config) => {
+    requestSessions.set(config, getAuthStore().getSessionVersion());
+    return config;
+});
+
 api.interceptors.response.use(
-    (value) => value,
+    (value) => {
+        if ((value.config.env as { secretInput?: boolean } | undefined)?.secretInput) value.config.data = undefined;
+        if (isPreviousSession(value.config)) throw new axios.CanceledError("Session changed");
+        return value;
+    },
     async (error) => {
+        if ((error.config?.env as { secretInput?: boolean } | undefined)?.secretInput) {
+            // Never retain material in an Axios error or replay a credential POST.
+            error.config.data = undefined;
+            throw new Error("Secret input failed");
+        }
+        if (axios.isCancel(error)) throw error;
+        if (isPreviousSession(error.config)) throw new axios.CanceledError("Session changed");
+        if (["ECONNABORTED", "ERR_NETWORK", "ETIMEDOUT"].includes(error.code) || error.response?.status >= 500) {
+            reportBrowserError(error);
+        }
+        // A failed cookie refresh is terminal; it must never refresh itself.
+        if (error.config?.url?.endsWith(Routing.API.AUTH.REFRESH)) throw error;
         const interceptToast = error.config?.env?.interceptToast;
         const { handleAsync } = setupApiErrorHandler({
             code: {
@@ -93,6 +141,12 @@ api.interceptors.response.use(
                 },
                 toast: !interceptToast,
             },
+            [EHttpStatus.HTTP_403_FORBIDDEN]: {
+                message: (e) => {
+                    throw e;
+                },
+                toast: !interceptToast,
+            },
             [EHttpStatus.HTTP_401_UNAUTHORIZED]: {
                 message: (e) => {
                     const authStore = getAuthStore();
@@ -104,10 +158,14 @@ api.interceptors.response.use(
             [EHttpStatus.HTTP_422_UNPROCESSABLE_CONTENT]: {
                 message: async (e) => {
                     const authStore = getAuthStore();
-                    const originalConfig: AxiosRequestConfig = e.config!;
+                    const originalConfig = e.config as AxiosRequestConfig & { _langboardAuthReplayed?: boolean };
+                    // Refresh awaits identity hydration; that request must never await its own refresh.
+                    if (pendingRefresh && originalConfig.url?.endsWith(Routing.API.AUTH.ABOUT_ME)) throw e;
+                    if (originalConfig._langboardAuthReplayed) throw e;
+                    originalConfig._langboardAuthReplayed = true;
                     const isRefreshed = await refresh();
                     if (!isRefreshed) {
-                        return;
+                        throw e;
                     }
                     originalConfig.headers!.Authorization = `Bearer ${authStore.getToken()}`;
                     return await api(originalConfig);
@@ -119,3 +177,23 @@ api.interceptors.response.use(
         return result;
     }
 );
+
+/** One-shot credential transport. Global auth attachment remains active. */
+export const submitSecretInput = (url: string, value: string, reasonCode?: string) =>
+    api
+        .post(
+            url,
+            { value, ...(reasonCode ? { reason_code: reasonCode } : {}) },
+            {
+                // Skip automatic gzip: the server's normal decompressor spools to disk.
+                transformRequest: [(data) => JSON.stringify(data)],
+                headers: { "Content-Type": "application/json" },
+                env: { secretInput: true } as never,
+            }
+        )
+        .then((response) => {
+            if (response.data?.state !== "completed" || !/^secret:\/\/ref\/[A-Za-z0-9]{1,11}$/.test(response.data?.secret_ref ?? "")) {
+                throw new Error("Secret input failed");
+            }
+            return response;
+        });

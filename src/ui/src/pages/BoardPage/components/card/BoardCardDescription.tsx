@@ -1,68 +1,67 @@
+import { flipDraftKey, useCardFlipDraftStore } from "./CardFlipDraftStore";
 import Box from "@/components/base/Box";
-import Flex from "@/components/base/Flex";
+import Button from "@/components/base/Button";
+import IconComponent from "@/components/base/IconComponent";
 import Skeleton from "@/components/base/Skeleton";
 import Toast from "@/components/base/Toast";
-import { TEditor } from "@/components/Editor/editor-kit";
-import { PlateEditor } from "@/components/Editor/plate-editor";
-import useChangeCardDetails from "@/controllers/api/card/useChangeCardDetails";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
-import useChangeEditMode from "@/core/hooks/useChangeEditMode";
-import { BotModel, ProjectCard } from "@/core/models";
-import { IEditorContent } from "@/core/models/Base";
-import { TUserLikeModel } from "@/core/models/ModelRegistry";
+import type { TEditor } from "@/components/Editor/editor-kit";
+import { PlateEditor } from "@/components/Editor/lazy-plate-editor";
+import { sanitizeEditorContent } from "@/components/Editor/utils";
+import { BotModel, ProjectCard, ProjectCardComment } from "@/core/models";
 import { ProjectRole } from "@/core/models/roles";
-import { useBoardCard } from "@/core/providers/BoardCardProvider";
-import { getEditorStore } from "@/core/stores/EditorStore";
+import { useBoardCard, useBoardCardPanel } from "@/core/providers/BoardCardProvider";
+import { getCardDraftStore, type IDraftScope } from "@/core/stores/CardDraftStore";
 import { cn } from "@/core/utils/ComponentUtils";
-import { useBoardCardUnsavedActions } from "@/pages/BoardPage/components/card/BoardCardUnsavedProvider";
-import { CardEditControls } from "@/pages/BoardPage/components/card/CardEditControls";
+import { useBoardCardSectionSaveActions } from "@/pages/BoardPage/components/card/BoardCardSectionSaveProvider";
+import useGetCardComments from "@/controllers/api/card/comment/useGetCardComments";
+import { EEditorType } from "@langboard/core/constants";
 import { AIChatPlugin, AIPlugin } from "@platejs/ai/react";
-import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { memo, type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { VirtualizedDescriptionContent } from "@/pages/BoardPage/components/card/description/VirtualizedDescriptionContent";
+import { buildDescriptionChunks, type IDescriptionChunk } from "@/pages/BoardPage/components/card/description/descriptionChunks";
+import { areAnchorMarkersEqual, type IAnchorMarkerPosition } from "@/pages/BoardPage/components/card/anchorMarkers";
+import {
+    captureCardCommentAnchor,
+    normalizeAnchorPreview,
+    resolveCardCommentAnchorElement,
+    type ICardCommentAnchor,
+} from "@/pages/BoardPage/components/card/comment/commentAnchor";
+import CardContentBlockList from "@/pages/BoardPage/components/card/CardContentBlockList";
+import { BoardCardDescriptionStaticChunk } from "./description/BoardCardDescriptionStaticChunk";
 
-const isMarkdownListLine = (line: string): boolean => /^\s*(?:[-*+]|\d+\.)\s+/.test(line);
-const isMarkdownListContinuationLine = (line: string): boolean => /^\s{2,}\S/.test(line);
-const isMarkdownTableLine = (line: string): boolean => {
-    const trimmed = line.trim();
-    if (!trimmed) return false;
-    if (/^\s*\|.*\|\s*$/.test(line)) return true;
-    return trimmed.includes("|") && !isMarkdownListLine(line);
-};
+interface IAnchorComposerPosition {
+    anchor: ICardCommentAnchor;
+    left: number;
+    top: number;
+}
 
-const extendEndForMarkdownBlock = (lines: string[], start: number, end: number): number => {
-    let adjustedEnd = Math.min(end, lines.length);
-    if (adjustedEnd <= start) {
-        return adjustedEnd;
-    }
+interface IAnchorCommentSnapshot {
+    anchor: ICardCommentAnchor | null;
+    content: string;
+}
 
-    const lastLine = lines[adjustedEnd - 1];
+interface IAnchorCommentSubscriptionProps {
+    comment: ProjectCardComment.TModel;
+    onChange: (commentUID: string, snapshot: IAnchorCommentSnapshot | null) => void;
+}
 
-    if (isMarkdownTableLine(lastLine)) {
-        while (adjustedEnd < lines.length && isMarkdownTableLine(lines[adjustedEnd])) {
-            adjustedEnd += 1;
-        }
-        return adjustedEnd;
-    }
+function AnchorCommentSubscription({ comment, onChange }: IAnchorCommentSubscriptionProps) {
+    const anchor = comment.useField("anchor") ?? null;
+    const content = comment.useField("content")?.content ?? "";
 
-    if (isMarkdownListLine(lastLine) || isMarkdownListContinuationLine(lastLine)) {
-        while (adjustedEnd < lines.length) {
-            const nextLine = lines[adjustedEnd];
-            const nextIsList = isMarkdownListLine(nextLine) || isMarkdownListContinuationLine(nextLine);
-            const blankFollowedByList =
-                nextLine.trim() === "" &&
-                adjustedEnd + 1 < lines.length &&
-                (isMarkdownListLine(lines[adjustedEnd + 1]) || isMarkdownListContinuationLine(lines[adjustedEnd + 1]));
+    useEffect(() => {
+        onChange(comment.uid, { anchor: anchor?.type === "ImageRegionSelector" ? null : anchor, content });
+    }, [anchor, comment.uid, content, onChange]);
 
-            if (!nextIsList && !blankFollowedByList) {
-                break;
-            }
+    useEffect(() => () => onChange(comment.uid, null), [comment.uid, onChange]);
 
-            adjustedEnd += 1;
-        }
-    }
+    return null;
+}
 
-    return adjustedEnd;
-};
+interface IBoardCardDescriptionProps {
+    scrollParentRef: React.RefObject<HTMLDivElement | null>;
+}
 
 export function SkeletonBoardCardDescription() {
     return (
@@ -74,345 +73,484 @@ export function SkeletonBoardCardDescription() {
     );
 }
 
-const BoardCardDescription = memo((): React.JSX.Element => {
-    const { projectUID, card, currentUser, hasRoleAction } = useBoardCard();
+const BoardCardDescription = memo(({ scrollParentRef }: IBoardCardDescriptionProps): React.JSX.Element => {
+    const { projectUID, card, currentUser, hasRoleAction, isCardEditing, anchoredCommentRef } = useBoardCard();
+    const { setIsCommentPanelOpen, commentSurfaceRef } = useBoardCardPanel();
     const [t] = useTranslation();
-    const { mutateAsync: changeCardDetailsMutateAsync, isPending } = useChangeCardDetails("description", { interceptToast: true });
-    const [_, forceUpdate] = useReducer((x) => x + 1, 0);
     const editorRef = useRef<TEditor>(null);
-    const editorName = `${card.uid}-card-description`;
+    const descriptionRef = useRef<HTMLDivElement>(null);
+    const updateCollaborativeDescriptionRef = useRef<((value: string) => void) | null>(null);
+    const resetCollaborativeDescriptionRef = useRef<((value: string) => void) | null>(null);
     const projectMembers = card.useForeignFieldArray("project_members");
+    const visibility = card.useField("visibility");
     const bots = BotModel.Model.useModels(() => true);
-    const mentionables = useMemo(() => [...projectMembers, ...bots], [projectMembers, bots]);
+    const mentionables = useMemo(() => (visibility === "PRIVATE" ? [] : [...projectMembers, ...bots]), [visibility, projectMembers, bots]);
     const cards = ProjectCard.Model.useModels((model) => model.uid !== card.uid && model.project_uid === projectUID, [projectUID, card]);
+    const modelComments = ProjectCardComment.Model.useModels((model) => model.card_uid === card.uid, [card]);
+    const { data: commentsData } = useGetCardComments({ project_uid: projectUID, card_uid: card.uid });
+    const comments = commentsData?.comments ?? modelComments;
     const description = card.useField("description");
-    const { markSectionDirty, resetSection, getHasUnsavedChanges } = useBoardCardUnsavedActions();
+    const restoredDraft = useCardFlipDraftStore.getState().drafts[flipDraftKey(currentUser.uid, projectUID, card.uid)];
+    const cardEditDraftScope = useMemo<IDraftScope>(
+        () => ({ userUID: currentUser.uid, projectUID, kind: "card-edit", scopeUID: card.uid }),
+        [currentUser.uid, projectUID, card.uid]
+    );
+    const originalContentRef = useRef("");
+    originalContentRef.current = sanitizeEditorContent(description?.content ?? "");
+    const draftSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const pendingDraftRef = useRef<{ scope: IDraftScope; editor: TEditor; original: string } | null>(null);
+    const currentUserUIDRef = useRef(currentUser.uid);
+    currentUserUIDRef.current = currentUser.uid;
 
+    const flushDescriptionDraft = useCallback(() => {
+        const pending = pendingDraftRef.current;
+        pendingDraftRef.current = null;
+        if (draftSaveTimerRef.current) {
+            clearTimeout(draftSaveTimerRef.current);
+            draftSaveTimerRef.current = null;
+        }
+        if (!pending) {
+            return;
+        }
+        // Fence against account changes since the edit was captured.
+        if (currentUserUIDRef.current !== pending.scope.userUID) {
+            return;
+        }
+        const content = sanitizeEditorContent(pending.editor.api.markdown.serialize());
+        if (content === pending.original) {
+            getCardDraftStore().clearDraft(pending.scope);
+            return;
+        }
+        getCardDraftStore().saveDraft(pending.scope, content);
+    }, []);
+
+    const cancelDescriptionDraft = useCallback(() => {
+        pendingDraftRef.current = null;
+        if (draftSaveTimerRef.current) {
+            clearTimeout(draftSaveTimerRef.current);
+            draftSaveTimerRef.current = null;
+        }
+        getCardDraftStore().clearDraft(cardEditDraftScope);
+    }, [cardEditDraftScope]);
+
+    const handleEditorChangeForDraft = useCallback(
+        (changedEditor: TEditor) => {
+            const scope = { ...cardEditDraftScope };
+            // Fenced at flush time by userUID; capture against the scope's own user.
+            if (currentUserUIDRef.current !== scope.userUID) {
+                return;
+            }
+            pendingDraftRef.current = { scope, editor: changedEditor, original: originalContentRef.current };
+            if (draftSaveTimerRef.current) {
+                clearTimeout(draftSaveTimerRef.current);
+            }
+            draftSaveTimerRef.current = setTimeout(flushDescriptionDraft, 600);
+        },
+        [cardEditDraftScope, flushDescriptionDraft]
+    );
+
+    useEffect(() => {
+        const onPageHide = () => flushDescriptionDraft();
+        window.addEventListener("pagehide", onPageHide);
+        return () => {
+            window.removeEventListener("pagehide", onPageHide);
+            flushDescriptionDraft();
+        };
+        // Flush logic reads refs only; the effect must be mounted once.
+    }, []);
+    const contentBlocks = card.useField("content_blocks") ?? [];
+    const [isEditing, setIsEditing] = useState(false);
+    // Seed the editor from the localStorage draft when one exists for this card;
+    // it survives refresh/tab close and is at least as fresh as the flip snapshot.
+    const cardEditDraftContent = useMemo(() => {
+        if (!isEditing) {
+            return null;
+        }
+        return getCardDraftStore().getDraft(cardEditDraftScope)?.content ?? null;
+        // Seed is intentionally evaluated once per edit session.
+    }, [isEditing, cardEditDraftScope]);
+    const [anchorComposer, setAnchorComposer] = useState<IAnchorComposerPosition | null>(null);
+    const [anchorMarkers, setAnchorMarkers] = useState<IAnchorMarkerPosition[]>([]);
+    const [anchorCommentSnapshots, setAnchorCommentSnapshots] = useState<Record<string, IAnchorCommentSnapshot>>({});
+    const pointerDownPositionRef = useRef<{ x: number; y: number } | null>(null);
+    const { registerSectionCancelHandler, registerSectionSaveHandler } = useBoardCardSectionSaveActions();
     const canEdit = hasRoleAction(ProjectRole.EAction.CardUpdate);
-    const { valueRef, isEditing, changeMode, setIsEditing } = useChangeEditMode({
-        canEdit: () => canEdit,
-        valueType: "editor",
-        canEmpty: true,
-        editorName,
-        customStartEditing: () => {
-            setTimeout(() => {
-                editorRef.current?.tf.focus();
-            }, 0);
-        },
-        save: (value) => {
-            const promise = changeCardDetailsMutateAsync({
-                project_uid: projectUID,
-                card_uid: card.uid,
-                description: value,
-            });
+    const canStartEditing = canEdit && isCardEditing;
+    useEffect(() => {
+        if (canStartEditing) {
+            setIsEditing(true);
+        }
+    }, [canStartEditing]);
+    const updateAnchorCommentSnapshot = useCallback((commentUID: string, snapshot: IAnchorCommentSnapshot | null) => {
+        setAnchorCommentSnapshots((current) => {
+            if (!snapshot) {
+                if (!(commentUID in current)) {
+                    return current;
+                }
+                const next = { ...current };
+                delete next[commentUID];
+                return next;
+            }
+            const previous = current[commentUID];
+            if (previous?.anchor === snapshot.anchor && previous.content === snapshot.content) {
+                return current;
+            }
+            return { ...current, [commentUID]: snapshot };
+        });
+    }, []);
+    const stopEditing = useCallback(() => {
+        if (!editorRef.current) {
+            return;
+        }
 
-            Toast.Add.promise(promise, {
-                loading: t("common.Changing..."),
-                error: (error) => {
-                    const messageRef = { message: "" };
-                    const { handle } = setupApiErrorHandler({}, messageRef);
+        const aiTransforms = editorRef.current.getTransforms(AIPlugin);
+        const aiChatApi = editorRef.current.getApi(AIChatPlugin);
+        aiChatApi.aiChat?.stop?.();
+        aiTransforms.ai?.undo?.();
+        aiChatApi.aiChat?.hide?.();
+    }, []);
 
-                    handle(error);
-                    return messageRef.message;
-                },
-                success: () => {
-                    resetSection("description");
-                    return t("successes.Description changed successfully.");
-                },
-                finally: () => {
-                    getEditorStore().setCurrentEditor(null);
-                },
-            });
-        },
-        originalValue: description,
-        onStopEditing: () => {
-            if (!editorRef.current) {
+    const chunks = useMemo(
+        () => (contentBlocks.length ? [] : buildDescriptionChunks(description?.content ?? "")),
+        [description?.content, contentBlocks.length]
+    );
+    const renderRichTextChunk = useCallback(
+        (chunk: IDescriptionChunk) => (
+            <BoardCardDescriptionStaticChunk
+                key={chunk.id}
+                chunk={chunk}
+                currentUser={currentUser}
+                mentionables={mentionables}
+                cards={cards}
+                projectUID={projectUID}
+                cardUID={card.uid}
+            />
+        ),
+        [currentUser, mentionables, cards, projectUID, card.uid]
+    );
+    const handleCollaborativeValueReady = useCallback((updateValue: ((value: string) => void) | null) => {
+        updateCollaborativeDescriptionRef.current = updateValue;
+    }, []);
+
+    const handleCollaborativeValueResetReady = useCallback((resetValue: ((value: string) => void) | null) => {
+        resetCollaborativeDescriptionRef.current = resetValue;
+    }, []);
+
+    const handleSave = useCallback(() => {
+        if (isEditing && !updateCollaborativeDescriptionRef.current) {
+            const original = sanitizeEditorContent(description?.content ?? "");
+            const retained = getCardDraftStore().getDraft(cardEditDraftScope)?.content ?? restoredDraft?.description?.content ?? original;
+            const current = sanitizeEditorContent(editorRef.current?.api.markdown.serialize() ?? original);
+            // Editing another section also mounts this editor. An untouched
+            // description needs no collaboration write; retain every real draft.
+            if (!pendingDraftRef.current && current === original && sanitizeEditorContent(retained) === original) {
+                return null;
+            }
+            throw new Error("Description collaboration is not ready");
+        }
+
+        // Persist any debounce-pending edit before serializing, so a failed
+        // submit still leaves the latest content recoverable.
+        flushDescriptionDraft();
+
+        const nextContent = sanitizeEditorContent(editorRef.current?.api.markdown.serialize() ?? description?.content ?? "");
+        const originalContent = sanitizeEditorContent(description?.content ?? "");
+
+        if (nextContent === originalContent) {
+            resetCollaborativeDescriptionRef.current?.(description?.content ?? "");
+            cancelDescriptionDraft();
+            setIsEditing(false);
+            return null;
+        }
+
+        return {
+            description: {
+                ...(description ?? {}),
+                content: nextContent,
+            },
+        };
+    }, [description, isEditing, flushDescriptionDraft, cancelDescriptionDraft, cardEditDraftScope, restoredDraft]);
+
+    const handleCancel = useCallback(() => {
+        resetCollaborativeDescriptionRef.current?.(description?.content ?? "");
+        stopEditing();
+        cancelDescriptionDraft();
+        setIsEditing(false);
+    }, [description, stopEditing, cancelDescriptionDraft]);
+
+    useEffect(() => {
+        if (!isCardEditing && isEditing) {
+            stopEditing();
+            setIsEditing(false);
+        }
+    }, [isCardEditing, isEditing, stopEditing]);
+
+    const handleCopyDescription = async () => {
+        try {
+            await navigator.clipboard.writeText(description?.content ?? "");
+            Toast.Add.success(t("common.Copied."));
+        } catch {
+            Toast.Add.error(t("editor.errors.upload.unknown"));
+        }
+    };
+
+    const handlePointerDown = useCallback(
+        (e: PointerEvent<HTMLDivElement>) => {
+            if (!canStartEditing || isEditing) {
                 return;
             }
 
-            const aiTransforms = editorRef.current.getTransforms(AIPlugin);
-            const aiChatApi = editorRef.current.getApi(AIChatPlugin);
-            aiChatApi.aiChat.stop();
-            aiTransforms.ai.undo();
-            aiChatApi.aiChat.hide();
+            pointerDownPositionRef.current = {
+                x: e.clientX,
+                y: e.clientY,
+            };
         },
-    });
-
-    const contentLines = description?.content?.split("\n").length ?? 0;
-    const shouldCollapse = !isEditing && contentLines > MAX_SHOW_LINES;
-
-    const setValue = useCallback(
-        (value: IEditorContent) => {
-            valueRef.current = value;
-        },
-        [valueRef]
+        [canStartEditing, isEditing]
     );
 
-    const handleEditorValueChange = useCallback(
-        (value: IEditorContent) => {
-            setValue(value);
-            const nextContent = value?.content ?? "";
-            const originalContent = description?.content ?? "";
-            const nextDirty = nextContent !== originalContent;
+    const captureSelection = useCallback(() => {
+        if (isEditing) {
+            setAnchorComposer(null);
+            return;
+        }
+        const root = descriptionRef.current;
+        const selection = window.getSelection();
+        const anchor = root ? captureCardCommentAnchor(root, selection) : null;
+        if (!root || !anchor || !selection?.rangeCount) {
+            setAnchorComposer(null);
+            return;
+        }
+        const rangeRect = selection.getRangeAt(0).getBoundingClientRect();
+        const rootRect = root.getBoundingClientRect();
+        setAnchorComposer({
+            anchor,
+            left: Math.max(8, Math.min(rangeRect.left - rootRect.left, rootRect.width - 112)),
+            top: Math.max(0, rangeRect.bottom - rootRect.top + 6),
+        });
+    }, [isEditing]);
 
-            markSectionDirty("description", nextDirty);
+    const handlePointerUp = useCallback(
+        (e: PointerEvent<HTMLDivElement>) => {
+            captureSelection();
+            if ((e.target as HTMLElement).closest("button")) {
+                pointerDownPositionRef.current = null;
+                return;
+            }
+            const pointerDownPosition = pointerDownPositionRef.current;
+            pointerDownPositionRef.current = null;
+            if (!canStartEditing || isEditing || !pointerDownPosition) {
+                return;
+            }
+
+            const movedDistance = Math.hypot(e.clientX - pointerDownPosition.x, e.clientY - pointerDownPosition.y);
+            if (movedDistance > 4 || window.getSelection()?.toString()) {
+                return;
+            }
+
+            requestAnimationFrame(() => {
+                setIsEditing(true);
+            });
         },
-        [description, markSectionDirty, setValue]
+        [canStartEditing, captureSelection, isEditing]
     );
 
-    const handleSave = useCallback(() => {
-        if (!getHasUnsavedChanges() || isPending) {
+    useEffect(() => {
+        const root = descriptionRef.current;
+        if (!root || isEditing) {
+            setAnchorMarkers([]);
             return;
         }
 
-        changeMode("view");
-    }, [changeMode, getHasUnsavedChanges, isPending]);
+        const updateMarkers = () => {
+            const rootRect = root.getBoundingClientRect();
+            const seen = new Map<number, number>();
+            const next = comments.flatMap((comment) => {
+                const snapshot = anchorCommentSnapshots[comment.uid];
+                const anchor = snapshot?.anchor;
+                if (!anchor) {
+                    return [];
+                }
+                const block = resolveCardCommentAnchorElement(root, anchor);
+                if (!block) {
+                    return [];
+                }
+                const blockTop = block.getBoundingClientRect().top - rootRect.top;
+                const roundedTop = Math.round(blockTop);
+                const stackIndex = seen.get(roundedTop) ?? 0;
+                seen.set(roundedTop, stackIndex + 1);
+                return [
+                    {
+                        commentUID: comment.uid,
+                        quote: anchor.exact,
+                        commentPreview: normalizeAnchorPreview(snapshot.content),
+                        top: blockTop + stackIndex * 24,
+                    },
+                ];
+            });
+            setAnchorMarkers((previous) => (areAnchorMarkersEqual(previous, next) ? previous : next));
+        };
 
-    const handleCancel = useCallback(() => {
-        if (!isEditing) {
-            return;
-        }
+        updateMarkers();
+        const observer = new ResizeObserver(updateMarkers);
+        observer.observe(root);
+        return () => observer.disconnect();
+    }, [anchorCommentSnapshots, comments, description?.content, isEditing, chunks.length]);
 
-        setValue(description);
-        resetSection("description");
-        forceUpdate();
-        setIsEditing(false);
-        getEditorStore().setCurrentEditor(null);
-    }, [description, isEditing, resetSection, setIsEditing, setValue]);
+    const openAnchoredComment = useCallback(
+        (commentUID: string) => {
+            setIsCommentPanelOpen(true);
+            window.setTimeout(() => {
+                commentSurfaceRef.current?.querySelector<HTMLElement>(`[data-card-comment-uid="${CSS.escape(commentUID)}"]`)?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "center",
+                });
+            }, 100);
+        },
+        [setIsCommentPanelOpen, commentSurfaceRef]
+    );
 
-    const displayValue = description;
+    const readDraftDescription = useCallback(
+        () => sanitizeEditorContent(editorRef.current?.api.markdown.serialize() ?? description?.content ?? ""),
+        [description]
+    );
+    useEffect(
+        () => registerSectionSaveHandler("description", handleSave, readDraftDescription),
+        [handleSave, registerSectionSaveHandler, readDraftDescription]
+    );
+    useEffect(() => registerSectionCancelHandler("description", handleCancel), [handleCancel, registerSectionCancelHandler]);
 
     return (
-        <Box data-card-description>
-            <CardEditControls
-                canEdit={canEdit}
-                isEditing={isEditing}
-                onEdit={() => changeMode("edit")}
-                onSave={handleSave}
-                onCancel={handleCancel}
-                saveDisabled={isPending}
-                className={cn("sticky top-[theme(spacing.16)] z-[90]", "mb-3 border-b border-border/80 bg-background/95 px-4 py-3 backdrop-blur-sm")}
-            />
-            {shouldCollapse ? (
-                <CollapsibleDescriptionContent description={description} mentionables={mentionables} cards={cards} />
-            ) : (
-                <Box>
+        <Box>
+            {!isEditing && (
+                <Box className="mb-2 flex justify-end">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 gap-1 text-muted-foreground"
+                        disabled={!description?.content}
+                        onClick={handleCopyDescription}
+                    >
+                        <IconComponent icon="copy" size="3.5" />
+                        {t("common.Copy")}
+                    </Button>
+                </Box>
+            )}
+            <Box
+                ref={descriptionRef}
+                data-card-description
+                className={cn("relative", canStartEditing && !isEditing && "cursor-text rounded-md transition-colors hover:bg-accent/20")}
+                onPointerDown={handlePointerDown}
+                onPointerUp={handlePointerUp}
+            >
+                {comments.map((comment) => (
+                    <AnchorCommentSubscription key={comment.uid} comment={comment} onChange={updateAnchorCommentSnapshot} />
+                ))}
+                {anchorComposer && (
+                    <Button
+                        size="sm"
+                        className="absolute z-30 h-8 gap-1 rounded-full shadow-lg"
+                        style={{ left: anchorComposer.left, top: anchorComposer.top }}
+                        onPointerDown={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                        }}
+                        onClick={() => {
+                            anchoredCommentRef.current(anchorComposer.anchor);
+                            setAnchorComposer(null);
+                            window.getSelection()?.removeAllRanges();
+                        }}
+                    >
+                        <IconComponent icon="message-square" size="4" />
+                        {t("card.Comment on selection")}
+                    </Button>
+                )}
+                {anchorMarkers.map((marker) => (
+                    <button
+                        key={marker.commentUID}
+                        type="button"
+                        className={cn(
+                            "group absolute right-1 z-20 flex size-5 items-center justify-center rounded-full border border-brand/40",
+                            "bg-brand/15 text-brand transition-colors hover:bg-brand/20"
+                        )}
+                        style={{ top: marker.top }}
+                        title={marker.quote}
+                        aria-label={t("card.Open anchored comment")}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={() => openAnchoredComment(marker.commentUID)}
+                    >
+                        <IconComponent icon="message-square" size="3" />
+                        <span
+                            className={cn(
+                                "pointer-events-none absolute right-6 top-1/2 hidden w-64 -translate-y-1/2 rounded-lg border",
+                                "bg-popover p-2 text-left text-popover-foreground shadow-xl group-hover:block group-focus-visible:block"
+                            )}
+                        >
+                            <span className="block truncate text-[11px] font-medium text-brand">“{marker.quote}”</span>
+                            <span className="mt-1 line-clamp-3 block text-xs leading-5 text-muted-foreground">
+                                {marker.commentPreview || t("card.Open anchored comment")}
+                            </span>
+                        </span>
+                    </button>
+                ))}
+                {!isEditing && contentBlocks.length ? (
+                    <CardContentBlockList
+                        blocks={contentBlocks}
+                        renderRichText={(text) => buildDescriptionChunks(text).map(renderRichTextChunk)}
+                        renderRichTextChunk={renderRichTextChunk}
+                        renderVirtualized={(blockChunks, renderChunk) => (
+                            <VirtualizedDescriptionContent
+                                chunks={blockChunks}
+                                currentUser={currentUser}
+                                mentionables={mentionables}
+                                cards={cards}
+                                projectUID={projectUID}
+                                cardUID={card.uid}
+                                scrollParentRef={scrollParentRef}
+                                renderChunk={renderChunk}
+                            />
+                        )}
+                    />
+                ) : isEditing ? (
                     <PlateEditor
-                        value={displayValue}
+                        value={
+                            cardEditDraftContent !== null
+                                ? { ...(restoredDraft?.description ?? description ?? {}), content: cardEditDraftContent }
+                                : (restoredDraft?.description ?? description)
+                        }
                         mentionables={mentionables}
                         linkables={cards}
                         currentUser={currentUser}
                         containerClassName="overflow-y-visible"
-                        className={cn("h-full min-h-[calc(theme(spacing.56)_-_theme(spacing.8))]", isEditing ? "px-6 py-3" : "")}
-                        readOnly={!isEditing}
-                        editorType="card-description"
+                        className="h-full min-h-[calc(theme(spacing.56)_-_theme(spacing.8))] px-6 py-3"
+                        readOnly={false}
+                        editorType={EEditorType.CardDescription}
                         form={{
                             project_uid: projectUID,
                             card_uid: card.uid,
                         }}
-                        placeholder={!isEditing ? t("card.No description") : undefined}
-                        setValue={handleEditorValueChange}
+                        placeholder={t("card.No description")}
+                        setValue={() => {}}
+                        authoritativeCollaborativeValue={cardEditDraftContent ?? restoredDraft?.description?.content ?? description?.content ?? ""}
+                        onCollaborativeValueReady={handleCollaborativeValueReady}
+                        onCollaborativeValueResetReady={handleCollaborativeValueResetReady}
+                        serializeOnChange={false}
+                        onEditorChange={handleEditorChangeForDraft}
+                        focusOnReady
+                        focusOnReadyEdge="startEditor"
                         editorRef={editorRef}
                     />
-                </Box>
-            )}
-        </Box>
-    );
-});
-
-interface ICollapsibleDescriptionContentProps {
-    description: IEditorContent | undefined;
-    mentionables: TUserLikeModel[];
-    cards: ProjectCard.TModel[];
-}
-
-const MAX_SHOW_LINES = 10;
-
-const CollapsibleDescriptionContent = memo((props: ICollapsibleDescriptionContentProps): React.JSX.Element => {
-    const { description, mentionables, cards } = props;
-    const [t] = useTranslation();
-    const { projectUID, card, currentUser } = useBoardCard();
-    const [visibleLineCount, setVisibleLineCount] = useState(MAX_SHOW_LINES);
-    const [loadedChunks, setLoadedChunks] = useState<Map<number, React.ReactNode>>(new Map());
-    const loadedChunksRef = useRef(loadedChunks);
-    const [gradientHeight, setGradientHeight] = useState(96);
-    const contentWrapperRef = useRef<HTMLDivElement>(null);
-
-    loadedChunksRef.current = loadedChunks;
-
-    const createChunk = useCallback(
-        (chunkIndex: number, content: IEditorContent) => (
-            <PlateEditor
-                key={chunkIndex}
-                value={content}
-                mentionables={mentionables}
-                linkables={cards}
-                currentUser={currentUser}
-                containerClassName="overflow-y-visible"
-                className="h-full min-h-0"
-                readOnly
-                editorType="card-description"
-                form={{
-                    project_uid: projectUID,
-                    card_uid: card.uid,
-                }}
-                placeholder={chunkIndex === 0 ? t("card.No description") : undefined}
-                setValue={() => {}}
-            />
-        ),
-        [mentionables, cards, currentUser, projectUID, card, t]
-    );
-
-    const sliceContent = useCallback((start: number, end: number, content: string = ""): { content: IEditorContent; end: number } => {
-        const lines = content.split("\n");
-        const adjustedEnd = extendEndForMarkdownBlock(lines, start, end);
-        return {
-            content: { content: lines.slice(start, adjustedEnd).join("\n") },
-            end: adjustedEnd,
-        };
-    }, []);
-
-    const contentLines = description?.content?.split("\n").length ?? 0;
-    const totalUnits = contentLines;
-
-    const handleExpanded = useCallback(
-        (e: React.PointerEvent<HTMLDivElement>) => {
-            e.stopPropagation();
-            e.preventDefault();
-
-            const nextChunkIndex = loadedChunksRef.current.size;
-            const nextStart = visibleLineCount;
-            const nextEnd = nextStart + MAX_SHOW_LINES;
-            const chunkSlice = sliceContent(nextStart, nextEnd, description?.content);
-
-            if (!loadedChunksRef.current.has(nextChunkIndex)) {
-                const chunk = createChunk(nextChunkIndex, chunkSlice.content);
-
-                setLoadedChunks((prev) => {
-                    const newMap = new Map(prev);
-                    newMap.set(nextChunkIndex, chunk);
-                    return newMap;
-                });
-            }
-
-            setVisibleLineCount(chunkSlice.end);
-        },
-        [visibleLineCount, description, sliceContent, createChunk]
-    );
-
-    const handleExpandAll = useCallback(
-        (e: React.MouseEvent<HTMLDivElement>) => {
-            e.stopPropagation();
-            e.preventDefault();
-
-            const content = description?.content ?? "";
-            const nextChunks = new Map<number, React.ReactNode>();
-            let nextStart = 0;
-            let chunkIndex = 0;
-            let nextVisibleLineCount = 0;
-
-            while (nextStart < totalUnits || (chunkIndex === 0 && totalUnits === 0)) {
-                const chunkSlice = sliceContent(nextStart, nextStart + MAX_SHOW_LINES, content);
-                nextChunks.set(chunkIndex, createChunk(chunkIndex, chunkSlice.content));
-                nextVisibleLineCount = chunkSlice.end;
-
-                if (chunkSlice.end <= nextStart) {
-                    break;
-                }
-
-                nextStart = chunkSlice.end;
-                chunkIndex += 1;
-            }
-
-            setLoadedChunks(nextChunks);
-            setVisibleLineCount(nextVisibleLineCount);
-        },
-        [description, totalUnits, sliceContent, createChunk]
-    );
-
-    useEffect(() => {
-        if (!contentWrapperRef.current) {
-            return;
-        }
-
-        const updateGradientHeight = () => {
-            const contentHeight = contentWrapperRef.current?.offsetHeight ?? 0;
-            const maxGradientHeight = 200;
-            const minGradientHeight = 80;
-            const calculatedHeight = Math.max(Math.min(contentHeight * 0.4, maxGradientHeight), minGradientHeight);
-            setGradientHeight(calculatedHeight);
-        };
-
-        updateGradientHeight();
-
-        const resizeObserver = new ResizeObserver(updateGradientHeight);
-        if (contentWrapperRef.current) {
-            resizeObserver.observe(contentWrapperRef.current);
-        }
-
-        return () => resizeObserver.disconnect();
-    }, [loadedChunks]);
-
-    useEffect(() => {
-        const chunk0Slice = sliceContent(0, MAX_SHOW_LINES, description?.content);
-        const chunk0 = createChunk(0, chunk0Slice.content);
-
-        setLoadedChunks(new Map([[0, chunk0]]));
-        setVisibleLineCount(chunk0Slice.end);
-    }, [description, sliceContent, createChunk]);
-
-    const hasMoreContent = visibleLineCount < totalUnits;
-
-    return (
-        <Box position="relative" ref={contentWrapperRef}>
-            {Array.from(loadedChunks.entries())
-                .sort(([a], [b]) => a - b)
-                .map(([_, chunk]) => chunk)}
-            {hasMoreContent && (
-                <>
-                    <Box
-                        position="absolute"
-                        bottom="8"
-                        left="0"
-                        right="0"
-                        z="50"
-                        style={{ height: `${gradientHeight}px` }}
-                        className="pointer-events-none bg-gradient-to-t from-background to-transparent"
+                ) : (
+                    <VirtualizedDescriptionContent
+                        chunks={chunks}
+                        currentUser={currentUser}
+                        mentionables={mentionables}
+                        cards={cards}
+                        projectUID={projectUID}
+                        cardUID={card.uid}
+                        scrollParentRef={scrollParentRef}
                     />
-                    <Flex position="relative" justify="center" pb="2" z="50" gap="3" wrap>
-                        <Flex
-                            inline
-                            items="center"
-                            gap="1"
-                            textSize="sm"
-                            weight="semibold"
-                            className="text-accent-foreground/70 transition-colors hover:text-accent-foreground"
-                            cursor="pointer"
-                            onPointerDown={handleExpanded}
-                        >
-                            {t("editor.Show more")}
-                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </Flex>
-                        <Flex
-                            inline
-                            items="center"
-                            gap="1"
-                            textSize="sm"
-                            weight="semibold"
-                            className="text-accent-foreground/70 transition-colors hover:text-accent-foreground"
-                            cursor="pointer"
-                            onClick={handleExpandAll}
-                        >
-                            {t("editor.Show all")}
-                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v14m-7-7h14" />
-                            </svg>
-                        </Flex>
-                    </Flex>
-                </>
-            )}
+                )}
+            </Box>
         </Box>
     );
 });

@@ -11,6 +11,7 @@ const useGetTrackingList = (limit: number = 30, options?: TMutationOptions) => {
     const isFetchingRef = useRef(false);
     const lastCurrentDateRef = useRef(new Date());
     const pageRef = useRef(0);
+    const mountedRef = useRef(false);
 
     const getTrackingList = async () => {
         if ((isLastPage && pageRef.current) || isFetchingRef.current) {
@@ -18,54 +19,59 @@ const useGetTrackingList = (limit: number = 30, options?: TMutationOptions) => {
         }
 
         isFetchingRef.current = true;
+        try {
+            const nextPage = pageRef.current + 1;
 
-        ++pageRef.current;
+            const res = await api.get(Routing.API.DASHBOARD.TRACKING, {
+                params: {
+                    refer_time: lastCurrentDateRef.current,
+                    page: nextPage,
+                    limit,
+                },
+                env: {
+                    interceptToast: options?.interceptToast,
+                } as never,
+            });
 
-        const res = await api.get(Routing.API.DASHBOARD.TRACKING, {
-            params: {
-                refer_time: lastCurrentDateRef.current,
-                page: pageRef.current,
-                limit,
-            },
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
-        });
+            if (!mountedRef.current) return {};
 
-        Project.Model.fromArray(res.data.projects, true);
-        ProjectCard.Model.fromArray(res.data.cards, true);
-        ProjectCheckitem.Model.fromArray(res.data.checkitems, true);
-        setCheckitemUIDs((prev) => [
-            ...prev.filter((uid) => !(res.data.checkitems as ProjectCheckitem.Interface[]).some((item) => item.uid === uid)),
-            ...(res.data.checkitems as ProjectCheckitem.Interface[]).map((item) => item.uid),
-        ]);
+            Project.Model.fromArray(res.data.projects, true);
+            ProjectCard.Model.fromArray(res.data.cards, true);
+            ProjectCheckitem.Model.fromArray(res.data.checkitems, true);
+            setCheckitemUIDs((prev) => [
+                ...prev.filter((uid) => !(res.data.checkitems as ProjectCheckitem.Interface[]).some((item) => item.uid === uid)),
+                ...(res.data.checkitems as ProjectCheckitem.Interface[]).map((item) => item.uid),
+            ]);
 
-        setIsLastPage(res.data.checkitems.length < limit);
+            setIsLastPage(res.data.checkitems.length < limit);
 
-        isFetchingRef.current = false;
-
-        return {};
-    };
-
-    useEffect(() => {
-        if (pageRef.current) {
-            return;
+            pageRef.current = nextPage;
+            return {};
+        } finally {
+            isFetchingRef.current = false;
         }
-
-        lastCurrentDateRef.current = new Date();
-        setTimeout(() => {
-            getTrackingList();
-        }, 0);
-
-        return () => {
-            pageRef.current = 0;
-        };
-    }, []);
+    };
 
     const result = mutate(["get-dashboard-tracking-list"], getTrackingList, {
         ...options,
         retry: 0,
     });
+    const { mutateAsync } = result;
+
+    useEffect(() => {
+        mountedRef.current = true;
+        lastCurrentDateRef.current = new Date();
+        const initialLoad = setTimeout(() => {
+            // Initial and subsequent requests share observable mutation state.
+            void mutateAsync({}).catch(() => {});
+        }, 0);
+
+        return () => {
+            clearTimeout(initialLoad);
+            mountedRef.current = false;
+        };
+    }, [mutateAsync]);
+
     return { ...result, isLastPage, checkitemUIDs, isFetchingRef };
 };
 
