@@ -1,5 +1,6 @@
 """Freeze native archive evidence without granting an external write authority."""
 
+from datetime import datetime, timezone
 from json import loads
 from types import SimpleNamespace
 from ...core.db import DbSession, SqlBuilder
@@ -25,6 +26,16 @@ from .AppEventDelivery import enqueue_event
 from .AppEventDestination import APP_CARD_ARCHIVE_EVENT, current_destination
 from .AppExecutionGrant import AppExecutionCredentialDenied
 from .AppGovernance import AppGovernanceConflict, AppGovernanceDenied, _current
+
+
+def _utc_iso(value):
+    """Normalize database and receipt timestamps before comparing instants."""
+
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat()
 
 
 def configure_archive_sync(service, actor, project_id, app_key, expected_revision, card_types):
@@ -197,7 +208,7 @@ def revalidate_archive_event(db, event, *, reporting=False):
         raise AppGovernanceDenied()
     definition = db.exec(SqlBuilder.select.table(AppDefinition).where(AppDefinition.key == row.app_key)).first()
     kind = row.receipt["card_type"]
-    if (not card.archived_at or card.archived_at.isoformat() != row.receipt["archived_at"] or owner.revision != row.receipt["ownership_revision"]
+    if (not card.archived_at or _utc_iso(card.archived_at) != _utc_iso(row.receipt["archived_at"]) or owner.revision != row.receipt["ownership_revision"]
         or selection.revision != row.receipt["selection_revision"] or kind not in binding.archive_sync_types
         or binding.archive_sync_revision != row.receipt["archive_sync_revision"]
         or row.receipt["connection_uid"] != connection.get_uid() or row.receipt["selected_connection_uid"] != connection.get_uid()
