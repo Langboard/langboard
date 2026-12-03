@@ -360,7 +360,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                     {t("settings.User list failed")}
                 </p>
             )}
-            <div className="min-w-0 overflow-x-auto">
+            <div className="min-w-0 overflow-x-auto [&_table]:table-fixed">
                 <div className="min-w-[1180px]">
                     <DataTable<User.TModel>
                 data={rows.filter((row) => row.isValidUser() && !row.isDeletedUser())}
