@@ -65,6 +65,9 @@
   },
   "settings": {
     "Prepare workflow before consent": "権限付与前にワークフロー接続を準備してください。",
+    "Prepare panel before consent": "権限を確認する前に、パネルタブでパネルを確認して有効にしてください。",
+    "Prepare App permissions help": "このボードの権限確認を準備します。明示的に保存するまで権限は付与されません。",
+    "Prepare App permissions": "権限確認を準備",
     "Review App permissions": "権限を確認",
     "App explicit permissions help": "このボードで承認する権限のみ選択してください。保存すると現在の許可を置き換えます。選択を空にして保存すると全て撤回します。",
     "Save reviewed permissions": "確認した権限を保存",

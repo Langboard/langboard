@@ -65,6 +65,9 @@
   },
   "settings": {
     "Prepare workflow before consent": "授予权限前请准备工作流绑定。",
+    "Prepare panel before consent": "请先在面板标签中检查并启用面板，再查看权限。",
+    "Prepare App permissions help": "准备此看板的权限审查。明确保存批准前不会授予任何能力。",
+    "Prepare App permissions": "准备权限审查",
     "Review App permissions": "审核权限",
     "App explicit permissions help": "只选择您批准用于此看板的权限。保存将替换当前授权。清空选择并保存可撤销所有授权。",
     "Save reviewed permissions": "保存审核后的权限",
