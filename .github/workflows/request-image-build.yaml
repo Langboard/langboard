@@ -69,7 +69,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Submit product image to the central broker
-        uses: yamonco/yamon-gitops/.github/actions/request-project-image@bf722882c760f708305dc9b671fb3664482f41d6
+        uses: yamonco/yamon-gitops/.github/actions/request-project-image@83f61afa99153f04e48e08c1d4d3ea9af24ae81f
         with:
           profile: ${{ inputs.profile || vars.IMAGE_BUILD_PROFILE || 'api' }}
           broker-url: ${{ vars.IMAGE_BUILD_BROKER_URL }}
