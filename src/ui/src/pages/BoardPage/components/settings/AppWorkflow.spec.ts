@@ -397,6 +397,31 @@ test("independent board consent requires explicit selection and save", async ({ 
     });
 });
 
+test("event-only apps can prepare and grant board event consent", async ({ page }) => {
+    await page.goto(`${path}?store&eventonly`);
+    const app = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Event Relay", exact: true }) });
+    await app.getByRole("button", { name: "Manage App", exact: true }).click();
+    await app.getByRole("button", { name: "Permissions", exact: true }).click();
+    await expect(app.getByRole("button", { name: "Prepare permission review", exact: true })).toBeVisible();
+    await app.getByRole("button", { name: "Prepare permission review", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { workflowWrites: unknown[] }).workflowWrites.length)).toBe(1);
+    expect(await page.evaluate(() => (window as unknown as { workflowWrites: unknown[] }).workflowWrites[0])).toEqual({
+        url: "/board/fixture/settings/apps/event-app/consent",
+        app_revision: "a".repeat(64),
+    });
+    await app.getByRole("button", { name: "Review permissions", exact: true }).click();
+    await app.getByRole("checkbox", { name: "Receive events", exact: true }).check();
+    await app.getByRole("button", { name: "Save reviewed permissions", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { workflowWrites: unknown[] }).workflowWrites.length)).toBe(2);
+    expect(await page.evaluate(() => (window as unknown as { workflowWrites: unknown[] }).workflowWrites[1])).toEqual({
+        url: "/board/fixture/settings/apps/event-app/consent",
+        app_revision: "a".repeat(64),
+        binding_uid: "binding",
+        expected_revision: "a".repeat(64),
+        capabilities: ["events.receive"],
+    });
+});
+
 test("disabled app consent can be revoked while new grants remain blocked", async ({ page }) => {
     await page.goto(`${path}?store&external&consent&consentdisabled`);
     await page

@@ -15,6 +15,7 @@ Object.assign(window, { workflowReads: reads });
 let inbound = [{ connection_uid: "connection1", ownership: "personal", state: "connected", revision: "a".repeat(64) }];
 let inboundFailed = false;
 let consentFailed = false;
+let eventPrepared = false;
 let resourceRows: { resource_uid: string; resource_type: string; external_resource_id: string; selected: boolean; access_revision: number }[] = [];
 let credentialRows: { credential_uid: string; expires_at: string; revoked_at: string | null }[] = [];
 const inboundReads: string[] = [];
@@ -122,6 +123,7 @@ api.defaults.adapter = async (config) => {
         writes.push({ ...JSON.parse(config.data ?? "{}"), url: config.url });
         throw new Error("outcome unknown");
     }
+    if (config.method === "post" && config.url?.endsWith("/event-app/consent")) eventPrepared = true;
     if (config.url?.includes("/compositions/") && config.url.endsWith("/disable") && new URLSearchParams(location.search).has("groupdisablefail")) {
         writes.push({ ...JSON.parse(config.data ?? "{}"), url: config.url });
         throw new Error("Group revision changed");
@@ -163,15 +165,24 @@ api.defaults.adapter = async (config) => {
                           },
                       ]
                     : [],
-                apps: ["github", "glitchtip", "dokploy", ...(new URLSearchParams(location.search).has("external") ? ["example-erp"] : [])].map(
+                apps: [
+                    "github",
+                    "glitchtip",
+                    "dokploy",
+                    ...(new URLSearchParams(location.search).has("external") ? ["example-erp"] : []),
+                    ...(new URLSearchParams(location.search).has("eventonly") ? ["event-app"] : []),
+                ].map(
                     (key) => ({
                         key,
                         version: "1.0.0",
-                        app_revision: key === "example-erp" ? "a".repeat(64) : null,
+                        app_revision: key === "example-erp" || key === "event-app" ? "a".repeat(64) : null,
                         inbound_connection_management: key === "example-erp",
-                        name: { github: "GitHub", glitchtip: "GlitchTip", dokploy: "Dokploy" }[key] ?? "Example ERP",
+                        name: { github: "GitHub", glitchtip: "GlitchTip", dokploy: "Dokploy", "event-app": "Event Relay" }[key] ?? "Example ERP",
                         description: new URLSearchParams(location.search).has("blankdescription") ? "   " : "Independent issue tracker",
-                        capabilities: ["panels.render", ...(new URLSearchParams(location.search).has("retainedsignal") ? ["signals.read"] : [])],
+                        capabilities:
+                            key === "event-app"
+                                ? ["events.receive"]
+                                : ["panels.render", ...(new URLSearchParams(location.search).has("retainedsignal") ? ["signals.read"] : [])],
                         signal_sources: new URLSearchParams(location.search).has("retainedsignal") ? ["github"] : [],
                         is_available: !(key === "example-erp" && new URLSearchParams(location.search).has("consentdisabled")),
                         panel:
@@ -179,7 +190,9 @@ api.defaults.adapter = async (config) => {
                                 ? { name: "ERP", url: "https://example.invalid" }
                                 : null,
                         binding:
-                            key === "github" || (key === "example-erp" && new URLSearchParams(location.search).has("consent"))
+                            key === "github" ||
+                            (key === "example-erp" && new URLSearchParams(location.search).has("consent")) ||
+                            (key === "event-app" && eventPrepared)
                                 ? {
                                       uid: "binding",
                                       revision: "a".repeat(64),
@@ -205,7 +218,7 @@ api.defaults.adapter = async (config) => {
                             !disabled &&
                             new URLSearchParams(location.search).has("enabled") &&
                             workflowMapping.active === "deleted",
-                        workflow_requirements: key === "dokploy" ? null : { required: ["active", "review", "closed"], optional: [] },
+                        workflow_requirements: key === "dokploy" || key === "event-app" ? null : { required: ["active", "review", "closed"], optional: [] },
                     })
                 ),
             },
