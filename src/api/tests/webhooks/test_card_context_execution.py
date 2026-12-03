@@ -179,6 +179,9 @@ def test_real_label_store_divergence_at_unchanged_revision_fails_closed(monkeypa
             ],
             get_active_workers=lambda *args: {42: []},
         ),
+        project=SimpleNamespace(
+            get_details=lambda *args, **kwargs: (None, {"all_members": []}),
+        ),
         project_column=SimpleNamespace(
             get_by_id_like=lambda *args: SimpleNamespace(id=2, project_id=1, name="Ready"),
             get_workflow_guidance=lambda *args: {2: {}},
