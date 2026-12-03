@@ -431,15 +431,16 @@ export default function BoardSettingsApps() {
                                                         ))}
                                                     </div>
                                                 )}
-                                                {visitedSections[key]?.includes("permissions") && app.inbound_connection_management && (
-                                                    <div hidden={activeSection !== "permissions"}>
-                                                        <BoardSettingsAppConsent
-                                                            key={`${app.key}:${app.app_revision}:${app.binding?.revision}`}
-                                                            app={app}
-                                                            onRefresh={refreshStore}
-                                                        />
-                                                    </div>
-                                                )}
+                                                {visitedSections[key]?.includes("permissions") &&
+                                                    (app.inbound_connection_management || app.capabilities.includes("events.receive")) && (
+                                                        <div hidden={activeSection !== "permissions"}>
+                                                            <BoardSettingsAppConsent
+                                                                key={`${app.key}:${app.app_revision}:${app.binding?.revision}`}
+                                                                app={app}
+                                                                onRefresh={refreshStore}
+                                                            />
+                                                        </div>
+                                                    )}
                                                 {visitedSections[key]?.includes("workflow") && app.inbound_connection_management && (
                                                     <div hidden={activeSection !== "workflow"}>
                                                         <BoardSettingsAppArchiveSync

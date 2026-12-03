@@ -10,6 +10,7 @@ export default function BoardSettingsAppConsent({ app, onRefresh }: { app: Catal
     const [t] = useTranslation();
     const { project, canEditBasicInfo } = useBoardSettings();
     const [opened, setOpened] = useState(false);
+    const [preparing, setPreparing] = useState(false);
     const [grants, setGrants] = useState(app.binding?.granted_capabilities ?? []);
     const [pending, setPending] = useState(false);
     const [failed, setFailed] = useState(false);
@@ -63,7 +64,51 @@ export default function BoardSettingsAppConsent({ app, onRefresh }: { app: Catal
             setPending(false);
         }
     };
-    if (!app.binding) return <p className="text-xs text-muted-foreground">{t("project.settings.Prepare workflow before consent")}</p>;
+    const prepare = async () => {
+        if (!app.app_revision || !canEditBasicInfo || preparing || pending || failed || app.is_available === false) return;
+        setPreparing(true);
+        setFailed(false);
+        try {
+            await api.post(`/board/${project.uid}/settings/apps/${encodeURIComponent(app.key)}/consent`, {
+                app_revision: app.app_revision,
+            });
+            const result = await onRefresh();
+            setFailed(result.isError);
+        } catch {
+            setFailed(true);
+        } finally {
+            setPreparing(false);
+        }
+    };
+    if (!app.binding)
+        return (
+            <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">
+                    {t(
+                        app.panel && !app.workflow_requirements
+                            ? "project.settings.Prepare panel before consent"
+                            : app.workflow_requirements
+                              ? "project.settings.Prepare workflow before consent"
+                              : "project.settings.Prepare App permissions help"
+                    )}
+                </p>
+                {!app.panel && !app.workflow_requirements && (
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!canEditBasicInfo || !app.app_revision || app.is_available === false || preparing || pending || failed}
+                        onClick={() => void prepare()}
+                    >
+                        {t("project.settings.Prepare App permissions")}
+                    </Button>
+                )}
+                {failed && (
+                    <p role="alert" className="text-sm">
+                        {t("project.settings.Inbound connection refresh required")}
+                    </p>
+                )}
+            </div>
+        );
     return (
         <div className="space-y-2">
             <Button variant="outline" size="sm" disabled={pending} onClick={() => setOpened(!opened)}>
