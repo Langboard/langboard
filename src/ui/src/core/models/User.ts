@@ -6,6 +6,7 @@ import useUserDeletedHandlers from "@/controllers/socket/user/useUserDeletedHand
 import useUserApiKeyRolesUpdatedHandlers from "@/controllers/socket/user/useUserApiKeyRolesUpdatedHandlers";
 import useUserSettingRolesUpdatedHandlers from "@/controllers/socket/user/useUserSettingRolesUpdatedHandlers";
 import useUserMcpRolesUpdatedHandlers from "@/controllers/socket/user/useUserMcpRolesUpdatedHandlers";
+import useSettingsUserUpdatedHandlers from "@/controllers/socket/settings/users/useSettingsUserUpdatedHandlers";
 import { subscribeModelSocketTopic, unsubscribeModelSocketTopic } from "@/core/models/base/socketSubscriptions";
 import { Utils } from "@langboard/core/utils";
 import { ESocketTopic } from "@langboard/core/enums";
@@ -18,10 +19,12 @@ export interface Interface extends IBaseModel {
     email: string;
     username: string;
     avatar?: string;
+    avatar_revision?: number;
     api_key_role_actions: ApiKeyRole.TActions[];
 
     // In settings
     is_admin?: bool;
+    membership_classification?: "internal" | "external" | "unknown";
     industry: string;
     purpose: string;
     affiliation?: string;
@@ -35,6 +38,9 @@ export const INDUSTRIES: string[] = ["Industry 1"];
 export const PURPOSES: string[] = ["Purpose 1"];
 
 class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & Interface> {
+    public get membership_classification() {
+        return this.getValue("membership_classification");
+    }
     static readonly #pendingSubscribers: string[] = [];
     static readonly #subscribedUserUIDs: string[] = [];
     static #subscribeTimeout: NodeJS.Timeout | undefined = undefined;
@@ -151,7 +157,7 @@ class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & 
     public static createFakeMethodsMap<TMethodMap>(model: Interface): TMethodMap {
         const map = {
             isPresentableUnknownUser: () => model.type === User.GROUP_EMAIL_TYPE,
-            isValidUser: () => Utils.Type.isString(model.uid) && !map.isPresentableUnknownUser(),
+            isValidUser: () => Utils.Type.isString(model.uid) && !map.isDeletedUser() && !map.isPresentableUnknownUser(),
             isDeletedUser: () => model.type === User.UNKNOWN_TYPE,
         };
         return map as TMethodMap;
@@ -207,6 +213,13 @@ class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & 
     }
     public set username(value) {
         this.update({ username: value });
+    }
+
+    public get avatar_revision() {
+        return this.getValue("avatar_revision") ?? 0;
+    }
+    public set avatar_revision(value: number) {
+        this.update({ avatar_revision: value });
     }
 
     public get avatar() {
@@ -287,7 +300,7 @@ class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & 
     }
 
     public isValidUser() {
-        return Utils.Type.isString(this.uid) && !this.isPresentableUnknownUser();
+        return Utils.Type.isString(this.uid) && !this.isDeletedUser() && !this.isPresentableUnknownUser();
     }
 
     public isDeletedUser(type?: User["type"]) {
@@ -331,6 +344,7 @@ class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & 
                 useUserApiKeyRolesUpdatedHandlers,
                 useUserSettingRolesUpdatedHandlers,
                 useUserMcpRolesUpdatedHandlers,
+                useSettingsUserUpdatedHandlers,
                 useUserDeletedHandlers,
             ],
             {

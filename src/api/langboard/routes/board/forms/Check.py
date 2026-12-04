@@ -11,6 +11,12 @@ class CardCheckRelatedForm(BaseFormModel):
 @form_model
 class ChangeCardCheckitemStatusForm(BaseFormModel):
     status: CheckitemStatus
+    replace_active: bool = False
+
+
+@form_model
+class ChangeCardCheckitemDeadlineForm(BaseFormModel):
+    deadline_at: str | None = Field(default=None, title="Deadline of the checkitem")
 
 
 @form_model

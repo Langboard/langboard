@@ -1,14 +1,27 @@
 from fastapi import File, UploadFile, status
 from langboard_shared.ai import validate_bot_form
 from langboard_shared.core.filter import AuthFilter
-from langboard_shared.core.routing import ApiErrorCode, ApiException, AppRouter, JsonResponse
+from langboard_shared.core.routing import (
+    ApiErrorCode,
+    ApiException,
+    AppRouter,
+    EEditorCollaborationType,
+    JsonResponse,
+    collaborative_block,
+    collaborative_edit,
+    collaborative_text,
+    create_editor_collaboration_document_id,
+)
 from langboard_shared.core.schema import OpenApiSchema
 from langboard_shared.core.storage import Storage, StorageName
 from langboard_shared.domain.models import InternalBot, SettingRole
+from langboard_shared.domain.models.BaseBotModel import BotPlatform, BotPlatformRunningType
+from langboard_shared.domain.models.InternalBot import InternalBotType
 from langboard_shared.domain.models.SettingRole import SettingRoleAction
 from langboard_shared.domain.services import DomainService
 from langboard_shared.filter import RoleFilter
 from langboard_shared.security import RoleFinder
+from langboard_shared.tasks.docling.DocumentEmbedding import validate_embedding_config
 from .Form import CreateInternalBotForm, UpdateInternalBotForm
 
 
@@ -47,17 +60,28 @@ def create_internal_bot(
     if not validate_bot_form(form):
         raise ApiException.BadRequest_400(ApiErrorCode.VA0000)
 
+    if form.bot_type == InternalBotType.DocumentEmbedding:
+        if form.platform != BotPlatform.Default or form.platform_running_type != BotPlatformRunningType.Default:
+            raise ApiException.BadRequest_400(ApiErrorCode.VA0000)
+        try:
+            validate_embedding_config(form.value)
+        except (ValueError, TypeError):
+            raise ApiException.BadRequest_400(ApiErrorCode.VA0000) from None
+
     file_model = Storage.upload(avatar, StorageName.InternalBot) if avatar else None
-    internal_bot = service.internal_bot.create(
-        form.bot_type,
-        form.display_name,
-        form.platform,
-        form.platform_running_type,
-        form.api_url,
-        form.value,
-        form.api_key,
-        file_model,
-    )
+    try:
+        internal_bot = service.internal_bot.create(
+            form.bot_type,
+            form.display_name,
+            form.platform,
+            form.platform_running_type,
+            form.api_url,
+            form.value,
+            form.api_key,
+            file_model,
+        )
+    except (ValueError, TypeError):
+        raise ApiException.BadRequest_400(ApiErrorCode.VA0000) from None
 
     return JsonResponse(
         content={"internal_bot": internal_bot.api_response(is_setting=True)},
@@ -65,10 +89,63 @@ def create_internal_bot(
     )
 
 
+@AppRouter.api.post(
+    "/settings/internal-bot/{internal_bot_uid}/copy",
+    tags=["AppSettings.InternalBot"],
+    responses=(
+        OpenApiSchema()
+        .suc({"internal_bot": (InternalBot, {"is_setting": True})}, 201)
+        .auth()
+        .forbidden()
+        .err(404, ApiErrorCode.NF3004)
+        .get()
+    ),
+)
+@RoleFilter.add(SettingRole, [SettingRoleAction.InternalBotCreate], RoleFinder.setting, allowed_all_admin=False)
+@AuthFilter.add("admin")
+def copy_internal_bot(internal_bot_uid: str, service: DomainService = DomainService.scope()) -> JsonResponse:
+    internal_bot = service.internal_bot.copy(internal_bot_uid)
+    if not internal_bot:
+        raise ApiException.NotFound_404(ApiErrorCode.NF3004)
+
+    return JsonResponse(
+        content={"internal_bot": internal_bot.api_response(is_setting=True)},
+        status_code=status.HTTP_201_CREATED,
+    )
+
+
+@collaborative_edit(
+    collaborative_text(
+        create_editor_collaboration_document_id(
+            EEditorCollaborationType.AppSettings, "{internal_bot_uid}", "internal-bot"
+        ),
+        "display_name",
+        "display_name",
+    ),
+    collaborative_text(
+        create_editor_collaboration_document_id(
+            EEditorCollaborationType.AppSettings, "{internal_bot_uid}", "internal-bot"
+        ),
+        "api_url",
+        "api_url",
+    ),
+    collaborative_block(
+        create_editor_collaboration_document_id(
+            EEditorCollaborationType.AppSettings, "{internal_bot_uid}", "internal-bot-value"
+        )
+    ),
+)
 @AppRouter.api.put(
     "/settings/internal-bot/{internal_bot_uid}",
     tags=["AppSettings.InternalBot"],
-    responses=OpenApiSchema().auth().forbidden().err(404, ApiErrorCode.NF3004).get(),
+    responses=(
+        OpenApiSchema()
+        .suc({"internal_bot": (InternalBot, {"is_setting": True})})
+        .auth()
+        .forbidden()
+        .err(404, ApiErrorCode.NF3004)
+        .get()
+    ),
 )
 @RoleFilter.add(SettingRole, [SettingRoleAction.InternalBotUpdate], RoleFinder.setting, allowed_all_admin=False)
 @AuthFilter.add("admin")
@@ -83,15 +160,30 @@ def update_internal_bot(
         raise ApiException.NotFound_404(ApiErrorCode.NF3004)
 
     form_dict = form.model_dump()
+    if internal_bot.bot_type == InternalBotType.DocumentEmbedding:
+        platform = form.platform or internal_bot.platform
+        running_type = form.platform_running_type or internal_bot.platform_running_type
+        if platform != BotPlatform.Default or running_type != BotPlatformRunningType.Default:
+            raise ApiException.BadRequest_400(ApiErrorCode.VA0000)
+        try:
+            validate_embedding_config(form.value if form.value is not None else internal_bot.value)
+        except (ValueError, TypeError):
+            raise ApiException.BadRequest_400(ApiErrorCode.VA0000) from None
     file_model = Storage.upload(avatar, StorageName.InternalBot) if avatar else None
     if file_model:
         form_dict["avatar"] = file_model
 
-    result = service.internal_bot.update(internal_bot, form_dict)
+    try:
+        result = service.internal_bot.update(internal_bot, form_dict)
+    except (ValueError, TypeError):
+        raise ApiException.BadRequest_400(ApiErrorCode.VA0000) from None
     if not result:
         raise ApiException.NotFound_404(ApiErrorCode.NF3004)
 
-    return JsonResponse()
+    if isinstance(result, bool):
+        return JsonResponse()
+
+    return JsonResponse(content={"internal_bot": result.api_response(is_setting=True)})
 
 
 @AppRouter.api.put(
@@ -109,6 +201,18 @@ def set_internal_bot_default(internal_bot_uid: str, service: DomainService = Dom
     return JsonResponse()
 
 
+@collaborative_edit(
+    collaborative_block(
+        create_editor_collaboration_document_id(
+            EEditorCollaborationType.AppSettings, "{internal_bot_uid}", "internal-bot"
+        )
+    ),
+    collaborative_block(
+        create_editor_collaboration_document_id(
+            EEditorCollaborationType.AppSettings, "{internal_bot_uid}", "internal-bot-value"
+        )
+    ),
+)
 @AppRouter.api.delete(
     "/settings/internal-bot/{internal_bot_uid}",
     tags=["AppSettings.InternalBot"],

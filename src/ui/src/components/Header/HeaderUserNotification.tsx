@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import AnimatedList from "@/components/base/AnimatedList";
 import Box from "@/components/base/Box";
 import Button from "@/components/base/Button";
 import Card from "@/components/base/Card";
@@ -18,18 +17,15 @@ import InfiniteScroller from "@/components/InfiniteScroller";
 import UserAvatar from "@/components/UserAvatar";
 import UserAvatarDefaultList from "@/components/UserAvatarDefaultList";
 import { QUERY_NAMES } from "@/constants";
-import useGetNotificationList from "@/controllers/api/notification/useGetNotificationList";
-import useDeleteAllUserNotificationsHandlers from "@/controllers/socket/notification/useDeleteAllUserNotificationsHandlers";
-import useDeleteUserNotificationHandlers from "@/controllers/socket/notification/useDeleteUserNotificationHandlers";
-import useReadAllUserNotificationsHandlers from "@/controllers/socket/notification/useReadAllUserNotificationsHandlers";
-import useReadUserNotificationHandlers from "@/controllers/socket/notification/useReadUserNotificationHandlers";
+import { getNotificationList } from "@/controllers/api/notification/getNotificationList";
+import useNotificationCommand from "@/controllers/api/notification/useNotificationCommand";
+import useUserNotificationMutatedHandlers from "@/controllers/socket/user/useUserNotificationMutatedHandlers";
 import useUserNotifiedHandlers from "@/controllers/socket/user/useUserNotifiedHandlers";
-import useInfiniteScrollPager from "@/core/hooks/useInfiniteScrollPager";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import useSwitchSocketHandlers from "@/core/hooks/useSwitchSocketHandlers";
 import { AuthUser, User, UserNotification } from "@/core/models";
 import { TUserLikeModel } from "@/core/models/ModelRegistry";
-import { ENotificationType } from "@/core/models/types/notification.type";
+import { ENotificationMutationAction, ENotificationType } from "@/core/models/types/notification.type";
 import { useSocket } from "@/core/providers/SocketProvider";
 import { ROUTES } from "@/core/routing/constants";
 import { getUserSettingsStore, IUserSettings, NOTIFICATIONS_TIME_RANGE_OPTIONS, useUserSettings } from "@/core/stores/UserSettingsStore";
@@ -37,10 +33,13 @@ import { cn } from "@/core/utils/ComponentUtils";
 import { Utils } from "@langboard/core/utils";
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { useNotificationNavigation } from "./useNotificationNavigation";
 
 interface IHeaderUserNotificationProps {
     currentUser: AuthUser.TModel;
 }
+
+const NOTIFICATION_PAGE_SIZE = 20;
 
 const HeaderUserNotification = memo(({ currentUser }: IHeaderUserNotificationProps) => {
     const [t] = useTranslation();
@@ -49,46 +48,183 @@ const HeaderUserNotification = memo(({ currentUser }: IHeaderUserNotificationPro
     const unreadNotifications = UserNotification.Model.useModels((model) => !model.read_at, [updated]);
     const [isOnlyUnread, setIsOnlyUnread] = useState(true);
     const [isOpened, setIsOpened] = useState(false);
-    const { mutateAsync } = useGetNotificationList();
+    const [hasMore, setHasMore] = useState(false);
+    const [unreadCount, setUnreadCount] = useState(0);
+    const [listVersion, setListVersion] = useState(0);
+    const [notificationRefreshVersion, requestNotificationRefresh] = useReducer((version) => version + 1, 0);
+    const notificationVersionRef = useRef(0);
+    const pendingNotifiedEventRef = useRef(false);
+    const refreshGenerationRef = useRef(0);
     const timeRange = useUserSettings("notifications_time_range");
-    const { send: sendReadAllUserNotifications } = useReadAllUserNotificationsHandlers();
-    const { send: sendDeleteAllUserNotifications } = useDeleteAllUserNotificationsHandlers();
-    const notifiedHandlers = useMemo(
-        () =>
+    const { mutateAsync: mutateNotification, isPending: isMutatingNotification } = useNotificationCommand();
+    const notificationHandlers = useMemo(
+        () => [
             useUserNotifiedHandlers({
                 currentUser,
                 callback: () => {
-                    if (isOpened) {
-                        return;
-                    }
-
-                    Toast.Add.info(t("notification.You have a new notification."));
+                    notificationVersionRef.current += 1;
+                    pendingNotifiedEventRef.current = true;
+                    requestNotificationRefresh();
                 },
             }),
-        [currentUser, isOpened]
+            useUserNotificationMutatedHandlers({
+                currentUser,
+                callback: (mutation) => {
+                    notificationVersionRef.current += 1;
+                    setUnreadCount(mutation.unread_count);
+                    if (mutation.action === ENotificationMutationAction.DeleteAll) {
+                        setHasMore(false);
+                    }
+                    forceUpdate();
+                },
+            }),
+        ],
+        [currentUser]
     );
-    useSwitchSocketHandlers({ socket, handlers: notifiedHandlers });
-    const readAllNotifications = useCallback(() => {
-        sendReadAllUserNotifications({});
+    useSwitchSocketHandlers({ socket, handlers: notificationHandlers });
+    const readAllNotifications = async () => {
+        let mutation;
+        try {
+            mutation = await mutateNotification({ action: "read_all" });
+        } catch {
+            return;
+        }
+        if (!mutation) {
+            return;
+        }
+        notificationVersionRef.current += 1;
+        setUnreadCount(mutation.unread_count);
+        const readAt = mutation.read_at ? new Date(mutation.read_at) : new Date();
         for (let i = 0; i < unreadNotifications.length; ++i) {
             const notification = unreadNotifications[i];
-            notification.read_at = new Date();
+            notification.read_at = readAt;
         }
-    }, [unreadNotifications]);
-    const deleteAllNotifications = useCallback(() => {
-        sendDeleteAllUserNotifications({});
+    };
+    const deleteAllNotifications = async () => {
+        let mutation;
+        try {
+            mutation = await mutateNotification({ action: "delete_all" });
+        } catch {
+            return;
+        }
+        if (!mutation) {
+            return;
+        }
+        notificationVersionRef.current += 1;
         UserNotification.Model.deleteModels(() => true);
-    }, []);
+        setHasMore(false);
+        setUnreadCount(mutation.unread_count);
+    };
+    const closeNotifications = useCallback(() => setIsOpened(false), []);
+    const navigate = usePageNavigateRef();
+    const { closeThenNavigate, onCloseAutoFocus } = useNotificationNavigation(closeNotifications, navigate);
     const updateTimeRange = (value: IUserSettings["notifications_time_range"]) => {
         getUserSettingsStore().updateSettingsByKey("notifications_time_range", value);
     };
 
     useEffect(() => {
         UserNotification.Model.deleteModels(() => true);
-        mutateAsync({
-            time_range: timeRange || "3d",
-        });
-    }, [timeRange]);
+        setHasMore(false);
+        forceUpdate();
+    }, [currentUser, timeRange]);
+
+    useEffect(() => {
+        let active = true;
+        let inFlight = false;
+        let pending = false;
+        let retryCount = 0;
+        let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+        const refresh = (interceptToast = true) => {
+            if (retryTimer) {
+                clearTimeout(retryTimer);
+                retryTimer = undefined;
+            }
+            if (inFlight) {
+                pending = true;
+                return;
+            }
+
+            inFlight = true;
+            const notificationVersion = notificationVersionRef.current;
+            const refreshGeneration = ++refreshGenerationRef.current;
+            getNotificationList({ time_range: timeRange || "3d", page: 1, limit: NOTIFICATION_PAGE_SIZE, unread_only: isOnlyUnread }, interceptToast)
+                .then((res) => {
+                    if (!active) {
+                        return;
+                    }
+                    if (notificationVersion !== notificationVersionRef.current) {
+                        pending = true;
+                        return;
+                    }
+
+                    if (pendingNotifiedEventRef.current) {
+                        if (!isOpened && res.notifications?.some((notification) => !UserNotification.Model.getModel(notification.uid))) {
+                            Toast.Add.info(t("notification.You have a new notification."));
+                        }
+                        pendingNotifiedEventRef.current = false;
+                    }
+                    UserNotification.Model.deleteModels(() => true);
+                    UserNotification.Model.fromArray(res.notifications || [], true);
+                    setHasMore(!!res.has_more);
+                    setUnreadCount(res.unread_count || 0);
+                    setListVersion(refreshGeneration);
+                    forceUpdate();
+                    retryCount = 0;
+                })
+                .catch(() => {
+                    if (active && pendingNotifiedEventRef.current && retryCount < 12) {
+                        retryCount += 1;
+                        retryTimer = setTimeout(() => refresh(interceptToast), 5000);
+                    }
+                })
+                .finally(() => {
+                    inFlight = false;
+                    if (active && pending) {
+                        pending = false;
+                        refresh(interceptToast);
+                    }
+                });
+        };
+
+        const eventKey = `user-notification-refresh-${currentUser.uid}`;
+        const onOpen = () => refresh();
+        socket.on({ event: "open", eventKey, callback: onOpen });
+        const refreshTimer = window.setTimeout(() => refresh(notificationRefreshVersion > 0), notificationRefreshVersion ? 100 : 0);
+
+        return () => {
+            active = false;
+            refreshGenerationRef.current += 1;
+            window.clearTimeout(refreshTimer);
+            if (retryTimer) {
+                clearTimeout(retryTimer);
+            }
+            socket.off({ event: "open", eventKey, callback: onOpen });
+        };
+    }, [socket, currentUser, timeRange, isOnlyUnread, notificationRefreshVersion, isOpened]);
+
+    const loadMoreNotifications = useCallback(
+        async (page: number) => {
+            const refreshGeneration = refreshGenerationRef.current;
+            const notificationVersion = notificationVersionRef.current;
+            const res = await getNotificationList({
+                time_range: timeRange || "3d",
+                page,
+                limit: NOTIFICATION_PAGE_SIZE,
+                unread_only: isOnlyUnread,
+            });
+            if (refreshGeneration !== refreshGenerationRef.current || notificationVersion !== notificationVersionRef.current) {
+                return false;
+            }
+
+            UserNotification.Model.fromArray(res.notifications || [], true);
+            setHasMore(!!res.has_more);
+            setUnreadCount(res.unread_count || 0);
+            forceUpdate();
+            return true;
+        },
+        [timeRange, isOnlyUnread]
+    );
 
     return (
         <Popover.Root modal open={isOpened} onOpenChange={setIsOpened}>
@@ -96,32 +232,38 @@ const HeaderUserNotification = memo(({ currentUser }: IHeaderUserNotificationPro
                 <Button
                     variant="ghost"
                     className="relative p-2"
-                    title={t(unreadNotifications.length > 0 ? "notification.{count} notifications received" : "notification.Notifications", {
-                        count: unreadNotifications.length,
+                    data-notification-surface="trigger"
+                    aria-label={t("notification.Notifications")}
+                    title={t(unreadCount > 0 ? "notification.{count} notifications received" : "notification.Notifications", {
+                        count: unreadCount,
                     })}
                 >
                     <IconComponent icon="bell" />
-                    {unreadNotifications.length > 0 && (
+                    {unreadCount > 0 && (
                         <Box
                             position="absolute"
                             top="0"
-                            right={unreadNotifications.length > 99 ? "-1.5" : unreadNotifications.length > 9 ? "0.5" : "1.5"}
+                            right={unreadCount > 99 ? "-1.5" : unreadCount > 9 ? "0.5" : "1.5"}
                             px="0.5"
                             rounded="sm"
                             textSize="xs"
                             className="bg-destructive text-destructive-foreground"
                         >
-                            {unreadNotifications.length > 99 ? "99+" : unreadNotifications.length}
+                            {unreadCount > 99 ? "99+" : unreadCount}
                         </Box>
                     )}
                 </Button>
             </Popover.Trigger>
-            <Popover.Content className="min-w-[min(theme(screens.xs),100vw)] max-w-[min(theme(screens.xs),100vw)] p-0">
-                <Flex items="center" justify="between" py="2.5" px="3" className="border-b">
-                    <Flex items="center" gap="1.5" textSize="base" weight="semibold">
-                        {t("notification.Notifications")}
+            <Popover.Content
+                data-notification-surface="content"
+                onCloseAutoFocus={onCloseAutoFocus}
+                className="min-w-[min(theme(screens.xs),100vw)] max-w-[min(theme(screens.xs),100vw)] p-0"
+            >
+                <Flex items="center" justify="between" py="2.5" px="3" className="flex-wrap gap-x-3 gap-y-2 border-b">
+                    <Flex items="center" gap="1.5" textSize="base" weight="semibold" className="shrink-0">
+                        <span className="whitespace-nowrap">{t("notification.Notifications")}</span>
                         <Select.Root value={timeRange || "3d"} onValueChange={updateTimeRange as any}>
-                            <Select.Trigger className="h-8 gap-1 px-1.5 py-0.5 text-xs">
+                            <Select.Trigger className="h-8 w-auto min-w-20 gap-1 px-1.5 py-0.5 text-xs">
                                 <Select.Value />
                             </Select.Trigger>
                             <Select.Content
@@ -138,18 +280,19 @@ const HeaderUserNotification = memo(({ currentUser }: IHeaderUserNotificationPro
                             </Select.Content>
                         </Select.Root>
                     </Flex>
-                    <Flex gap="1.5" items="center">
+                    <Flex gap="1.5" items="center" className="ml-auto shrink-0">
                         <Label display="inline-flex" cursor="pointer" items="center" gap="2" textSize="xs">
                             <Switch checked={isOnlyUnread} onCheckedChange={setIsOnlyUnread} />
                             <Box as="span">{t("notification.Only show unread")}</Box>
                         </Label>
-                        {unreadNotifications.length > 0 && (
+                        {unreadCount > 0 && (
                             <Button
                                 variant="ghost"
                                 size="icon-sm"
                                 title={t("notification.Read all notifications")}
                                 titleAlign="end"
                                 titleSide="bottom"
+                                disabled={isMutatingNotification}
                                 onClick={readAllNotifications}
                             >
                                 <IconComponent icon="check-check" size="4" />
@@ -161,24 +304,52 @@ const HeaderUserNotification = memo(({ currentUser }: IHeaderUserNotificationPro
                             title={t("notification.Delete all notifications")}
                             titleAlign="end"
                             titleSide="bottom"
+                            disabled={isMutatingNotification}
                             onClick={deleteAllNotifications}
                         >
                             <IconComponent icon="trash-2" size="4" />
                         </Button>
                     </Flex>
                 </Flex>
-                <HeaderUserNotificationList isOnlyUnread={isOnlyUnread} updater={[updated, forceUpdate]} />
+                <HeaderUserNotificationList
+                    key={`${timeRange}-${listVersion}`}
+                    hasMore={hasMore}
+                    isOnlyUnread={isOnlyUnread}
+                    loadMore={loadMoreNotifications}
+                    onNavigate={closeThenNavigate}
+                    onMutation={() => {
+                        notificationVersionRef.current += 1;
+                    }}
+                    setUnreadCount={setUnreadCount}
+                    timeRange={timeRange || "3d"}
+                    updater={[updated, forceUpdate]}
+                />
             </Popover.Content>
         </Popover.Root>
     );
 });
 
 interface IHeaderUserNotificationListProps {
+    hasMore: bool;
     isOnlyUnread: bool;
+    loadMore: (page: number) => Promise<bool>;
+    onNavigate: (route: string) => void;
+    onMutation: () => void;
+    setUnreadCount: React.Dispatch<React.SetStateAction<number>>;
+    timeRange: IUserSettings["notifications_time_range"];
     updater: [number, React.DispatchWithoutAction];
 }
 
-function HeaderUserNotificationList({ isOnlyUnread, updater }: IHeaderUserNotificationListProps) {
+function HeaderUserNotificationList({
+    hasMore,
+    isOnlyUnread,
+    loadMore,
+    onNavigate,
+    onMutation,
+    setUnreadCount,
+    timeRange,
+    updater,
+}: IHeaderUserNotificationListProps) {
     const [t] = useTranslation();
     const [updated] = updater;
     const flatNotifications = UserNotification.Model.useModels(() => true, [updated]);
@@ -189,65 +360,94 @@ function HeaderUserNotificationList({ isOnlyUnread, updater }: IHeaderUserNotifi
                 .sort((a, b) => b.created_at.getTime() - a.created_at.getTime()),
         [flatNotifications, isOnlyUnread]
     );
-    const PAGE_SIZE = 5;
-    const { items: notifications, nextPage, hasMore } = useInfiniteScrollPager({ allItems: filteredNotifications, size: PAGE_SIZE, updater });
     const viewportRef = useRef<HTMLDivElement | null>(null);
 
     return (
-        <ScrollArea.Root viewportRef={viewportRef} mutable={updated}>
-            {!notifications.length && (
+        <ScrollArea.Root
+            viewportRef={viewportRef}
+            mutable={`${updated}:${filteredNotifications.length}:${hasMore}`}
+            className="h-[min(theme(spacing.96),calc(100vh_-_theme(spacing.16)_-_theme(spacing.14)))]"
+        >
+            {!filteredNotifications.length && !hasMore && (
                 <Flex items="center" justify="center" maxH="80" minH="80">
                     {t("notification.No notifications received.")}
                 </Flex>
             )}
-            <InfiniteScroller.NoVirtual
+            <InfiniteScroller.Default
+                key={`${timeRange}-${isOnlyUnread ? "unread" : "all"}`}
                 scrollable={() => viewportRef.current}
-                loadMore={nextPage}
+                initialLoad={false}
+                loadMore={loadMore}
                 hasMore={hasMore}
+                totalCount={filteredNotifications.length + (hasMore ? 1 : 0)}
                 loader={
                     <Flex justify="center" py="6" key={Utils.String.Token.shortUUID()}>
                         <Loading variant="secondary" size={{ initial: "2", sm: "3" }} />
                     </Flex>
                 }
-                className={cn(
-                    "max-h-[min(theme(spacing.96),calc(100vh_-_theme(spacing.16)_-_theme(spacing.14)))]",
-                    "min-h-[min(theme(spacing.96),calc(100vh_-_theme(spacing.16)_-_theme(spacing.14)))]",
-                    "p-2"
-                )}
+                className="w-full p-2"
+                rowClassName="w-full"
             >
-                <AnimatedList.Root>
-                    {notifications.map((notification) => (
-                        <AnimatedList.Item key={notification.uid}>
-                            <HeaderUserNotificationItem notification={notification} updater={updater} />
-                        </AnimatedList.Item>
-                    ))}
-                </AnimatedList.Root>
-            </InfiniteScroller.NoVirtual>
+                {filteredNotifications.map((notification) => (
+                    <HeaderUserNotificationItem
+                        key={notification.uid}
+                        notification={notification}
+                        onNavigate={onNavigate}
+                        onMutation={onMutation}
+                        setUnreadCount={setUnreadCount}
+                        updater={updater}
+                    />
+                ))}
+            </InfiniteScroller.Default>
         </ScrollArea.Root>
     );
 }
 
 interface IHeaderUserNotificationItemProps {
     notification: UserNotification.TModel;
+    onNavigate: (route: string) => void;
+    onMutation: () => void;
+    setUnreadCount: React.Dispatch<React.SetStateAction<number>>;
     updater: [number, React.DispatchWithoutAction];
 }
 
-const HeaderUserNotificationItem = memo(({ notification, updater }: IHeaderUserNotificationItemProps) => {
+const HeaderUserNotificationItem = memo(({ notification, onNavigate, onMutation, setUnreadCount, updater }: IHeaderUserNotificationItemProps) => {
     const [_, forceUpdate] = updater;
-    const [t] = useTranslation();
-    const navigate = usePageNavigateRef();
-    const { send: sendReadUserNotification } = useReadUserNotificationHandlers();
-    const { send: sendDeleteUserNotification } = useDeleteUserNotificationHandlers();
+    const [t, i18n] = useTranslation();
+    const { mutateAsync: mutateNotification, isPending: isMutatingNotification } = useNotificationCommand();
     const readAt = notification.useField("read_at");
-    const readNotification = (shouldUpdate: bool) => {
-        sendReadUserNotification({ uid: notification.uid });
-        notification.read_at = new Date();
+    const readNotification = async (shouldUpdate: bool) => {
+        if (notification.read_at) {
+            return;
+        }
+        let mutation;
+        try {
+            mutation = await mutateNotification({ action: "read", uid: notification.uid });
+        } catch {
+            return;
+        }
+        if (!mutation) {
+            return;
+        }
+        onMutation();
+        notification.read_at = mutation.read_at ? new Date(mutation.read_at) : new Date();
+        setUnreadCount(mutation.unread_count);
         if (shouldUpdate) {
             forceUpdate();
         }
     };
-    const deleteNotification = () => {
-        sendDeleteUserNotification({ uid: notification.uid });
+    const deleteNotification = async () => {
+        let mutation;
+        try {
+            mutation = await mutateNotification({ action: "delete", uid: notification.uid });
+        } catch {
+            return;
+        }
+        if (!mutation) {
+            return;
+        }
+        onMutation();
+        setUnreadCount(mutation.unread_count);
         UserNotification.Model.deleteModel(notification.uid);
     };
 
@@ -270,12 +470,24 @@ const HeaderUserNotificationItem = memo(({ notification, updater }: IHeaderUserN
         );
     };
 
-    const movePage = () => {
+    const movePage = async () => {
+        if (isMutatingNotification) {
+            return;
+        }
         const route = getRoute(notification);
-        readNotification(false);
-        navigate(route);
+        await readNotification(false);
+        onNavigate(route);
     };
-
+    const messageVars = getNotificationMessageVars(notification);
+    const ruleTranslationKey = getNotificationScheduleRuleTranslationKey(notification, messageVars);
+    const titleI18nKey =
+        ruleTranslationKey && i18n.exists(`notification.ruleTitles.${ruleTranslationKey}`)
+            ? `notification.ruleTitles.${ruleTranslationKey}`
+            : `notification.titles.${notification.type}`;
+    const subtitleI18nKey =
+        ruleTranslationKey && i18n.exists(`notification.ruleSubtitles.${ruleTranslationKey}`)
+            ? `notification.ruleSubtitles.${ruleTranslationKey}`
+            : `notification.subtitles.${notification.type}`;
     return (
         <Card.Root>
             <Card.Header className="p-3">
@@ -290,7 +502,8 @@ const HeaderUserNotificationItem = memo(({ notification, updater }: IHeaderUserN
                         onClick={movePage}
                     >
                         <Trans
-                            i18nKey={`notification.titles.${notification.type}`}
+                            i18nKey={titleI18nKey}
+                            values={{ records: notification.records, message_vars: messageVars }}
                             components={{
                                 Who: <UserAvatarComp userOrBot={notification.notifier_user ?? notification.notifier_bot} />,
                                 Span: <Box as="span" className="truncate" />,
@@ -305,6 +518,7 @@ const HeaderUserNotificationItem = memo(({ notification, updater }: IHeaderUserN
                                 title={t("notification.Read notification")}
                                 titleAlign="end"
                                 titleSide="bottom"
+                                disabled={isMutatingNotification}
                                 className="size-7"
                                 onClick={() => readNotification(true)}
                             >
@@ -317,6 +531,7 @@ const HeaderUserNotificationItem = memo(({ notification, updater }: IHeaderUserN
                             title={t("notification.Delete notification")}
                             titleAlign="end"
                             titleSide="bottom"
+                            disabled={isMutatingNotification}
                             className="size-7"
                             onClick={deleteNotification}
                         >
@@ -325,7 +540,7 @@ const HeaderUserNotificationItem = memo(({ notification, updater }: IHeaderUserN
                     </Flex>
                 </Flex>
                 <Card.Description className={cn("truncate text-xs", !!readAt && "opacity-50")}>
-                    {t(`notification.subtitles.${notification.type}`, { records: notification.records })}
+                    {t(subtitleI18nKey, { records: notification.records, message_vars: messageVars })}
                 </Card.Description>
             </Card.Header>
             <HeaderUserNotificationItemContent notification={notification} className={readAt ? "opacity-50" : ""} />
@@ -338,6 +553,79 @@ const HeaderUserNotificationItem = memo(({ notification, updater }: IHeaderUserN
     );
 });
 
+const getNotificationScheduleRuleTranslationKey = (notification: UserNotification.TModel, messageVars: Record<string, unknown>) => {
+    if (notification.type !== ENotificationType.ScheduledRule) {
+        return null;
+    }
+
+    const { target, field, operator } = notification.message_vars;
+    if (!Utils.Type.isString(target) || !Utils.Type.isString(field) || !Utils.Type.isString(operator)) {
+        return null;
+    }
+
+    const resolvedOperator = field === "deadline_at" && Utils.Type.isString(messageVars.deadline_state) ? messageVars.deadline_state : operator;
+
+    return `${target}.${field}.${resolvedOperator}`;
+};
+
+const getNotificationMessageVars = (notification: UserNotification.TModel) => {
+    const messageVars = notification.message_vars;
+    if (notification.type !== ENotificationType.ScheduledRule) {
+        return messageVars;
+    }
+
+    const { target, field, operator } = messageVars;
+    if (!Utils.Type.isString(target) || !Utils.Type.isString(field) || !Utils.Type.isString(operator)) {
+        return messageVars;
+    }
+
+    if (field === "deadline_at" && Utils.Type.isString(messageVars.deadline_at)) {
+        const deadlineDate = new Date(messageVars.deadline_at);
+        if (Number.isNaN(deadlineDate.getTime())) {
+            return messageVars;
+        }
+
+        const isOverdue = deadlineDate.getTime() < Date.now();
+        return {
+            ...messageVars,
+            deadline_state: isOverdue ? "overdue" : "within_next_days",
+            days_delta: getCalendarDaysDelta(deadlineDate, new Date()),
+        };
+    }
+
+    if (operator === "older_than_days") {
+        const fieldDateValue = messageVars[field];
+        if (!Utils.Type.isString(fieldDateValue)) {
+            return {
+                ...messageVars,
+                days_delta: messageVars.value,
+            };
+        }
+
+        const fieldDate = new Date(fieldDateValue);
+        if (Number.isNaN(fieldDate.getTime())) {
+            return {
+                ...messageVars,
+                days_delta: messageVars.value,
+            };
+        }
+
+        return {
+            ...messageVars,
+            days_delta: getCalendarDaysDelta(fieldDate, new Date()),
+        };
+    }
+
+    return messageVars;
+};
+
+const getCalendarDaysDelta = (targetDate: Date, baseDate: Date) => {
+    const targetDateOnly = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+    const baseDateOnly = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
+
+    return Math.abs(Math.round((targetDateOnly.getTime() - baseDateOnly.getTime()) / 86400000));
+};
+
 function HeaderUserNotificationItemContent({ notification, className }: { notification: UserNotification.TModel; className?: string }) {
     let content = null;
     switch (notification.type) {
@@ -345,7 +633,9 @@ function HeaderUserNotificationItemContent({ notification, className }: { notifi
         case ENotificationType.MentionedInComment:
         case ENotificationType.MentionedInWiki:
         case ENotificationType.ReactedToComment:
-            content = <HeaderUserNotificationItemMentionedText content={notification.message_vars.line} />;
+            if (Utils.Type.isString(notification.message_vars.line)) {
+                content = <HeaderUserNotificationItemMentionedText content={notification.message_vars.line} />;
+            }
             break;
         default:
             break;
@@ -442,6 +732,11 @@ const getRoute = (notification: UserNotification.TModel) => {
             return ROUTES.BOARD.CARD(notification.records.project.uid, notification.records.card.uid);
         case ENotificationType.NotifiedFromChecklist:
             return ROUTES.BOARD.CARD(notification.records.project.uid, notification.records.card.uid);
+        case ENotificationType.ScheduledRule:
+            if (notification.records.card) {
+                return ROUTES.BOARD.CARD(notification.records.project.uid, notification.records.card.uid);
+            }
+            return ROUTES.BOARD.MAIN(notification.records.project.uid);
         default:
             throw new Error("Invalid notification type.");
     }

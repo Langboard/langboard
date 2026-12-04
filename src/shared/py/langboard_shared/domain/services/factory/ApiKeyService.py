@@ -6,7 +6,7 @@ from ....core.domain.BaseDomainService import TMutableValidatorMap
 from ....core.security import KeyVault
 from ....core.types import SafeDateTime
 from ....core.types.ParamTypes import TApiKeyParam, TUserParam
-from ....core.utils.IpAddress import ALLOWED_ALL_IPS, is_valid_ipv4_address_or_range, make_valid_ipv4_range
+from ....core.utils.IpAddress import filter_valid_ip_whitelist
 from ....Env import Env
 from ....helpers import InfraHelper
 from ....publishers import UserPublisher
@@ -26,18 +26,22 @@ class ApiKeyService(BaseDomainService):
         return api_key
 
     @overload
-    def get_api_list_in_settings(self, user: User, refer_time: SafeDateTime, only_count: Literal[True]) -> int: ...
+    def get_api_list_in_settings(
+        self, user: User, refer_time: SafeDateTime, page: int = 1, limit: int = 0, only_count: Literal[True] = True
+    ) -> int: ...
     @overload
     def get_api_list_in_settings(
-        self, user: User, refer_time: SafeDateTime, only_count: Literal[False]
+        self, user: User, refer_time: SafeDateTime, page: int = 1, limit: int = 0, only_count: Literal[False] = False
     ) -> tuple[list[ApiKeySetting], int]: ...
-    def get_api_list_in_settings(self, user: User, refer_time: SafeDateTime, only_count: bool = False):
+    def get_api_list_in_settings(
+        self, user: User, refer_time: SafeDateTime, page: int = 1, limit: int = 0, only_count: bool = False
+    ):
         """Get API keys for settings page with pagination support"""
         count = self.repo.api_key.count_api_keys_scroller(user, refer_time)
         if only_count:
             return count
 
-        api_keys = self.repo.api_key.get_api_keys_scroller(user, refer_time)
+        api_keys = self.repo.api_key.get_api_keys_scroller(user, refer_time, page, limit)
         return api_keys, count
 
     def get_api_list(self) -> list[dict[str, Any]]:
@@ -94,7 +98,7 @@ class ApiKeyService(BaseDomainService):
         )
         self.repo.api_key.insert(api_key_setting)
 
-        return api_key_setting, f"sk-{key_material}"
+        return api_key_setting, f"sk-{api_key_setting.get_uid()}.{key_material}"
 
     def update(self, api_key: TApiKeyParam | None, form: dict) -> dict[str, Any] | Literal[True] | None:
         """Update API key"""
@@ -198,18 +202,7 @@ class ApiKeyService(BaseDomainService):
 
         return True
 
-    def filter_valid_ip_whitelist(self, ip_whitelist: list[str]) -> list[str]:
-        valid_ip_whitelist = []
-        if ALLOWED_ALL_IPS in ip_whitelist:
-            valid_ip_whitelist.append(ALLOWED_ALL_IPS)
-        else:
-            for ip in ip_whitelist:
-                if not is_valid_ipv4_address_or_range(ip):
-                    continue
-                if ip.endswith("/24"):
-                    ip = make_valid_ipv4_range(ip)
-                valid_ip_whitelist.append(ip)
-        return valid_ip_whitelist
+    filter_valid_ip_whitelist = staticmethod(filter_valid_ip_whitelist)
 
     def get_role(self, user: TUserParam) -> ApiKeyRole | None:
         user_id = InfraHelper.convert_id(user)

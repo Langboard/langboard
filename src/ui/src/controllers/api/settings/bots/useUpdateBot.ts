@@ -25,7 +25,7 @@ const useUpdateBot = (bot: BotModel.TModel, options?: TMutationOptions<IUpdateBo
         const url = Utils.String.format(Routing.API.SETTINGS.BOTS.UPDATE, { bot_uid: bot.uid });
         const formData = new FormData();
         Object.entries(params).forEach(([key, value]) => {
-            if (!value) {
+            if (Utils.Type.isNullOrUndefined(value)) {
                 return;
             }
 
@@ -47,6 +47,10 @@ const useUpdateBot = (bot: BotModel.TModel, options?: TMutationOptions<IUpdateBo
                 interceptToast: options?.interceptToast,
             } as never,
         });
+
+        if (Utils.Type.isObject(res.data)) {
+            BotModel.Model.fromOne({ created_at: bot.created_at, updated_at: bot.updated_at, ...res.data, uid: bot.uid });
+        }
 
         return res.data;
     };

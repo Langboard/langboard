@@ -5,31 +5,36 @@ import Floating from "@/components/base/Floating";
 import IconComponent from "@/components/base/IconComponent";
 import Tooltip from "@/components/base/Tooltip";
 import { cn } from "@/core/utils/ComponentUtils";
-import { Utils } from "@langboard/core/utils";
 
-const SidebarNavItems = memo(({ isFloating, navs }: TSidebarNavItemsProps): React.JSX.Element => {
+const SidebarNavItems = memo(({ isFloating, isCollapsed, navs }: TSidebarNavItemsProps): React.JSX.Element => {
     return (
         <>
-            {navs.map((item) => {
-                const key = Utils.String.Token.reactKey(item.name);
+            {navs.map((item, index) => {
+                const key = getSidebarNavItemKey(item, index);
                 const Comp = isFloating ? FloatingNavItem : SidebarNavItem;
 
                 return (
-                    <Tooltip.Root key={Utils.String.Token.shortUUID()}>
+                    <Tooltip.Root key={`${key}:${Boolean(isFloating || isCollapsed)}`} open={isFloating || isCollapsed ? undefined : false}>
                         <Tooltip.Trigger asChild>
                             <span className="w-full">
-                                <Comp key={key} item={item} />
+                                <Comp item={item} />
                             </span>
                         </Tooltip.Trigger>
-                        <Tooltip.Content side="right" className="group-data-[collapsed=true]/sidebar:block">
-                            {item.name}
-                        </Tooltip.Content>
+                        {(isFloating || isCollapsed) && (
+                            <Tooltip.Portal>
+                                <Tooltip.Content side="right">{item.name}</Tooltip.Content>
+                            </Tooltip.Portal>
+                        )}
                     </Tooltip.Root>
                 );
             })}
         </>
     );
 });
+
+function getSidebarNavItemKey(item: ISidebarNavItem, index: number): string {
+    return item.href || `${item.name}-${index}`;
+}
 
 interface ISidebarNavItemProps {
     item: ISidebarNavItem;
@@ -41,6 +46,7 @@ const FloatingNavItem = forwardRef<HTMLAnchorElement, ISidebarNavItemProps>(({ i
             <a
                 href={item.href}
                 onClick={item.onClick}
+                aria-label={item.name}
                 aria-current={item.current ? "page" : undefined}
                 className={ButtonVariants({
                     variant: "secondary",
@@ -66,6 +72,7 @@ const SidebarNavItem = forwardRef<HTMLAnchorElement, ISidebarNavItemProps>(({ it
             {...props}
             href={item.href}
             onClick={item.onClick}
+            aria-label={item.name}
             aria-current={item.current ? "page" : undefined}
             className={cn(
                 item.current ? "text-primary group-data-[collapsed=false]/sidebar:bg-muted" : "text-muted-foreground",

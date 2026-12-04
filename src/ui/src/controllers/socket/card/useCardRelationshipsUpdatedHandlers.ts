@@ -1,19 +1,18 @@
-import { SocketEvents } from "@langboard/core/constants";
+import { Routing, SocketEvents } from "@langboard/core/constants";
+import { Utils } from "@langboard/core/utils";
+import { api } from "@/core/helpers/Api";
 import useSocketHandler, { IBaseUseSocketHandlersProps } from "@/core/helpers/SocketHandler";
-import { ProjectCard, ProjectCardRelationship } from "@/core/models";
 import { ESocketTopic } from "@langboard/core/enums";
-
-export interface ICardRelationshipsUpdatedRawResponse {
-    card_uid: string;
-    relationships: ProjectCardRelationship.Interface[];
-}
+import syncCardRelationships, { ICardRelationshipsUpdatedRawResponse } from "@/controllers/socket/card/syncCardRelationships";
 
 export interface IUseCardRelationshipsUpdatedHandlersProps extends IBaseUseSocketHandlersProps<{}> {
     projectUID: string;
 }
 
 const useCardRelationshipsUpdatedHandlers = ({ callback, projectUID }: IUseCardRelationshipsUpdatedHandlersProps) => {
-    return useSocketHandler<{}, ICardRelationshipsUpdatedRawResponse>({
+    // Model constructors register this factory outside React render.
+    const readVersions = new Map<string, number>();
+    return useSocketHandler<{}, ICardRelationshipsUpdatedRawResponse & { relationships_invalidated?: boolean }>({
         topic: ESocketTopic.Board,
         topicId: projectUID,
         eventKey: `board-card-relationships-updated-${projectUID}`,
@@ -21,12 +20,27 @@ const useCardRelationshipsUpdatedHandlers = ({ callback, projectUID }: IUseCardR
             name: SocketEvents.SERVER.BOARD.CARD.RELATIONSHIPS_UPDATED,
             params: { uid: projectUID },
             callback,
-            responseConverter: (data) => {
-                const card = ProjectCard.Model.getModel(data.card_uid);
-                if (card) {
-                    ProjectCardRelationship.Model.deleteModels(card.relationships.map((r) => r.uid));
+            responseConverter: async (data) => {
+                const version = (readVersions.get(data.card_uid) ?? 0) + 1;
+                readVersions.set(data.card_uid, version);
+                if (data.relationships_invalidated) {
+                    // Remove the previous audience snapshot before rechecking current access.
+                    syncCardRelationships({ card_uid: data.card_uid, relationships: [] });
+                    try {
+                        const url = Utils.String.format(Routing.API.BOARD.CARD.UPDATE_RELATIONSHIPS, {
+                            uid: projectUID,
+                            card_uid: data.card_uid,
+                        });
+                        const response = await api.get(url);
+                        if (readVersions.get(data.card_uid) === version) {
+                            syncCardRelationships({ card_uid: data.card_uid, relationships: response.data.relationships });
+                        }
+                    } catch {
+                        // A failed authorized read must not restore a queued relationship snapshot.
+                    }
+                } else {
+                    syncCardRelationships(data);
                 }
-                ProjectCardRelationship.Model.fromArray(data.relationships, true);
                 return {};
             },
         },

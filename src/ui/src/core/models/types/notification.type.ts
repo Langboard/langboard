@@ -6,6 +6,7 @@ export enum ENotificationType {
     AssignedToCard = "assigned_to_card",
     ReactedToComment = "reacted_to_comment",
     NotifiedFromChecklist = "notified_from_checklist",
+    ScheduledRule = "scheduled_rule",
 }
 export enum ENotificationScope {
     All = "all",
@@ -17,6 +18,20 @@ export enum ENotificationChannel {
     Email = "email",
     Mobile = "mobile",
     IoT = "iot",
+}
+
+export enum ENotificationMutationAction {
+    Read = "read",
+    ReadAll = "read_all",
+    Delete = "delete",
+    DeleteAll = "delete_all",
+}
+
+export interface INotificationMutation {
+    action: ENotificationMutationAction;
+    unread_count: number;
+    notification_uid?: string;
+    read_at?: string;
 }
 
 export type TNotificationType = Exclude<ENotificationType, ENotificationType.ProjectInvited>;
@@ -38,6 +53,7 @@ export const DEEP_NOTIFICATION_TYPE_MAP = {
                 ENotificationType.AssignedToCard,
                 ENotificationType.ReactedToComment,
                 ENotificationType.NotifiedFromChecklist,
+                ENotificationType.ScheduledRule,
             ],
         },
         wiki: [ENotificationType.MentionedInWiki],
@@ -51,6 +67,7 @@ export const FLAT_NOTIFICATION_TYPE_MAP: Record<TNotificationSpecificType, TNoti
         ENotificationType.AssignedToCard,
         ENotificationType.ReactedToComment,
         ENotificationType.NotifiedFromChecklist,
+        ENotificationType.ScheduledRule,
         ENotificationType.MentionedInWiki,
     ],
     column: [
@@ -59,6 +76,7 @@ export const FLAT_NOTIFICATION_TYPE_MAP: Record<TNotificationSpecificType, TNoti
         ENotificationType.AssignedToCard,
         ENotificationType.ReactedToComment,
         ENotificationType.NotifiedFromChecklist,
+        ENotificationType.ScheduledRule,
     ],
     card: [
         ENotificationType.MentionedInCard,
@@ -66,6 +84,7 @@ export const FLAT_NOTIFICATION_TYPE_MAP: Record<TNotificationSpecificType, TNoti
         ENotificationType.AssignedToCard,
         ENotificationType.ReactedToComment,
         ENotificationType.NotifiedFromChecklist,
+        ENotificationType.ScheduledRule,
     ],
     wiki: [ENotificationType.MentionedInWiki],
 };

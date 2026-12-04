@@ -152,6 +152,7 @@ const BoardCardChecklistDisplay = memo(({ checklist, draggableRef, canReorder }:
                                 size="icon-sm"
                                 className="h-8 w-6 transition-all sm:size-8 [&[data-state=open]>svg]:rotate-180"
                                 title={t(`common.${isOpenedInBoardCard ? "Collapse" : "Expand"}`)}
+                                aria-label={t(`common.${isOpenedInBoardCard ? "Collapse" : "Expand"}`)}
                             >
                                 <IconComponent icon="chevron-down" size="4" />
                             </Button>
@@ -198,6 +199,8 @@ interface IBoardCardCheckitemListProps {
 const BoardCardCheckitemList = memo(({ checklist, checkitemsMap }: IBoardCardCheckitemListProps) => {
     const { card, socket } = useBoardCard();
     const updater = useReducer((x) => x + 1, 0);
+    const checklistCheckitems = checklist.useForeignFieldArray("checkitems");
+    const checklistCheckitemUIDs = checklistCheckitems.map((checkitem) => checkitem.uid).join(",");
     const { rows: checkitems } = useRowReordered({
         type: "ProjectCheckitem",
         topicId: card.uid,
@@ -208,7 +211,7 @@ const BoardCardCheckitemList = memo(({ checklist, checkitemsMap }: IBoardCardChe
             }
             return model.checklist_uid === checklist.uid;
         },
-        rowDependencies: [checklist],
+        rowDependencies: [checklist, checklistCheckitemUIDs],
         columnUID: checklist.uid,
         socket,
         updater,

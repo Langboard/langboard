@@ -1,23 +1,67 @@
 #!/bin/bash
+set -e
 
 # Source utility functions
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/utils.sh"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+cd "$ROOT_DIR"
 
-CURRENT_DIR=$(basename "$PWD")
+source .env
 
-if [[ "$CURRENT_DIR" == "langboard" && -d "./docker" ]]; then
-    cd docker
-elif [[ "$CURRENT_DIR" == "docker" ]]; then
-    :
-else
-    echo "You must run this script from the langboard root directory or the docker directory."
+SOCKET_PHOENIX_KAFKA_ENABLED="${SOCKET_PHOENIX_KAFKA_ENABLED-true}"
+SOCKET_PHOENIX_BOARD_CHAT_SEND_ENABLED="${SOCKET_PHOENIX_BOARD_CHAT_SEND_ENABLED-true}"
+SOCKET_PHOENIX_BOARD_CHAT_RESUME_ENABLED="${SOCKET_PHOENIX_BOARD_CHAT_RESUME_ENABLED-true}"
+SOCKET_PHOENIX_BOARD_CHAT_RECOVERY_ENABLED="${SOCKET_PHOENIX_BOARD_CHAT_RECOVERY_ENABLED-true}"
+SOCKET_PHOENIX_EDITOR_AI_ENABLED="${SOCKET_PHOENIX_EDITOR_AI_ENABLED-true}"
+SOCKET_PHOENIX_EDITOR_SYNC_ENABLED="${SOCKET_PHOENIX_EDITOR_SYNC_ENABLED-true}"
+SOCKET_PHOENIX_EDITOR_SYNC_EXPECTED_NODES="${SOCKET_PHOENIX_EDITOR_SYNC_EXPECTED_NODES-1}"
+NOTIFICATION_EMAIL_OUTBOX_ENABLED="${NOTIFICATION_EMAIL_OUTBOX_ENABLED-true}"
+
+if [[ ! "${MAX_FILE_SIZE_MB:-}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "MAX_FILE_SIZE_MB must be a positive integer." >&2
     exit 1
 fi
 
-cd ../
+# Leave room for multipart fields while preserving the configured per-file limit.
+MAX_REQUEST_BODY_SIZE_BYTES=$(((MAX_FILE_SIZE_MB + 1) * 1024 * 1024))
+export MAX_REQUEST_BODY_SIZE_BYTES
 
-source .env
+if [[ -z "${SOCKET_PHOENIX_INTERNAL_SECRET:-}" || ${#SOCKET_PHOENIX_INTERNAL_SECRET} -lt 32 ]]; then
+    echo "SOCKET_PHOENIX_INTERNAL_SECRET must contain at least 32 characters." >&2
+    exit 1
+fi
+if [[ "${SOCKET_PHOENIX_KAFKA_ENABLED}" != "true" || "${NOTIFICATION_EMAIL_OUTBOX_ENABLED}" != "true" ]]; then
+    echo "Phoenix Kafka and notification email outbox must be enabled." >&2
+    exit 1
+fi
+for required_mail_setting in MAIL_SERVER MAIL_FROM; do
+    if [[ -z "${!required_mail_setting:-}" ]]; then
+        echo "${required_mail_setting} is required." >&2
+        exit 1
+    fi
+done
+if [[ ! "${MAIL_PORT:-}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "MAIL_PORT must be a positive integer." >&2
+    exit 1
+fi
+if [[ -z "${BROADCAST_PHOENIX_FANOUT_CONSUMER_GROUP:-}" ]]; then
+    echo "BROADCAST_PHOENIX_FANOUT_CONSUMER_GROUP is required." >&2
+    exit 1
+fi
+for required_flag in SOCKET_PHOENIX_BOARD_CHAT_SEND_ENABLED SOCKET_PHOENIX_BOARD_CHAT_RESUME_ENABLED \
+    SOCKET_PHOENIX_BOARD_CHAT_RECOVERY_ENABLED SOCKET_PHOENIX_EDITOR_AI_ENABLED SOCKET_PHOENIX_EDITOR_SYNC_ENABLED; do
+    if [[ "${!required_flag:-false}" != "true" ]]; then
+        echo "${required_flag} must be true." >&2
+        exit 1
+    fi
+done
+if [[ ! "${SOCKET_PHOENIX_EDITOR_SYNC_EXPECTED_NODES:-}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "SOCKET_PHOENIX_EDITOR_SYNC_EXPECTED_NODES must be a positive integer." >&2
+    exit 1
+fi
+SOCKET_HOST="${PROJECT_NAME}_socket_phoenix"
+SOCKET_PORT="5690"
 
 # Validate external postgres URLs if they are set
 if [ -n "$POSTGRES_EXTERNAL_MAIN_URL" ]; then
@@ -39,7 +83,7 @@ declare -A service_envs=(
   [api]="server-common server"
   [ui]="server-common"
   [socket]="server-common server"
-  [flows]="server-common server"
+  [graph]="server-common server"
   [db_backup]="db-backup"
 )
 

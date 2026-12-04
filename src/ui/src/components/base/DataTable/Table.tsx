@@ -36,7 +36,7 @@ function DataTableTable<T extends Record<string, any>>({
     size = "default",
 }: TDataTableTableProps<T>) {
     const [t] = useTranslation();
-    const { currentPage, itemsPerPage, sortConfig, searchText, columnFilters, paginate } = useDataTable();
+    const { currentPage, itemsPerPage, sortConfig, searchText, columnFilters, paginate, setTotalRecords } = useDataTable();
 
     const filteredData = useMemo(() => {
         let filtered = [...data];
@@ -81,6 +81,10 @@ function DataTableTable<T extends Record<string, any>>({
             return 0;
         });
     }, [filteredData, sortConfig]);
+
+    useEffect(() => {
+        setTotalRecords(sortedData.length);
+    }, [setTotalRecords, sortedData.length]);
 
     // Pagination
     const paginatedData = useMemo(() => {
@@ -233,6 +237,7 @@ function DataTableTable<T extends Record<string, any>>({
 }
 
 function DataTableColumnFilter<T extends Record<string, any>>({ column }: { column: TDataTableColumn<T> }) {
+    const [t] = useTranslation();
     const { columnFilters, paginate } = useDataTable();
     const [inputValue, setInputValue] = useState(columnFilters[String(column.key)] || "");
     const lastInputValueRef = useRef(columnFilters[String(column.key)] || "");
@@ -281,7 +286,7 @@ function DataTableColumnFilter<T extends Record<string, any>>({ column }: { colu
 
     return (
         <Input
-            placeholder="Filter..."
+            placeholder={t("common.Filter...")}
             value={inputValue}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}

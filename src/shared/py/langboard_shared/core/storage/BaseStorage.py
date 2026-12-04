@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from os import urandom
-from typing import BinaryIO
+from typing import IO, BinaryIO
 from ..types import SafeDateTime
 from ..utils.Encryptor import Encryptor
 from ..utils.String import concat
@@ -23,11 +23,25 @@ class BaseStorage(ABC):
         """
 
     @abstractmethod
+    def download(self, storage_name: str, filename: str, destination: IO[bytes]) -> bool:
+        """Download a stored file into an open binary destination."""
+
+    @abstractmethod
     def upload(self, file: BinaryIO, filename: str, storage_name: StorageName) -> FileModel | None:
         """Upload a file to the storage and return the FileModel object.
 
         :param file: The :class:`BinaryIO` object to upload.
         """
+
+    @abstractmethod
+    def upload_named(
+        self,
+        file: BinaryIO,
+        filename: str,
+        storage_name: StorageName,
+        stored_filename: str,
+    ) -> FileModel | None:
+        """Upload to a caller-selected idempotent object key."""
 
     @abstractmethod
     def delete(self, file_model: FileModel) -> bool:

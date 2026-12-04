@@ -5,20 +5,25 @@ import Flex from "@/components/base/Flex";
 import Form from "@/components/base/Form";
 import Skeleton from "@/components/base/Skeleton";
 import SubmitButton from "@/components/base/SubmitButton";
+import Toast from "@/components/base/Toast";
 import UserAvatar from "@/components/UserAvatar";
 import { useTranslation } from "react-i18next";
-import { memo, useCallback, useMemo, useRef, useState, useEffect } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PlateEditor } from "@/components/Editor/plate-editor";
+import { isEmptyEditorContent, sanitizeEditorContent, sanitizeEditorValue } from "@/components/Editor/utils";
 import { IEditorContent } from "@/core/models/Base";
-import { useBoardCard } from "@/core/providers/BoardCardProvider";
+import { useBoardCard, useBoardCardPanel } from "@/core/providers/BoardCardProvider";
 import useAddCardComment from "@/controllers/api/card/comment/useAddCardComment";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import useToggleEditingByClickOutside from "@/core/hooks/useToggleEditingByClickOutside";
 import { isModel, TUserLikeModel } from "@/core/models/ModelRegistry";
 import { BotModel, ProjectCard } from "@/core/models";
 import { getEditorStore, useIsCurrentEditor } from "@/core/stores/EditorStore";
+import { getCardCommentDraftStore } from "@/core/stores/CardCommentDraftStore";
 import { TEditor } from "@/components/Editor/editor-kit";
+import { EEditorType } from "@langboard/core/constants";
 import { getMentionOnSelectItem } from "@platejs/mention";
+import type { ICardCommentAnchor } from "@/core/models/types/card-comment-anchor.type";
 
 export function SkeletonBoardCommentForm() {
     return (
@@ -36,38 +41,147 @@ export function SkeletonBoardCommentForm() {
         </Box>
     );
 }
+export interface IBoardCommentFormProps {
+    variant?: "mobile" | "panel";
+}
 
-const mention = getMentionOnSelectItem();
+const insertMention = getMentionOnSelectItem();
 
-const BoardCommentForm = memo((): React.JSX.Element => {
-    const { projectUID, card, currentUser, replyRef } = useBoardCard();
+const BoardCommentForm = memo(({ variant = "mobile" }: IBoardCommentFormProps): React.JSX.Element | null => {
+    const { projectUID, card, currentUser, replyRef, anchoredCommentRef } = useBoardCard();
+    const { isCommentPanelOpen, setIsCommentPanelOpen, commentLayoutMode } = useBoardCardPanel();
     const [t] = useTranslation();
+    const isPanelLayout = commentLayoutMode === "panel";
+    const isVisible = isCommentPanelOpen;
     const projectMembers = card.useForeignFieldArray("project_members");
+    const visibility = card.useField("visibility");
     const bots = BotModel.Model.useModels(() => true);
-    const mentionables = useMemo(() => [...projectMembers, ...bots], [projectMembers, bots]);
-    const cards = ProjectCard.Model.useModels((model) => model.uid !== card.uid && model.project_uid === projectUID, [projectUID, card]);
-    const valueRef = useRef<IEditorContent>({ content: "" });
+    const mentionables = useMemo(() => (visibility === "PRIVATE" ? [] : [...projectMembers, ...bots]), [visibility, projectMembers, bots]);
+    const cards = ProjectCard.Model.useModels(
+        (model) => model.uid !== card.uid && model.project_uid === projectUID,
+        [currentUser.uid, projectUID, card]
+    );
+    const valueRef = useRef<IEditorContent>({ content: getCardCommentDraftStore().getDraft(currentUser.uid, projectUID, card.uid) });
     const setValue = useCallback((value: IEditorContent) => {
         valueRef.current = value;
     }, []);
     const drawerRef = useRef<HTMLDivElement>(null);
-    const editorRef = useRef<TEditor>(null);
+    const closeDrawerTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const editorName = `${card.uid}-comment-form`;
     const isCurrentEditor = useIsCurrentEditor(editorName);
+    const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+    const [isPanelEditorOpen, setIsPanelEditorOpen] = useState(false);
+    const [pendingReplyMention, setPendingReplyMention] = useState<{ uid: string; username: string } | null>(null);
+    const [pendingAnchor, setPendingAnchor] = useState<ICardCommentAnchor | null>(null);
     const [isValidating, setIsValidating] = useState(false);
     const { mutate: addCommentMutate } = useAddCardComment();
     const isClickedRef = useRef(false);
+    const isReplyOwner = variant === "panel" ? isPanelLayout : !isPanelLayout;
     const { stopEditing } = useToggleEditingByClickOutside("[data-card-comment-form]", (mode) => {
         if (mode === "view") {
             getEditorStore().setCurrentEditor(null);
         }
     });
+
+    const saveDraftToStorage = useCallback(
+        (content: string) => {
+            getCardCommentDraftStore().saveDraft(currentUser.uid, projectUID, card.uid, sanitizeEditorContent(content));
+        },
+        [currentUser.uid, projectUID, card]
+    );
+    const readDraftFromStorage = useCallback((): string => {
+        return getCardCommentDraftStore().getDraft(currentUser.uid, projectUID, card.uid);
+    }, [currentUser.uid, projectUID, card]);
+    const clearDraftFromStorage = useCallback(() => {
+        getCardCommentDraftStore().clearDraft(currentUser.uid, projectUID, card.uid);
+    }, [currentUser.uid, projectUID, card]);
+    const openEditor = useCallback(() => {
+        if (getEditorStore().currentEditor !== editorName) setValue({ content: readDraftFromStorage() });
+        getEditorStore().setCurrentEditor(editorName);
+    }, [editorName, readDraftFromStorage, setValue]);
+    const openMobileDrawer = useCallback(() => {
+        if (closeDrawerTimeoutRef.current) {
+            clearTimeout(closeDrawerTimeoutRef.current);
+            closeDrawerTimeoutRef.current = null;
+        }
+        if (drawerRef.current) {
+            drawerRef.current.style.display = "";
+        }
+        setIsMobileDrawerOpen(true);
+        openEditor();
+    }, [openEditor]);
+    useEffect(() => {
+        if (!isCurrentEditor || !isVisible) return;
+        // A single composer changes placement without losing its draft or reply context.
+        setIsPanelEditorOpen(variant === "panel");
+        setIsMobileDrawerOpen(variant === "mobile");
+    }, [isCurrentEditor, isVisible, variant]);
+
+    const clearEditor = useCallback(() => {
+        setValue({ content: "" });
+        setPendingReplyMention(null);
+        setPendingAnchor(null);
+        clearDraftFromStorage();
+    }, [clearDraftFromStorage, setValue]);
+
+    const closePanelEditor = useCallback(() => {
+        clearEditor();
+        setIsPanelEditorOpen(false);
+        getEditorStore().setCurrentEditor(null);
+    }, [clearEditor]);
+    const handleEditorReady = useCallback(
+        (editor: TEditor) => {
+            if (!pendingReplyMention) {
+                return;
+            }
+
+            editor.tf.focus({ edge: "endEditor", retries: 3 });
+            insertMention(editor, {
+                key: pendingReplyMention.uid,
+                text: pendingReplyMention.username,
+            });
+            editor.tf.insertText(" ");
+            setPendingReplyMention(null);
+        },
+        [pendingReplyMention]
+    );
+
+    const closeMobileDrawer = useCallback(() => {
+        if (closeDrawerTimeoutRef.current) {
+            clearTimeout(closeDrawerTimeoutRef.current);
+        }
+        setIsMobileDrawerOpen(false);
+        drawerRef.current?.setAttribute("data-state", "closed");
+        closeDrawerTimeoutRef.current = setTimeout(() => {
+            closeDrawerTimeoutRef.current = null;
+            if (drawerRef.current) {
+                drawerRef.current.style.display = "none";
+            }
+            if (getEditorStore().currentEditor === editorName) {
+                getEditorStore().setCurrentEditor(null);
+            }
+        }, 450);
+    }, [editorName]);
+    useEffect(
+        () => () => {
+            if (closeDrawerTimeoutRef.current) {
+                clearTimeout(closeDrawerTimeoutRef.current);
+            }
+        },
+        []
+    );
+    const cancelMobileEditor = useCallback(() => {
+        clearEditor();
+        closeMobileDrawer();
+    }, [clearEditor, closeMobileDrawer]);
+
     const onDrawerHandlePointerStart = useCallback(
         (type: "mouse" | "touch") => {
             if (isValidating) {
                 return;
             }
 
+            isClickedRef.current = false;
             const upEvent = type === "mouse" ? "mouseup" : "touchend";
 
             const checkIsClick = () => {
@@ -79,20 +193,33 @@ const BoardCommentForm = memo((): React.JSX.Element => {
 
             setTimeout(() => {
                 if (isClickedRef.current) {
-                    getEditorStore().setCurrentEditor(null);
+                    if (getEditorStore().currentEditor === editorName) {
+                        getEditorStore().setCurrentEditor(null);
+                    }
                     return;
                 }
 
                 window.removeEventListener(upEvent, checkIsClick);
             }, 250);
         },
-        [isValidating, setIsValidating]
+        [editorName, isValidating]
     );
 
     useEffect(() => {
-        replyRef.current = (target: TUserLikeModel) => {
+        if (!isReplyOwner) {
+            return;
+        }
+
+        const handleReply = (target: TUserLikeModel) => {
             if (isValidating) {
                 return;
+            }
+
+            setIsCommentPanelOpen(true);
+            if (variant === "panel") {
+                setIsPanelEditorOpen(true);
+            } else {
+                openMobileDrawer();
             }
 
             let username;
@@ -108,53 +235,51 @@ const BoardCommentForm = memo((): React.JSX.Element => {
                 return;
             }
 
-            if (!isCurrentEditor || !editorRef.current) {
-                getEditorStore().setCurrentEditor(editorName);
-                setValue({
-                    content: `[**@${username}**](${target.uid}) `,
-                });
-                setTimeout(() => {
-                    editorRef.current?.tf.focus();
-                }, 0);
-                return;
+            setPendingReplyMention({ uid: target.uid, username });
+            if (variant === "panel" && !isCurrentEditor) {
+                openEditor();
             }
-
-            mention(editorRef.current, {
-                key: target.uid,
-                text: username,
-            });
         };
+
+        replyRef.current = handleReply;
 
         return () => {
-            replyRef.current = () => {};
+            if (replyRef.current === handleReply) {
+                replyRef.current = () => {};
+            }
         };
-    }, [editorName, isCurrentEditor, isValidating, replyRef, setValue]);
+    }, [isCurrentEditor, isReplyOwner, isValidating, openEditor, openMobileDrawer, setIsCommentPanelOpen, variant]);
 
-    const commentStorageKey = useMemo(() => `comment-${projectUID}-${card.uid}`, [projectUID, card.uid]);
-    const saveDraftToStorage = useCallback(
-        (content: string) => {
-            if (typeof window === "undefined") {
-                return;
-            }
-            const trimmed = content.trim();
-            if (trimmed.length > 0) {
-                window.sessionStorage.setItem(commentStorageKey, content);
-            }
-        },
-        [commentStorageKey]
-    );
-    const readDraftFromStorage = useCallback((): string => {
-        if (typeof window === "undefined") {
-            return "";
-        }
-        return window.sessionStorage.getItem(commentStorageKey) ?? "";
-    }, [commentStorageKey]);
-    const clearDraftFromStorage = useCallback(() => {
-        if (typeof window === "undefined") {
+    useEffect(() => {
+        if (!isReplyOwner) {
             return;
         }
-        window.sessionStorage.removeItem(commentStorageKey);
-    }, [commentStorageKey]);
+
+        const handleAnchoredComment = (anchor: ICardCommentAnchor) => {
+            if (isValidating) {
+                return;
+            }
+            setPendingAnchor(anchor);
+            setIsCommentPanelOpen(true);
+            if (variant === "panel") {
+                setIsPanelEditorOpen(true);
+            } else {
+                setIsMobileDrawerOpen(true);
+            }
+            if (!isCurrentEditor) {
+                openEditor();
+            }
+        };
+
+        anchoredCommentRef.current = handleAnchoredComment;
+        return () => {
+            if (anchoredCommentRef.current === handleAnchoredComment) {
+                anchoredCommentRef.current = () => {};
+            }
+        };
+    }, [anchoredCommentRef, isCurrentEditor, isReplyOwner, isValidating, openEditor, setIsCommentPanelOpen, variant]);
+
+    useEffect(() => () => saveDraftToStorage(valueRef.current.content), [saveDraftToStorage]);
 
     useEffect(() => {
         if (!isCurrentEditor) {
@@ -162,30 +287,29 @@ const BoardCommentForm = memo((): React.JSX.Element => {
         }
     }, [isCurrentEditor, saveDraftToStorage]);
 
+    useEffect(() => {
+        if (!isVisible && isCurrentEditor) {
+            getEditorStore().setCurrentEditor(null);
+        }
+    }, [isCurrentEditor, isVisible]);
+
+    useEffect(() => {
+        if (variant === "panel" && !isVisible) {
+            setIsPanelEditorOpen(false);
+        }
+    }, [isVisible, variant]);
+
     const changeOpenState = (opened: bool) => {
         if (isValidating) {
             return;
         }
 
         if (!opened) {
-            drawerRef.current?.setAttribute("data-state", "closed");
-            setTimeout(() => {
-                if (drawerRef.current) {
-                    drawerRef.current.style.display = "none";
-                }
-                getEditorStore().setCurrentEditor(null);
-            }, 450);
+            closeMobileDrawer();
             return;
-        } else {
-            const currentContent = valueRef.current.content;
-            const initialContent = currentContent.length > 0 ? currentContent : readDraftFromStorage();
-            setValue({ content: initialContent });
         }
 
-        getEditorStore().setCurrentEditor(editorName);
-        setTimeout(() => {
-            editorRef.current?.tf.focus();
-        }, 0);
+        openMobileDrawer();
     };
 
     const saveComment = () => {
@@ -193,15 +317,38 @@ const BoardCommentForm = memo((): React.JSX.Element => {
             return;
         }
 
-        setIsValidating(true);
+        const content = sanitizeEditorValue(valueRef.current);
 
+        if (isEmptyEditorContent(content.content)) {
+            Toast.Add.error(t("card.errors.Comment content cannot be empty."));
+            return;
+        }
+
+        setIsValidating(true);
         addCommentMutate(
             {
                 project_uid: projectUID,
                 card_uid: card.uid,
-                content: valueRef.current,
+                content,
+                anchor: pendingAnchor,
             },
             {
+                onSuccess: () => {
+                    setValue({ content: "" });
+                    setPendingAnchor(null);
+                    clearDraftFromStorage();
+                    getEditorStore().setCurrentEditor(null);
+
+                    if (variant === "mobile") {
+                        setTimeout(() => {
+                            closeMobileDrawer();
+                        }, 0);
+                    }
+
+                    if (variant === "panel") {
+                        setIsPanelEditorOpen(false);
+                    }
+                },
                 onError: (error) => {
                     const { handle } = setupApiErrorHandler({});
 
@@ -209,12 +356,6 @@ const BoardCommentForm = memo((): React.JSX.Element => {
                 },
                 onSettled: () => {
                     setIsValidating(false);
-                    setValue({ content: "" });
-                    clearDraftFromStorage();
-                    getEditorStore().setCurrentEditor(null);
-                    setTimeout(() => {
-                        changeOpenState(false);
-                    }, 0);
                 },
             }
         );
@@ -228,17 +369,113 @@ const BoardCommentForm = memo((): React.JSX.Element => {
         stopEditing(e);
     };
 
-    return (
-        <Form.Root className="sticky bottom-0 z-[100] -ml-[calc(theme(spacing.4))] w-[calc(100%_+_theme(spacing.8))] sm:-bottom-2">
-            <Drawer.Root modal={false} handleOnly repositionInputs={false} open={isCurrentEditor} onOpenChange={changeOpenState}>
-                <Drawer.Trigger asChild>
-                    <Flex items="center" gap="4" p="2" className="rounded-b-lg border-t bg-background">
-                        <UserAvatar.Root userOrBot={currentUser} avatarSize="sm" />
-                        <Box w="full" cursor="text" py="1">
-                            {t("card.Add a comment as {firstname} {lastname}", { firstname: currentUser.firstname, lastname: currentUser.lastname })}
+    if (!isVisible) {
+        return null;
+    }
+
+    if (variant === "panel") {
+        const isPanelComposerVisible = isPanelLayout && (isPanelEditorOpen || isCurrentEditor);
+
+        return (
+            <Form.Root className="w-full">
+                <Box data-card-comment-form className="w-full">
+                    {!isPanelComposerVisible ? (
+                        <Flex
+                            items="center"
+                            gap="3"
+                            rounded="lg"
+                            role="button"
+                            tabIndex={0}
+                            border
+                            px="3"
+                            py="2.5"
+                            className="cursor-text bg-background text-sm text-muted-foreground transition-colors hover:bg-accent/40"
+                            onClick={() => {
+                                setIsPanelEditorOpen(true);
+                                openEditor();
+                            }}
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    setIsPanelEditorOpen(true);
+                                    openEditor();
+                                }
+                            }}
+                        >
+                            <UserAvatar.Root userOrBot={currentUser} avatarSize="sm" />
+                            <Box>
+                                {t("card.Add a comment as {firstname} {lastname}", {
+                                    firstname: currentUser.firstname,
+                                    lastname: currentUser.lastname,
+                                })}
+                            </Box>
+                        </Flex>
+                    ) : (
+                        <Box rounded="lg" border className="overflow-hidden bg-background" data-card-comment-form>
+                            {pendingAnchor && (
+                                <Box px="4" py="2" className="border-b bg-brand/10 text-xs text-muted-foreground">
+                                    “{pendingAnchor.exact}”
+                                </Box>
+                            )}
+                            <PlateEditor
+                                value={valueRef.current}
+                                currentUser={currentUser}
+                                mentionables={mentionables}
+                                linkables={cards}
+                                className="max-h-[240px] min-h-[140px] overflow-y-auto px-4 py-3"
+                                editorType={EEditorType.CardNewComment}
+                                focusOnReady
+                                form={{
+                                    project_uid: projectUID,
+                                    card_uid: card.uid,
+                                }}
+                                setValue={setValue}
+                                onEditorReady={handleEditorReady}
+                            />
+                            <Flex items="center" gap="2" justify="end" p="2" className="border-t">
+                                <Button variant="secondary" onClick={closePanelEditor} disabled={isValidating}>
+                                    {t("common.Cancel")}
+                                </Button>
+                                <SubmitButton type="button" onClick={saveComment} isValidating={isValidating}>
+                                    {t("common.Save")}
+                                </SubmitButton>
+                            </Flex>
                         </Box>
-                    </Flex>
-                </Drawer.Trigger>
+                    )}
+                </Box>
+            </Form.Root>
+        );
+    }
+
+    return (
+        <Form.Root className="w-full">
+            <Drawer.Root
+                modal={false}
+                handleOnly
+                repositionInputs={false}
+                open={isMobileDrawerOpen && isCommentPanelOpen && !isPanelLayout}
+                onOpenChange={changeOpenState}
+            >
+                <Flex
+                    items="center"
+                    gap="4"
+                    p="2"
+                    role="button"
+                    tabIndex={0}
+                    className="cursor-text rounded-lg border bg-background shadow-sm"
+                    onClick={openMobileDrawer}
+                    onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            openMobileDrawer();
+                        }
+                    }}
+                >
+                    <UserAvatar.Root userOrBot={currentUser} avatarSize="sm" />
+                    <Box w="full" cursor="text" py="1">
+                        {t("card.Add a comment as {firstname} {lastname}", { firstname: currentUser.firstname, lastname: currentUser.lastname })}
+                    </Box>
+                </Flex>
                 <Drawer.Content
                     withGrabber={false}
                     className="rounded-t-none border-none bg-transparent"
@@ -267,23 +504,29 @@ const BoardCommentForm = memo((): React.JSX.Element => {
                             <Box display="inline-block" h="2" rounded="full" className="w-[100px] bg-muted" />
                         </Drawer.Handle>
                         <Box position="relative" w="full" className="border-b">
+                            {pendingAnchor && (
+                                <Box px="6" py="2" className="border-b bg-brand/10 text-xs text-muted-foreground">
+                                    “{pendingAnchor.exact}”
+                                </Box>
+                            )}
                             <PlateEditor
                                 value={valueRef.current}
                                 currentUser={currentUser}
                                 mentionables={mentionables}
                                 linkables={cards}
                                 className="h-full max-h-[min(50vh,200px)] min-h-[min(50vh,200px)] overflow-y-auto px-6 py-3"
-                                editorType="card-new-comment"
+                                editorType={EEditorType.CardNewComment}
+                                focusOnReady
                                 form={{
                                     project_uid: projectUID,
                                     card_uid: card.uid,
                                 }}
                                 setValue={setValue}
-                                editorRef={editorRef}
+                                onEditorReady={handleEditorReady}
                             />
                         </Box>
                         <Flex items="center" gap="2" justify="start" p="1">
-                            <Button variant="secondary" onClick={() => getEditorStore().setCurrentEditor(null)} disabled={isValidating}>
+                            <Button variant="secondary" onClick={cancelMobileEditor} disabled={isValidating}>
                                 {t("common.Cancel")}
                             </Button>
                             <SubmitButton type="button" onClick={saveComment} isValidating={isValidating}>

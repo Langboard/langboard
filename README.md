@@ -1,4 +1,4 @@
-﻿# Langboard
+# Langboard
 
 Langboard is an **AI Agent Orchestration Platform** that helps organizations run AI workflows with operational control and human oversight.
 
@@ -18,7 +18,7 @@ Langboard's mission is to enable enterprises to harness AI efficiency without sa
 
 ## 🚀 Quick Start
 
-- Prerequisite: Install **Docker** and **Docker Compose** first.
+- Prerequisite: Install **Docker Engine 25.0+** and **Docker Compose 2.24.4+** first. Kafka uses native startup healthcheck intervals; Compose selection also uses native `!reset` overrides.
 
 - For Windows users
   - You can run one of `quickstart.ps1`, `quickstart-ollama-cpu.ps1`, and `quickstart-ollama-gpu.ps1` in `scripts` directory with powershell
@@ -57,35 +57,64 @@ Langboard's mission is to enable enterprises to harness AI efficiency without sa
 
 3. **AI-assisted work execution**
    - Project bots and internal bots can run tasks, schedules, and scoped automations.
-   - Editor chat/copilot flows are available for card and wiki writing workflows.
+   - Editor chat/copilot graph execution is available for card and wiki writing workflows.
 
 ---
 
-## 🤖 AI Orchestration with Langflow
+## 🤖 AI Orchestration with LangGraph
 
 - Supported bot platforms: `default`, `Langflow`, `n8n`.
-- Langflow running modes: `endpoint` and `flow_json`.
-- Flow execution endpoints: `/api/v1/run/{anypath}` and `/api/v1/webhook/{anypath}`.
-- Built-in packaged flows include `default`, `ollama`, and `lm_studio`.
+- The built-in `default` platform runs on LangGraph.
+- External Langflow remains supported through user-provided endpoint bots.
+- Graph execution endpoints: `/api/v1/graph/run/{bot_id}`, `/api/v1/graph/resume/{thread_id}`, and `/api/v1/graph/status/{thread_id}`.
+- Built-in graph execution supports human-in-the-loop interrupt/resume, bot triggers, schedules, freeze state, and scoped project/card context.
 
 ---
 
 ## 🧩 MCP Integration
 
-- Embedded **FastMCP** server is mounted at `/mcp` (streamable HTTP transport).
+- Embedded standalone **FastMCP 4** server is mounted at `/mcp/stream` and serves both legacy MCP and `2026-07-28` clients.
 - MCP tool groups support admin/global and user-scoped governance.
 - Requests must include `X-MCP-Tool-Group-UID` for tool-group validation.
-- Middleware enforces authentication, ownership checks, and MCP role permissions.
+- Native FastMCP middleware filters both tool discovery and execution; Langboard retains only ownership and role policy.
 - Built-in MCP tools cover project, card, bot, activity, and metadata operations.
 
 ---
 
+### Python SDK
+
+The [standalone Python SDK guide](https://github.com/yamonco/langboard-sdk/blob/main/packages/python/GUIDE.md) covers installation,
+authenticated REST App management, instance connections and resource selections,
+native MCP work commands, built-in workflow types, and revision-conflict recovery.
+The SDK preserves native server authority and supports caller-owned transports.
+See the [external app SDK contract and support boundaries](docs/external-app-sdk.md)
+and [isolated JavaScript panel SDK](https://github.com/yamonco/langboard-sdk/blob/main/packages/app-panel/README.md).
+
 ## 🔐 API Keys and Key Vault
+
 
 - API key lifecycle operations include create, update, activate/deactivate, expiration, and delete.
 - IP whitelist validation and API key usage logging are built in.
 - Key material is issued through `KeyVault` providers.
 - Supported providers: **OpenBao**, **HashiCorp Vault**, **AWS KMS**, **Azure Key Vault**.
+
+---
+
+## 🪝 Webhooks
+
+- Project and card events are delivered asynchronously through the existing Celery worker.
+- New webhook registrations return a signing secret once; only its KeyVault reference is stored.
+- Payloads include `schema_version`, `event_id`, `occurred_at`, `event`, and `data`.
+- Verify `X-Langboard-Webhook-Signature` as HMAC-SHA256 over
+  `<X-Langboard-Webhook-Timestamp>.<raw request body>`, then reject stale timestamps
+  and deduplicate `X-Langboard-Webhook-Id`.
+- Delivery uses bounded timeouts and retries. Consumers must therefore support
+  at-least-once delivery.
+- The live event schemas and signing headers are documented at `/schema/webhook`.
+- Opt-in execution events use a CloudEvents 1.0 structured body. Their `source` and
+  `subject` carry project and card identity; `data` contains execution metadata.
+  The CloudEvent `time` records the work transition. Verify freshness using
+  `X-Langboard-Webhook-Timestamp`, including when retrying an older event.
 
 ---
 
@@ -103,7 +132,7 @@ Langboard combines five operational layers:
 
 - **Workspace layer**: board-centric collaboration and AI-assisted editing UI.
 - **Application layer**: API and Socket services for orchestration and real-time events.
-- **Flow layer**: Langflow runtime service for flow execution and webhooks.
+- **Graph layer**: LangGraph runtime service for internal graph execution, checkpoints, and resumable human-in-the-loop events.
 - **Tool layer**: MCP gateway with role-aware tool access and tool-group boundaries.
 - **Data and security layer**: PostgreSQL (+ replica/PgBouncer), Redis, Kafka, and KeyVault providers.
 
@@ -111,7 +140,7 @@ Langboard combines five operational layers:
 
 ## 🚚 Deployment Options
 
-Langboard ships as a containerized stack with core services for `server`, `ui`, `api`, `socket`, `flows`, and `celeryworker`.
+Langboard ships as a containerized stack with core services for `server`, `ui`, `api`, `socket`, `graph`, and `celeryworker`.
 
 - Data and messaging services: PostgreSQL, PgBouncer, Redis, Kafka.
 - Optional services: OpenBao (`KEY_PROVIDER_TYPE=openbao-local`) and Ollama CPU/GPU profiles.
@@ -121,7 +150,7 @@ Langboard ships as a containerized stack with core services for `server`, `ui`, 
 ## 🆚 Differentiation
 
 - **vs raw AI libraries**: Langboard adds a collaborative workspace and governance controls, not just SDK primitives.
-- **vs standalone flow builders**: Langboard keeps Langflow compatibility while adding user roles, API key governance, and MCP policy boundaries.
+- **vs standalone graph builders**: Langboard keeps external Langflow compatibility while adding internal LangGraph execution, user roles, API key governance, and MCP policy boundaries.
 - **vs generic automation tools**: Langboard is built around board collaboration plus AI execution, not only background jobs.
 
 ---

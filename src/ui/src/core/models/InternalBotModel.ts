@@ -9,13 +9,20 @@ export enum EInternalBotType {
     ProjectChat = "project_chat",
     EditorChat = "editor_chat",
     EditorCopilot = "editor_copilot",
+    DocumentVision = "document_vision",
+    DocumentEmbedding = "document_embedding",
+    ImageGeneration = "image_generation",
 }
+
+export const isExecutableInternalBotType = (type: EInternalBotType) =>
+    [EInternalBotType.ProjectChat, EInternalBotType.EditorChat, EInternalBotType.EditorCopilot].includes(type);
 
 export interface Interface extends IBaseBotModel {
     bot_type: EInternalBotType;
     display_name: string;
-    url: string;
+    api_url: string;
     api_key: string;
+    api_key_configured?: bool;
     value: string;
     is_default: bool;
     avatar?: string;
@@ -42,6 +49,8 @@ class InternalBotModel extends BaseModel<Interface> {
         if (Utils.Type.isString(model.bot_type)) {
             model.bot_type = Utils.String.convertSafeEnum(EInternalBotType, model.bot_type);
         }
+
+        if (model.bot_type === EInternalBotType.ImageGeneration) model.api_key = "";
 
         if (Utils.Type.isString(model.platform)) {
             model.platform = Utils.String.convertSafeEnum(EBotPlatform, model.platform);
@@ -82,11 +91,11 @@ class InternalBotModel extends BaseModel<Interface> {
         this.update({ platform_running_type: value });
     }
 
-    public get url() {
-        return this.getValue("url");
+    public get api_url() {
+        return this.getValue("api_url");
     }
-    public set url(value) {
-        this.update({ url: value });
+    public set api_url(value) {
+        this.update({ api_url: value });
     }
 
     public get api_key() {

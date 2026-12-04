@@ -4,6 +4,14 @@ from . import factory
 
 class Repository(Factory):
     @property
+    def internal_bot_run(self):
+        return self._create_or_get_product(factory.InternalBotRunRepository)
+
+    @property
+    def ollama_model_pull(self):
+        return self._create_or_get_product(factory.OllamaModelPullRepository)
+
+    @property
     def user(self):
         return self._create_or_get_product(factory.UserRepository)
 
@@ -12,12 +20,32 @@ class Repository(Factory):
         return self._create_or_get_product(factory.ProjectRepository)
 
     @property
+    def workflow_stage(self):
+        return self._create_or_get_product(factory.WorkflowStageRepository)
+
+    @property
+    def global_label(self):
+        return self._create_or_get_product(factory.GlobalLabelRepository)
+
+    @property
+    def project_template(self):
+        return self._create_or_get_product(factory.ProjectTemplateRepository)
+
+    @property
     def role(self):
         return self._create_or_get_product(factory.RoleRepository)
 
     @property
     def project_column(self):
         return self._create_or_get_product(factory.ProjectColumnRepository)
+
+    @property
+    def project_email_notification(self):
+        return self._create_or_get_product(factory.ProjectEmailNotificationRepository)
+
+    @property
+    def project_activity_email_delivery(self):
+        return self._create_or_get_product(factory.ProjectActivityEmailDeliveryRepository)
 
     @property
     def card(self):
@@ -42,6 +70,10 @@ class Repository(Factory):
     @property
     def card_attachment(self):
         return self._create_or_get_product(factory.CardAttachmentRepository)
+
+    @property
+    def card_content_block(self):
+        return self._create_or_get_product(factory.CardContentBlockRepository)
 
     @property
     def card_comment(self):
@@ -92,6 +124,10 @@ class Repository(Factory):
         return self._create_or_get_product(factory.GlobalCardRelationshipTypeRepository)
 
     @property
+    def graph_approval_request(self):
+        return self._create_or_get_product(factory.GraphApprovalRequestRepository)
+
+    @property
     def activity(self):
         return self._create_or_get_product(factory.ActivityRepository)
 
@@ -106,6 +142,10 @@ class Repository(Factory):
     @property
     def user_notification(self):
         return self._create_or_get_product(factory.UserNotificationRepository)
+
+    @property
+    def notification_email_delivery(self):
+        return self._create_or_get_product(factory.NotificationEmailDeliveryRepository)
 
     @property
     def project_invitation(self):
@@ -128,12 +168,36 @@ class Repository(Factory):
         return self._create_or_get_product(factory.UserEmailRepository)
 
     @property
+    def user_card_read_state(self):
+        return self._create_or_get_product(factory.UserCardReadStateRepository)
+
+    @property
+    def card_verification(self):
+        return self._create_or_get_product(factory.CardVerificationRepository)
+
+    @property
     def project_assigned_user(self):
         return self._create_or_get_product(factory.ProjectAssignedUserRepository)
 
     @property
+    def project_user_relationship(self):
+        return self._create_or_get_product(factory.ProjectUserRelationshipRepository)
+
+    @property
     def user_group_assigned_email(self):
         return self._create_or_get_product(factory.UserGroupAssignedEmailRepository)
+
+    @property
+    def scim_group(self):
+        return self._create_or_get_product(factory.ScimGroupRepository)
+
+    @property
+    def organization(self):
+        return self._create_or_get_product(factory.OrganizationRepository)
+
+    @property
+    def scim_group_member(self):
+        return self._create_or_get_product(factory.ScimGroupMemberRepository)
 
     @property
     def user_identity_link(self):
@@ -192,6 +256,10 @@ class Repository(Factory):
         return self._create_or_get_product(factory.ApiKeyUsageRepository)
 
     @property
+    def api_comfort_tool(self):
+        return self._create_or_get_product(factory.ApiComfortToolRepository)
+
+    @property
     def user_sign_in_history(self):
         return self._create_or_get_product(factory.UserSignInHistoryRepository)
 
@@ -202,3 +270,7 @@ class Repository(Factory):
     @property
     def webhook_setting(self):
         return self._create_or_get_product(factory.WebhookSettingRepository)
+
+    @property
+    def notification_schedule_rule(self):
+        return self._create_or_get_product(factory.NotificationScheduleRuleRepository)

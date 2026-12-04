@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import Router from "@/Router";
 import Toast from "@/components/base/Toast";
 import { AuthProvider } from "@/core/providers/AuthProvider";
@@ -7,8 +7,9 @@ import "@/i18n";
 import { Outlet } from "react-router";
 import { PageHeaderProvider } from "@/core/providers/PageHeaderProvider";
 import { GlobalSocketHandlersSubscriber } from "@/core/providers/GlobalSocketHandlersSubscriber";
-
-const queryClient = new QueryClient();
+import ProjectQuickSwitcher from "@/pages/DashboardPage/components/ProjectQuickSwitcher";
+import { useAuth } from "@/core/providers/AuthProvider";
+import { queryClient } from "@/core/helpers/QueryClient";
 
 function App() {
     return (
@@ -19,6 +20,7 @@ function App() {
                         <SocketProvider>
                             <GlobalSocketHandlersSubscriber>
                                 <Outlet />
+                                <AuthenticatedProjectQuickSwitcher />
                                 <Toast.Area richColors />
                             </GlobalSocketHandlersSubscriber>
                         </SocketProvider>
@@ -27,6 +29,11 @@ function App() {
             </PageHeaderProvider>
         </QueryClientProvider>
     );
+}
+
+function AuthenticatedProjectQuickSwitcher(): React.JSX.Element | null {
+    const { currentUser } = useAuth();
+    return currentUser ? <ProjectQuickSwitcher /> : null;
 }
 
 export default App;

@@ -2,15 +2,15 @@ from contextlib import contextmanager
 from typing import Any, Generic, TypeVar, overload
 from sqlalchemy import func
 from ...helpers import InfraHelper
-from ..db import BaseSqlModel, DbSession, SoftDeleteModel, SqlBuilder
+from ..db import BaseDbModel, DbSession, SoftDeleteModel, SqlBuilder
 from ..types.ParamTypes import TBaseParam
 from .BaseRepository import BaseRepository
 
 
-_TModel = TypeVar("_TModel", bound=BaseSqlModel)
-_TParentModel = TypeVar("_TParentModel", bound=BaseSqlModel)
-_TModelParam = TypeVar("_TModelParam", bound=BaseSqlModel)
-_TParentModelParam = TypeVar("_TParentModelParam", bound=BaseSqlModel)
+_TModel = TypeVar("_TModel", bound=BaseDbModel)
+_TParentModel = TypeVar("_TParentModel", bound=BaseDbModel)
+_TModelParam = TypeVar("_TModelParam", bound=BaseDbModel)
+_TParentModelParam = TypeVar("_TParentModelParam", bound=BaseDbModel)
 
 
 class BaseOrderRepository(Generic[_TModel, _TParentModel], BaseRepository[_TModel]):
@@ -23,7 +23,7 @@ class BaseOrderRepository(Generic[_TModel, _TParentModel], BaseRepository[_TMode
     @contextmanager
     def with_lock_for_update(
         self,
-        models: BaseSqlModel | TBaseParam | list[BaseSqlModel | TBaseParam],
+        models: BaseDbModel | TBaseParam | list[BaseDbModel | TBaseParam],
         *,
         model_cls: type[_TModelParam] | None = None,
         parent_model_cls: type[_TParentModelParam] | None = None,
@@ -77,22 +77,29 @@ class BaseOrderRepository(Generic[_TModel, _TParentModel], BaseRepository[_TMode
         new_order: int,
         new_parent_model: _TParentModel | TBaseParam | None = None,
         *,
+        preserve_shifted_updated_at: bool = False,
         model_cls: type[_TModelParam] | None = None,
         parent_model_cls: type[_TParentModelParam] | None = None,
     ):
         model_id = InfraHelper.convert_id(model)
         old_parent_id = InfraHelper.convert_id(old_parent_model)
         new_parent_id = InfraHelper.convert_id(new_parent_model) if new_parent_model else None
+        moving = new_parent_id is not None and new_parent_id != old_parent_id
         model_class = self._get_model_cls(model_cls)
         parent_foreign_key_name = self._get_parent_foreign_key_name(parent_model_cls)
 
         with DbSession.use(readonly=False) as db:
             shared_update_query = SqlBuilder.update.table(model_class)
+            if preserve_shifted_updated_at:
+                # A neighbor shifting position was not edited by the user.
+                shared_update_query = shared_update_query.values(
+                    {model_class.column("updated_at"): model_class.column("updated_at")}
+                )
 
-            if new_parent_id:
+            if moving:
                 db.exec(
                     shared_update_query.values({model_class.column("order"): model_class.column("order") - 1}).where(
-                        (model_class.column("order") >= old_order)
+                        (model_class.column("order") > old_order)
                         & (model_class.column(parent_foreign_key_name) == old_parent_id)
                     )
                 )
@@ -108,11 +115,15 @@ class BaseOrderRepository(Generic[_TModel, _TParentModel], BaseRepository[_TMode
                 update_query = update_query.where(model_class.column(parent_foreign_key_name) == old_parent_id)
                 db.exec(update_query)
 
-            db.exec(
-                SqlBuilder.update.table(model_class)
-                .where(model_class.column("id") == model_id)
-                .values({model_class.column("order"): new_order})
-            )
+            values = {model_class.column("order"): new_order}
+            if moving:
+                values[model_class.column(parent_foreign_key_name)] = new_parent_id
+            target_update = SqlBuilder.update.table(model_class).where(model_class.column("id") == model_id)
+            if preserve_shifted_updated_at:
+                target_update = target_update.values(
+                    {model_class.column("updated_at"): model_class.column("updated_at")}
+                )
+            db.exec(target_update.values(values))
 
     def get_next_order(
         self,
