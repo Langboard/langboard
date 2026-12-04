@@ -48,6 +48,17 @@ def current_oidc_user(claims: dict[str, Any]) -> User:
                     )
             finally:
                 service.close()
+            if user is not None:
+                with DbSession.use(readonly=False) as db:
+                    user = db.exec(
+                        SqlBuilder.select.table(User)
+                        .where(
+                            User.id == user.id,
+                            User.activated_at.is_not(None),
+                            User.deleted_at.is_(None),
+                        )
+                        .limit(1)
+                    ).first()
     if user is None:
         raise PermissionError("Current OIDC account identity unavailable")
     return user
