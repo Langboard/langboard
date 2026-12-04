@@ -4,6 +4,8 @@ from typing import Any
 from ..core.db import DbSession, SqlBuilder
 from ..core.security import OidcClient
 from ..domain.models import IdentityProvider, User, UserIdentityLink
+from ..domain.services import DomainService
+from ..Env import Env
 
 
 def current_oidc_user(claims: dict[str, Any]) -> User:
@@ -25,6 +27,22 @@ def current_oidc_user(claims: dict[str, Any]) -> User:
             )
             .limit(1)
         ).first()
+    if user is None and Env.OIDC_AUTO_LINK_BY_EMAIL:
+        email = str(claims.get("email", "")).strip().lower()
+        if email:
+            service = DomainService()
+            try:
+                user, _ = service.user.get_by_email(email)
+                if user and user.activated_at and not user.deleted_at:
+                    service.identity_link.upsert_user_link(
+                        user=user,
+                        provider=IdentityProvider.Oidc,
+                        external_id=subject,
+                        issuer=issuer,
+                        email=email,
+                    )
+            finally:
+                service.close()
     if user is None:
         raise PermissionError("Current OIDC account identity unavailable")
     return user
