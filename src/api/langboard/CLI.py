@@ -30,7 +30,7 @@ def execute():
 def _run_app(options: RunCommandOptions):
     ssl_options = options.create_ssl_options() if options.ssl_keyfile else None
 
-    if Env.WORKER == "main":
+    if Env.WORKER == "main" and Env.get_from_env("SKIP_DB_UPGRADE", "false").lower() not in {"1", "true", "yes"}:
         DbUpgradeCommand().execute(DbUpgradeCommandOptions())
         bootstrap_workflow_stages()
         bootstrap_relationship_types()
