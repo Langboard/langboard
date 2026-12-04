@@ -141,6 +141,25 @@ def resolve_principal(access_token, service):
     user = service.identity_link.get_user_by_provider_external_id(
         IdentityProvider.Oidc, subject, issuer, consistent=True
     )
+    if not user and Env.OIDC_AUTO_LINK_BY_EMAIL:
+        email = str(claims.get("email", "")).strip().lower()
+        if email:
+            user, _ = service.user.get_by_email(email)
+            if user and user.activated_at and not user.deleted_at:
+                current_link = service.identity_link.get_by_user_provider(user, IdentityProvider.Oidc)
+                if current_link and (
+                    current_link.external_id != subject or current_link.issuer != issuer
+                ):
+                    service.identity_link.repo.user_identity_link.delete(current_link, purge=True)
+                    service.close()
+                    service = DomainService()
+                service.identity_link.upsert_user_link(
+                    user=user,
+                    provider=IdentityProvider.Oidc,
+                    external_id=subject,
+                    issuer=issuer,
+                    email=email,
+                )
     if not user or not user.activated_at or user.deleted_at:
         raise AuthorizationError("An active linked user is required")
     return {
