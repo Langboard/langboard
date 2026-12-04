@@ -19,6 +19,7 @@ services:
       OIDC_RESOURCE_AUDIENCE: langboard-api
       OIDC_ISSUER: https://keycloak.yamon.io/realms/yamon
       OIDC_DISCOVERY_URL: https://keycloak.yamon.io/realms/yamon/.well-known/openid-configuration
+      WORKER: api
     networks:
       - default
       - langboard_network
