@@ -45,11 +45,12 @@ embedded in the optional package metadata.
 Provider selection is instance deployment configuration, not a per-board preference
 or an MCP argument. Use the same provider and credentials for every API/worker that
 resolves the instance's SecretRefs. The bundled OpenBao service is selected only
-for `KEY_PROVIDER_TYPE=openbao-local` (also the default when omitted). An external
+for `KEY_PROVIDER_TYPE=openbao-local`. An external
 provider does not start the bundled vault; existing volumes are not deleted.
 
 | Provider | Configuration | Storage behavior |
 | --- | --- | --- |
+| Postgres | `postgres`, optional `KEY_PROVIDER_POSTGRES_ENCRYPTION_KEY(S)` | Default provider; encrypted key material stored in the primary database. First key encrypts new values; up to two retained keys support rotation. |
 | Bundled OpenBao | `openbao-local` | KV v2 secrets in the bundled vault; mounted `.vault-credentials` remains supported. |
 | External OpenBao | `openbao-external`, `KEY_PROVIDER_OPENBAO_URL`, `KEY_PROVIDER_OPENBAO_ROLE_ID`, `KEY_PROVIDER_OPENBAO_SECRET_ID` | KV v2 secrets in the selected server. |
 | HashiCorp Vault | `hashicorp`, `KEY_PROVIDER_HASHICORP_URL`, `KEY_PROVIDER_HASHICORP_ROLE_ID`, `KEY_PROVIDER_HASHICORP_SECRET_ID` | KV v2 secrets in the selected server. |
