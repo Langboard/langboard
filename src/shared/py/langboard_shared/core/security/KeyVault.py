@@ -16,7 +16,11 @@ class KeyVault(VaultProvider):
             return
 
         try:
-            if self.provider_type.startswith("openbao"):
+            if self.provider_type == "postgres":
+                from .vault.PostgresVaultProvider import PostgresVaultProvider
+
+                self.provider = PostgresVaultProvider()
+            elif self.provider_type.startswith("openbao"):
                 from .vault.OpenBaoVaultProvider import OpenBaoVaultProvider
 
                 self.provider = OpenBaoVaultProvider()
