@@ -22,6 +22,7 @@ RUN --mount=type=cache,id=langboard-python-packages,target=/root/.cache/uv \
       *) exit 2 ;; \
     esac
 RUN /app/.venv/bin/python -m compileall -q src/api/langboard src/shared/py/langboard_shared
+RUN install -d -o 1000 -g 1000 -m 0700 /app/.fastmcp
 ENV UV_NO_SYNC=1
 USER 1000:1000
 CMD ["uv", "run", "--no-sync", "langboard", "run", "--workers", "1"]

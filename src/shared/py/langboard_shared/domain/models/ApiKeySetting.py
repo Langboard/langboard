@@ -10,6 +10,7 @@ class ApiKeyProvider(Enum):
     Hashicorp = "hashicorp"
     Aws = "aws"
     Azure = "azure"
+    Postgres = "postgres"
 
 
 class ApiKeySetting(BaseDbModel, table=True):

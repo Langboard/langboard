@@ -1,6 +1,7 @@
 from secrets import token_urlsafe
 
-from sqlalchemy import delete, insert, select
+from sqlalchemy import column, delete, select, table
+from sqlalchemy.dialects.postgresql import insert
 
 from ....Env import Env
 from ...db.DbEngine import DbEngine
@@ -16,7 +17,7 @@ class PostgresVaultProvider(VaultProvider):
     encrypted-token boundary used elsewhere in Langboard.
     """
 
-    table_name = "langboard_vault_secret"
+    _table = table("langboard_vault_secret", column("key_id"), column("encrypted_material"))
 
     def name(self) -> str:
         return "postgres"
@@ -29,11 +30,13 @@ class PostgresVaultProvider(VaultProvider):
     def store_secret(self, key_id: str, key_material: str) -> str:
         if not key_id or not key_material:
             raise ValueError("PostgreSQL vault identifiers and material must be nonempty")
-        encrypted = Encryptor.encrypt(key_material, Env.JWT_SECRET_KEY)
+        encrypted = Encryptor.encrypt(key_material, self._encryption_key())
         engine = DbEngine.get_main_engine()
         with engine.begin() as connection:
             connection.execute(
-                insert(self._table()).values(key_id=key_id, encrypted_material=encrypted)
+                insert(self._table)
+                .values(key_id=key_id, encrypted_material=encrypted)
+                .on_conflict_do_update(index_elements=[self._table.c.key_id], set_={"encrypted_material": encrypted})
             )
         return key_id
 
@@ -41,11 +44,11 @@ class PostgresVaultProvider(VaultProvider):
         engine = DbEngine.get_main_engine()
         with engine.connect() as connection:
             encrypted = connection.execute(
-                select(self._table().c.encrypted_material).where(self._table().c.key_id == key_id)
+                select(self._table.c.encrypted_material).where(self._table.c.key_id == key_id)
             ).scalar_one_or_none()
         if not encrypted:
             raise KeyError(f"API key '{key_id}' not found in PostgreSQL vault")
-        material = Encryptor.decrypt(encrypted, Env.JWT_SECRET_KEY)
+        material = Encryptor.decrypt(encrypted, self._encryption_key())
         if not material:
             raise RuntimeError(f"API key '{key_id}' could not be decrypted")
         return material
@@ -53,19 +56,20 @@ class PostgresVaultProvider(VaultProvider):
     def delete_key(self, key_id: str):
         engine = DbEngine.get_main_engine()
         with engine.begin() as connection:
-            connection.execute(delete(self._table()).where(self._table().c.key_id == key_id))
+            connection.execute(delete(self._table).where(self._table.c.key_id == key_id))
 
     def health_check(self) -> bool:
         try:
             engine = DbEngine.get_main_engine()
             with engine.connect() as connection:
-                connection.execute(select(1))
+                connection.execute(select(self._table.c.key_id).limit(0))
             return True
         except Exception:
             return False
 
-    @classmethod
-    def _table(cls):
-        from sqlalchemy import MetaData, Table
-
-        return Table(cls.table_name, MetaData(), autoload_with=DbEngine.get_main_engine())
+    @staticmethod
+    def _encryption_key() -> str:
+        key = Env.JWT_SECRET_KEY
+        if not key or key == f"{Env.PROJECT_NAME}_secret_key":
+            raise ValueError("PostgreSQL vault requires a configured JWT_SECRET_KEY")
+        return key
