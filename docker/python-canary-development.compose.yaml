@@ -90,6 +90,9 @@ services:
       dockerfile: docker/graph-canary-development.Dockerfile
       target: development
   socket:
+    env_file:
+      - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
+      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     image: langboard-socket-development:canary
     build:
       context: ./src
