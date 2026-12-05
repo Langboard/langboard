@@ -9,6 +9,7 @@ services:
       - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       PUBLIC_UI_URL: https://langboard.yamon.io
+      SENTRY_DSN: ""
       UV_CACHE_DIR: /tmp/langboard-uv-cache
       OIDC_AUTO_LINK_BY_EMAIL: "true"
       INSTANCE_DEFAULT_LANGUAGE: ko-KR
@@ -48,6 +49,7 @@ services:
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
       - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
+      SENTRY_DSN: ""
       UV_CACHE_DIR: /tmp/langboard-uv-cache
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
@@ -69,6 +71,7 @@ services:
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
       - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
+      SENTRY_DSN: ""
       UV_CACHE_DIR: /tmp/langboard-uv-cache
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
