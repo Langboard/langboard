@@ -46,4 +46,11 @@ def resolve_oidc_mcp_identity(token: str) -> tuple[User, dict[str, Any]]:
     claims = OidcClient.validate_access_token(token)
     if claims.get("typ", "Bearer") != "Bearer":
         raise PermissionError("OIDC access token required")
+    if not claims.get("email"):
+        try:
+            userinfo = OidcClient.fetch_userinfo(token)
+        except Exception:
+            userinfo = {}
+        if isinstance(userinfo, dict):
+            claims = {**claims, **userinfo}
     return current_oidc_user(claims), claims
