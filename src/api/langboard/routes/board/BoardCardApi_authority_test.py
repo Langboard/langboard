@@ -100,6 +100,28 @@ def _request(method, path, actor):
     return next(message["status"] for message in messages if message["type"] == "http.response.start"), reached
 
 
+def test_card_location_uses_only_authorized_card_identity():
+    import json
+    from types import SimpleNamespace
+
+    from starlette.requests import Request
+
+    project = SimpleNamespace(get_uid=lambda: "project-a")
+    card = SimpleNamespace(get_uid=lambda: "card-a")
+    actor = object()
+
+    def resolve(project_uid, card_uid, user, channel):
+        assert (project_uid, card_uid, user) == ("project-a", "card-a", actor)
+        return project, card, None
+
+    service = SimpleNamespace(card=SimpleNamespace(resolve_readable_card=resolve))
+    request = Request({"type": "http", "query_string": b"location_only=true"})
+    response = BoardCardApi.get_card_details("project-a", "card-a", request, actor, service, location_only=True)
+
+    assert json.loads(response.body) == {"canonical_project_uid": "project-a", "card_uid": "card-a"}
+    assert response.headers["Cache-Control"] == "no-store"
+
+
 @pytest.mark.parametrize(
     "selection", [None, "checklists", "description", "execution_receipts", "attachments,linked_wikis"]
 )

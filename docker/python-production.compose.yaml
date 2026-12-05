@@ -9,6 +9,7 @@ services:
       - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       PUBLIC_UI_URL: https://langboard.yamon.io
+      AUTH_PROVIDER: hybrid
       SENTRY_DSN: ""
       UV_CACHE_DIR: /tmp/langboard-uv-cache
       OIDC_AUTO_LINK_BY_EMAIL: "true"

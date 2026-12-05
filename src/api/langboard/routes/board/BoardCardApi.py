@@ -169,12 +169,18 @@ def get_card_details(
     request: Request,
     user_or_bot: User | Bot = Auth.scope("all"),
     service: DomainService = DomainService.scope(),
+    location_only: bool = False,
 ) -> JsonResponse:
     channel = request.scope.get("collaboration_channel", CollaborationChannel.Api)
     resolved = service.card.resolve_readable_card(project_uid, card_uid, user_or_bot, channel)
     if resolved is None:
         raise ApiException.NotFound_404(ApiErrorCode.NF2003)
     project, card, context = resolved
+    if location_only:
+        return JsonResponse(
+            content={"canonical_project_uid": project.get_uid(), "card_uid": card.get_uid()},
+            headers={"Cache-Control": "no-store"},
+        )
     # A bounded additive selector; no selector retains the complete legacy response.
     allowed = {
         "description",
