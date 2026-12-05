@@ -9,10 +9,6 @@ services:
       - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       PUBLIC_UI_URL: https://langboard.yamon.io
-      AUTH_PROVIDER: hybrid
-      OIDC_CLIENT_ID: langboard
-      OIDC_ISSUER: https://keycloak.yamon.io/realms/yamon
-      OIDC_DISCOVERY_URL: https://keycloak.yamon.io/realms/yamon/.well-known/openid-configuration
       SENTRY_DSN: ""
       UV_CACHE_DIR: /tmp/langboard-uv-cache
       OIDC_AUTO_LINK_BY_EMAIL: "true"
@@ -25,8 +21,6 @@ services:
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
       OIDC_BEARER_ENABLED: "true"
       OIDC_RESOURCE_AUDIENCE: langboard-api
-      OIDC_ISSUER: https://keycloak.yamon.io/realms/yamon
-      OIDC_DISCOVERY_URL: https://keycloak.yamon.io/realms/yamon/.well-known/openid-configuration
       WORKER: api
     networks:
       - default
