@@ -27,6 +27,7 @@ services:
       OIDC_BEARER_ENABLED: "true"
       OIDC_RESOURCE_AUDIENCE: langboard-api
       WORKER: api
+    command: ["sh", "-ec", "uv run --no-sync langboard db:up && exec uv run --no-sync langboard run --workers 1"]
     networks:
       - default
       - langboard_network

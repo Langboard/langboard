@@ -13,8 +13,9 @@ class PostgresVaultProvider(VaultProvider):
     """Durable PostgreSQL-backed key provider.
 
     The database stores only ciphertext. The existing deployment secret
-    ``JWT_SECRET_KEY`` supplies the encryption key, matching the native
-    encrypted-token boundary used elsewhere in Langboard.
+    ``KEY_PROVIDER_POSTGRES_ENCRYPTION_KEY`` supplies the encryption key.
+    The JWT secret remains a backwards-compatible fallback for existing
+    installations that have not provisioned the dedicated key yet.
     """
 
     _table = table("langboard_vault_secret", column("key_id"), column("encrypted_material"))
@@ -69,7 +70,7 @@ class PostgresVaultProvider(VaultProvider):
 
     @staticmethod
     def _encryption_key() -> str:
-        key = Env.JWT_SECRET_KEY
+        key = Env.KEY_PROVIDER_POSTGRES_ENCRYPTION_KEY or Env.JWT_SECRET_KEY
         if not key or key == f"{Env.PROJECT_NAME}_secret_key":
-            raise ValueError("PostgreSQL vault requires a configured JWT_SECRET_KEY")
+            raise ValueError("PostgreSQL vault requires KEY_PROVIDER_POSTGRES_ENCRYPTION_KEY")
         return key
