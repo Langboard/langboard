@@ -18,6 +18,8 @@ services:
       API_HOST: "0.0.0.0"
       KEY_PROVIDER_TYPE: postgres
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
+      MAIN_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@langboard_db_bouncer.langboard_network.yamon.io:6432/master
+      READONLY_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@langboard_db_bouncer.langboard_network.yamon.io:6432/readonly
       CACHE_KEY_PREFIX: "langboard_production_cache:"
       BROKER_KEY_PREFIX: "langboard_production_broker:"
       SOCKET_INTERNAL_URL: http://socket:5690
@@ -46,6 +48,8 @@ services:
       SENTRY_DSN: ""
       UV_CACHE_DIR: /tmp/langboard-uv-cache
       FASTMCP_HOME: /app/.fastmcp
+      MAIN_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@langboard_db_bouncer.langboard_network.yamon.io:6432/master
+      READONLY_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@langboard_db_bouncer.langboard_network.yamon.io:6432/readonly
       CACHE_KEY_PREFIX: "langboard_production_cache:"
       BROKER_KEY_PREFIX: "langboard_production_broker:"
       KEY_PROVIDER_TYPE: postgres
@@ -71,6 +75,8 @@ services:
     environment:
       SENTRY_DSN: ""
       UV_CACHE_DIR: /tmp/langboard-uv-cache
+      MAIN_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@langboard_db_bouncer.langboard_network.yamon.io:6432/master
+      READONLY_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@langboard_db_bouncer.langboard_network.yamon.io:6432/readonly
       CACHE_KEY_PREFIX: "langboard_production_cache:"
       BROKER_KEY_PREFIX: "langboard_production_broker:"
       KEY_PROVIDER_TYPE: postgres
