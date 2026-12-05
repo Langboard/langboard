@@ -5,13 +5,11 @@
 services:
   api:
     env_file:
-      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
+      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       PUBLIC_UI_URL: https://langboard.yamon.io
       OIDC_AUTO_LINK_BY_EMAIL: "true"
-      MAIN_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard_db_bouncer.langboard_network.yamon.io:6432/master
-      READONLY_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard_db_bouncer.langboard_network.yamon.io:6432/readonly
       INSTANCE_DEFAULT_LANGUAGE: ko-KR
       API_HOST: "0.0.0.0"
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
@@ -46,12 +44,10 @@ services:
       traefik.http.services.langboard-canary-api.loadbalancer.server.port: "5381"
   worker:
     env_file:
-      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
+      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
-      MAIN_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard_db_bouncer.langboard_network.yamon.io:6432/master
-      READONLY_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard_db_bouncer.langboard_network.yamon.io:6432/readonly
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
     networks:
@@ -68,12 +64,10 @@ services:
         INSTALL_DOCUMENT_PROCESSING: "1"
   graph:
     env_file:
-      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
+      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
-      MAIN_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard_db_bouncer.langboard_network.yamon.io:6432/master
-      READONLY_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@langboard_db_bouncer.langboard_network.yamon.io:6432/readonly
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
     networks:
