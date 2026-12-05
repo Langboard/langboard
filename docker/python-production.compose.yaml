@@ -6,7 +6,6 @@ services:
   api:
     env_file:
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
-      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       PUBLIC_UI_URL: https://langboard.yamon.io
       SENTRY_DSN: ""
@@ -38,7 +37,6 @@ services:
   worker:
     env_file:
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
-      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       SENTRY_DSN: ""
       UV_CACHE_DIR: /tmp/langboard-uv-cache
@@ -62,7 +60,6 @@ services:
   graph:
     env_file:
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
-      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       SENTRY_DSN: ""
       UV_CACHE_DIR: /tmp/langboard-uv-cache
@@ -83,7 +80,6 @@ services:
   socket:
     env_file:
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
-      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     image: langboard-socket:production
     build:
       context: ./src
