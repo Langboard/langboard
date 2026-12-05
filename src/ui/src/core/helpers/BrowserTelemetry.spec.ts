@@ -11,7 +11,7 @@ test("official SDK sends a scrubbed error envelope with deployment identity", as
     await page.getByRole("button").click();
     await expect.poll(() => envelopes.length).toBe(1);
     const envelope = envelopes[0];
-    expect(envelope).toContain('"environment":"canary"');
+    expect(envelope).toContain('"environment":"production"');
     expect(envelope).toContain('"release":"test-exact-revision"');
     expect(envelope).toContain('"type":"Error"');
     expect(envelope).not.toContain("secret-test-value");

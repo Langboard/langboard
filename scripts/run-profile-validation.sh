@@ -100,7 +100,7 @@ case "$profile" in
       src/api/tests/apps/test_card_management_mcp.py \
       src/api/tests/apps/test_card_app_resources_mcp.py \
       src/api/tests/mcp_integration/test_work_plan_private_card.py \
-      src/api/tests/migrations/test_phoenix_canary_union_postgres.py \
+      src/api/tests/migrations/test_phoenix_production_union_postgres.py \
       src/api/tests/card_visibility/test_socket_dispatch_http.py \
       src/api/tests/card_visibility/test_socket_subscription_batch.py \
       src/api/tests/card_visibility/test_metadata_projection.py \

@@ -106,7 +106,7 @@ The browser uses the official `@sentry/browser` SDK, pinned at 11.6.0. Set these
 **build-time** values in the deployment's private configuration:
 
 - `PUBLIC_SENTRY_DSN`: public project ingest DSN, never an API/admin/release token.
-- `PUBLIC_SENTRY_ENVIRONMENT`: deployment environment (for example `canary`).
+- `PUBLIC_SENTRY_ENVIRONMENT`: deployment environment (for example `production`).
 - `PUBLIC_SENTRY_RELEASE`: the exact source revision shipped in this UI build.
 
 An empty DSN leaves telemetry disabled and does not import the SDK chunk. SDK initialization

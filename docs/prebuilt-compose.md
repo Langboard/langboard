@@ -68,7 +68,7 @@ Vite URLs. Promote the same immutable production UI image by setting optional
 Compose inputs `LANGBOARD_UI_API_URL`, `LANGBOARD_UI_PUBLIC_UI_URL` and
 `LANGBOARD_UI_SOCKET_URL` to the target environment's public API, UI and realtime
 URLs. Each omitted or empty input retains that endpoint's compiled default;
-set all three explicitly when isolating staging/canary from production.
+set all three explicitly when isolating staging/production from production.
 
 The native nginx-unprivileged entrypoint runs `40-ui-runtime-config.sh` as UID
 101 before nginx starts. It atomically writes only those three public values to

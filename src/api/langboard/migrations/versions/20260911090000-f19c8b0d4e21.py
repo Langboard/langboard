@@ -1,4 +1,4 @@
-"""merge canary feature heads
+"""merge production feature heads
 
 Revision ID: f19c8b0d4e21
 Revises: 3a6f8c1d2e4b, 54e9c7a1d230, 4e8b1c7d2a90, c3f9a2e7d410,

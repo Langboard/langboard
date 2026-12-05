@@ -1,7 +1,7 @@
 **/.venv
 .ruff_cache
 **/__pycache__
-.canary-ui-*
+.production-ui-*
 **/dist.rollback-*
 .git
 .verification

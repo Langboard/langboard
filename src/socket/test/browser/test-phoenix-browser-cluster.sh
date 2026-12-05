@@ -72,8 +72,8 @@ probe_kind="${PHOENIX_BROWSER_PROBE:-board-chat}"
 editor_ai_scenario="${PHOENIX_EDITOR_AI_SCENARIO:-approve}"
 failover_stage="${PHOENIX_BROWSER_FAILOVER_STAGE:-connected}"
 reconnect_rounds="${PHOENIX_BROWSER_RECONNECT_ROUNDS:-6}"
-if [ "$failover_stage" = canary ] && [ "$probe_kind" != board-chat ]; then
-    echo "PHOENIX_BROWSER_FAILOVER_STAGE=canary requires PHOENIX_BROWSER_PROBE=board-chat." >&2
+if [ "$failover_stage" = production ] && [ "$probe_kind" != board-chat ]; then
+    echo "PHOENIX_BROWSER_FAILOVER_STAGE=production requires PHOENIX_BROWSER_PROBE=board-chat." >&2
     exit 1
 fi
 if [ "$failover_stage" = worker ] && [ "$probe_kind" != editor-ai ]; then
@@ -85,8 +85,8 @@ if [ "$failover_stage" = socket-reconnect ] && [ "$probe_kind" != editor-ai ]; t
     exit 1
 fi
 case "$failover_stage" in
-    connected|canary|card-context|cancel|mobile-comments|concurrent-ui|socket-reconnect|repeated|resume|worker|accepted-api-outage) ;;
-    *) echo "PHOENIX_BROWSER_FAILOVER_STAGE must be connected, canary, card-context, cancel, mobile-comments, concurrent-ui, socket-reconnect, repeated, resume, worker, or accepted-api-outage." >&2; exit 1 ;;
+    connected|production|card-context|cancel|mobile-comments|concurrent-ui|socket-reconnect|repeated|resume|worker|accepted-api-outage) ;;
+    *) echo "PHOENIX_BROWSER_FAILOVER_STAGE must be connected, production, card-context, cancel, mobile-comments, concurrent-ui, socket-reconnect, repeated, resume, worker, or accepted-api-outage." >&2; exit 1 ;;
 esac
 case "$reconnect_rounds" in
     ''|*[!0-9]*) echo "PHOENIX_BROWSER_RECONNECT_ROUNDS must be an integer from 1 to 20." >&2; exit 1 ;;
@@ -635,7 +635,7 @@ if [ "$probe_kind" = socket-ui ] || [ "$probe_kind" = ollama ] || [ "$probe_kind
     exit 0
 fi
 
-if [ "$probe_kind" = board-chat ] && [ "$failover_stage" = canary ]; then
+if [ "$probe_kind" = board-chat ] && [ "$failover_stage" = production ]; then
     wait "$probe_pid" || status=$?
     probe_pid=""
     if [ "$status" -ne 0 ]; then
@@ -643,7 +643,7 @@ if [ "$probe_kind" = board-chat ] && [ "$failover_stage" = canary ]; then
         exit "$status"
     fi
 
-    echo "Phoenix Board chat canary browser probe passed."
+    echo "Phoenix Board chat production browser probe passed."
     exit 0
 fi
 

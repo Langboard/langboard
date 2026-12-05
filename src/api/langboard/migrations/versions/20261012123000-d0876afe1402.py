@@ -1,4 +1,4 @@
-"""Join applied canary history with upstream Phoenix notification migrations.
+"""Join applied production history with upstream Phoenix notification migrations.
 
 No schema is recreated and no applied revision is stamped or replaced.
 """

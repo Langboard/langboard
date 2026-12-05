@@ -62,7 +62,7 @@ def test_phoenix_is_the_only_socket_service() -> None:
     nginx = (ROOT / "docker" / "server" / "socket.conf.template").read_text(encoding="utf-8")
     assert "socket_server" not in (ROOT / "docker" / "server" / "conf.template").read_text(encoding="utf-8")
     assert nginx.count("proxy_pass http://socket_server;") == 2
-    assert "SOCKET_JSON_CANARY" not in nginx
+    assert "SOCKET_JSON_PRODUCTION" not in nginx
 
 
 def test_production_preflight_does_not_require_otel_before_release(tmp_path: Path) -> None:

@@ -110,7 +110,7 @@ def test_fresh_install_creates_final_schema_without_transient_objects() -> None:
 
 @pytest.mark.skipif(not DATABASE_URL, reason="dedicated PostgreSQL proof URL not set")
 def test_legacy_execution_squash_reconciliation_preserves_rows_and_matches_fresh_names() -> None:
-    """A deployed legacy canary can adopt the squashed history without losing work."""
+    """A deployed legacy production can adopt the squashed history without losing work."""
     import psycopg
 
     spec = importlib.util.spec_from_file_location("execution_reconcile_migration", MIGRATION)
@@ -140,7 +140,7 @@ def test_legacy_execution_squash_reconciliation_preserves_rows_and_matches_fresh
             connection.execute(text("INSERT INTO execution_outbox "
                                     "(project_id, card_id, execution_generation, state) "
                                     "VALUES (7, 101, 4, 'delivered')"))
-        # The script owns its transaction, just as psql does during the canary rollout.
+        # The script owns its transaction, just as psql does during the production rollout.
         dsn = DATABASE_URL.replace("postgresql+psycopg://", "postgresql://", 1)
         with psycopg.connect(dsn, autocommit=True, options=f"-csearch_path={schema}") as connection:
             connection.execute(RECONCILIATION.read_text())

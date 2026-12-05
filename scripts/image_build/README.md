@@ -23,7 +23,7 @@ python3 scripts/image_build/request_validation.py --read
 
 The product action uses `/v1/builds/project-images`; the validation endpoint
 remains `/v1/builds/project-validations`. `SOURCE_CHANNEL` is `default` or
-`canary`; the current workflow explicitly selects `canary`. The broker verifies
+`production`; the current workflow explicitly selects `production`. The broker verifies
 the current actor, repository, workflow, run, branch and approved source. The
 client verifies the returned executor commit against `IMAGE_BUILD_COMMIT` and
 prints only the credential-free receipt. Executor approval and immutable tag

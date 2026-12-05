@@ -1,4 +1,4 @@
-"""merge canary completion checklist and content-block heads
+"""merge production completion checklist and content-block heads
 
 Revision ID: d7e8a1c29f04
 Revises: f2b8d0e41c76, a91c4d2e7f10

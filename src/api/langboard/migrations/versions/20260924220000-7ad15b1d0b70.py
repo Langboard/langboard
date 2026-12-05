@@ -18,7 +18,7 @@ This single migration creates only the final state:
 - ``execution_receipt`` and ``execution_checklist_projection``
 
 Databases that already applied the interim branch chain (for example a
-canary built from review branches) must be rebuilt or reconciled with a
+production built from review branches) must be rebuilt or reconciled with a
 branch-only script before adopting this history; the public migration
 history keeps the final shape only.
 """

@@ -1,4 +1,4 @@
-"""merge smart project activity into canary
+"""merge smart project activity into production
 
 Revision ID: 404967cb79df
 Revises: 8a9f1a5a9599, 57c4d82e1a63

@@ -1,6 +1,6 @@
-"""merge canary integration migration heads
+"""merge production integration migration heads
 
-Revision ID: canary_integration_20260917
+Revision ID: production_integration_20260917
 Revises: a3d9f6c27b41, b82e65d4f013, 6d4f2e8a9c10
 Create Date: 2026-09-17 02:00:00.000000
 
@@ -9,7 +9,7 @@ Create Date: 2026-09-17 02:00:00.000000
 from collections.abc import Sequence
 
 
-revision: str = "canary_integration_20260917"
+revision: str = "production_integration_20260917"
 down_revision: tuple[str, ...] = (
     "a3d9f6c27b41",
     "b82e65d4f013",
@@ -20,8 +20,8 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    """Converge independently reviewed canary migrations onto one head."""
+    """Converge independently reviewed production migrations onto one head."""
 
 
 def downgrade() -> None:
-    """Return to the independent canary branch heads."""
+    """Return to the independent production branch heads."""

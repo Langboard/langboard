@@ -36,7 +36,7 @@ def test_external_import_migration_is_replay_safe() -> None:
         assert not sa.inspect(connection).has_table("external_import_record")
 
 
-def test_checkpoint_migration_repairs_an_older_canary_table() -> None:
+def test_checkpoint_migration_repairs_an_older_production_table() -> None:
     migration = load_migration(CHECKPOINT_MIGRATION, "external_import_checkpoint_migration")
     engine = sa.create_engine("sqlite://")
     with engine.begin() as connection:

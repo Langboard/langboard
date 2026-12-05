@@ -1,4 +1,4 @@
-"""Reject legacy MCP surface drift before a canary transition or rollback."""
+"""Reject legacy MCP surface drift before a production transition or rollback."""
 
 import argparse
 import hashlib

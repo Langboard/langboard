@@ -3,7 +3,7 @@ import { initializeBrowserTelemetry, reportBrowserError } from "./BrowserTelemet
 const disabled = new URLSearchParams(location.search).has("disabled");
 await initializeBrowserTelemetry({
     dsn: disabled ? "" : "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@errors.example.test/3",
-    environment: "canary",
+    environment: "production",
     release: "test-exact-revision",
 });
 if (!disabled) {

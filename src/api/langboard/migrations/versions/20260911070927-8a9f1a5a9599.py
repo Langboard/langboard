@@ -1,4 +1,4 @@
-"""merge external import checkpoint repair into canary
+"""merge external import checkpoint repair into production
 
 Revision ID: 8a9f1a5a9599
 Revises: 3529fe5238b9, 7c9e1ad4f620

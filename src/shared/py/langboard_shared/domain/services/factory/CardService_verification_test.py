@@ -39,7 +39,7 @@ def setup_service(monkeypatch, *, seq=9, latest=None, checked=True, archived=Fal
 
 
 def request(**changes):
-    proof = {"reference": "run:1", "source_revision": "commit", "environment": "canary"}
+    proof = {"reference": "run:1", "source_revision": "commit", "environment": "production"}
     return VerificationSubmission.model_validate(
         {
             "expected_change_seq": 9,
@@ -94,7 +94,7 @@ def test_stale_card_or_record_fence_does_not_write(monkeypatch, changes):
             {
                 "required_checkitem_uids": [],
                 "evidence": [
-                    {"reference": "run:1", "source_revision": "a", "environment": "canary", "checkitem_uid": "foreign"}
+                    {"reference": "run:1", "source_revision": "a", "environment": "production", "checkitem_uid": "foreign"}
                 ],
             },
             {},

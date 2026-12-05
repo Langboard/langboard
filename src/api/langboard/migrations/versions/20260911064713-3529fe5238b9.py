@@ -1,4 +1,4 @@
-"""merge comment anchor canary head
+"""merge comment anchor production head
 
 Revision ID: 3529fe5238b9
 Revises: f19c8b0d4e21, c7b0d5a6e491

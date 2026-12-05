@@ -101,7 +101,7 @@ distinctive development, marketing or documentation icons still needs its own
 privacy and quality acceptance. This initial structural context does not
 establish that broader requirement.
 
-Authenticated canary migration, real provider generation, cross-user runtime
+Authenticated production migration, real provider generation, cross-user runtime
 updates, durable restore after deployment and artistic readability remain
 separate acceptance gates. Controlled component previews or source tests do not
 prove them.

@@ -170,7 +170,7 @@ class BrokerClientTest(unittest.TestCase):
         job = yaml.safe_load(workflow.read_text())["jobs"]["product"]
         dispatch, = job["steps"]
         self.assertEqual(dispatch["uses"], "yamonco/yamon-gitops/.github/actions/request-project-image@bf722882c760f708305dc9b671fb3664482f41d6")
-        self.assertEqual(dispatch["with"]["source_channel"], "canary")
+        self.assertEqual(dispatch["with"]["source_channel"], "production")
         self.assertEqual(dispatch["with"]["profile"], "${{ inputs.profile || vars.IMAGE_BUILD_PROFILE || 'api' }}")
         self.assertEqual(dispatch["with"]["broker-url"], "${{ vars.IMAGE_BUILD_BROKER_URL }}")
         self.assertEqual(job["permissions"], {"contents": "read", "id-token": "write"})

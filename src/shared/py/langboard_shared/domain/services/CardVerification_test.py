@@ -7,14 +7,14 @@ from .CardWorkState import project_work_state
 def submission(**changes):
     return VerificationSubmission.model_validate({
         "expected_change_seq": 9, "decision": "verified",
-        "evidence": [{"reference": "https://example.invalid/run/1", "source_revision": "commit-one", "environment": "canary"}],
+        "evidence": [{"reference": "https://example.invalid/run/1", "source_revision": "commit-one", "environment": "production"}],
         **changes,
     })
 
 
 @pytest.mark.parametrize("field", ["reference", "source_revision", "environment"])
 def test_evidence_requires_reference_revision_and_environment(field):
-    proof = {"reference": "run:1", "source_revision": "commit", "environment": "canary"}
+    proof = {"reference": "run:1", "source_revision": "commit", "environment": "production"}
     proof[field] = " "
     with pytest.raises(ValidationError):
         submission(evidence=[proof])
@@ -24,7 +24,7 @@ def test_verified_requires_explicit_card_and_required_item_evidence():
     with pytest.raises(ValidationError):
         submission(required_checkitem_uids=["item"])
     with pytest.raises(ValidationError):
-        submission(evidence=[{"reference": "run:1", "source_revision": "a", "environment": "canary", "checkitem_uid": "item"}])
+        submission(evidence=[{"reference": "run:1", "source_revision": "a", "environment": "production", "checkitem_uid": "item"}])
     proof = submission().evidence[0].model_dump()
     assert submission(required_checkitem_uids=["item"], evidence=[proof, {**proof, "checkitem_uid": "item"}])
 

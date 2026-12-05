@@ -21,7 +21,7 @@
 !src/shared/py/langboard_shared/core/logger/LogFileHandler_test.py
 .ruff_cache
 **/__pycache__
-.canary-ui-*
+.production-ui-*
 **/dist.rollback-*
 .git
 .verification

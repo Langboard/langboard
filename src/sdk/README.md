@@ -93,4 +93,4 @@ project-declared wheel. The script exercises real registration, onboarding,
 consent, card creation/replay, update, disable and broadcasts without runtime
 patches or injected app state. It removes temporary credentials/server/broadcasts;
 the caller owns disposable DB cleanup. Local acceptance does not prove public
-canary rendering or actual provider actions.
+production rendering or actual provider actions.

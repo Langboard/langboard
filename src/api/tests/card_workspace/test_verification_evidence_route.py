@@ -20,7 +20,7 @@ def form():
         {
             "expected_change_seq": 9,
             "decision": "partial",
-            "evidence": [{"reference": "run:1", "source_revision": "commit", "environment": "canary"}],
+            "evidence": [{"reference": "run:1", "source_revision": "commit", "environment": "production"}],
         }
     )
 

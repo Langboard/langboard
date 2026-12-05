@@ -72,7 +72,7 @@ def migration_engine():
         engine.dispose()
 
 
-def test_fresh_union_and_populated_canary_history_preserve_evidence(migration_engine):
+def test_fresh_union_and_populated_production_history_preserve_evidence(migration_engine):
     engine, (populated_schema, fresh_schema) = migration_engine
     with engine.connect() as db:
         extension = db.execute(
@@ -338,4 +338,4 @@ def test_fresh_union_and_populated_canary_history_preserve_evidence(migration_en
             assert session.query(CardExecutionGeneration).all() == []
             assert session.query(CardExecutionIntent).all() == []
             assert session.query(AppExecutionActive).all() == []
-        print("FRESH_UPSTREAM_CANARY_HEAD_REPLAY_OK; CANONICAL_KEYS_CONSTRAINTS_AND_ORM_READS_OK")
+        print("FRESH_UPSTREAM_PRODUCTION_HEAD_REPLAY_OK; CANONICAL_KEYS_CONSTRAINTS_AND_ORM_READS_OK")

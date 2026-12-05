@@ -338,7 +338,7 @@ def test_phoenix_owner_requires_configured_fanout_group(monkeypatch: pytest.Monk
 
 def test_phoenix_owner_rejects_source_topic_different_from_publisher(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BROADCAST_PHOENIX_FANOUT_CONSUMER_GROUP", "phoenix-owner")
-    monkeypatch.setenv("SOCKET_PHOENIX_KAFKA_SOURCE_TOPIC", "socket_publish_canary")
+    monkeypatch.setenv("SOCKET_PHOENIX_KAFKA_SOURCE_TOPIC", "socket_publish_production")
     with pytest.raises(RuntimeError, match="does not match the Python publisher"):
         check_phoenix_fanout_caught_up()
 

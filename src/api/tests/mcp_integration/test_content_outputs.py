@@ -93,7 +93,7 @@ def test_native_verification_record_projection_retains_declared_evidence():
         recorded_by_bot_id=None,
         created_at=SafeDateTime.now(),
         evidence=[
-            {"reference": "test:receipt", "source_revision": "revision", "environment": "canary", "checkitem_uid": None}
+            {"reference": "test:receipt", "source_revision": "revision", "environment": "production", "checkitem_uid": None}
         ],
         required_checkitem_uids=[],
     )

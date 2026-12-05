@@ -31,7 +31,7 @@ assert.ok(!race || ["approve", "reject"].includes(race));
 assert.ok(
   [
     "connected",
-    "canary",
+    "production",
     "card-context",
     "cancel",
     "mobile-comments",
@@ -6554,7 +6554,7 @@ async function main() {
     );
     await openBoardChat(page);
   }
-  if (failoverStage === "canary") {
+  if (failoverStage === "production") {
     for (const [index, page] of pages.entries()) {
       const routeKey = await page.evaluate(() => {
         const socket = window.__probeSockets.find(
@@ -6591,7 +6591,7 @@ async function main() {
     );
   }
   steps.push("owner-and-member-received-chat-availability");
-  if (failoverStage === "canary") {
+  if (failoverStage === "production") {
     const owner = pages[0];
     const peer = pages[1];
     await peer.goto(
@@ -6625,7 +6625,7 @@ async function main() {
       null,
       { timeout: 150000 },
     );
-    steps.push("canary-chat-read-the-card-through-live-graph-and-model");
+    steps.push("production-chat-read-the-card-through-live-graph-and-model");
     await owner.reload({ waitUntil: "domcontentloaded" });
     await waitForBoardSocketReady(owner, credentials.project_uid);
     await openBoardChat(owner);
@@ -6634,7 +6634,7 @@ async function main() {
       .first()
       .waitFor();
     steps.push(
-      "canary-browser-reload-restored-board-subscriptions-and-chat-history",
+      "production-browser-reload-restored-board-subscriptions-and-chat-history",
     );
     for (const [index, page] of pages.entries()) {
       await page.screenshot({ path: path.join(output, `page-${index}.png`) });

@@ -36,7 +36,7 @@ jobs:
       SOURCE_REVISION: ${{ github.sha }}
       SOURCE_REF: ${{ github.ref }}
       SOURCE_PR: ${{ inputs.source_pr }}
-      SOURCE_CHANNEL: canary
+      SOURCE_CHANNEL: production
       IMAGE_BUILD_BROKER_URL: ${{ vars.IMAGE_BUILD_BROKER_URL }}
       IMAGE_BUILD_OIDC_AUDIENCE: ${{ vars.IMAGE_BUILD_OIDC_AUDIENCE }}
       REQUEST_ID: ${{ github.repository_id }}-${{ github.run_id }}-${{ github.run_attempt }}

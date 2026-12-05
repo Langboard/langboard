@@ -25,7 +25,7 @@ def test_official_sdk_envelope_excludes_application_content_and_retains_diagnost
         default_integrations=False,
         before_send=diagnostic_event,
         release="test-revision",
-        environment="canary",
+        environment="production",
     )
     event = {
         "level": "error",
@@ -79,7 +79,7 @@ def test_official_sdk_envelope_excludes_application_content_and_retains_diagnost
         "cause_type": "ReadOnlySqlTransaction",
     }
     assert payload["contexts"] == {"trace": {"trace_id": "b" * 32, "span_id": "c" * 16}}
-    assert payload["release"] == "test-revision" and payload["environment"] == "canary"
+    assert payload["release"] == "test-revision" and payload["environment"] == "production"
     client.close()
 
 
