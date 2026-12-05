@@ -9,6 +9,7 @@ services:
       - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       PUBLIC_UI_URL: https://langboard.yamon.io
+      OIDC_AUTO_LINK_BY_EMAIL: "true"
       INSTANCE_DEFAULT_LANGUAGE: ko-KR
       API_HOST: "0.0.0.0"
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
