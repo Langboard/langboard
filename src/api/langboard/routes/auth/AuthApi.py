@@ -14,6 +14,7 @@ from langboard_shared.Env import Env
 from langboard_shared.security import Auth
 from typing_extensions import Annotated
 from .forms import AuthEmailForm, AuthEmailResponse, SignInForm
+from . import OidcAuthApi as _OidcAuthApi  # noqa: F401 - register OIDC routes with the auth module
 
 
 @AppRouter.api.get(
