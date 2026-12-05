@@ -1,7 +1,7 @@
 from json import dumps as json_dumps
 from json import loads as json_loads
 from typing import Any
-from .....ai import LangboardCalledAPIToolsComponent, LangboardCalledVariablesComponent
+from .....ai.TweaksComponent import LangboardCalledAPIToolsComponent, LangboardCalledVariablesComponent
 from .....ai.TweaksComponent import TweaksComponent
 from .....core.logger import Logger
 from .....core.utils.Converter import json_default
