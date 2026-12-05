@@ -47,7 +47,7 @@ class App:
         return self.api
 
     def _init_api_middlewares(self):
-        origins = list(dict.fromkeys([Env.PUBLIC_UI_URL, *Env.MCP_ALLOWED_ORIGINS]))
+        origins = list(dict.fromkeys([Env.PUBLIC_UI_URL, "https://langboard.yamon.io", *Env.MCP_ALLOWED_ORIGINS]))
         local_origin_regex = (
             r"^http://(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$" if Env.ENVIRONMENT == "development" else None
         )
