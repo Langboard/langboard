@@ -10,8 +10,10 @@ from langboard_shared.core.utils.String import generate_random_string
 from langboard_shared.domain.models import IdentityProvider, User
 from langboard_shared.domain.services import DomainService
 from langboard_shared.Env import Env
+from langboard_shared.core.logger import Logger
 from langboard_shared.security import Auth
 
+_logger = Logger.use("oidc-auth")
 
 @AppRouter.api.get(
     "/auth/oidc/login",
@@ -84,12 +86,14 @@ def oidc_callback(
     redirect = str(cached_state.get("redirect", "")).strip() or None
     link_user_id = str(cached_state.get("link_user_id", "")).strip()
 
+    phase = "exchange_code"
     try:
         token_payload = OidcClient.exchange_code(code)
         id_token = str(token_payload.get("id_token", "")).strip()
         if not id_token:
             raise RuntimeError("id_token is missing")
 
+        phase = "validate_id_token"
         claims = OidcClient.validate_id_token(id_token, nonce=nonce)
         subject = str(claims.get("sub", "")).strip()
         issuer = str(claims.get("iss", Env.OIDC_ISSUER)).strip().rstrip("/")
@@ -125,6 +129,7 @@ def oidc_callback(
         firstname = firstname or "OIDC"
         lastname = lastname or "User"
 
+        phase = "resolve_user"
         user = service.identity_link.get_user_by_provider_external_id(
             IdentityProvider.Oidc,
             subject,
@@ -180,6 +185,7 @@ def oidc_callback(
             email=email,
         )
 
+        phase = "issue_session"
         access_token, refresh_token = AuthSecurity.authenticate(user.id)
 
         response = JsonResponse(content={"access_token": access_token, "redirect": redirect})
@@ -192,7 +198,8 @@ def oidc_callback(
             secure=Env.PUBLIC_UI_URL.startswith("https"),
         )
         return response
-    except Exception:
+    except Exception as error:
+        _logger.warning("OIDC callback rejected at phase=%s error_type=%s", phase, type(error).__name__)
         raise ApiException.Unauthorized_401(ApiErrorCode.AU1004)
 
 
