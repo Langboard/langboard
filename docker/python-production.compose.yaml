@@ -1,5 +1,5 @@
 # Overlay the existing retained-storage Dokploy backend Compose.
-# Development canary only: source is the native Dokploy Git checkout.
+# Production deployment: source is the native Dokploy Git checkout.
 # Use --project-directory .; retain the protected backend base and stable project name.
 # Product releases consume separately verified immutable images with --no-build.
 services:
@@ -15,8 +15,8 @@ services:
       INSTANCE_DEFAULT_LANGUAGE: ko-KR
       API_HOST: "0.0.0.0"
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
-      CACHE_KEY_PREFIX: "langboard_canary_cache:"
-      BROKER_KEY_PREFIX: "langboard_canary_broker:"
+      CACHE_KEY_PREFIX: "langboard_production_cache:"
+      BROKER_KEY_PREFIX: "langboard_production_broker:"
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
       OIDC_BEARER_ENABLED: "true"
@@ -28,22 +28,15 @@ services:
       - default
       - langboard_network
       - dokploy_network
-    image: langboard-api-development:canary
+    image: langboard-api:production
     build:
       context: .
-      dockerfile: docker/api-canary-development.Dockerfile
+      dockerfile: docker/api-production.Dockerfile
       target: development
     expose:
       - "5381"
     ports:
       - "5381:5381"
-    labels:
-      traefik.enable: "true"
-      traefik.docker.network: dokploy-network
-      traefik.http.routers.langboard-canary-api.rule: Host(`api-canary-langboard.yamon.io`)
-      traefik.http.routers.langboard-canary-api.entrypoints: web
-      traefik.http.routers.langboard-canary-api.service: langboard-canary-api
-      traefik.http.services.langboard-canary-api.loadbalancer.server.port: "5381"
   worker:
     env_file:
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
@@ -51,8 +44,8 @@ services:
     environment:
       SENTRY_DSN: ""
       UV_CACHE_DIR: /tmp/langboard-uv-cache
-      CACHE_KEY_PREFIX: "langboard_canary_cache:"
-      BROKER_KEY_PREFIX: "langboard_canary_broker:"
+      CACHE_KEY_PREFIX: "langboard_production_cache:"
+      BROKER_KEY_PREFIX: "langboard_production_broker:"
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
@@ -60,10 +53,10 @@ services:
       - default
       - langboard_network
       - dokploy_network
-    image: langboard-worker-development:canary
+    image: langboard-worker:production
     build:
       context: .
-      dockerfile: docker/api-canary-development.Dockerfile
+      dockerfile: docker/api-production.Dockerfile
       target: development
       args:
         API_RUNTIME_BASE: ghcr.io/yamonco/fractalops-project-7bdcad0a841cbf9cb68f7b3976cb96aa2c8acf5443df4d67b6c624af8edf504b-worker@sha256:257c62df6d106208d524925749b650fee8d2a79796173c644d1ce2da86ca3d51
@@ -75,8 +68,8 @@ services:
     environment:
       SENTRY_DSN: ""
       UV_CACHE_DIR: /tmp/langboard-uv-cache
-      CACHE_KEY_PREFIX: "langboard_canary_cache:"
-      BROKER_KEY_PREFIX: "langboard_canary_broker:"
+      CACHE_KEY_PREFIX: "langboard_production_cache:"
+      BROKER_KEY_PREFIX: "langboard_production_broker:"
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
@@ -84,25 +77,24 @@ services:
       - default
       - langboard_network
       - dokploy_network
-    image: langboard-graph-development:canary
+    image: langboard-graph:production
     build:
       context: .
-      dockerfile: docker/graph-canary-development.Dockerfile
+      dockerfile: docker/graph-production.Dockerfile
       target: development
   socket:
     env_file:
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
       - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
-    image: langboard-socket-development:canary
+    image: langboard-socket:production
     build:
       context: ./src
       dockerfile: socket/Dockerfile
       target: runtime
     environment:
-      # The retained canary broker provides Redis only. Keep Phoenix Kafka
-      # ingress disabled until a Kafka deployment is part of this Compose.
+      # The retained broker provides Redis only. Keep Phoenix Kafka ingress
+      # disabled until a Kafka deployment is part of this Compose.
       SOCKET_PHOENIX_KAFKA_ENABLED: "false"
-      CANARY_SOCKET_NETWORK_REV: "2"
       API_INTERNAL_URL: http://api:5381
     networks:
       - default

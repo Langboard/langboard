@@ -1,4 +1,4 @@
-# Reconcile Graph source and its independent lock on the existing canary runtime.
+# Reconcile Graph source and its independent lock on the existing production runtime.
 ARG GRAPH_RUNTIME_BASE=ghcr.io/yamonco/fractalops-project-7bdcad0a841cbf9cb68f7b3976cb96aa2c8acf5443df4d67b6c624af8edf504b-graph@sha256:e7944d82305a9ec5656c7f70ec1eb8fb6123f490c238983e9203651475fc9d86
 FROM ${GRAPH_RUNTIME_BASE} AS development
 USER root
