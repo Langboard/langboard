@@ -6,7 +6,9 @@ services:
   api:
     env_file:
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
+      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
+      PUBLIC_UI_URL: https://langboard.yamon.io
       INSTANCE_DEFAULT_LANGUAGE: ko-KR
       API_HOST: "0.0.0.0"
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
@@ -42,6 +44,7 @@ services:
   worker:
     env_file:
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
+      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
@@ -61,6 +64,7 @@ services:
   graph:
     env_file:
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
+      - /etc/dokploy/compose/langboard-staging-uvwefz/files/runtime/api.env
     environment:
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
