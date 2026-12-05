@@ -13,7 +13,6 @@ services:
       OIDC_AUTO_LINK_BY_EMAIL: "true"
       INSTANCE_DEFAULT_LANGUAGE: ko-KR
       API_HOST: "0.0.0.0"
-      KEY_PROVIDER_TYPE: openbao
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       CACHE_KEY_PREFIX: "langboard_production_cache:"
       BROKER_KEY_PREFIX: "langboard_production_broker:"
@@ -43,7 +42,6 @@ services:
       UV_CACHE_DIR: /tmp/langboard-uv-cache
       CACHE_KEY_PREFIX: "langboard_production_cache:"
       BROKER_KEY_PREFIX: "langboard_production_broker:"
-      KEY_PROVIDER_TYPE: openbao
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
@@ -67,7 +65,6 @@ services:
       UV_CACHE_DIR: /tmp/langboard-uv-cache
       CACHE_KEY_PREFIX: "langboard_production_cache:"
       BROKER_KEY_PREFIX: "langboard_production_broker:"
-      KEY_PROVIDER_TYPE: openbao
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
