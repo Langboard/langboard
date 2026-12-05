@@ -6,7 +6,15 @@ services:
   api:
     env_file:
       - docker/.env
+      - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
     environment:
+      # Keep the retained database/network configuration and load SSO from Dokploy.
+      AUTH_PROVIDER: ${AUTH_PROVIDER:?Set AUTH_PROVIDER in Dokploy Environment}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?Set OIDC_CLIENT_ID in Dokploy Environment}
+      OIDC_ISSUER: ${OIDC_ISSUER:?Set OIDC_ISSUER in Dokploy Environment}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?Set OIDC_CLIENT_SECRET in Dokploy Environment}
+      OIDC_DISCOVERY_URL: ${OIDC_DISCOVERY_URL:-}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
       PUBLIC_UI_URL: https://langboard.yamon.io
       SENTRY_DSN: ""
       UV_CACHE_DIR: /tmp/langboard-uv-cache
@@ -14,6 +22,7 @@ services:
       OIDC_AUTO_LINK_BY_EMAIL: "true"
       INSTANCE_DEFAULT_LANGUAGE: ko-KR
       API_HOST: "0.0.0.0"
+      KEY_PROVIDER_TYPE: ${KEY_PROVIDER_TYPE:?Set KEY_PROVIDER_TYPE in Dokploy Environment}
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       CACHE_KEY_PREFIX: "langboard_production_cache:"
       BROKER_KEY_PREFIX: "langboard_production_broker:"
@@ -39,12 +48,14 @@ services:
   worker:
     env_file:
       - docker/.env
+      - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
     environment:
       SENTRY_DSN: ""
       UV_CACHE_DIR: /tmp/langboard-uv-cache
       FASTMCP_HOME: /app/.fastmcp
       CACHE_KEY_PREFIX: "langboard_production_cache:"
       BROKER_KEY_PREFIX: "langboard_production_broker:"
+      KEY_PROVIDER_TYPE: ${KEY_PROVIDER_TYPE:?Set KEY_PROVIDER_TYPE in Dokploy Environment}
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
@@ -63,11 +74,13 @@ services:
   graph:
     env_file:
       - docker/.env
+      - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
     environment:
       SENTRY_DSN: ""
       UV_CACHE_DIR: /tmp/langboard-uv-cache
       CACHE_KEY_PREFIX: "langboard_production_cache:"
       BROKER_KEY_PREFIX: "langboard_production_broker:"
+      KEY_PROVIDER_TYPE: ${KEY_PROVIDER_TYPE:?Set KEY_PROVIDER_TYPE in Dokploy Environment}
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
@@ -83,6 +96,7 @@ services:
   socket:
     env_file:
       - docker/.env
+      - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
     image: langboard-socket:production
     build:
       context: ./src
