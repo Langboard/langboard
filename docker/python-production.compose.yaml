@@ -5,7 +5,6 @@
 services:
   api:
     env_file:
-      - docker/.env
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
     environment:
       # Keep the retained database/network configuration and load SSO from Dokploy.
@@ -40,7 +39,6 @@ services:
       - "5381:5381"
   worker:
     env_file:
-      - docker/.env
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
     environment:
       SENTRY_DSN: ""
@@ -65,7 +63,6 @@ services:
         INSTALL_DOCUMENT_PROCESSING: "1"
   graph:
     env_file:
-      - docker/.env
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
     environment:
       SENTRY_DSN: ""
@@ -86,7 +83,6 @@ services:
       target: development
   socket:
     env_file:
-      - docker/.env
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
     image: langboard-socket:production
     build:
