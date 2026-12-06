@@ -866,7 +866,7 @@ def test_panel_declared_source_and_resource_revocation_with_stored_signal(scoped
         db.insert(other_binding)
         other_resource = AppResourceBinding(
             board_binding_id=other_binding.id, connection_id=other_connection.id,
-            resource_type="project", external_resource_id="2", access_state="granted",
+            resource_type="project", external_resource_id="2", access_state="granted", is_selected=True,
             resource_path=[{"type": "organization", "id": "test-org"},
                            {"type": "project", "id": "2", "slug": "test-project"}],
         )
