@@ -134,7 +134,7 @@ function BoardColumnDescription({ column }: { column: ProjectColumn.TModel }) {
                                 <p>
                                     {t("settings.Entry effects")}: {formatNumber((selectedStage.entry_effects ?? []).length, i18n.language)}
                                 </p>
-                                {(selectedStage.entry_effects ?? []).map((effect) => (
+                                {(selectedStage.entry_effects ?? []).map((effect: string) => (
                                     <p key={effect}>
                                         {t(effect === "complete_checkitems" ? "settings.Complete unchecked items" : "settings.Stop running timers")}
                                     </p>
