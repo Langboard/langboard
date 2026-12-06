@@ -85,6 +85,8 @@ services:
       dockerfile: docker/graph-production.Dockerfile
       target: development
   socket:
+    ports:
+      - "5690:5690"
     env_file:
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
     image: langboard-socket:production
