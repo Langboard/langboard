@@ -6,7 +6,6 @@ services:
   api:
     env_file:
       - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/api.env
-      - /etc/dokploy/compose/langboard-backend-qrsc2a/files/runtime/graph.env
     environment:
       # Keep the retained database/network configuration and load SSO from Dokploy.
       PUBLIC_UI_URL: https://langboard.yamon.io
