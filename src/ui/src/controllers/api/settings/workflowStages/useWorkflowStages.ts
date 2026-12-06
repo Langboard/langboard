@@ -15,7 +15,7 @@ export interface IWorkflowStage {
     counts_as_completed: boolean;
     active_queue_policy: "include" | "exclude" | "conditional";
     overdue_policy: "normal" | "suppress";
-    entry_effects: string[];
+    entry_effects?: string[];
     translations: Record<string, { name: string; description: string }>;
 }
 export type TWorkflowInput = Omit<IWorkflowStage, "uid" | "is_builtin" | "is_active" | "used_column_count" | "revision"> & {
