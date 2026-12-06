@@ -17,8 +17,8 @@ services:
       API_HOST: "0.0.0.0"
       KEY_PROVIDER_TYPE: postgres
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
-      MAIN_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@172.29.0.1:6432/master
-      READONLY_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@172.29.0.1:6432/readonly
+      MAIN_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@192.168.0.1:6432/master
+      READONLY_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@192.168.0.1:6432/readonly
       CACHE_KEY_PREFIX: "langboard_production_cache:"
       BROKER_KEY_PREFIX: "langboard_production_broker:"
       SOCKET_INTERNAL_URL: http://socket:5690
@@ -51,8 +51,8 @@ services:
       BROKER_KEY_PREFIX: "langboard_production_broker:"
       KEY_PROVIDER_TYPE: postgres
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
-      MAIN_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@172.29.0.1:6432/master
-      READONLY_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@172.29.0.1:6432/readonly
+      MAIN_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@192.168.0.1:6432/master
+      READONLY_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@192.168.0.1:6432/readonly
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
     networks:
@@ -77,8 +77,8 @@ services:
       BROKER_KEY_PREFIX: "langboard_production_broker:"
       KEY_PROVIDER_TYPE: postgres
       KEY_PROVIDER_OPENBAO_URL: http://langboard_vault:8200
-      MAIN_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@172.29.0.1:6432/master
-      READONLY_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@172.29.0.1:6432/readonly
+      MAIN_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@192.168.0.1:6432/master
+      READONLY_DATABASE_URL: postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@192.168.0.1:6432/readonly
       SOCKET_INTERNAL_URL: http://socket:5690
       SOCKET_EDITOR_INTERNAL_URL: http://socket:5690
     networks:
