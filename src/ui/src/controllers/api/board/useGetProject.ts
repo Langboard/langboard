@@ -28,7 +28,7 @@ const useGetProject = (form: IGetProjectForm, options?: TQueryOptions<unknown, I
         const url = Utils.String.format(Routing.API.BOARD.GET, { uid: form.uid });
         const res = await api.get(url, {
             signal,
-            params: { include_automation: false },
+            params: { include_automation: false, record_visit: false },
             timeout: 15_000,
             env: {
                 interceptToast: options?.interceptToast,

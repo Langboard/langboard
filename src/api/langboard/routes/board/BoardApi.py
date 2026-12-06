@@ -94,6 +94,7 @@ def get_project(
     user_or_bot: User | Bot = Auth.scope("all"),
     service: DomainService = DomainService.scope(),
     include_automation: bool = True,
+    record_visit: bool = True,
 ) -> JsonResponse:
     timings = [perf_counter()]
     result = service.project.get_details(user_or_bot, project_uid, is_setting=False)
@@ -104,7 +105,7 @@ def get_project(
     project_bot_scopes = service.project.get_api_bot_scope_list(project) if include_automation else []
     project_bot_schedules = service.project.get_api_bot_schedule_list(project) if include_automation else []
     timings.append(perf_counter())
-    if isinstance(user_or_bot, User):
+    if record_visit and isinstance(user_or_bot, User):
         service.project.set_last_view(user_or_bot, project)
     timings.append(perf_counter())
     result = JsonResponse(
