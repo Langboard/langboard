@@ -14,6 +14,7 @@ import MarkdownThinkBlock from "@/components/Markdown/ThinkBlock";
 import { memo } from "react";
 import MarkdownInternalLink from "@/components/Markdown/InternalLink";
 import MarkdownMentionLink from "@/components/Markdown/MentionLink";
+import A2uiBlock from "@/components/Markdown/A2uiBlock";
 import { CODE_DRAWING_TYPE } from "@platejs/code-drawing";
 import { visit } from "unist-util-visit";
 import type { Plugin } from "unified";
@@ -424,6 +425,10 @@ const Markdown = memo(({ message, ...mdProps }: IMarkdownProps): React.JSX.Eleme
             const code = String(children).replace(/\n$/, "");
             if (language && isCodeDrawingLanguage(language)) {
                 return <MarkdownCodeDrawingBlock language={language} code={code} />;
+            }
+
+            if (language.toLowerCase() === "a2ui") {
+                return <A2uiBlock code={code} />;
             }
 
             return match ? (
