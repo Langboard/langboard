@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { applyOptimisticOrder } from "@/core/helpers/dnd/applyOptimisticOrder";
 import { extractClosestEdge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge";
 import { reorderWithEdge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/util/reorder-with-edge";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
@@ -57,27 +58,7 @@ const createDndRootEvents = <TColumnModel extends TOrderableModel<TOrderableMode
         }
 
         const reordered = reorder({ list, startIndex, finishIndex });
-        reordered.forEach((item, index) => {
-            item.order = index;
-        });
-
-        const undo = () => {
-            const undoRedorered = reorder({
-                list,
-                startIndex: finishIndex,
-                finishIndex: startIndex,
-            });
-            undoRedorered.forEach((item, index) => {
-                item.order = index;
-            });
-
-            return undoRedorered;
-        };
-
-        return {
-            list: reordered,
-            undo,
-        };
+        return applyOptimisticOrder(list, reordered);
     };
 
     const reorderItemsWithEdge = <TValue extends TColumnModel | TRowModel>({
@@ -98,29 +79,7 @@ const createDndRootEvents = <TColumnModel extends TOrderableModel<TOrderableMode
             indexOfTarget,
             closestEdgeOfTarget,
         });
-        reordered.forEach((item, index) => {
-            item.order = index;
-        });
-
-        const undo = () => {
-            const undoReordered = reorderWithEdge({
-                axis: "vertical",
-                list,
-                startIndex: indexOfTarget,
-                indexOfTarget: startIndex,
-                closestEdgeOfTarget: closestEdgeOfTarget === "top" ? "bottom" : "top",
-            });
-            undoReordered.forEach((item, index) => {
-                item.order = index;
-            });
-
-            return undoReordered;
-        };
-
-        return {
-            list: reordered,
-            undo,
-        };
+        return applyOptimisticOrder(list, reordered);
     };
 
     const moveRow = ({
@@ -135,7 +94,7 @@ const createDndRootEvents = <TColumnModel extends TOrderableModel<TOrderableMode
         targetIndex: number | "last";
     }) => {
         const updatedCards: Record<string, [number, string | null]> = {};
-        let lastIndex = 0;
+        let lastIndex = -1;
         Object.values(rowsMap).forEach((row) => {
             if (row[columnKeyInRow] === sourceColumn.uid && row.order > draggingRow.order) {
                 updatedCards[row.uid] = [row.order, null];
@@ -202,7 +161,9 @@ const createDndRootEvents = <TColumnModel extends TOrderableModel<TOrderableMode
                     return;
                 }
 
-                const rowIndexInHome = dragging.row.order;
+                const homeRows = getRowsByColumn(home);
+                const rowIndexInHome = homeRows.findIndex((row) => row.uid === dragging.row.uid);
+                if (rowIndexInHome < 0) return;
 
                 // dropping on a row
                 if (isRowDroppableTargetData(dropTargetData)) {
@@ -210,9 +171,9 @@ const createDndRootEvents = <TColumnModel extends TOrderableModel<TOrderableMode
                     const destination = columns[destinationColumnIndex];
                     // reordering in home column
                     if (home === destination) {
-                        const rowFinishIndex = dropTargetData.row.order;
+                        const rowFinishIndex = homeRows.findIndex((row) => row.uid === dropTargetData.row.uid);
                         // no change needed
-                        if (rowIndexInHome === rowFinishIndex) {
+                        if (rowFinishIndex < 0 || rowIndexInHome === rowFinishIndex) {
                             return;
                         }
 
@@ -222,7 +183,7 @@ const createDndRootEvents = <TColumnModel extends TOrderableModel<TOrderableMode
                         }
 
                         const { undo } = reorderItemsWithEdge({
-                            list: getRowsByColumn(home),
+                            list: homeRows,
                             startIndex: rowIndexInHome,
                             indexOfTarget: rowFinishIndex,
                             closestEdgeOfTarget: closestEdge,
@@ -274,7 +235,7 @@ const createDndRootEvents = <TColumnModel extends TOrderableModel<TOrderableMode
                     // dropping on home
                     if (home === destination) {
                         const { undo } = reorderItems({
-                            list: getRowsByColumn(home),
+                            list: homeRows,
                             startIndex: rowIndexInHome,
                             finishIndex: "last",
                         });
@@ -310,10 +271,12 @@ const createDndRootEvents = <TColumnModel extends TOrderableModel<TOrderableMode
                 }
 
                 const dropTargetData = innerMost.data;
-                const homeIndex = dragging.column.order;
+                const homeIndex = columns.findIndex((column) => column.uid === dragging.column.uid);
+                if (homeIndex < 0) return;
 
                 if (isColumnDroppableTargetData(dropTargetData)) {
-                    const indexOfTarget = dropTargetData.column.order;
+                    const indexOfTarget = columns.findIndex((column) => column.uid === dropTargetData.column.uid);
+                    if (indexOfTarget < 0) return;
                     const closestEdge = extractClosestEdge(dropTargetData);
 
                     if (isIndicator && !canReorderByClosestEdge({ sourceIndex: homeIndex, targetIndex: indexOfTarget, closestEdge })) {
@@ -338,7 +301,8 @@ const createDndRootEvents = <TColumnModel extends TOrderableModel<TOrderableMode
                     return;
                 }
 
-                const destinationIndex = dropTargetData.column.order;
+                const destinationIndex = columns.findIndex((column) => column.uid === dropTargetData.column.uid);
+                if (destinationIndex < 0) return;
                 if (homeIndex === destinationIndex) {
                     return;
                 }

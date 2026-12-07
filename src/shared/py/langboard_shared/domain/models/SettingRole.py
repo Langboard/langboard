@@ -5,9 +5,14 @@ from .bases import BaseRoleModel
 class SettingRoleAction(Enum):
     # User Management
     UserRead = "user_read"
+    UserAuditRead = "user_audit_read"
     UserCreate = "user_create"
     UserUpdate = "user_update"
     UserDelete = "user_delete"
+
+    # Global Group Directory
+    GroupRead = "group_read"
+    GroupManage = "group_manage"
 
     # Bot Management
     BotRead = "bot_read"
@@ -20,6 +25,17 @@ class SettingRoleAction(Enum):
     InternalBotCreate = "internal_bot_create"
     InternalBotUpdate = "internal_bot_update"
     InternalBotDelete = "internal_bot_delete"
+
+    # Workflow Stage Management
+    WorkflowStageRead = "workflow_stage_read"
+    WorkflowStageCreate = "workflow_stage_create"
+    WorkflowStageUpdate = "workflow_stage_update"
+    WorkflowStageDeactivate = "workflow_stage_deactivate"
+
+    # Global Label Management
+    GlobalLabelRead = "global_label_read"
+    GlobalLabelCreate = "global_label_create"
+    GlobalLabelUpdate = "global_label_update"
 
     # Global Relationship Management
     GlobalRelationshipRead = "global_relationship_read"
@@ -51,9 +67,12 @@ class SettingRoleAction(Enum):
 
 class SettingRoleCategory(Enum):
     User = "user"
+    Group = "group"
     Bot = "bot"
     InternalBot = "internal_bot"
     GlobalRelationship = "global_relationship"
+    GlobalLabel = "global_label"
+    WorkflowStage = "workflow_stage"
     Webhook = "webhook"
     NotificationSchedule = "notification_schedule"
     ApiComfortTool = "api_comfort_tool"
@@ -73,6 +92,8 @@ class SettingRole(BaseRoleModel, table=True):
             SettingRoleAction.BotRead,
             SettingRoleAction.InternalBotRead,
             SettingRoleAction.GlobalRelationshipRead,
+            SettingRoleAction.GlobalLabelRead,
+            SettingRoleAction.WorkflowStageRead,
             SettingRoleAction.WebhookRead,
             SettingRoleAction.NotificationScheduleRead,
             SettingRoleAction.ApiComfortToolRead,
@@ -80,6 +101,8 @@ class SettingRole(BaseRoleModel, table=True):
         ]
 
     def has_category_permission(self, category: SettingRoleCategory) -> bool:
+        if self.is_all_granted():
+            return True
         category_prefix = f"{category.value}_"
         for action in self.actions:
             action_value = action.value if isinstance(action, Enum) else action

@@ -44,7 +44,8 @@ git remote set-url --push upstream no_push
     ```
 - `pipx`: Required by `make init` tool checks and commonly used to manage Python CLI tools.
 - `uv`: The project uses `uv` to coordinate Python packages, including the built-in `graph` runtime package. Install instructions at [uv](https://docs.astral.sh/uv/getting-started/installation/).
-- `Yarn`: The `ui`, the `socket`, and the `ts/core` are built with Node.js (`v22 LTS`) and `yarn` (`v1.22`). Install instructions at [Node.js](https://nodejs.org/en/download), and [Yarn](https://classic.yarnpkg.com/lang/en/docs/install)
+- `Yarn`: The `ui` and `ts/core` are built with Node.js (`v22 LTS`) and `yarn` (`v1.22`). Install instructions at [Node.js](https://nodejs.org/en/download), and [Yarn](https://classic.yarnpkg.com/lang/en/docs/install).
+- `Elixir` and `Erlang/OTP`: The Phoenix socket runtime is built with Elixir and Mix. Use the versions specified in `.github/workflows/check-socket-phoenix.yaml`.
 - `Docker` and `Docker Compose`: The project uses Docker to containerize and manage services, ensuring consistency across development and production environments.
   - On Windows, Docker Desktop requires `WSL` and must be installed accordingly. For installation of them, you can visit [Docker](https://docs.docker.com/desktop/setup/install/windows-install/)
 
@@ -69,14 +70,6 @@ make init
   You do not need to set them in `.env`.
 
 ## Start local development
-
-If `nodemon` is not installed globally, install it for socket watching.
-
-```bash
-yarn global add nodemon
-# Some computers can't find nodemon even if it was installed through Yarn
-npm i -g nodemon
-```
 
 You should prepare at least 6 bash terminals for hot-reload systems.
 
@@ -104,14 +97,14 @@ make dev_graph
 make dev_ts_core_build
 ```
 
-- `socket`
-  - For build,
+- `socket` (Phoenix)
+  - For compilation,
 
   ```bash
   make dev_socket_build
   ```
 
-  - For watching the built files
+  - For running the server
 
   ```bash
   make dev_socket
@@ -137,6 +130,8 @@ make update_docker
 # If you want to stop
 make stop_docker
 ```
+
+`stop_docker` preserves Docker volumes and images, including the database, Kafka data, and the Phoenix rollback image.
 
 - If you want to use `docs`
 
@@ -352,3 +347,19 @@ make stop_docker WITH_DOCS=true WITH_UI_WATCHER=true WITH_OLLAMA_GPU=true
 - hashicorp
 - aws
 - azure
+
+## Naming (MCP tools, API payloads, and code)
+
+Langboard keeps one ubiquitous language across API routes, MCP tools, and
+internal code. The glossary in `docs/docs/ubiquitous-language.md` is the
+single source of truth:
+
+- The aggregate root is a **Project**, identified as `project_uid`
+  everywhere. `/board/*` REST routes are compatibility aliases only; never
+  name a variable, DTO field, or MCP argument `board_uid`.
+- MCP module and tool names follow the domain concept: `UserMcp`,
+  `WikiMcp`, and one `CardMcp` module hold the user, wiki, and card tools.
+  The `Workspace` suffix is reserved for real workspace concepts such as the
+  `card_workspace` application slice.
+- Renames land without permanent compatibility wrappers; move callers in the
+  same change.

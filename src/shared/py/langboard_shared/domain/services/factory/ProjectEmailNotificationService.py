@@ -1,16 +1,19 @@
 from dataclasses import dataclass
+from datetime import timedelta
+from email.message import EmailMessage
 from html import escape
 from typing import Any, cast
 from urllib.parse import urlparse
 from pydantic import EmailStr, TypeAdapter, ValidationError
 from ....core.domain import BaseDomainService
-from ....core.types import SnowflakeID
+from ....core.types import SafeDateTime, SnowflakeID
 from ....core.types.ParamTypes import TProjectParam
 from ....core.utils.String import concat
 from ....Env import UI_QUERY_NAMES, Env
 from ....helpers import InfraHelper
 from ....tasks.activities import ProjectActivityTask
-from ...models import Bot, Project, ProjectActivity, ProjectWikiActivity, User
+from ...models import Bot, Project, ProjectActivity, ProjectActivityEmailDelivery, ProjectWikiActivity, User
+from ...models.NotificationEmailDelivery import NotificationEmailDeliveryStatus
 from ...models.ProjectActivity import ProjectActivityType
 from ...models.ProjectEmailNotificationPolicy import (
     ProjectEmailNotificationCategory,
@@ -93,6 +96,49 @@ class ProjectEmailNotificationService(BaseDomainService):
         ProjectEmailNotificationCategory.Comments,
     ]
 
+    def count_deliveries_for_review(self) -> int:
+        return self.repo.project_activity_email_delivery.count_for_review()
+
+    def get_deliveries_for_review(self, limit: int = 20) -> list[ProjectActivityEmailDelivery]:
+        if limit < 1 or limit > 100:
+            raise ValueError("Review limit must be between 1 and 100")
+        return self.repo.project_activity_email_delivery.get_review_items(limit)
+
+    def resolve_delivery_review(
+        self, delivery_id: SnowflakeID, action: str, ticket: str, acknowledge_uncertain: bool = False
+    ) -> bool:
+        if action not in ("retry", "confirm-sent", "close"):
+            raise ValueError("Invalid email review action")
+        ticket = ticket.strip()
+        if not ticket or len(ticket) > 120:
+            raise ValueError("A review ticket of at most 120 characters is required")
+        repository = self.repo.project_activity_email_delivery
+        delivery = repository.get_review_item(delivery_id)
+        if delivery is None or delivery.status not in (
+            NotificationEmailDeliveryStatus.Failed,
+            NotificationEmailDeliveryStatus.Uncertain,
+        ):
+            return False
+        if delivery.status == NotificationEmailDeliveryStatus.Uncertain and not acknowledge_uncertain:
+            raise ValueError("An uncertain SMTP outcome requires explicit acknowledgement")
+        if action == "confirm-sent" and delivery.status != NotificationEmailDeliveryStatus.Uncertain:
+            raise ValueError("Only an uncertain delivery can be confirmed as sent")
+        target_status = {
+            "retry": NotificationEmailDeliveryStatus.Pending,
+            "confirm-sent": NotificationEmailDeliveryStatus.ConfirmedSent,
+            "close": NotificationEmailDeliveryStatus.Closed,
+        }[action]
+        note = f"Operator {action} under ticket {ticket}; previous outcome: {delivery.failure_reason or 'none'}"
+        return repository.resolve_review_item(delivery_id, delivery.status, target_status, note[:1000])
+
+    def purge_terminal_deliveries(self, limit: int = 100) -> int:
+        retention_days = Env.NOTIFICATION_EMAIL_OUTBOX_RETENTION_DAYS
+        if retention_days < 1 or limit < 1 or limit > 100:
+            raise ValueError("Email outbox retention and cleanup limit must be positive")
+        return self.repo.project_activity_email_delivery.purge_terminal_before(
+            SafeDateTime.now() - timedelta(days=retention_days), limit
+        )
+
     @staticmethod
     def name() -> str:
         """Return the factory key."""
@@ -109,9 +155,7 @@ class ProjectEmailNotificationService(BaseDomainService):
         policy, recipients = self.repo.project_email_notification.get_with_recipients(project_model)
         members = self.repo.project_assigned_user.get_all_by_project(project_model)
         columns = [
-            column
-            for column, _ in self.repo.project_column.get_all_by_project(project_model)
-            if not column.is_archive
+            column for column, _ in self.repo.project_column.get_all_by_project(project_model) if not column.is_archive
         ]
         return {
             "is_enabled": policy.is_enabled if policy else False,
@@ -176,8 +220,7 @@ class ProjectEmailNotificationService(BaseDomainService):
         if not set(normalized_columns).issubset(project_columns):
             raise ValueError("Every card move target column must exist on the project")
         if is_enabled and (
-            not categories
-            or (not notify_all_members and not recipient_user_uids and not normalized_external_emails)
+            not categories or (not notify_all_members and not recipient_user_uids and not normalized_external_emails)
         ):
             raise ValueError("Enabled email notifications require a category and recipient")
 
@@ -206,8 +249,8 @@ class ProjectEmailNotificationService(BaseDomainService):
             ProjectActivityTask.project_email_notification_policy_updated(
                 actor,
                 project_model,
-                sorted(current_external_emails - previous_external_emails),
-                sorted(previous_external_emails - current_external_emails),
+                len(current_external_emails - previous_external_emails),
+                len(previous_external_emails - current_external_emails),
             )
         response = self.get_api_policy(project_model)
         if response is None:
@@ -240,7 +283,9 @@ class ProjectEmailNotificationService(BaseDomainService):
             return []
 
         if policy.notify_all_members:
-            recipients = [member for member, _ in self.repo.project_assigned_user.get_all_by_project(activity.project_id)]
+            recipients = [
+                member for member, _ in self.repo.project_assigned_user.get_all_by_project(activity.project_id)
+            ]
         else:
             recipient_ids = [recipient.id for recipient in recipients]
             current_members = self.repo.project_assigned_user.get_all_by_project(activity.project_id, recipient_ids)
@@ -271,26 +316,33 @@ class ProjectEmailNotificationService(BaseDomainService):
         self,
         activity: ProjectActivity | ProjectWikiActivity,
         recipient_email: str,
-    ) -> bool:
+    ) -> bool | None:
         """Send one policy-authorized activity email through the existing SMTP service."""
 
-        recipient = next(
-            (item for item in self.get_delivery_recipients(activity) if item.email == recipient_email.casefold()),
-            None,
-        )
+        message = self.prepare_activity_email(activity, recipient_email)
+        if message is None:
+            return None
+        return self._get_service(EmailService).send_message(message, strict=True)
+
+    def prepare_activity_email(
+        self,
+        activity: ProjectActivity | ProjectWikiActivity,
+        recipient_email: str,
+    ) -> EmailMessage | None:
+        recipient = self._get_delivery_recipient(activity, recipient_email)
         if recipient is None:
-            return True
-        project = cast(Project | None, InfraHelper.get_by_id_like(Project, activity.project_id))
+            return None
+        project = InfraHelper.get_by_id_like(Project, activity.project_id)
         if not project:
-            return True
+            return None
         notifier = self._get_activity_notifier(activity)
         if not notifier:
-            return True
+            return None
 
         history = activity.activity_history
         target_name = self._activity_target_name(history, project.title)
         action_name = activity.activity_type.value.replace("_", " ").capitalize()
-        return self._get_service(EmailService).send_template(
+        return self._get_service(EmailService).prepare_template_message(
             recipient.language,
             recipient.email,
             "project_activity_updated",
@@ -303,6 +355,55 @@ class ProjectEmailNotificationService(BaseDomainService):
             },
             reply_to=self._project_owner_email(project),
         )
+
+    def _get_delivery_recipient(
+        self,
+        activity: ProjectActivity | ProjectWikiActivity,
+        recipient_email: str,
+    ) -> ProjectEmailDeliveryRecipient | None:
+        """Revalidate one queued recipient without loading every project member."""
+
+        category = self.category_for_activity(activity.activity_type.value)
+        policy, configured_recipients = self.repo.project_email_notification.get_with_recipients(
+            activity.project_id, consistent=True
+        )
+        if (
+            category is None
+            or not policy
+            or not policy.is_enabled
+            or category not in policy.categories
+            or not self._matches_card_move_target(activity, policy)
+        ):
+            return None
+
+        email = recipient_email.casefold()
+        actor = InfraHelper.get_by_id_like(User, activity.user_id) if activity.user_id else None
+        if actor and actor.email and actor.email.casefold() == email:
+            return None
+
+        member = next(
+            (
+                recipient
+                for recipient in configured_recipients
+                if recipient.email and recipient.email.casefold() == email
+            ),
+            None,
+        )
+        if policy.notify_all_members and member is None:
+            candidate, _ = self.repo.user.get_by_email(email)
+            if candidate and candidate.email and candidate.email.casefold() == email:
+                member = candidate
+
+        if member and member.deleted_at is None and member.activated_at is not None:
+            assignment = self.repo.project_assigned_user.get_by_user_and_project(
+                member, activity.project_id, consistent=True
+            )
+            if assignment:
+                return ProjectEmailDeliveryRecipient(email=email, language=member.preferred_lang)
+
+        if email in {external.casefold() for external in policy.external_recipient_emails}:
+            return ProjectEmailDeliveryRecipient(email=email, language="en-US")
+        return None
 
     def record_delivery(
         self,
@@ -364,7 +465,7 @@ class ProjectEmailNotificationService(BaseDomainService):
         if not policy.card_move_target_columns:
             return True
         if not isinstance(activity, ProjectActivity) or activity.activity_type != ProjectActivityType.CardMoved:
-            return False
+            return True
         column = activity.activity_history.get("column")
         return isinstance(column, dict) and column.get("name") in policy.card_move_target_columns
 

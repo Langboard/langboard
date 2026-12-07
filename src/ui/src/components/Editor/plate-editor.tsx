@@ -1,6 +1,9 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
+import ToolArgumentEdit from "@/pages/BoardPage/components/chat/ToolArgumentEdit";
+import { IGraphArgumentEdit } from "@/core/models/GraphApprovalRequestModel";
+
+import { DescriptionMarkdownEditor } from "./plugins/markdown-source/DescriptionMarkdownEditor";
 import { Plate } from "platejs/react";
 import { TUseCreateEditor, useCreateEditor } from "@/components/Editor/useCreateEditor";
 import { Editor, EditorContainer } from "@/components/plate-ui/editor";
@@ -12,13 +15,13 @@ import { EditorDataProvider, TEditorDataProviderProps, useEditorData } from "@/c
 import { TEditor } from "@/components/Editor/editor-kit";
 import { useMounted } from "@/core/hooks/useMounted";
 import { YjsPlugin } from "@platejs/yjs/react";
+import { HocuspocusProviderWrapper } from "@platejs/yjs";
+import { reconnectEditorTransport } from "@/components/Editor/reconnectEditorTransport";
+import { BlockSelectionPlugin } from "@platejs/selection/react";
 import { PlateEditor as TPlateEditor } from "platejs/react";
 import { MarkdownPlugin } from "@platejs/markdown";
 import { useSocket } from "@/core/providers/SocketProvider";
-import { EEditorType } from "@langboard/core/constants";
-import { ESocketTopic } from "@langboard/core/enums";
 import { Utils } from "@langboard/core/utils";
-import type { TSocketScopedTopic } from "@/core/stores/socket/types";
 import { useTranslation } from "react-i18next";
 import SyncBlocker from "@/components/Collaborative/SyncBlocker";
 import Badge from "@/components/base/Badge";
@@ -32,22 +35,21 @@ import useRejectGraphApproval from "@/controllers/api/board/graphApprovals/useRe
 import useBoardGraphApprovalDeletedHandlers from "@/controllers/socket/board/graphApprovals/useBoardGraphApprovalDeletedHandlers";
 import useBoardGraphApprovalRequestedHandlers from "@/controllers/socket/board/graphApprovals/useBoardGraphApprovalRequestedHandlers";
 import useBoardGraphApprovalUpdatedHandlers from "@/controllers/socket/board/graphApprovals/useBoardGraphApprovalUpdatedHandlers";
+import useEditorApprovalResumeHandlers from "@/controllers/socket/board/graphApprovals/useEditorApprovalResumeHandlers";
+import useEditorAIRunStatusHandlers, { type IEditorAIRunStatusResult } from "@/controllers/socket/shared/useEditorAIRunStatusHandlers";
 import useSwitchSocketHandlers from "@/core/hooks/useSwitchSocketHandlers";
+import { EDITOR_AI_STATUS_MAX_POLLS, EDITOR_AI_STATUS_POLL_INTERVAL_MS, EInternalBotRunStatus } from "@/core/constants/InternalBotRun";
 import { GraphApprovalRequestModel } from "@/core/models";
 import { EGraphApprovalOriginType, EGraphApprovalStatus } from "@/core/models/GraphApprovalRequestModel";
 import { useGraphApprovalSummary, useGraphApprovalTitle } from "@/pages/BoardPage/components/board/GraphApprovalUtils";
+import {
+    deferCollaborativeConnection,
+    getCollaborativeDocumentValue,
+    initializeCollaborativeDraft,
+} from "@/components/Editor/collaborativeInitialization";
+import useRestoreCollaborativeDraft from "@/controllers/api/editor/useRestoreCollaborativeDraft";
+import { sanitizeEditorContent } from "@/components/Editor/utils";
 
-interface IEditorSyncRichPatchRequest {
-    document_name: string;
-    value: string;
-}
-
-interface IRichPatchSocketTarget {
-    topic: TSocketScopedTopic;
-    topicId: string;
-}
-
-const EDITOR_SYNC_RICH_PATCH_REQUEST_EVENT = "editor-sync:rich-draft-patch-request";
 const EMPTY_EDITOR_VALUE: Value = [{ type: "p", children: [{ text: "" }] }];
 const YJS_SELECTION_MISMATCH_ERROR = "Path doesn't match yText";
 
@@ -63,6 +65,7 @@ interface IBasePlateEditorProps extends Omit<TUseCreateEditor, "plugins"> {
     onEditorReady?: (editor: TEditor) => void;
     serializeOnChange?: bool;
     focusOnReady?: bool;
+    focusOnReadyEdge?: "startEditor" | "endEditor";
     variant?: React.ComponentProps<typeof Editor>["variant"];
     className?: string;
     containerClassName?: string;
@@ -86,10 +89,11 @@ interface IPlateEditorProps extends IBasePlateEditorProps {
 }
 
 export type TPlateEditorProps = IPlateViewerProps | IPlateEditorProps;
+type WithoutChildren<T> = T extends unknown ? Omit<T, "children"> : never;
 
-export function PlateEditor(props: TPlateEditorProps & Omit<TEditorDataProviderProps, "children">) {
+export function PlateEditor(props: TPlateEditorProps & WithoutChildren<TEditorDataProviderProps>) {
     return (
-        <EditorDataProvider {...(props as any)}>
+        <EditorDataProvider {...props}>
             <EditorWrapper {...props} />
         </EditorDataProvider>
     );
@@ -101,6 +105,7 @@ function EditorWrapper({
     variant = "ai",
     serializeOnChange = true,
     focusOnReady = false,
+    focusOnReadyEdge = "endEditor",
     className,
     containerClassName,
     setValue,
@@ -115,17 +120,24 @@ function EditorWrapper({
     onCollaborativeValueResetReady,
     ...props
 }: TPlateEditorProps) {
-    if (!editorRef) {
-        editorRef = useRef<TEditor>(null);
-    }
+    const internalEditorRef = useRef<TEditor>(null);
+    const activeEditorRef = editorRef ?? internalEditorRef;
 
     const [t] = useTranslation();
     const internalEditorComponentRef = useRef<HTMLDivElement>(null);
     const [isCollaborativeReady, setIsCollaborativeReady] = useState(false);
     const [showSyncUnavailable, setShowSyncUnavailable] = useState(false);
     const [collaborativeRetryKey, setCollaborativeRetryKey] = useState(0);
+    const collaborativeEditorInitializedRef = useRef(false);
+    const pendingCollaborativeInitializationsRef = useRef(new WeakMap<TPlateEditor, Promise<void>>());
+    const completeCollaborativeInitializationRef = useRef<(() => void) | null>(null);
     const handleCollaborativeSyncChange = useCallback((isSynced: bool) => {
-        setIsCollaborativeReady(isSynced);
+        if (!isSynced) {
+            setIsCollaborativeReady(false);
+            return;
+        }
+        // Plate updates _isSynced after dispatching this callback.
+        queueMicrotask(() => completeCollaborativeInitializationRef.current?.());
     }, []);
     const editor = useCreateEditor({
         value,
@@ -134,37 +146,23 @@ function EditorWrapper({
         onCollaborativeSyncChange: handleCollaborativeSyncChange,
         ...props,
     } as TUseCreateEditor);
+    useEffect(() => {
+        // Keep native select-all in the text range. Block selection pastes after
+        // selected blocks, leaving the text users intended to replace intact.
+        editor.setOption(BlockSelectionPlugin, "disableSelectAll", true);
+    }, [editor]);
     const mounted = useMounted();
-    const socket = useSocket();
-    const { documentID, editorType, form } = useEditorData();
+    const { documentID, form, currentUser, editorType } = useEditorData();
     const projectUID = Utils.Type.isString(form?.project_uid) ? form.project_uid : undefined;
     const isWaitingForCollaborativeReady = !readOnly && !!documentID && !isCollaborativeReady;
     const valueRef = useRef(value);
     const deserializedValueRef = useRef(deserializedValue);
+    const authoritativeCollaborativeValueRef = useRef(authoritativeCollaborativeValue);
     const restoredCollaborativeValueRef = useRef<string | null>(null);
+    const restoreCollaborativeDraft = useRestoreCollaborativeDraft();
     valueRef.current = value;
     deserializedValueRef.current = deserializedValue;
-    const richPatchSocketTarget = useMemo<IRichPatchSocketTarget | null>(() => {
-        if (!documentID) {
-            return null;
-        }
-
-        if (editorType === EEditorType.CardDescription && form?.card_uid) {
-            return {
-                topic: ESocketTopic.BoardCard,
-                topicId: form.card_uid as string,
-            };
-        }
-
-        if (editorType === EEditorType.WikiContent && form?.wiki_uid) {
-            return {
-                topic: ESocketTopic.BoardWikiPrivate,
-                topicId: form.wiki_uid as string,
-            };
-        }
-
-        return null;
-    }, [documentID, editorType, form]);
+    authoritativeCollaborativeValueRef.current = authoritativeCollaborativeValue;
     const focusEditor = useCallback(() => {
         if (!focusOnReady || readOnly) {
             return;
@@ -177,13 +175,18 @@ function EditorWrapper({
 
         window.setTimeout(() => {
             try {
-                editor.tf.focus({ edge: "endEditor", retries: 3 });
+                const source = focusElement.closest("[data-markdown-source]")?.querySelector<HTMLTextAreaElement>("textarea");
+                if (source) {
+                    source.focus();
+                    return;
+                }
+                editor.tf.focus({ edge: focusOnReadyEdge, retries: 3 });
             } catch (e) {
                 console.log(e);
                 focusElement.focus();
             }
         }, 0);
-    }, [editor, focusOnReady, readOnly]);
+    }, [editor, focusOnReady, focusOnReadyEdge, readOnly]);
     const normalizeEditorValue = useCallback((value: Value) => {
         if (value.length) {
             return value;
@@ -208,7 +211,7 @@ function EditorWrapper({
 
     const handleValueChange = useCallback(
         (opts: { editor: TPlateEditor }) => {
-            if (readOnly) {
+            if (readOnly || (documentID && !collaborativeEditorInitializedRef.current)) {
                 return;
             }
 
@@ -227,10 +230,10 @@ function EditorWrapper({
                 content: nextContent,
             });
         },
-        [onEditorChange, readOnly, serializeOnChange, setValue]
+        [documentID, onEditorChange, readOnly, serializeOnChange, setValue]
     );
 
-    editorRef.current = editor;
+    activeEditorRef.current = editor;
 
     const updateCollaborativeValue = useCallback(
         (nextContent: string) => {
@@ -265,25 +268,6 @@ function EditorWrapper({
     );
 
     useEffect(() => {
-        if (readOnly) {
-            restoredCollaborativeValueRef.current = null;
-            return;
-        }
-
-        if (!documentID || !isCollaborativeReady || authoritativeCollaborativeValue === undefined) {
-            return;
-        }
-
-        const restoreKey = `${documentID}\u0000${authoritativeCollaborativeValue}`;
-        if (restoredCollaborativeValueRef.current === restoreKey) {
-            return;
-        }
-
-        resetCollaborativeValue(authoritativeCollaborativeValue);
-        restoredCollaborativeValueRef.current = restoreKey;
-    }, [authoritativeCollaborativeValue, documentID, isCollaborativeReady, readOnly, resetCollaborativeValue]);
-
-    useEffect(() => {
         if (readOnly || !documentID || !isCollaborativeReady) {
             onCollaborativeValueReady?.(null);
             return;
@@ -309,39 +293,8 @@ function EditorWrapper({
 
     useEffect(() => {
         setIsCollaborativeReady(readOnly || !documentID);
+        if (readOnly) restoredCollaborativeValueRef.current = null;
     }, [documentID, readOnly]);
-
-    useEffect(() => {
-        if (!mounted || readOnly || !documentID || !richPatchSocketTarget) {
-            return;
-        }
-
-        const callback = (data: IEditorSyncRichPatchRequest) => {
-            if (data.document_name !== documentID) {
-                return;
-            }
-
-            updateCollaborativeValue(data.value);
-        };
-
-        socket.on<IEditorSyncRichPatchRequest>({
-            topic: richPatchSocketTarget.topic,
-            topicId: richPatchSocketTarget.topicId,
-            event: EDITOR_SYNC_RICH_PATCH_REQUEST_EVENT,
-            eventKey: documentID,
-            callback,
-        });
-
-        return () => {
-            socket.off({
-                topic: richPatchSocketTarget.topic,
-                topicId: richPatchSocketTarget.topicId,
-                event: EDITOR_SYNC_RICH_PATCH_REQUEST_EVENT,
-                eventKey: documentID,
-                callback: callback as unknown as (data: unknown) => void,
-            });
-        };
-    }, [documentID, mounted, readOnly, richPatchSocketTarget, socket, updateCollaborativeValue]);
 
     useEffect(() => {
         if (!mounted || readOnly || !documentID) {
@@ -354,6 +307,25 @@ function EditorWrapper({
         }
 
         setIsCollaborativeReady(false);
+        collaborativeEditorInitializedRef.current = false;
+        const cursorEditor = editor as TEditor & {
+            sendCursorPosition?: (range?: TEditor["selection"]) => void;
+        };
+        const originalSendCursorPosition = cursorEditor.sendCursorPosition;
+        if (originalSendCursorPosition) {
+            cursorEditor.sendCursorPosition = (range) => {
+                try {
+                    originalSendCursorPosition.call(cursorEditor, range);
+                } catch (error) {
+                    if (!isYjsSelectionMismatchError(error)) {
+                        throw error;
+                    }
+
+                    editor.selection = null;
+                    originalSendCursorPosition.call(cursorEditor, null);
+                }
+            };
+        }
         const originalOnChange = editor.onChange;
         if (!Utils.Type.isFunction<TEditorOnChange>(originalOnChange)) {
             return;
@@ -368,7 +340,13 @@ function EditorWrapper({
                 }
 
                 editor.selection = null;
-                originalOnChange();
+                try {
+                    originalOnChange();
+                } catch (retryError) {
+                    if (!isYjsSelectionMismatchError(retryError)) {
+                        throw retryError;
+                    }
+                }
             }
         };
 
@@ -382,6 +360,52 @@ function EditorWrapper({
         let initialized = false;
         let initStarted = false;
         let destroyed = false;
+        let initializationInFlight = false;
+        let initializationAttempted = false;
+        const initializationAbort = new AbortController();
+        let binding: ReturnType<typeof deferCollaborativeConnection> | null = null;
+        const completeInitialization = () => {
+            if (disposed || !initialized || !editor.getOptions(YjsPlugin)?._isSynced || initializationInFlight) return;
+            if (collaborativeEditorInitializedRef.current) {
+                setIsCollaborativeReady(true);
+                return;
+            }
+            if (initializationAttempted) return;
+            initializationAttempted = true;
+            initializationInFlight = true;
+            const finishInitialization = async () => {
+                const content = authoritativeCollaborativeValueRef.current;
+                if (content !== undefined && restoredCollaborativeValueRef.current !== documentID) {
+                    const markdown = editor.getApi(MarkdownPlugin).markdown;
+                    const doc = editor.getOptions(YjsPlugin).ydoc;
+                    await initializeCollaborativeDraft({
+                        documentID,
+                        doc,
+                        value: sanitizeEditorContent(markdown.serialize({ value: normalizeEditorValue(markdown.deserialize(content)) })),
+                        currentValue: sanitizeEditorContent(markdown.serialize({ value: getCollaborativeDocumentValue(doc) })),
+                        restore: restoreCollaborativeDraft,
+                        signal: initializationAbort.signal,
+                    });
+                    if (disposed) return;
+                    restoredCollaborativeValueRef.current = documentID;
+                }
+                if (disposed) return;
+                binding?.resume();
+                // Initial sync cannot erase a cached draft through onEditorChange
+                // while restore is pending. Reconnect and later props never restore.
+                collaborativeEditorInitializedRef.current = true;
+                setIsCollaborativeReady(!!editor.getOptions(YjsPlugin)?._isSynced);
+            };
+            void finishInitialization()
+                .catch(() => {
+                    // Preserve the sync blocker and retained draft on failure.
+                    if (!disposed) setIsCollaborativeReady(false);
+                })
+                .finally(() => {
+                    initializationInFlight = false;
+                });
+        };
+        completeCollaborativeInitializationRef.current = completeInitialization;
         const destroyYjs = () => {
             if (destroyed) {
                 return;
@@ -395,36 +419,54 @@ function EditorWrapper({
                 return;
             }
 
-            initStarted = true;
-            void yjsApi
-                .init({
-                    id: documentID,
-                    autoSelect: false,
-                    selection: null,
-                    value: getEditorValue(editor),
-                    onReady: () => {
-                        initialized = true;
-                        if (!disposed && editor.getOptions(YjsPlugin)?._isSynced) {
-                            setIsCollaborativeReady(true);
-                        }
-                    },
-                })
-                .then(() => {
+            // A same-editor retry must wait for the disposed native init and
+            // its provider cleanup before taking ownership of the binding.
+            const previous = pendingCollaborativeInitializationsRef.current.get(editor) ?? Promise.resolve();
+            const initialization = previous.then(async () => {
+                if (disposed) return;
+                initStarted = true;
+                binding = authoritativeCollaborativeValueRef.current !== undefined ? deferCollaborativeConnection(editor) : null;
+                const initialize = () =>
+                    yjsApi.init({
+                        id: documentID,
+                        autoSelect: false,
+                        selection: null,
+                        // Automatic restoration belongs to the serialized owner.
+                        // Different retained seeds cannot initialize independently.
+                        value: authoritativeCollaborativeValueRef.current === undefined ? getEditorValue(editor) : null,
+                        onReady: () => {
+                            initialized = true;
+                            if (disposed) return;
+                            completeInitialization();
+                        },
+                    });
+                try {
+                    if (binding) await binding.initialize(initialize);
+                    else await initialize();
                     initialized = true;
-                    if (disposed) {
-                        destroyYjs();
-                    }
-                })
-                .catch(() => {
-                    initialized = false;
-                });
+                } finally {
+                    if (disposed) destroyYjs();
+                }
+            });
+            pendingCollaborativeInitializationsRef.current.set(
+                editor,
+                initialization.catch(() => {})
+            );
+            void initialization.catch(() => {
+                initialized = false;
+            });
         };
 
         const initTimeoutID = window.setTimeout(startYjs, 0);
 
         return () => {
             disposed = true;
+            initializationAbort.abort();
+            binding?.dispose();
+            completeCollaborativeInitializationRef.current = null;
+            collaborativeEditorInitializedRef.current = false;
             editor.onChange = originalOnChange;
+            cursorEditor.sendCursorPosition = originalSendCursorPosition;
             setIsCollaborativeReady(false);
             if (!initStarted) {
                 window.clearTimeout(initTimeoutID);
@@ -433,7 +475,27 @@ function EditorWrapper({
                 destroyYjs();
             }
         };
-    }, [collaborativeRetryKey, documentID, editor, focusEditor, getEditorValue, mounted, readOnly]);
+    }, [collaborativeRetryKey, documentID, editor, focusEditor, getEditorValue, mounted, normalizeEditorValue, readOnly, restoreCollaborativeDraft]);
+
+    useEffect(() => {
+        if (!mounted || readOnly || !documentID) {
+            return;
+        }
+
+        let cancelRecovery: (() => void) | undefined;
+        const handleOnline = () => {
+            cancelRecovery?.();
+            const provider = editor.getOptions(YjsPlugin)?._providers.find((item) => item instanceof HocuspocusProviderWrapper);
+            if (provider instanceof HocuspocusProviderWrapper) {
+                cancelRecovery = reconnectEditorTransport(provider.provider.configuration.websocketProvider);
+            }
+        };
+        window.addEventListener("online", handleOnline);
+        return () => {
+            window.removeEventListener("online", handleOnline);
+            cancelRecovery?.();
+        };
+    }, [collaborativeRetryKey, documentID, editor, mounted, readOnly]);
 
     useEffect(() => {
         if (isCollaborativeReady) {
@@ -472,6 +534,20 @@ function EditorWrapper({
         focusEditor();
     }, [documentID, focusEditor, focusOnReady, mounted, readOnly]);
 
+    const syncPasteSelection = useCallback(() => {
+        const selection = window.getSelection();
+        const element = internalEditorComponentRef.current;
+        if (!selection?.anchorNode || !selection.focusNode || !element?.contains(selection.anchorNode) || !element.contains(selection.focusNode)) {
+            return;
+        }
+
+        // Native navigation can precede Slate's throttled selectionchange handler.
+        const range = editor.api.toSlateRange(selection, { exactMatch: false, suppressThrow: true });
+        if (range) {
+            editor.tf.select(range);
+        }
+    }, [editor]);
+
     const setEditorComponentRefs = useCallback(
         (node: HTMLDivElement | null) => {
             internalEditorComponentRef.current = node;
@@ -491,12 +567,39 @@ function EditorWrapper({
     );
 
     return (
-        <FocusScope trapped={false} loop={false} className="w-full outline-none">
-            <Plate editor={editor} readOnly={readOnly} onValueChange={handleValueChange}>
+        <FocusScope
+            trapped={false}
+            loop={false}
+            className="w-full outline-none"
+            // Editable focus belongs to focusEditor after collaboration is ready.
+            onMountAutoFocus={(event) => event.preventDefault()}
+        >
+            <Plate editor={editor} readOnly={readOnly || isWaitingForCollaborativeReady} onValueChange={handleValueChange}>
                 <div className="relative">
-                    <EditorContainer className={containerClassName}>
-                        <Editor variant={variant} className={className} placeholder={placeholder} readOnly={readOnly} ref={setEditorComponentRefs} />
-                    </EditorContainer>
+                    <DescriptionMarkdownEditor
+                        editor={editor}
+                        userUID={currentUser.uid}
+                        cardUID={form?.card_uid}
+                        editorType={editorType}
+                        initialSource={value?.content}
+                        readOnly={readOnly}
+                        disabled={isWaitingForCollaborativeReady}
+                        onSourceChange={() => handleValueChange({ editor })}
+                    >
+                        {(split) => (
+                            <EditorContainer className={containerClassName} style={split ? { height: "auto" } : undefined}>
+                                <Editor
+                                    variant={variant}
+                                    className={className}
+                                    style={split ? { height: "auto" } : undefined}
+                                    placeholder={placeholder}
+                                    readOnly={readOnly || isWaitingForCollaborativeReady || split}
+                                    ref={setEditorComponentRefs}
+                                    onPasteCapture={syncPasteSelection}
+                                />
+                            </EditorContainer>
+                        )}
+                    </DescriptionMarkdownEditor>
                     {isWaitingForCollaborativeReady && (
                         <SyncBlocker
                             actionLabel={showSyncUnavailable ? t("common.Refresh") : undefined}
@@ -515,7 +618,7 @@ function EditorGraphApprovalBanner({ projectUID, documentID }: { projectUID?: st
     const socket = useSocket();
     const effectiveProjectUID = projectUID || "";
     const isEnabled = !!projectUID && !!documentID;
-    useGetGraphApprovals(
+    const { refetch: refetchGraphApprovals } = useGetGraphApprovals(
         {
             project_uid: effectiveProjectUID,
             status: EGraphApprovalStatus.Pending,
@@ -527,6 +630,17 @@ function EditorGraphApprovalBanner({ projectUID, documentID }: { projectUID?: st
             interceptToast: false,
         }
     );
+    useEffect(() => {
+        if (!isEnabled) {
+            return;
+        }
+        const eventKey = `editor-graph-approvals-open-${effectiveProjectUID}-${documentID}`;
+        const onOpen = () => {
+            void refetchGraphApprovals();
+        };
+        socket.on({ event: "open", eventKey, callback: onOpen });
+        return () => socket.off({ event: "open", eventKey, callback: onOpen });
+    }, [socket, effectiveProjectUID, documentID, isEnabled, refetchGraphApprovals]);
     const graphApprovalRequestedHandlers = useBoardGraphApprovalRequestedHandlers({ projectUID: effectiveProjectUID });
     const graphApprovalUpdatedHandlers = useBoardGraphApprovalUpdatedHandlers({ projectUID: effectiveProjectUID });
     const graphApprovalDeletedHandlers = useBoardGraphApprovalDeletedHandlers({ projectUID: effectiveProjectUID });
@@ -554,8 +668,10 @@ function EditorGraphApprovalBanner({ projectUID, documentID }: { projectUID?: st
 
     return (
         <EditorGraphApprovalBannerContent
+            key={approval.uid}
             approval={approval}
             effectiveProjectUID={effectiveProjectUID}
+            refetchGraphApprovals={refetchGraphApprovals}
             approveMutation={approveMutation}
             rejectMutation={rejectMutation}
         />
@@ -565,18 +681,186 @@ function EditorGraphApprovalBanner({ projectUID, documentID }: { projectUID?: st
 function EditorGraphApprovalBannerContent({
     approval,
     effectiveProjectUID,
+    refetchGraphApprovals,
     approveMutation,
     rejectMutation,
 }: {
     approval: GraphApprovalRequestModel.TModel;
     effectiveProjectUID: string;
+    refetchGraphApprovals: ReturnType<typeof useGetGraphApprovals>["refetch"];
     approveMutation: ReturnType<typeof useApproveGraphApproval>;
     rejectMutation: ReturnType<typeof useRejectGraphApproval>;
 }): React.JSX.Element {
     const [t] = useTranslation();
+    const socket = useSocket();
     const approvalUID = approval.useField("uid");
+    const executionPlan = approval.useField("execution_plan");
+    const durableRun = approval.useField("durable_run");
+    const durableRunStatus = approval.useField("durable_run_status");
+    const durableRunTaskID = approval.useField("durable_run_task_id");
+    const durableRunKind = approval.useField("durable_run_kind");
     const title = useGraphApprovalTitle(approval, t("bot.Editor approval requested"));
     const summary = useGraphApprovalSummary(approval);
+    const [resumePending, setResumePending] = useState(false);
+    const [resumeRecovering, setResumeRecovering] = useState(false);
+    const [resumeFailed, setResumeFailed] = useState(false);
+    const [refreshPending, setRefreshPending] = useState(false);
+    const refreshApprovalStatus = useCallback(async () => {
+        setRefreshPending(true);
+        try {
+            const result = await refetchGraphApprovals();
+            const refreshed = result.data?.approvals.find((item) => item.uid === approval.uid);
+            if (result.isSuccess && refreshed?.durable_run_status === EInternalBotRunStatus.AwaitingApproval) {
+                setResumeFailed(false);
+            }
+        } catch {
+            setResumeFailed(true);
+        } finally {
+            setRefreshPending(false);
+        }
+    }, [approval, refetchGraphApprovals]);
+    const onResumeResult = useCallback(
+        (result: { approval_uid: string; status: string }) => {
+            if (result.approval_uid !== approval.uid) {
+                return;
+            }
+            setResumePending(false);
+            setResumeRecovering(false);
+            if (result.status === "completed" || result.status === "awaiting_approval") {
+                setResumeFailed(false);
+                GraphApprovalRequestModel.Model.deleteModel(approval.uid);
+                void refetchGraphApprovals();
+            } else {
+                setResumeFailed(true);
+                void refreshApprovalStatus();
+            }
+        },
+        [approval, refetchGraphApprovals, refreshApprovalStatus]
+    );
+    const resumeHandlers = useEditorApprovalResumeHandlers({ approvalUID, callback: onResumeResult });
+    useEffect(() => resumeHandlers.on(), [resumeHandlers]);
+    const onRunStatus = useCallback(
+        (result: IEditorAIRunStatusResult) => {
+            if (result.task_id !== approval.durable_run_task_id) {
+                return;
+            }
+            if (result.status === EInternalBotRunStatus.Completed || result.status === EInternalBotRunStatus.AwaitingApproval) {
+                setResumePending(false);
+                setResumeRecovering(false);
+                setResumeFailed(false);
+                GraphApprovalRequestModel.Model.deleteModel(approval.uid);
+                void refetchGraphApprovals();
+                return;
+            }
+            if (result.status === "error" && result.error_code === "unavailable") {
+                return;
+            }
+            if (
+                result.status === EInternalBotRunStatus.Failed ||
+                result.status === EInternalBotRunStatus.Cancelled ||
+                result.status === EInternalBotRunStatus.Uncertain ||
+                result.status === "error"
+            ) {
+                setResumePending(false);
+                setResumeRecovering(false);
+                setResumeFailed(true);
+                void refreshApprovalStatus();
+            }
+        },
+        [approval, refetchGraphApprovals, refreshApprovalStatus]
+    );
+    const runStatusHandlers = useEditorAIRunStatusHandlers({
+        eventKey: `editor-approval-run-status-${approvalUID}`,
+        callback: onRunStatus,
+    });
+    useEffect(() => runStatusHandlers.on(), [runStatusHandlers]);
+    useEffect(() => {
+        if (!resumePending) {
+            return;
+        }
+        const eventKey = `editor-approval-resume-close-${approval.uid}`;
+        const onClose = () => {
+            setResumeRecovering(true);
+        };
+        socket.on({ event: "close", eventKey, callback: onClose });
+        return () => socket.off({ event: "close", eventKey, callback: onClose });
+    }, [approval, resumePending, socket]);
+    const shouldRecoverResume =
+        !resumeFailed &&
+        !!durableRunTaskID &&
+        !!durableRunKind &&
+        (resumeRecovering || (durableRun && durableRunStatus === EInternalBotRunStatus.Resuming));
+    useEffect(() => {
+        if (!shouldRecoverResume) {
+            return;
+        }
+        const taskID = approval.durable_run_task_id;
+        const kind = approval.durable_run_kind;
+        if (!taskID || !kind) {
+            return;
+        }
+
+        let polls = 0;
+        const requestStatus = () => {
+            if (polls >= EDITOR_AI_STATUS_MAX_POLLS) {
+                setResumePending(false);
+                setResumeRecovering(false);
+                setResumeFailed(true);
+                void refreshApprovalStatus();
+                return;
+            }
+            polls += 1;
+            runStatusHandlers.send({
+                task_id: taskID,
+                project_uid: effectiveProjectUID,
+                kind,
+            });
+        };
+        const eventKey = `editor-approval-run-status-open-${approval.uid}`;
+        socket.on({ event: "open", eventKey, callback: requestStatus });
+        requestStatus();
+        const timer = setInterval(requestStatus, EDITOR_AI_STATUS_POLL_INTERVAL_MS);
+        return () => {
+            clearInterval(timer);
+            socket.off({ event: "open", eventKey, callback: requestStatus });
+        };
+    }, [approval, effectiveProjectUID, refreshApprovalStatus, runStatusHandlers, shouldRecoverResume, socket]);
+    useEffect(() => {
+        if (!resumeFailed && (!durableRun || durableRunStatus === EInternalBotRunStatus.AwaitingApproval)) {
+            return;
+        }
+        const eventKey = `editor-approval-status-open-${approval.uid}`;
+        const onOpen = () => {
+            void refreshApprovalStatus();
+        };
+        socket.on({ event: "open", eventKey, callback: onOpen });
+        return () => socket.off({ event: "open", eventKey, callback: onOpen });
+    }, [approval, durableRun, durableRunStatus, refreshApprovalStatus, resumeFailed, socket]);
+    const resume = (approved: boolean, argumentEdit?: IGraphArgumentEdit) => {
+        setResumePending(true);
+        setResumeRecovering(false);
+        setResumeFailed(false);
+        const sent = resumeHandlers.send({
+            approval_uid: approval.uid,
+            project_uid: effectiveProjectUID,
+            resume: { approved, rejected: !approved && !argumentEdit, ...(argumentEdit ? { edit: argumentEdit } : {}) },
+        });
+        if (!sent?.isConnected) {
+            setResumePending(false);
+            setResumeFailed(true);
+            void refreshApprovalStatus();
+        }
+    };
+    const mutationPending = approveMutation.isPending || rejectMutation.isPending;
+    const disabled =
+        mutationPending ||
+        resumePending ||
+        shouldRecoverResume ||
+        resumeFailed ||
+        refreshPending ||
+        (durableRun && durableRunStatus !== EInternalBotRunStatus.AwaitingApproval);
+    const canRefresh = durableRun && !shouldRecoverResume && (resumeFailed || durableRunStatus !== EInternalBotRunStatus.AwaitingApproval);
+    const outcomeUnknown = durableRun && durableRunStatus === EInternalBotRunStatus.Uncertain;
 
     return (
         <Flex
@@ -591,40 +875,78 @@ function EditorGraphApprovalBannerContent({
                 <Box className="min-w-0 flex-1">
                     <Flex items="center" gap="1.5" wrap={true}>
                         <Box textSize="sm" weight="semibold" className="break-words">
-                            {title}
+                            {outcomeUnknown ? t("bot.runStatuses.uncertain") : title}
                         </Box>
-                        <Badge variant="secondary" className="px-2 py-0 text-[11px]">
-                            {t("bot.Human input required")}
-                        </Badge>
+                        {!outcomeUnknown && (
+                            <Badge variant="secondary" className="px-2 py-0 text-[11px]">
+                                {t("bot.Human input required")}
+                            </Badge>
+                        )}
                     </Flex>
-                    {summary && (
+                    {summary && !outcomeUnknown && (
                         <Box textSize="xs" className="mt-1 line-clamp-3 break-words text-muted-foreground">
                             {summary}
                         </Box>
                     )}
+                    {outcomeUnknown && (
+                        <Box textSize="xs" className="mt-1 break-words text-muted-foreground">
+                            {t("bot.Run outcome unknown")}
+                        </Box>
+                    )}
+                    {(resumePending || shouldRecoverResume) && (
+                        <Box textSize="xs" className="mt-1 text-muted-foreground">
+                            {t("bot.Resuming...")}
+                        </Box>
+                    )}
+                    {resumeFailed && (
+                        <Box textSize="xs" className="mt-1 text-destructive">
+                            {t("bot.Approval could not be resumed")}
+                        </Box>
+                    )}
+                    {canRefresh && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="mt-2 h-7"
+                            disabled={refreshPending}
+                            onClick={() => void refreshApprovalStatus()}
+                        >
+                            {t("common.Refresh")}
+                        </Button>
+                    )}
                 </Box>
             </Flex>
-            <Flex items="center" justify="end" gap="1.5">
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-7 px-3"
-                    disabled={approveMutation.isPending || rejectMutation.isPending}
-                    onClick={() => rejectMutation.mutate({ project_uid: effectiveProjectUID, approval_uid: approvalUID })}
-                >
-                    {t("bot.Reject")}
-                </Button>
-                <Button
-                    type="button"
-                    size="sm"
-                    className="h-7 px-3"
-                    disabled={approveMutation.isPending || rejectMutation.isPending}
-                    onClick={() => approveMutation.mutate({ project_uid: effectiveProjectUID, approval_uid: approvalUID })}
-                >
-                    {t("bot.Approve")}
-                </Button>
-            </Flex>
+            {durableRun && executionPlan && !outcomeUnknown && (
+                <ToolArgumentEdit key={executionPlan.plan_id} plan={executionPlan} disabled={disabled} onSubmit={(edit) => resume(false, edit)} />
+            )}
+            {!outcomeUnknown && (
+                <Flex items="center" justify="end" gap="1.5">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-3"
+                        disabled={disabled}
+                        onClick={() =>
+                            durableRun ? resume(false) : rejectMutation.mutate({ project_uid: effectiveProjectUID, approval_uid: approvalUID })
+                        }
+                    >
+                        {t("bot.Reject")}
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        className="h-7 px-3"
+                        disabled={disabled}
+                        onClick={() =>
+                            durableRun ? resume(true) : approveMutation.mutate({ project_uid: effectiveProjectUID, approval_uid: approvalUID })
+                        }
+                    >
+                        {t("bot.Approve")}
+                    </Button>
+                </Flex>
+            )}
         </Flex>
     );
 }

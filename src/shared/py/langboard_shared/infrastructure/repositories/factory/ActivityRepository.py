@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Literal, TypeAlias, TypeVar, overload, override
-from sqlalchemy import String, cast, literal, or_, select, union_all
+from sqlalchemy import String, and_, cast, literal, or_, select, tuple_, union_all
 from ....core.db import DbSession, SqlBuilder
 from ....core.db.queries.Select import SelectOfScalar
 from ....core.domain import BaseRepository
@@ -10,6 +10,7 @@ from ....core.types.ParamTypes import TCardParam, TColumnParam, TProjectParam, T
 from ....domain.models import (
     Bot,
     Card,
+    CardComment,
     Project,
     ProjectActivity,
     ProjectAssignedUser,
@@ -21,6 +22,12 @@ from ....domain.models import (
     UserActivity,
 )
 from ....domain.models.bases import BaseActivityModel
+from ....domain.models.ProjectActivity import ProjectActivityType
+from ....domain.services.CardVisibilityPolicy import (
+    CardVisibilityContext,
+    card_visibility_scope,
+    project_activity_visibility_scope,
+)
 from ....helpers import InfraHelper
 
 
@@ -32,6 +39,160 @@ _TUserOrBotActivityParam: TypeAlias = User | Bot | SnowflakeID | int | str
 
 
 class ActivityRepository(BaseRepository[BaseActivityModel]):
+    def get_scoped_project_activities(
+        self, project: Project, pagination: TimeBasedPagination, *, context: CardVisibilityContext,
+        column: TColumnParam | None = None, card: TCardParam | None = None,
+        assignee: TUserOrBotParam | None = None, only_count: bool = False,
+    ) -> tuple[list[ProjectActivity] | list[UserActivity], int] | int:
+        """Apply the same current card scope to pages and new-record counts."""
+        if not context.active or not context.project_member:
+            return 0 if only_count else ([], 0)
+        scope = "card" if card is not None else "project_column" if column is not None else "project"
+        ids = {"project": project.id}
+        if column is not None:
+            ids["project_column"] = InfraHelper.convert_id(column)
+        if card is not None:
+            ids["card"] = InfraHelper.convert_id(card)
+        model, page_query, count_query, actor_filters = self.__create_refer_activity_queries(
+            ProjectActivity, scope, assignee=assignee, **ids,
+        )
+        if model is ProjectActivity:
+            page_query = SqlBuilder.select.table(model)
+            count_query = SqlBuilder.select.count(model, model.id)
+            actor_filters = {f"{key}_id": value for key, value in ids.items()}
+        visible_card = select(Card.id).where(
+            Card.id == ProjectActivity.card_id, Card.project_id == project.id,
+            Card.deleted_at.is_(None), card_visibility_scope(context),
+        ).exists()
+        readable_activity = or_(ProjectActivity.card_id.is_(None), visible_card)
+        if model is UserActivity:
+            readable_activity = or_(
+                and_(ProjectActivity.id.is_not(None), readable_activity),
+                ProjectWikiActivity.id.is_not(None) if scope == "project" else False,
+            )
+        page_query = InfraHelper.where_recursive(page_query, model, **actor_filters).where(readable_activity)
+        count_query = InfraHelper.where_recursive(count_query, model, **actor_filters).where(
+            readable_activity, model.created_at > pagination.refer_time,
+        )
+        with DbSession.use(readonly=False) as db:
+            count = db.exec(count_query).first() or 0
+            if only_count:
+                return count
+            page_query = page_query.where(model.created_at <= pagination.refer_time).order_by(
+                model.created_at.desc(), model.id.desc(),
+            )
+            page_query = InfraHelper.paginate(page_query, pagination.page, pagination.limit)
+            return list(db.exec(page_query).all()), count
+
+    def get_card_change_page(
+        self, project: Project, limit: int, *, context: CardVisibilityContext,
+        before_activity_uid: str | None = None,
+    ) -> list[ProjectActivity]:
+        """Filter primary card visibility before keyset pagination or its sentinel."""
+        def scoped_query():
+            return SqlBuilder.select.table(ProjectActivity).join(
+                Card, Card.id == ProjectActivity.card_id,
+            ).where(
+                ProjectActivity.project_id == project.id, Card.project_id == project.id,
+                Card.deleted_at.is_(None), card_visibility_scope(context),
+            )
+
+        with DbSession.use(readonly=False) as db:
+            query = scoped_query()
+            if before_activity_uid:
+                cursor = db.exec(scoped_query().where(
+                    ProjectActivity.id == InfraHelper.convert_id(before_activity_uid),
+                )).first()
+                if cursor is None:
+                    return []
+                query = query.where(or_(
+                    ProjectActivity.created_at < cursor.created_at,
+                    and_(ProjectActivity.created_at == cursor.created_at, ProjectActivity.id < cursor.id),
+                ))
+            return list(db.exec(query.order_by(
+                ProjectActivity.created_at.desc(), ProjectActivity.id.desc(),
+            ).limit(limit + 1)).all())
+
+    def get_card_timeline_page(
+        self, project: Project, card: Card, *, before: str | None = None, evidence_refs: list[str] | None = None,
+        omit_refs: list[str] | None = None,
+    ) -> list[tuple[str, int, datetime]]:
+        """One shared order for comments and committed moves, with a scoped cursor and sentinel."""
+        comments = select(
+            literal("comment").label("kind"), CardComment.id.label("id"), CardComment.created_at.label("created_at"),
+            CardComment.deleted_at.is_(None).label("active"),
+        ).where(CardComment.card_id == card.id)
+        moves = select(
+            literal("activity").label("kind"), ProjectActivity.id.label("id"), ProjectActivity.created_at.label("created_at"),
+            literal(True).label("active"),
+        ).where(
+            ProjectActivity.project_id == project.id, ProjectActivity.card_id == card.id,
+            ProjectActivity.activity_type == ProjectActivityType.CardMoved,
+        )
+        events = union_all(comments, moves).subquery()
+        with DbSession.use(readonly=True) as db:
+            query = select(events.c.kind, events.c.id, events.c.created_at).where(events.c.active)
+            if evidence_refs is not None:
+                identities = []
+                for ref in evidence_refs:
+                    kind, separator, uid = ref.partition(":")
+                    if not separator or kind not in {"comment", "activity"}:
+                        return []
+                    identities.append((kind, InfraHelper.convert_id(uid)))
+                query = query.where(tuple_(events.c.kind, events.c.id).in_(identities))
+            if omit_refs:
+                omitted = [(kind, InfraHelper.convert_id(uid)) for kind, uid in (ref.split(":", 1) for ref in omit_refs)]
+                query = query.where(tuple_(events.c.kind, events.c.id).not_in(omitted))
+            if before:
+                kind, separator, uid = before.partition(":")
+                if not separator or kind not in {"comment", "activity"} or not uid or len(uid) > 32:
+                    return []
+                try:
+                    cursor_id = InfraHelper.convert_id(uid)
+                except (ValueError, TypeError):
+                    return []
+                cursor = db.exec(select(events.c.kind, events.c.id, events.c.created_at).where(
+                    events.c.kind == kind, events.c.id == cursor_id,
+                )).first()
+                if cursor is None:
+                    return []
+                # Deleted comments remain valid position anchors, never returned as content.
+                query = query.where(or_(
+                    events.c.created_at < cursor[2],
+                    and_(events.c.created_at == cursor[2], events.c.id < cursor[1]),
+                    and_(events.c.created_at == cursor[2], events.c.id == cursor[1], events.c.kind < cursor[0]),
+                ))
+            return list(db.exec(query.order_by(
+                events.c.created_at.desc(), events.c.id.desc(), events.c.kind.desc(),
+            ).limit(21)).all())
+
+    def get_card_column_history(
+        self, project: Project, card: Card, *, before_activity_uid: str | None = None,
+    ) -> list[ProjectActivity]:
+        """Fetch one bounded page plus a sentinel; cursors stay inside this card."""
+        def scoped_query():
+            return SqlBuilder.select.table(ProjectActivity).where(
+                ProjectActivity.project_id == project.id,
+                ProjectActivity.card_id == card.id,
+                ProjectActivity.activity_type.in_([ProjectActivityType.CardCreated, ProjectActivityType.CardMoved]),
+            )
+
+        with DbSession.use(readonly=True) as db:
+            query = scoped_query()
+            if before_activity_uid:
+                cursor = db.exec(scoped_query().where(
+                    ProjectActivity.id == InfraHelper.convert_id(before_activity_uid),
+                )).first()
+                if cursor is None:
+                    return []
+                query = query.where(or_(
+                    ProjectActivity.created_at < cursor.created_at,
+                    and_(ProjectActivity.created_at == cursor.created_at, ProjectActivity.id < cursor.id),
+                ))
+            return list(db.exec(query.order_by(
+                ProjectActivity.created_at.desc(), ProjectActivity.id.desc(),
+            ).limit(21)).all())
+
     def get_shared_user_activities(
         self,
         viewer: User,
@@ -42,12 +203,15 @@ class ActivityRepository(BaseRepository[BaseActivityModel]):
         project_uid: str | None = None,
         since: datetime | None = None,
         until: datetime | None = None,
+        *, contexts: dict[int, CardVisibilityContext],
     ) -> list:
         """Authorize before paging; list queries never select editing history.
 
         Even administrators must belong to the same board as the target here.
         This is a collaboration history endpoint, not an administrator audit feed.
         """
+        if not contexts:
+            return []
         queries = []
         for kind, model in (("project", ProjectActivity), ("wiki", ProjectWikiActivity)):
             if scope and kind != scope:
@@ -74,11 +238,12 @@ class ActivityRepository(BaseRepository[BaseActivityModel]):
             query = select(*columns).join(Project, Project.column("id") == model.column("project_id"))
             if kind == "project":
                 query = query.outerjoin(Card, Card.column("id") == ProjectActivity.column("card_id"))
+                query = query.where(project_activity_visibility_scope(contexts))
             else:
                 query = query.join(
                     ProjectWiki, ProjectWiki.column("id") == ProjectWikiActivity.column("project_wiki_id")
                 )
-                query = query.where(ProjectWiki.column("deleted_at").is_(None))
+                query = query.where(ProjectWiki.column("deleted_at").is_(None), ProjectWikiActivity.project_id.in_(list(contexts)))
             query = query.where(
                 model.column("user_id") == target.id,
                 Project.column("deleted_at").is_(None),
@@ -137,7 +302,7 @@ class ActivityRepository(BaseRepository[BaseActivityModel]):
             statement = statement.offset((pagination.page - 1) * pagination.limit).limit(pagination.limit + 1)
         else:
             statement = statement.limit(1)
-        with DbSession.use(readonly=True) as db:
+        with DbSession.use(readonly=False) as db:
             return list(db.exec(statement).all())
 
     @staticmethod
@@ -145,22 +310,46 @@ class ActivityRepository(BaseRepository[BaseActivityModel]):
     def name() -> str:
         return "activity"
 
-    @overload
     def get_list_by_user(
-        self, user: TUserParam, pagination: TimeBasedPagination, only_count: Literal[False] = False
-    ) -> tuple[list[UserActivity], int]: ...
-    @overload
-    def get_list_by_user(self, user: TUserParam, pagination: TimeBasedPagination, only_count: Literal[True]) -> int: ...
-    def get_list_by_user(
-        self, user: TUserParam, pagination: TimeBasedPagination, only_count: bool = False
+        self, user: TUserParam, pagination: TimeBasedPagination, only_count: bool = False,
+        *, contexts: dict[int, CardVisibilityContext],
     ) -> tuple[list[UserActivity], int] | int:
+        """Revalidate referenced workspace/card access before page and count queries."""
+        if not contexts:
+            return 0 if only_count else ([], 0)
         user_id = InfraHelper.convert_id(user)
-
-        if only_count:
-            return self.__count_new_records(UserActivity, pagination.refer_time, user_id=user_id)
-
-        result = self.__get_list(UserActivity, pagination, user_id=user_id)
-        return result
+        wiki_assigned = select(ProjectWikiAssignedUser.id).where(
+            ProjectWikiAssignedUser.project_wiki_id == ProjectWiki.id,
+            ProjectWikiAssignedUser.user_id == user_id,
+        ).exists()
+        wiki_scope = and_(
+            ProjectWikiActivity.project_id.in_(list(contexts)), ProjectWiki.deleted_at.is_(None),
+            ProjectWiki.project_id == ProjectWikiActivity.project_id,
+            or_(ProjectWiki.is_public.is_(True), Project.owner_id == user_id, wiki_assigned),
+        )
+        def scoped(query):
+            return query.outerjoin(ProjectActivity, and_(
+                UserActivity.refer_activity_table == ProjectActivity.__tablename__,
+                UserActivity.refer_activity_id == ProjectActivity.id,
+            )).outerjoin(ProjectWikiActivity, and_(
+                UserActivity.refer_activity_table == ProjectWikiActivity.__tablename__,
+                UserActivity.refer_activity_id == ProjectWikiActivity.id,
+            )).outerjoin(ProjectWiki, ProjectWiki.id == ProjectWikiActivity.project_wiki_id).outerjoin(
+                Project, Project.id == ProjectWikiActivity.project_id,
+            ).where(
+                UserActivity.user_id == user_id,
+                or_(project_activity_visibility_scope(contexts), wiki_scope),
+            )
+        with DbSession.use(readonly=False) as db:
+            count = db.exec(scoped(SqlBuilder.select.count(UserActivity, UserActivity.id)).where(
+                UserActivity.created_at > pagination.refer_time,
+            )).first() or 0
+            if only_count:
+                return count
+            query = scoped(SqlBuilder.select.table(UserActivity)).where(
+                UserActivity.created_at <= pagination.refer_time,
+            ).order_by(UserActivity.created_at.desc(), UserActivity.id.desc())
+            return list(db.exec(InfraHelper.paginate(query, pagination.page, pagination.limit)).all()), count
 
     @overload
     def get_list_by_project(
@@ -406,7 +595,8 @@ class ActivityRepository(BaseRepository[BaseActivityModel]):
         list_query = list_query.where(activity_class.column("created_at") <= pagination.refer_time)
         list_query = InfraHelper.paginate(list_query, pagination.page, pagination.limit)
         records = []
-        with DbSession.use(readonly=True) as db:
+        # Wiki history can contain editor snapshots redacted on the primary.
+        with DbSession.use(readonly=activity_class is not ProjectWikiActivity) as db:
             result = db.exec(list_query)
             records = result.all()
 

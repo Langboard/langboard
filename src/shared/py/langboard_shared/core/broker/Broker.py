@@ -1,4 +1,6 @@
 from asyncio import run as run_async
+from collections.abc import Collection
+from functools import wraps
 from json import dumps as json_dumps
 from json import loads as json_loads
 from os.path import dirname
@@ -57,6 +59,7 @@ class Broker:
 
         self.celery.conf.update(
             broker_url=self.broker_url,
+            broker_transport_options={"global_keyprefix": Env.BROKER_KEY_PREFIX},
             task_ignore_result=True,
             worker_prefetch_multiplier=1,
             timezone="UTC",
@@ -67,7 +70,35 @@ class Broker:
     def is_in_memory(self) -> bool:
         return Env.CACHE_TYPE == "in-memory"
 
-    def on_worker_process_init(self, func: Callable) -> Callable:
+    def require_registered_tasks(self, required_tasks: Collection[str], timeout: float = 5.0) -> dict[str, list[str]]:
+        registrations = self.celery.control.inspect(timeout=timeout).registered()
+        if not isinstance(registrations, dict) or not registrations:
+            raise RuntimeError("No Celery workers responded with task registrations")
+
+        normalized: dict[str, list[str]] = {}
+        for worker_name, task_names in registrations.items():
+            if (
+                not isinstance(worker_name, str)
+                or not isinstance(task_names, list)
+                or not all(isinstance(task_name, str) for task_name in task_names)
+            ):
+                raise RuntimeError("A Celery worker returned invalid task registration data")
+            normalized[worker_name] = task_names
+
+        required = set(required_tasks)
+        missing = {
+            worker_name: sorted(required.difference(task_names))
+            for worker_name, task_names in normalized.items()
+            if not required.issubset(task_names)
+        }
+        if missing:
+            details = "; ".join(
+                f"{worker_name}: {', '.join(task_names)}" for worker_name, task_names in sorted(missing.items())
+            )
+            raise RuntimeError(f"Celery workers are missing required tasks: {details}")
+        return normalized
+
+    def on_worker_process_init(self, func: Callable[..., Any]) -> Callable[..., Any]:
         worker_process_init.connect(func)
         return func
 
@@ -77,10 +108,10 @@ class Broker:
     ) -> _Task[_TParams, Any]: ...
     @overload
     def wrap_async_task_decorator(
-        self, param: dict
+        self, param: dict[str, Any]
     ) -> Callable[[Callable[Concatenate[_TParams], Coroutine[Any, Any, Any]]], _Task[_TParams, Any]]: ...
     def wrap_async_task_decorator(
-        self, param: Callable[Concatenate[_TParams], Coroutine[Any, Any, Any]] | dict
+        self, param: Callable[Concatenate[_TParams], Coroutine[Any, Any, Any]] | dict[str, Any]
     ) -> (
         _Task[_TParams, Any]
         | Callable[[Callable[Concatenate[_TParams], Coroutine[Any, Any, Any]]], _Task[_TParams, Any]]
@@ -102,7 +133,7 @@ class Broker:
                 def local_task(*args: _TParams.args, **kwargs: _TParams.kwargs):
                     return Thread(target=run_async, args=(func(*args, **kwargs),)).start()
 
-                return local_task
+                return self.__with_workflow_admission(func, local_task)
 
             def task(*args: _TParams.args, **kwargs: _TParams.kwargs) -> Any:
                 new_args, new_kwargs = self.__unpack_task_parameters(func, *args, **kwargs)
@@ -111,21 +142,46 @@ class Broker:
             task.__module__ = func.__module__
             task.__name__ = func.__name__
 
-            return self.__create_async_task(cast(Any, self.celery.task(**kwargs)(task)))
+            return self.__with_workflow_admission(func, self.__create_async_task(cast(Any, self.celery.task(**kwargs)(task))))
 
         if isinstance(param, dict):
             return wrapped_task
         else:
             return wrapped_task(param)
 
+    def __with_workflow_admission(self, source, transport):
+        # Only native card-event producers participate. Import lazily to avoid
+        # model/task cycles while the broker is registering functions.
+        @wraps(source)
+        def dispatch(*args, **kwargs):
+            prepare(*args, **kwargs)
+            from ..db import DbSession
+            if DbSession.has_active_transaction():
+                from copy import deepcopy
+                frozen_args, frozen_kwargs = deepcopy((args, kwargs))
+                with DbSession.atomic() as db:
+                    db.after_commit(lambda: transport(*frozen_args, **frozen_kwargs))
+                return None
+            return transport(*args, **kwargs)
+
+        def prepare(*args, **kwargs):
+            if ".tasks.bots.Card" in source.__module__:
+                from ...domain.services.factory.WorkflowRuleService import admit_native_task
+                return admit_native_task(source, args, kwargs)
+            return []
+
+        dispatch._workflow_prepare = prepare
+        dispatch._workflow_transport = transport
+        return dispatch
+
     @overload
     def wrap_sync_task_decorator(self, param: Callable[Concatenate[_TParams], Any]) -> _Task[_TParams, Any]: ...
     @overload
     def wrap_sync_task_decorator(
-        self, param: dict
+        self, param: dict[str, Any]
     ) -> Callable[[Callable[Concatenate[_TParams], Any]], _Task[_TParams, Any]]: ...
     def wrap_sync_task_decorator(
-        self, param: Callable[Concatenate[_TParams], Any] | dict
+        self, param: Callable[Concatenate[_TParams], Any] | dict[str, Any]
     ) -> _Task[_TParams, Any] | Callable[[Callable[Concatenate[_TParams], Any]], _Task[_TParams, Any]]:
         """Wrap sync celery task decorator.
 
@@ -176,7 +232,7 @@ class Broker:
         except Exception:
             self.celery.close()
 
-    def schema(self, group: str, schema: dict):
+    def schema(self, group: str, schema: dict[str, Any]):
         schema_file = Env.SCHEMA_DIR / f"{group}.json"
         if group not in self._schemas:
             if schema_file.exists():
@@ -224,6 +280,6 @@ class Broker:
         task_parameters = TaskParameters(*args, **kwargs)
         return task_parameters.pack()
 
-    def __unpack_task_parameters(self, func: Callable, *args: Any, **kwargs: Any):
+    def __unpack_task_parameters(self, func: Callable[..., Any], *args: Any, **kwargs: Any):
         task_parameters = TaskParameters(*args, **kwargs)
         return task_parameters.unpack(func)

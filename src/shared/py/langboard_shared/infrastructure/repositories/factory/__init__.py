@@ -10,9 +10,12 @@ from .CardAssignedUserRepository import CardAssignedUserRepository
 from .CardAttachmentRepository import CardAttachmentRepository
 from .CardBotDefaultScopeRepository import CardBotDefaultScopeRepository
 from .CardBotScopeRepository import CardBotScopeRepository
+from .CardCommentCompactionRepository import CardCommentCompactionRepository
 from .CardCommentRepository import CardCommentRepository
+from .CardContentBlockRepository import CardContentBlockRepository
 from .CardRelationshipRepository import CardRelationshipRepository
 from .CardRepository import CardRepository
+from .CardVerificationRepository import CardVerificationRepository
 from .ChatHistoryRepository import ChatHistoryRepository
 from .ChatSessionRepository import ChatSessionRepository
 from .ChatTemplateRepository import ChatTemplateRepository
@@ -20,12 +23,18 @@ from .CheckitemRepository import CheckitemRepository
 from .CheckitemTimerRecordRepository import CheckitemTimerRecordRepository
 from .ChecklistRepository import ChecklistRepository
 from .GlobalCardRelationshipTypeRepository import GlobalCardRelationshipTypeRepository
+from .GlobalLabelRepository import GlobalLabelRepository
 from .GraphApprovalRequestRepository import GraphApprovalRequestRepository
 from .InternalBotRepository import InternalBotRepository
+from .InternalBotRunRepository import InternalBotRunRepository
 from .McpToolGroupRepository import McpToolGroupRepository
 from .McpToolGroupUsageRepository import McpToolGroupUsageRepository
 from .MetadataRepository import MetadataRepository
+from .NotificationEmailDeliveryRepository import NotificationEmailDeliveryRepository
 from .NotificationScheduleRuleRepository import NotificationScheduleRuleRepository
+from .OllamaModelPullRepository import OllamaModelPullRepository
+from .OrganizationRepository import OrganizationRepository
+from .ProjectActivityEmailDeliveryRepository import ProjectActivityEmailDeliveryRepository
 from .ProjectAssignedInternalBotRepository import ProjectAssignedInternalBotRepository
 from .ProjectAssignedUserRepository import ProjectAssignedUserRepository
 from .ProjectBotDefaultScopeRepository import ProjectBotDefaultScopeRepository
@@ -46,6 +55,7 @@ from .ReactionRepository import ReactionRepository
 from .RoleRepository import RoleRepository
 from .ScimGroupMemberRepository import ScimGroupMemberRepository
 from .ScimGroupRepository import ScimGroupRepository
+from .UserCardReadStateRepository import UserCardReadStateRepository
 from .UserEmailRepository import UserEmailRepository
 from .UserGroupAssignedEmailRepository import UserGroupAssignedEmailRepository
 from .UserGroupRepository import UserGroupRepository
@@ -56,6 +66,7 @@ from .UserProfileRepository import UserProfileRepository
 from .UserRepository import UserRepository
 from .UserSignInHistoryRepository import UserSignInHistoryRepository
 from .WebhookSettingRepository import WebhookSettingRepository
+from .WorkflowStageRepository import WorkflowStageRepository
 
 
 __all__ = [
@@ -72,8 +83,11 @@ __all__ = [
     "CardBotDefaultScopeRepository",
     "CardBotScopeRepository",
     "CardCommentRepository",
+    "CardCommentCompactionRepository",
+    "CardContentBlockRepository",
     "CardRelationshipRepository",
     "CardRepository",
+    "CardVerificationRepository",
     "ChatHistoryRepository",
     "ChatSessionRepository",
     "ChatTemplateRepository",
@@ -81,12 +95,18 @@ __all__ = [
     "CheckitemTimerRecordRepository",
     "ChecklistRepository",
     "GlobalCardRelationshipTypeRepository",
+    "GlobalLabelRepository",
+    "WorkflowStageRepository",
     "GraphApprovalRequestRepository",
     "InternalBotRepository",
+    "InternalBotRunRepository",
     "McpToolGroupRepository",
     "McpToolGroupUsageRepository",
     "MetadataRepository",
+    "NotificationEmailDeliveryRepository",
+    "OllamaModelPullRepository",
     "NotificationScheduleRuleRepository",
+    "OrganizationRepository",
     "ProjectAssignedInternalBotRepository",
     "ProjectAssignedUserRepository",
     "ProjectBotDefaultScopeRepository",
@@ -95,6 +115,7 @@ __all__ = [
     "ProjectColumnBotScopeRepository",
     "ProjectColumnRepository",
     "ProjectEmailNotificationRepository",
+    "ProjectActivityEmailDeliveryRepository",
     "ProjectInvitationRepository",
     "ProjectLabelRepository",
     "ProjectRepository",
@@ -107,6 +128,7 @@ __all__ = [
     "RoleRepository",
     "ScimGroupMemberRepository",
     "ScimGroupRepository",
+    "UserCardReadStateRepository",
     "UserEmailRepository",
     "UserGroupAssignedEmailRepository",
     "UserGroupRepository",

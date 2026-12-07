@@ -10,6 +10,12 @@ from langchain.chat_models.base import BaseChatModel, _ConfigurableModel
 
 PROVIDER_MAP = {
     "OpenAI": "openai",
+    "OpenAI Compatible": "openai",
+    "Z.ai": "openai",
+    "Z.ai Coding Plan": "openai",
+    "OpenRouter": "openai",
+    "LiteLLM": "openai",
+    "Kimi": "openai",
     "Azure OpenAI": "azure_openai",
     "Groq": "groq",
     "Anthropic": "anthropic",
@@ -33,18 +39,21 @@ NON_MODEL_SETTING_KEYS = {
 }
 
 
-def create_default_chat_model(agent_llm: str | None, settings: dict[str, Any]):
+def create_default_chat_model(agent_llm: str | None, settings: dict[str, Any], log_errors: bool = True):
     if not agent_llm:
         return None
     try:
-        settings_json = json_dumps(settings, sort_keys=True, separators=(",", ":"))
+        model_settings = {key: value for key, value in settings.items() if key not in NON_MODEL_SETTING_KEYS}
+        settings_json = json_dumps(model_settings, sort_keys=True, separators=(",", ":"))
     except (TypeError, ValueError) as exc:
-        Logger.main.exception(exc)
+        if log_errors:
+            Logger.main.exception(exc)
         return None
     try:
         return _create_cached_default_chat_model(agent_llm, settings_json)
     except Exception as exc:
-        Logger.main.exception(exc)
+        if log_errors:
+            Logger.main.exception(exc)
         return None
 
 

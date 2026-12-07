@@ -1,18 +1,30 @@
+import { PUBLIC_UI_URL } from "@/constants";
 import { ThemeProvider } from "next-themes";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "@/core/injection";
 import App from "@/App";
+import { setupPreloadRecovery } from "@/core/helpers/setupPreloadRecovery";
+import { initializeBrowserTelemetry } from "@/core/helpers/BrowserTelemetry";
 import "@/assets/styles/main.css";
+
+// Legacy SDK entries may omit runtime configuration; this application requires its asset.
+if (process.env.IS_PRODUCTION === "true" && globalThis.__LANGBOARD_RUNTIME_CONFIG__ === undefined) {
+    throw new Error("Public runtime configuration failed to load");
+}
 
 const Strict = process.env.IS_PRODUCTION !== "true" ? React.StrictMode : React.Fragment;
 
-window.addEventListener("vite:preloadError", (event) => {
-    event.preventDefault();
-    window.location.reload();
-});
+setupPreloadRecovery(window);
 
-const configuredPublicUIURL = new URL(process.env.PUBLIC_UI_URL || window.location.origin);
+// Telemetry is optional and must never hold application startup behind its network.
+void initializeBrowserTelemetry({
+    dsn: process.env.PUBLIC_SENTRY_DSN || "",
+    environment: process.env.PUBLIC_SENTRY_ENVIRONMENT || "",
+    release: process.env.PUBLIC_SENTRY_RELEASE || "",
+}).catch(() => console.warn("Browser telemetry could not be initialized"));
+
+const configuredPublicUIURL = new URL(PUBLIC_UI_URL);
 const currentURL = new URL(window.location.href);
 const loopbackHostnames = new Set(["localhost", "127.0.0.1"]);
 

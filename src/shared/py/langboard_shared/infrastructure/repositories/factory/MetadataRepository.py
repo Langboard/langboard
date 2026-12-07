@@ -1,7 +1,13 @@
 from typing import Any, Callable, TypeVar
+from sqlalchemy import func, or_
 from ....core.db import BaseDbModel, DbSession, SqlBuilder
 from ....core.domain import BaseRepository
+from ....core.types import SafeDateTime
+from ....core.types.ParamTypes import TProjectParam
+from ....domain.models import Card, CardMetadata, Project, ProjectColumn
 from ....domain.models.bases import BaseMetadataModel
+from ....domain.services.CardVisibilityPolicy import CardVisibilityContext, card_visibility_scope
+from ....helpers import InfraHelper
 
 
 _TMetadata = TypeVar("_TMetadata", bound=BaseMetadataModel)
@@ -11,6 +17,31 @@ class MetadataRepository(BaseRepository):
     @staticmethod
     def name() -> str:
         return "metadata"
+
+    def get_by_project_cards(
+        self, project: TProjectParam, *, context: CardVisibilityContext, archive_visible_since: SafeDateTime | None = None
+    ):
+        """Read visible metadata on the primary without hydrating card or column bodies."""
+        project_id = InfraHelper.convert_id(project)
+        query = (
+            SqlBuilder.select.columns(Card.id, CardMetadata.key, CardMetadata.value)
+            .select_from(Card)
+            .join(CardMetadata, CardMetadata.card_id == Card.id)
+            .join(ProjectColumn, ProjectColumn.id == Card.project_column_id)
+            .join(Project, Project.id == Card.project_id)
+            .where(
+                Card.project_id == project_id,
+                ProjectColumn.project_id == project_id,
+                ProjectColumn.deleted_at.is_(None),
+                Project.deleted_at.is_(None),
+                card_visibility_scope(context),
+                or_(Card.source_type.is_(None), Card.source_uid.is_(None)),
+            )
+        )
+        if archive_visible_since is not None:
+            query = query.where(or_(Card.archived_at.is_(None), Card.archived_at >= archive_visible_since))
+        with DbSession.use(readonly=False) as db:
+            return db.exec(query).all()
 
     def get_list(
         self, model_cls: type[_TMetadata], foreign_model: BaseDbModel, limit: int | None = None
@@ -25,18 +56,28 @@ class MetadataRepository(BaseRepository):
             .where(model_cls.column(foreign_key) == foreign_model.id)
             .order_by(model_cls.column("key").asc(), model_cls.column("id").asc())
         )
+        if model_cls is CardMetadata:
+            # Hidden derived rows must not consume the public metadata page limit.
+            key = func.lower(func.trim(CardMetadata.key))
+            query = query.where(
+                ~key.startswith("internal.work_plan."),
+                ~key.startswith("internal.comment_compaction."),
+                ~key.startswith("internal.comment_request."),
+            )
         if limit is not None:
             query = query.limit(limit)
-        with DbSession.use(readonly=True) as db:
+        with DbSession.use(readonly=False) as db:
             return list(db.exec(query).all())
 
-    def get_by_key(self, model_cls: type[_TMetadata], foreign_model: BaseDbModel, key: str) -> _TMetadata | None:
+    def get_by_key(
+        self, model_cls: type[_TMetadata], foreign_model: BaseDbModel, key: str, *, readonly: bool = True
+    ) -> _TMetadata | None:
         foreign_key = self.__get_foreign_key(foreign_model)
         if foreign_key not in model_cls.model_fields:
             return None
 
         metadata = None
-        with DbSession.use(readonly=True) as db:
+        with DbSession.use(readonly=readonly) as db:
             result = db.exec(
                 SqlBuilder.select.table(model_cls)
                 .where((model_cls.column(foreign_key) == foreign_model.id) & (model_cls.column("key") == key))

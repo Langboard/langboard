@@ -3,6 +3,7 @@ from langboard_shared.core.routing import BaseFormModel, form_model
 from langboard_shared.core.schema import TimeBasedPagination
 from langboard_shared.domain.models.GraphApprovalRequest import GraphApprovalOriginType, GraphApprovalStatus
 from langboard_shared.domain.models.InternalBot import InternalBotType
+from langboard_shared.domain.models.Project import ProjectIdentity
 from langboard_shared.domain.models.ProjectEmailNotificationPolicy import ProjectEmailNotificationCategory
 from langboard_shared.domain.models.ProjectRole import ProjectRoleAction
 from pydantic import BaseModel, EmailStr, Field
@@ -10,7 +11,8 @@ from pydantic import BaseModel, EmailStr, Field
 
 @form_model
 class InviteProjectMemberForm(BaseFormModel):
-    emails: list[str]
+    emails: list[str] = Field(default_factory=list, max_length=50)
+    member_uids: list[str] = Field(default_factory=list, max_length=50)
 
 
 @form_model
@@ -41,6 +43,7 @@ class UpdateProjectDetailsForm(BaseFormModel):
     description: str | None = Field(None, description="Project description")
     project_type: str = Field("Other", description="Project type")
     archive_visible_days: int = Field(3, ge=1, description="Visible archived card days")
+    identity: ProjectIdentity | None = None
 
 
 @form_model
@@ -56,6 +59,17 @@ class UpdateProjectEmailNotificationPolicyForm(BaseFormModel):
     recipient_user_uids: list[str]
     external_recipient_emails: list[EmailStr] = Field(default_factory=list, max_length=50)
     card_move_target_columns: list[str] = Field(default_factory=list, max_length=20)
+
+
+@form_model
+class UpdateProjectExecutionBindingForm(BaseFormModel):
+    is_enabled: bool = False
+    column_semantics: dict[str, Literal["ready", "active", "review", "terminal", "ignored"]] = Field(
+        default_factory=dict, max_length=50
+    )
+    prerequisite_relationship_type_uid: str | None = None
+    webhook_uid: str | None = None
+    events: list[Literal["io.langboard.work.ready.v1"]] = Field(default_factory=list, max_length=1)
 
 
 @form_model

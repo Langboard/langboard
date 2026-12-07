@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useMemo } from "react";
 import { AuthUser } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
-import { EEditorCollaborationType, EEditorType, Routing } from "@langboard/core/constants";
+import { EEditorCollaborationType, EEditorType, Routing, SocketEvents } from "@langboard/core/constants";
 import type { TEditorType } from "@langboard/core/constants";
 import { TUserLikeModel } from "@/core/models/ModelRegistry";
 import { TInternalLinkableModel, TInternalLinkElement } from "@/components/Editor/plugins/customs/internal-link/InternalLinkPlugin";
@@ -11,7 +11,15 @@ import { ROUTES } from "@/core/routing/constants";
 
 export type TEditorDataProviderEditorType = "view" | TEditorType;
 
+export interface IWikiSecretSelectionAction {
+    disabled: bool;
+    selectionChanged?: () => void;
+    isSupported: (editor: import("@/components/Editor/wiki-secret-selection").WikiSelectionEditor) => bool;
+    convert: (name: string) => Promise<void>;
+}
+
 export interface IEditorDataContext {
+    wikiSecretSelection?: IWikiSecretSelectionAction;
     currentUser: AuthUser.TModel;
     mentionables: TUserLikeModel[];
     linkables: TInternalLinkableModel[];
@@ -27,6 +35,7 @@ export interface IEditorDataContext {
 }
 
 interface IBaseEditorDataProviderProps {
+    wikiSecretSelection?: IWikiSecretSelectionAction;
     currentUser: AuthUser.TModel;
     mentionables: TUserLikeModel[];
     linkables?: TInternalLinkableModel[];
@@ -40,6 +49,7 @@ interface IViewEditorDataProviderProps extends IBaseEditorDataProviderProps {
     editorType: "view";
     form?: {
         project_uid?: string;
+        card_uid?: string;
     };
 }
 
@@ -81,6 +91,7 @@ interface IWikiContentEditorDataProviderProps extends IBaseEditorDataProviderPro
     form: {
         project_uid: string;
         wiki_uid: string;
+        editor_generation: number;
     };
 }
 
@@ -107,16 +118,21 @@ const createEditorSocketEvents = (baseEvent: string) => ({
         abort: `${baseEvent}:editor:chat:abort`,
         send: `${baseEvent}:editor:chat:send`,
         stream: `${baseEvent}:editor:chat:stream`,
+        status: SocketEvents.CLIENT.BOARD.EDITOR_AI.STATUS,
+        statusResult: SocketEvents.SERVER.BOARD.EDITOR_AI.STATUS_RESULT,
     },
     copilotEvents: {
         abort: `${baseEvent}:editor:copilot:abort`,
         send: `${baseEvent}:editor:copilot:send`,
         receive: `${baseEvent}:editor:copilot:receive`,
+        status: SocketEvents.CLIENT.BOARD.EDITOR_AI.STATUS,
+        statusResult: SocketEvents.SERVER.BOARD.EDITOR_AI.STATUS_RESULT,
     },
 });
 
 export const EditorDataProvider = ({
     currentUser,
+    wikiSecretSelection,
     mentionables,
     linkables = [],
     editorType,
@@ -190,7 +206,7 @@ export const EditorDataProvider = ({
                         collaborationType: EEditorCollaborationType.Wiki,
                         uid: wikiForm.wiki_uid,
                         section: "content",
-                    }),
+                    }) + `:${wikiForm.editor_generation}`,
                     `${editorType}-chat-${wikiForm.wiki_uid}`,
                     `${editorType}-copilot-${wikiForm.wiki_uid}`,
                     Utils.String.format(Routing.API.BOARD.WIKI.UPLOAD, { uid: wikiForm.project_uid, wiki_uid: wikiForm.wiki_uid }),
@@ -234,6 +250,7 @@ export const EditorDataProvider = ({
     const contextValue = useMemo(
         () => ({
             currentUser,
+            wikiSecretSelection,
             mentionables,
             linkables,
             editorType,
@@ -248,6 +265,7 @@ export const EditorDataProvider = ({
         }),
         [
             currentUser,
+            wikiSecretSelection,
             mentionables,
             linkables,
             editorType,

@@ -1,9 +1,10 @@
-from base64 import urlsafe_b64decode, urlsafe_b64encode
+from base64 import b64decode, urlsafe_b64encode
+from binascii import Error as Base64DecodeError
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from hashlib import sha256
-from json import dumps, loads
+from json import JSONDecodeError, dumps, loads
 from typing import Any
 
 
@@ -14,6 +15,7 @@ MAX_TEXT_CHARS = 8_000
 MAX_METADATA_VALUE_CHARS = 4_000
 MAX_METADATA_KEY_CHARS = 128
 MAX_PROJECTION_KEY_CHARS = 64
+MAX_CURSOR_CHARS = 1_024
 MAX_GRAPH_NEW_CARDS = 7
 MAX_GRAPH_EDGE_CHANGES = 25
 MAX_DESCRIPTION_PATCH_EDITS = 20
@@ -47,6 +49,7 @@ class CardBundleInclude(StrEnum):
     Attachments = "attachments"
     Metadata = "metadata"
     Automation = "automation"
+    ContentBlocks = "content_blocks"
 
 
 class CardBundleSection(StrEnum):
@@ -57,11 +60,20 @@ class CardBundleSection(StrEnum):
     Labels = "classification.labels"
     Relationships = "classification.relationships"
     Checklists = "checklists"
+    ContentBlocks = "content_blocks"
     Comments = "comments"
     Attachments = "attachments"
     Metadata = "metadata"
     BotScopes = "automation.bot_scopes"
     BotSchedules = "automation.bot_schedules"
+
+
+class WorkPlanConflict(ValueError):
+    """A reviewed work plan was rejected before any writes."""
+
+
+class ActiveWorkTimerConflict(ValueError):
+    """A timer start or resume was rejected before any writes."""
 
 
 class DescriptionPatchConflict(ValueError):
@@ -235,8 +247,7 @@ class CommentCursor:
         """Decode and validate an opaque comment cursor."""
 
         try:
-            padding = "=" * (-len(value) % 4)
-            payload = loads(urlsafe_b64decode(value + padding))
+            payload = _decode_cursor_payload(value)
             if payload.get("v") != 1:
                 raise ValueError("Unsupported cursor version")
             return cls(created_at=payload["created_at"], comment_uid=payload["comment_uid"])
@@ -287,9 +298,8 @@ class SectionCursor:
         """Decode a section continuation and reject malformed values."""
 
         try:
-            padding = "=" * (-len(value) % 4)
-            payload = loads(urlsafe_b64decode(value + padding))
-            if not isinstance(payload, dict) or payload.get("v") != 1:
+            payload = _decode_cursor_payload(value)
+            if payload.get("v") != 1:
                 raise ValueError("Unsupported cursor version")
             return cls(
                 section=payload["section"],
@@ -300,14 +310,24 @@ class SectionCursor:
             raise ValueError("Invalid section_cursor") from exc
 
 
+class CardQueryCursorRejected(ValueError):
+    """A malformed or rebound card cursor rejected before querying card data."""
+
+
 @dataclass(frozen=True)
 class ProjectCardCursor:
     """Opaque keyset cursor for a project card list."""
 
     updated_at: str
     card_uid: str
+    context: str | None = None
+
+    priority: str | None = None
 
     def __post_init__(self) -> None:
+        if self.priority is not None:
+            from langboard_shared.domain.contracts.CardPriority import validate_card_priority
+            validate_card_priority(self.priority)
         datetime.fromisoformat(self.updated_at)
         if not self.card_uid:
             raise ValueError("Project card cursor UID is required")
@@ -316,7 +336,13 @@ class ProjectCardCursor:
         """Encode a project-card keyset cursor."""
 
         payload = dumps(
-            {"v": 1, "updated_at": self.updated_at, "card_uid": self.card_uid},
+            {
+                "v": 2 if self.context else 1,
+                "updated_at": self.updated_at,
+                "card_uid": self.card_uid,
+                "priority": self.priority,
+                "context": self.context,
+            },
             separators=(",", ":"),
             sort_keys=True,
         ).encode()
@@ -327,13 +353,46 @@ class ProjectCardCursor:
         """Decode and validate a project-card cursor."""
 
         try:
-            padding = "=" * (-len(value) % 4)
-            payload = loads(urlsafe_b64decode(value + padding))
-            if not isinstance(payload, dict) or payload.get("v") != 1:
+            payload = _decode_cursor_payload(value)
+            if not isinstance(payload, dict) or payload.get("v") not in (1, 2):
                 raise ValueError("Unsupported cursor version")
-            return cls(updated_at=payload["updated_at"], card_uid=payload["card_uid"])
+            return cls(
+                updated_at=payload["updated_at"], card_uid=payload["card_uid"],
+                context=payload.get("context"), priority=payload.get("priority"),
+            )
         except (KeyError, TypeError, ValueError) as exc:
-            raise ValueError("Invalid cards_cursor") from exc
+            raise CardQueryCursorRejected("Invalid cards_cursor") from exc
+
+
+@dataclass(frozen=True)
+class ArchivedCardCursor:
+    """Opaque keyset cursor for the archive-only card list."""
+
+    archived_at: str
+    card_uid: str
+
+    def __post_init__(self) -> None:
+        datetime.fromisoformat(self.archived_at)
+        if not self.card_uid:
+            raise ValueError("Archived card cursor UID is required")
+
+    def encode(self) -> str:
+        payload = dumps(
+            {"v": 1, "archived_at": self.archived_at, "card_uid": self.card_uid},
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode()
+        return urlsafe_b64encode(payload).decode().rstrip("=")
+
+    @classmethod
+    def decode(cls, value: str) -> "ArchivedCardCursor":
+        try:
+            payload = _decode_cursor_payload(value)
+            if payload.get("v") != 1:
+                raise ValueError("Unsupported cursor version")
+            return cls(archived_at=payload["archived_at"], card_uid=payload["card_uid"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Invalid archive cursor") from exc
 
 
 def projection_revision(value: Any) -> str:
@@ -341,6 +400,20 @@ def projection_revision(value: Any) -> str:
 
     encoded = dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True, default=str).encode()
     return sha256(encoded).hexdigest()
+
+
+def _decode_cursor_payload(value: str) -> dict[str, Any]:
+    if not isinstance(value, str) or not value or len(value) > MAX_CURSOR_CHARS:
+        raise ValueError("Cursor is invalid")
+
+    try:
+        padding = "=" * (-len(value) % 4)
+        payload = loads(b64decode(value + padding, altchars=b"-_", validate=True))
+    except (Base64DecodeError, JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ValueError("Cursor is invalid") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("Cursor is invalid")
+    return payload
 
 
 def is_public_metadata_key(key: str) -> bool:
@@ -378,3 +451,48 @@ def require_public_metadata_key(key: str) -> str:
     if not is_public_metadata_key(normalized):
         raise ValueError("Metadata key is reserved or secret-like")
     return normalized
+
+
+class CardInputRejected(ValueError):
+    """Invalid card details rejected before any mutation owner is called."""
+
+
+class CardUnavailableError(ValueError):
+    """The requested card is absent from the authorized project query."""
+
+
+@dataclass(frozen=True)
+class CardQueryFilters:
+    """AND across filter groups, OR within each normalized group."""
+
+    include_closed: bool = False
+    workflow_stages: tuple[str, ...] | None = None
+    visibility: tuple[str, ...] | None = None
+    created_by: tuple[str, ...] | None = None
+    assigned_to: tuple[str, ...] | None = None
+
+    @classmethod
+    def normalize(
+        cls, *, include_closed=False, workflow_stages=None, visibility=None, created_by=None, assigned_to=None
+    ):
+        groups = {}
+        for name, values in dict(
+            workflow_stages=workflow_stages, visibility=visibility, created_by=created_by, assigned_to=assigned_to
+        ).items():
+            if values is not None:
+                if (
+                    not isinstance(values, (list, tuple))
+                    or len(values) > 30
+                    or any(not isinstance(value, str) or not value or len(value) > 64 for value in values)
+                ):
+                    raise ValueError(f"{name} must contain at most 30 nonempty values of at most 64 characters")
+                values = tuple(sorted(set(values)))
+            groups[name] = values
+        if groups["visibility"] is not None and set(groups["visibility"]) - {"INTERNAL", "SHARED", "PRIVATE"}:
+            raise ValueError("visibility must contain INTERNAL, SHARED, or PRIVATE")
+        return cls(include_closed=include_closed, **groups)
+
+    def binding(self, actor: str, scope: str | None, **extra) -> str:
+        return sha256(
+            dumps({"actor": actor, "scope": scope, **self.__dict__, **extra}, sort_keys=True).encode()
+        ).hexdigest()

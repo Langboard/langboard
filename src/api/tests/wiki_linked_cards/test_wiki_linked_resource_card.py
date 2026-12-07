@@ -1,5 +1,6 @@
 import importlib
 import os
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import ANY, Mock
 import pytest
@@ -8,7 +9,7 @@ import pytest
 os.environ.setdefault("PROJECT_NAME", "langboard")
 
 from langboard_shared.core.types import SnowflakeID  # noqa: E402
-from langboard_shared.domain.models import Card  # noqa: E402
+from langboard_shared.domain.models import Card, Project, User  # noqa: E402
 from langboard_shared.domain.services.factory.BotService import BotService, BotServiceError  # noqa: E402
 from langboard_shared.domain.services.factory.CardAttachmentService import CardAttachmentService  # noqa: E402
 from langboard_shared.domain.services.factory.CardCommentService import CardCommentService  # noqa: E402
@@ -40,6 +41,88 @@ def test_card_schema_enforces_atomic_and_unique_source_identity() -> None:
     assert {"source_type", "source_uid"}.issubset(column_names)
     assert "ck_card_`linked_source_complete`" in constraints
     assert "uq_card_linked_resource" in constraints
+
+
+def test_dashboard_projects_linked_titles_and_states_in_project_batches() -> None:
+    project = SimpleNamespace(id=1, owner_id=2, api_response=lambda: {"uid": "project-1"})
+    column = SimpleNamespace(name="Reference")
+    ordinary = SimpleNamespace(id=1, is_linked_resource=False, api_response=lambda: {"uid": "card-ordinary", "title": "Task"})
+    linked = SimpleNamespace(
+        id=2,
+        is_linked_resource=True,
+        api_response=lambda: {"uid": "card-linked", "title": ""},
+        get_uid=lambda: "card-linked",
+    )
+    project_payloads = Mock(
+        return_value={
+            "card-linked": {
+                "type": "project_wiki",
+                "uid": "wiki-1",
+                "status": "available",
+                "title": "Reference title",
+            }
+        }
+    )
+    service = SimpleNamespace(
+        repo=SimpleNamespace(
+            card=SimpleNamespace(
+                get_dashboard_list_scroller=Mock(return_value=[(ordinary, project, column), (linked, project, column)])
+            )
+        ),
+        _get_linked_resource_payloads=project_payloads,
+        resolve_work_visibility_contexts=lambda *args: {1: object()},
+        get_work_states=lambda cards, **kwargs: {card.id: {} for card in cards},
+    )
+
+    cards, projects = CardService.get_dashboard_list(service, FakeUser(2), object())
+
+    assert cards[0] == {"uid": "card-ordinary", "title": "Task", "project_column_name": "Reference", "work_state": {}}
+    assert cards[1]["linked_resource"]["title"] == "Reference title"
+    assert projects == [{"uid": "project-1"}]
+    project_payloads.assert_called_once_with(ANY, project, [linked], include_content=False)
+
+
+def test_paginated_project_cards_include_permission_safe_linked_titles(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = importlib.import_module("langboard_shared.domain.services.factory.CardService")
+    project = SimpleNamespace(id=1)
+    column = SimpleNamespace(name="Reference")
+    linked = SimpleNamespace(
+        id=2,
+        is_linked_resource=True,
+        api_response=lambda: {"uid": "card-linked", "title": ""},
+        get_uid=lambda: "card-linked",
+        updated_at=SimpleNamespace(isoformat=lambda: "2026-09-11T00:00:00+00:00"),
+    )
+    actor = FakeUser(2)
+    payloads = Mock(
+        return_value={
+            "card-linked": {
+                "type": "project_wiki",
+                "uid": "wiki-1",
+                "status": "available",
+                "title": "Reference title",
+            }
+        }
+    )
+    monkeypatch.setattr(module.InfraHelper, "get_by_id_like", lambda *_args: project)
+    service = SimpleNamespace(
+        repo=SimpleNamespace(
+            card=SimpleNamespace(
+                get_page_by_project=Mock(return_value=[(linked, column)]),
+                count_by_project=Mock(return_value=1),
+            )
+        ),
+        _get_linked_resource_payloads=payloads,
+        resolve_visibility_context=lambda *_: (project, object()),
+        get_work_states=lambda cards, **kwargs: {card.id: {} for card in cards},
+    )
+
+    cards, total_count, next_fields = CardService.get_api_page_by_project(service, project, 10, user_or_bot=actor)
+
+    assert total_count == 1
+    assert next_fields is None
+    assert cards[0]["linked_resource"]["title"] == "Reference title"
+    payloads.assert_called_once_with(actor, project, [linked], include_content=False)
 
 
 def test_batch_preview_never_exposes_forbidden_wiki_fields(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -131,9 +214,9 @@ def test_archive_and_archive_column_drop_delete_only_the_link(monkeypatch: pytes
 
     module = importlib.import_module("langboard_shared.domain.services.factory.CardService")
     project = SimpleNamespace(id=1)
-    card = SimpleNamespace(project_id=1, project_column_id=10, is_linked_resource=True)
+    card = SimpleNamespace(id=30, project_id=1, project_column_id=10, is_linked_resource=True, deleted_at=None)
     old_column = SimpleNamespace(id=10, project_id=1, is_archive=False)
-    archive_column = SimpleNamespace(id=20, project_id=1, is_archive=True)
+    archive_column = SimpleNamespace(id=20, project_id=1, is_archive=True, deleted_at=None)
     monkeypatch.setattr(module.InfraHelper, "get_records_with_foreign_by_params", lambda *args: (project, card))
     monkeypatch.setattr(
         module.InfraHelper, "get_by_id_like", lambda model, value: old_column if value == 10 else archive_column
@@ -142,17 +225,33 @@ def test_archive_and_archive_column_drop_delete_only_the_link(monkeypatch: pytes
     delete_link = Mock(return_value=True)
     can_delete = Mock(return_value=False)
     service = SimpleNamespace(_delete_card=delete_link, can_delete=can_delete)
+    actor = User.model_construct(id=1)
+
+    @contextmanager
+    def execution():
+        yield SimpleNamespace(db=SimpleNamespace(exec=lambda _: SimpleNamespace(first=lambda: card)))
+
+    monkeypatch.setattr(module, "execution_readiness_uow", execution)
+
+    @contextmanager
+    def transaction():
+        with execution() as unit:
+            yield unit.db
+
+    monkeypatch.setattr(module.DbSession, "atomic", transaction)
+    service._root_move_family = lambda *args: None
+    service._change_order = lambda *args: CardService._change_order(service, *args)
 
     with pytest.raises(CardDeleteForbidden, match="original card author or an administrator"):
-        CardService.archive(service, object(), project, card)
+        CardService.archive(service, actor, project, card)
     with pytest.raises(CardDeleteForbidden, match="original card author or an administrator"):
-        CardService.change_order(service, object(), project, card, 0, archive_column)
+        CardService.change_order(service, actor, project, card, 0, archive_column)
     delete_link.assert_not_called()
 
     can_delete.return_value = True
 
-    assert CardService.archive(service, object(), project, card) is True
-    assert CardService.change_order(service, object(), project, card, 0, archive_column) is True
+    assert CardService.archive(service, actor, project, card) is True
+    assert CardService.change_order(service, actor, project, card, 0, archive_column) is True
     assert delete_link.call_count == 2
     delete_link.assert_called_with(ANY, project, card)
 
@@ -178,7 +277,16 @@ def test_linked_card_deletion_purges_reference_row(monkeypatch: pytest.MonkeyPat
     service = SimpleNamespace(
         repo=repo,
         _get_service=lambda service_type: graph_approval,
+        _dependency_children=lambda _: [],
+        publish_work_states=Mock(),
     )
+    watched = Mock()
+
+    @contextmanager
+    def execution():
+        yield SimpleNamespace(watch_card_and_dependents=watched)
+
+    monkeypatch.setattr(module, "execution_readiness_uow", execution)
     monkeypatch.setattr(module.BotScopeHelper, "delete_by_scope", Mock())
     monkeypatch.setattr(module.BotScheduleHelper, "unschedule_by_scope", Mock())
     monkeypatch.setattr(module.CardPublisher, "deleted", Mock())
@@ -191,6 +299,8 @@ def test_linked_card_deletion_purges_reference_row(monkeypatch: pytest.MonkeyPat
 
     card_repo.delete.assert_called_once_with(card, purge=True)
     card_repo.reoder_after_delete.assert_called_once_with(20, 4)
+    watched.assert_called_once_with(card.id)
+    service.publish_work_states.assert_called_once_with(project, [])
     activity_deleted.assert_not_called()
     bot_deleted.assert_not_called()
 
@@ -198,9 +308,9 @@ def test_linked_card_deletion_purges_reference_row(monkeypatch: pytest.MonkeyPat
 def test_regular_column_move_keeps_linked_card_movable(monkeypatch: pytest.MonkeyPatch) -> None:
     module = importlib.import_module("langboard_shared.domain.services.factory.CardService")
     project = SimpleNamespace(id=1)
-    card = SimpleNamespace(project_id=1, project_column_id=10, is_linked_resource=True, order=2, archived_at=None)
+    card = SimpleNamespace(id=30, project_id=1, project_column_id=10, is_linked_resource=True, order=2, archived_at=None, deleted_at=None, last_change_seq=0, last_change_target_type=None)
     old_column = SimpleNamespace(id=10, project_id=1, is_archive=False)
-    destination = SimpleNamespace(id=20, project_id=1, is_archive=False)
+    destination = SimpleNamespace(id=20, project_id=1, is_archive=False, deleted_at=None)
     monkeypatch.setattr(module.InfraHelper, "get_records_with_foreign_by_params", lambda *args: (project, card))
     monkeypatch.setattr(
         module.InfraHelper, "get_by_id_like", lambda model, value: old_column if value == 10 else destination
@@ -210,24 +320,53 @@ def test_regular_column_move_keeps_linked_card_movable(monkeypatch: pytest.Monke
     monkeypatch.setattr(module.CardBotTask, "enqueue_card_moved_webhook", Mock())
     monkeypatch.setattr(module.CardBotTask, "card_moved", Mock())
     repo = SimpleNamespace(card=SimpleNamespace(update_row_order=Mock(), update=Mock()))
-    service = SimpleNamespace(repo=repo)
+    transition = Mock()
+    service = SimpleNamespace(repo=repo, _get_service=lambda _: SimpleNamespace(apply_transition=transition),
+                              next_change_seq=lambda: 1, UNREAD_TARGET_CARD="card", publish_work_states=Mock(),
+                              _dependency_children=lambda _: [])
+    service.notify_order_changed = lambda *args: CardService.notify_order_changed(service, *args)
+    service.mark_card_changed = lambda *args: CardService.mark_card_changed(service, *args)
+    watched = Mock()
 
-    assert CardService.change_order(service, object(), project, card, 0, destination) is True
+    @contextmanager
+    def execution():
+        yield SimpleNamespace(db=SimpleNamespace(exec=lambda _: SimpleNamespace(first=lambda: card),
+                                                after_commit=lambda callback: callback()),
+                              watch_card_and_dependents=watched)
+
+    monkeypatch.setattr(module, "execution_readiness_uow", execution)
+
+    @contextmanager
+    def transaction():
+        with execution() as unit:
+            yield unit.db
+
+    monkeypatch.setattr(module.DbSession, "atomic", transaction)
+    service._root_move_family = lambda *args: None
+    service._change_order = lambda *args: CardService._change_order(service, *args)
+
+    actor = User.model_construct(id=1)
+    assert CardService.change_order(service, actor, project, card, 0, destination) is True
     assert card.project_column_id == destination.id
-    repo.card.update.assert_called_once_with(card)
+    repo.card.update.assert_called_with(card)
+    assert card.last_change_seq == 0 and card.last_change_target_type is None
+    watched.assert_called_once_with(card.id)
+    transition.assert_called_once_with(actor, project, card, old_column, destination)
     module.CardActivityTask.card_moved.assert_not_called()
     module.CardBotTask.enqueue_card_moved_webhook.assert_not_called()
     module.CardBotTask.card_moved.assert_not_called()
 
 
-def test_existing_wiki_link_is_idempotent(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("destination", [None, "another-column"])
+def test_existing_wiki_link_is_idempotent(monkeypatch: pytest.MonkeyPatch, destination) -> None:
     module = importlib.import_module("langboard_shared.domain.services.factory.CardService")
     project = SimpleNamespace(id=1)
-    wiki = SimpleNamespace(project_id=1, get_uid=lambda: "wiki-1")
+    wiki = SimpleNamespace(project_id=1, is_public=True, get_uid=lambda: "wiki-1")
     column = SimpleNamespace(id=10, project_id=1, is_archive=False)
     existing = SimpleNamespace(
         board_api_response=lambda *args: {"uid": "card-1"},
         get_uid=lambda: "card-1",
+        project_column_id=10,
     )
     monkeypatch.setattr(module.InfraHelper, "get_records_with_foreign_by_params", lambda *args: (project, wiki))
     repo = SimpleNamespace(
@@ -241,12 +380,81 @@ def test_existing_wiki_link_is_idempotent(monkeypatch: pytest.MonkeyPatch) -> No
         },
     )
 
-    card, payload, created = CardService.create_linked_wiki_card(service, object(), project, wiki)
+    monkeypatch.setattr(module.InfraHelper, "get_by_id_like", lambda *args: SimpleNamespace(id=20, project_id=1, is_archive=False))
+    card, payload, created = CardService.create_linked_wiki_card(service, object(), project, wiki, column=destination)
 
     assert card is existing
+    assert card.project_column_id == 10
     assert payload["linked_resource"]["uid"] == "wiki-1"
     assert created is False
     repo.card.insert.assert_not_called()
+
+
+@pytest.mark.parametrize("destination", [None, "requested-column"])
+def test_linked_wiki_creation_uses_requested_or_default_column(monkeypatch, destination):
+    module = importlib.import_module(CardService.__module__)
+    project = SimpleNamespace(id=1)
+    wiki = SimpleNamespace(project_id=1, is_public=True, get_uid=lambda: "wiki-1")
+    first = SimpleNamespace(id=10, project_id=1, is_archive=False)
+    target = SimpleNamespace(id=20, project_id=1, is_archive=False)
+    monkeypatch.setattr(module.InfraHelper, "get_records_with_foreign_by_params", lambda *args: (project, wiki))
+    resolve = Mock(return_value=target)
+    monkeypatch.setattr(module.InfraHelper, "get_by_id_like", resolve)
+    publish = Mock()
+    monkeypatch.setattr(module.CardPublisher, "created", publish)
+    repo = SimpleNamespace(
+        project_column=SimpleNamespace(get_all_by_project=Mock(return_value=[(first, 0)])),
+        card=SimpleNamespace(find_linked_resource=Mock(return_value=None), insert=Mock(), get_next_order=Mock(return_value=7)),
+    )
+    service = SimpleNamespace(
+        repo=repo,
+        _get_linked_resource_payloads=lambda actor, board, cards, **kwargs: {
+            cards[0].get_uid(): {"type": "project_wiki", "uid": "wiki-1", "status": "available"}
+        },
+    )
+    card, payload, created = CardService.create_linked_wiki_card(service, object(), project, wiki, destination)
+    selected = target if destination else first
+    assert card.project_column_id == selected.id and card.order == 7
+    assert card.source_uid == "wiki-1" and card.source_type == Card.LINKED_RESOURCE_PROJECT_WIKI
+    assert payload["linked_resource"]["uid"] == "wiki-1" and created is True
+    repo.card.get_next_order.assert_called_once_with(selected, {"project_id": project.id})
+    repo.card.insert.assert_called_once_with(card)
+    publish.assert_called_once_with(project, selected, {"card": payload})
+    assert resolve.call_count == (1 if destination else 0)
+
+
+@pytest.mark.parametrize("target", [None, SimpleNamespace(project_id=2, is_archive=False), SimpleNamespace(project_id=1, is_archive=True)])
+def test_wiki_link_rejects_unavailable_foreign_or_archive_drop_column(monkeypatch, target):
+    module = importlib.import_module(CardService.__module__)
+    project = SimpleNamespace(id=1)
+    wiki = SimpleNamespace(project_id=1, is_public=True)
+    monkeypatch.setattr(module.InfraHelper, "get_records_with_foreign_by_params", lambda *args: (project, wiki))
+    monkeypatch.setattr(module.InfraHelper, "get_by_id_like", lambda *args: target)
+    repo = Mock()
+    assert CardService.create_linked_wiki_card(SimpleNamespace(repo=repo), object(), project, wiki, "column") is None
+    assert not repo.mock_calls
+
+
+@pytest.mark.parametrize("query,expected_column", [("", None), ("?column_uid=target-column", "target-column")])
+def test_native_wiki_link_http_preserves_bodyless_post_and_binds_column_query(query, expected_column):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from langboard.routes.board import BoardWikiApi
+    from langboard_shared.core.routing import AppRouter
+
+    create = Mock(return_value=(object(), {"uid": "linked-card"}, True))
+    service = SimpleNamespace(card=SimpleNamespace(create_linked_wiki_card=create))
+    actor = object()
+    app = FastAPI()
+    route = next(route for route in AppRouter.api.routes if route.endpoint is BoardWikiApi.create_wiki_linked_card)
+    app.add_api_route(route.path, route.endpoint, methods=["POST"])
+    for dependency in route.dependant.dependencies:
+        app.dependency_overrides[dependency.call] = (lambda: actor) if dependency.name == "user_or_bot" else (lambda: service)
+    with TestClient(app) as client:
+        response = client.post("/board/project/wiki/wiki/linked-card" + query)
+    assert response.status_code == 201
+    assert response.json() == {"card": {"uid": "linked-card"}, "created": True}
+    create.assert_called_once_with(actor, "project", "wiki", column=expected_column)
 
 
 @pytest.mark.parametrize(
@@ -271,11 +479,27 @@ def test_linked_resource_rejects_task_feature_creation(
     card = SimpleNamespace(project_id=1, is_linked_resource=True)
     monkeypatch.setattr(module.InfraHelper, "get_records_with_foreign_by_params", lambda *args: (project, card))
     service = SimpleNamespace(repo=Mock())
+    locked_db = None
+    if service_class is CardRelationshipService:
+        project = Project.model_construct(id=SnowflakeID(1), deleted_at=None)
+        locked_db = Mock()
+        locked_db.exec.return_value.first.return_value = project
 
-    result = getattr(service_class, method_name)(service, object(), project, card, *tail_args)
+        @contextmanager
+        def transaction():
+            yield locked_db
+
+        monkeypatch.setattr(module.DbSession, "atomic", transaction)
+        service._update_relationships = lambda *args: CardRelationshipService._update_relationships(service, *args)
+
+    result = getattr(service_class, method_name)(service, User.model_construct(id=1), project, card, *tail_args)
 
     assert result is None
     assert not service.repo.mock_calls
+    if locked_db is not None:
+        locked_db.exec.assert_called_once()
+        assert "FOR UPDATE" in str(locked_db.exec.call_args.args[0])
+        locked_db.commit.assert_not_called()
 
 
 def test_linked_resource_has_no_card_metadata_surface() -> None:
@@ -287,7 +511,7 @@ def test_linked_resource_has_no_card_metadata_surface() -> None:
         source_uid="wiki-1",
     )
     repo = SimpleNamespace(metadata=Mock())
-    service = SimpleNamespace(repo=repo)
+    service = SimpleNamespace(repo=repo, _is_work_plan_receipt=MetadataService._is_work_plan_receipt)
 
     assert MetadataService.get_all_as_api(service, object(), card, as_dict=True) == {}
     assert MetadataService.get_by_key_as_api(service, object(), card, "key") is None
@@ -303,8 +527,11 @@ def test_linked_resource_cannot_be_used_as_orchestration_task(monkeypatch: pytes
     monkeypatch.setattr(module.InfraHelper, "get_records_with_foreign_by_params", lambda *args: (project, card))
     service = SimpleNamespace(repo=Mock())
 
-    assert OrchestrationTaskService.record_run(service, project, card, {"status": "done"}) is None
-    assert OrchestrationTaskService.record_suggestions(service, project, card, []) is None
+    from langboard_shared.domain.models import User
+
+    user = User.model_construct(id=1)
+    assert OrchestrationTaskService.record_run(service, project, card, {"status": "done"}, user_or_bot=user) is None
+    assert OrchestrationTaskService.record_suggestions(service, project, card, [], user_or_bot=user) is None
     assert not service.repo.mock_calls
 
 

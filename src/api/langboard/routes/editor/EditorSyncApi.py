@@ -1,17 +1,30 @@
+from typing import Any
 import requests
 from fastapi import Request, status
 from langboard_shared.core.filter import AuthFilter
-from langboard_shared.core.routing import ApiPermission, AppRouter, BaseFormModel, JsonResponse, form_model
+from langboard_shared.core.routing import (
+    EDITOR_ROUTE_KEY_HEADER,
+    ApiException,
+    ApiPermission,
+    AppRouter,
+    BaseFormModel,
+    JsonResponse,
+    create_editor_document_route_key,
+    form_model,
+)
 from langboard_shared.core.schema import OpenApiSchema
 from langboard_shared.core.security import AuthSecurity
 from langboard_shared.domain.models import User
+from langboard_shared.domain.services import DomainService
 from langboard_shared.Env import Env
 from langboard_shared.security import Auth
-from pydantic import Field
+from pydantic import Field, field_validator
+from ..auth.SocketAuthorization import authorized_editor_document_subscription
+from .EditorSyncPayload import rich_patch_request_fits_limit
 
 
 def _get_socket_url() -> str:
-    return Env.SOCKET_INTERNAL_URL
+    return Env.SOCKET_EDITOR_INTERNAL_URL
 
 
 @form_model
@@ -49,6 +62,18 @@ class PatchEditorSyncRichForm(BaseFormModel):
         title="Markdown draft value",
         description="The markdown text to apply through the active rich editor client.",
     )
+    restore_snapshot: str | None = Field(
+        None,
+        title="Initial synchronized Yjs state",
+        description="Optional base64 full Yjs snapshot. Restore only the unchanged initial active document.",
+    )
+
+    @field_validator("restore_snapshot")
+    @classmethod
+    def validate_restore_snapshot(cls, value: str | None) -> str:
+        if value is None or not value:
+            raise ValueError("A supplied restore snapshot must be a non-empty base64 string.")
+        return value
 
 
 def _create_socket_headers(request: Request) -> dict[str, str]:
@@ -73,11 +98,13 @@ def _create_socket_headers(request: Request) -> dict[str, str]:
     return headers
 
 
-def _forward_to_socket(request: Request, path: str, data: dict) -> JsonResponse:
+def _forward_to_socket(request: Request, path: str, data: dict[str, Any]) -> JsonResponse:
+    headers = _create_socket_headers(request)
+    document_name = data.get("document_name")
+    if isinstance(document_name, str):
+        headers[EDITOR_ROUTE_KEY_HEADER] = create_editor_document_route_key(document_name)
     try:
-        response = requests.post(
-            f"{_get_socket_url()}{path}", json=data, headers=_create_socket_headers(request), timeout=10
-        )
+        response = requests.post(f"{_get_socket_url()}{path}", json=data, headers=headers, timeout=10)
     except requests.RequestException as error:
         return JsonResponse(content={"message": str(error)}, status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
 
@@ -134,6 +161,34 @@ def patch_editor_sync_text(
 )
 @AuthFilter.add()
 def request_editor_sync_rich_patch(
-    request: Request, form: PatchEditorSyncRichForm, user: User = Auth.scope("user")
+    request: Request,
+    form: PatchEditorSyncRichForm,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
-    return _forward_to_socket(request, "/editor-sync/rich/patch-request", form.model_dump())
+    if not rich_patch_request_fits_limit(form.document_name, form.value, form.restore_snapshot):
+        return JsonResponse(
+            {"message": "Editor sync request exceeded the size limit."},
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+        )
+
+    subscription = authorized_editor_document_subscription(service, user, form.document_name)
+    if not subscription:
+        raise ApiException.Forbidden_403()
+
+    return _forward_to_socket(request, "/editor-sync/rich/patch-request", form.model_dump(exclude_none=True))
+
+
+def check_wiki_conversion_owner(headers, wiki_uid: str, generation: int) -> None:
+    """Owner precondition only. Durable DB generation separately fences racing joins."""
+    from langboard_shared.domain.services.factory.ProjectWikiService import WikiSecretSelectionError
+    from starlette.datastructures import Headers
+    from ...middlewares.CollaborativeEditMiddleware import CollaborativeEditMiddleware
+
+    # Include the legacy identity so an old open editor cannot be overlooked.
+    names = [f"wiki:{wiki_uid}:content", f"wiki:{wiki_uid}:content:{generation}"]
+    active = CollaborativeEditMiddleware._get_active_collaborative_document_names(Headers(headers), names)
+    if active is None:
+        raise WikiSecretSelectionError("collaboration_unavailable")
+    if active:
+        raise WikiSecretSelectionError("collaboration_active")

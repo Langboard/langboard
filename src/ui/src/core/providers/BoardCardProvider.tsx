@@ -1,16 +1,21 @@
+import { getCardDraftStore } from "@/core/stores/CardDraftStore";
+import { NativeImageCommentProvider } from "@/components/ImagePreviewDialog/NativeImageCommentProvider";
+import { flipDraftKey, useCardFlipDraftStore } from "@/pages/BoardPage/components/card/CardFlipDraftStore";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { AuthUser, ProjectCard } from "@/core/models";
+import { AuthUser, Project, ProjectCard, User } from "@/core/models";
 import useRoleActionFilter from "@/core/hooks/useRoleActionFilter";
 import { ISocketContext, useSocket } from "@/core/providers/SocketProvider";
 import { TUserLikeModel } from "@/core/models/ModelRegistry";
 import { ProjectRole } from "@/core/models/roles";
-import { Utils } from "@langboard/core/utils";
+import type { ICardCommentAnchor } from "@/core/models/types/card-comment-anchor.type";
 
-// Must stay aligned with Tailwind `md` breakpoint in `tailwind.config.js` (768px).
-const DESKTOP_COMMENT_BREAKPOINT = 768;
+// Reserve body and comment panel space inside the actual card.
+const COMMENT_PANEL_MIN_SURFACE_WIDTH = 760;
 
 export interface IBoardCardContext {
     projectUID: string;
+    boardProject?: Project.TModel;
+    boardMemberSnapshot?: User.TModel[];
     card: ProjectCard.TModel;
     currentUser: AuthUser.TModel;
     viewportRef: React.RefObject<HTMLDivElement | null>;
@@ -18,11 +23,13 @@ export interface IBoardCardContext {
     canEditCard: bool;
     socket: ISocketContext;
     replyRef: React.RefObject<(target: TUserLikeModel) => void>;
+    anchoredCommentRef: React.RefObject<(anchor: ICardCommentAnchor) => void>;
     cardEditMode: "view" | "edit";
     isCardEditing: bool;
     setCardEditMode: React.Dispatch<React.SetStateAction<"view" | "edit">>;
     enterCardEditMode: () => void;
-    leaveCardEditMode: () => void;
+    leaveCardEditMode: (session?: object) => void;
+    getCardEditSession: () => object;
     toggleCardEditMode: () => void;
     sharedClassNames: {
         popoverContent: string;
@@ -31,6 +38,8 @@ export interface IBoardCardContext {
 
 interface IBoardCardProviderProps {
     projectUID: string;
+    boardProject?: Project.TModel;
+    boardMemberSnapshot?: User.TModel[];
     card: ProjectCard.TModel;
     currentUser: AuthUser.TModel;
     viewportRef: React.RefObject<HTMLDivElement | null>;
@@ -39,6 +48,8 @@ interface IBoardCardProviderProps {
 
 const initialContext = {
     projectUID: "",
+    boardProject: undefined,
+    boardMemberSnapshot: [],
     card: {} as ProjectCard.TModel,
     currentUser: {} as AuthUser.TModel,
     viewportRef: { current: null },
@@ -46,11 +57,13 @@ const initialContext = {
     canEditCard: false,
     socket: {} as ISocketContext,
     replyRef: { current: () => {} },
+    anchoredCommentRef: { current: () => {} },
     cardEditMode: "view" as const,
     isCardEditing: false,
     setCardEditMode: () => "view",
     enterCardEditMode: () => {},
     leaveCardEditMode: () => {},
+    getCardEditSession: () => ({}),
     toggleCardEditMode: () => {},
     sharedClassNames: {} as IBoardCardContext["sharedClassNames"],
 };
@@ -65,6 +78,7 @@ export interface IBoardCardPanelContext {
     setIsActionPanelOpen: React.Dispatch<React.SetStateAction<bool>>;
     toggleActionPanel: () => void;
     commentLayoutMode: "mobile" | "panel";
+    commentSurfaceRef: React.RefObject<HTMLDivElement | null>;
 }
 
 const initialPanelContext = {
@@ -75,18 +89,40 @@ const initialPanelContext = {
     setIsActionPanelOpen: () => false,
     toggleActionPanel: () => {},
     commentLayoutMode: "mobile" as const,
+    commentSurfaceRef: { current: null },
 };
 
 const BoardCardPanelContext = createContext<IBoardCardPanelContext>(initialPanelContext);
 
-export const BoardCardProvider = ({ projectUID, card, currentUser, viewportRef, children }: IBoardCardProviderProps): React.ReactNode => {
+export const BoardCardProvider = ({ projectUID, boardProject, boardMemberSnapshot, card, currentUser, viewportRef, children }: IBoardCardProviderProps): React.ReactNode => {
     const socket = useSocket();
     const replyRef = useRef<(target: TUserLikeModel) => void>(() => {});
+    const anchoredCommentRef = useRef<(anchor: ICardCommentAnchor) => void>(() => {});
     const commentCount = card.useField("count_comment");
     const [isCommentPanelOpen, setIsCommentPanelOpen] = useState(() => commentCount > 0);
     const [isActionPanelOpen, setIsActionPanelOpen] = useState(false);
+    const commentSurfaceRef = useRef<HTMLDivElement | null>(null);
     const [commentLayoutMode, setCommentLayoutMode] = useState<"mobile" | "panel">("mobile");
-    const [cardEditMode, setCardEditMode] = useState<"view" | "edit">("view");
+    const [cardEditMode, updateCardEditMode] = useState<"view" | "edit">(() =>
+        useCardFlipDraftStore.getState().drafts[flipDraftKey(currentUser.uid, projectUID, card.uid)] ? "edit" : "view"
+    );
+    const editSessionRef = useRef<object>({});
+    const cardEditModeRef = useRef(cardEditMode);
+    const setCardEditMode = useCallback<React.Dispatch<React.SetStateAction<"view" | "edit">>>((value) => {
+        const next = typeof value === "function" ? value(cardEditModeRef.current) : value;
+        if (next !== cardEditModeRef.current) {
+            editSessionRef.current = {};
+            cardEditModeRef.current = next;
+        }
+        updateCardEditMode(next);
+    }, []);
+    const getCardEditSession = useCallback(() => editSessionRef.current, []);
+    useEffect(
+        () => () => {
+            editSessionRef.current = {};
+        },
+        [currentUser.uid, projectUID, card.uid]
+    );
     const currentUserRoleActions = card.useField("current_auth_role_actions");
     const { hasRoleAction } = useRoleActionFilter(currentUserRoleActions);
     const canEditCard = hasRoleAction(ProjectRole.EAction.CardUpdate);
@@ -98,22 +134,15 @@ export const BoardCardProvider = ({ projectUID, card, currentUser, viewportRef, 
     );
 
     useEffect(() => {
-        if (Utils.Type.isNullOrUndefined(window)) {
-            return;
-        }
-
-        const mediaQuery = window.matchMedia(`(min-width: ${DESKTOP_COMMENT_BREAKPOINT}px)`);
-        const updateLayoutMode = () => {
-            setCommentLayoutMode(mediaQuery.matches ? "panel" : "mobile");
-        };
-
+        const surface = commentSurfaceRef.current;
+        if (!surface) return;
+        const updateLayoutMode = () =>
+            setCommentLayoutMode(surface.clientWidth >= COMMENT_PANEL_MIN_SURFACE_WIDTH + (isActionPanelOpen ? 172 : 0) ? "panel" : "mobile");
+        const observer = new ResizeObserver(updateLayoutMode);
+        observer.observe(surface);
         updateLayoutMode();
-        mediaQuery.addEventListener("change", updateLayoutMode);
-
-        return () => {
-            mediaQuery.removeEventListener("change", updateLayoutMode);
-        };
-    }, []);
+        return () => observer.disconnect();
+    }, [isActionPanelOpen, currentUser.uid, projectUID, card.uid]);
 
     const toggleCommentPanel = useCallback(() => setIsCommentPanelOpen((prev) => !prev), []);
     const toggleActionPanel = useCallback(() => setIsActionPanelOpen((prev) => !prev), []);
@@ -124,9 +153,15 @@ export const BoardCardProvider = ({ projectUID, card, currentUser, viewportRef, 
 
         setCardEditMode("edit");
     }, [canEditCard]);
-    const leaveCardEditMode = useCallback(() => {
-        setCardEditMode("view");
-    }, []);
+    const leaveCardEditMode = useCallback(
+        (session?: object) => {
+            if (session && session !== editSessionRef.current) return;
+            useCardFlipDraftStore.getState().clear(flipDraftKey(currentUser.uid, projectUID, card.uid));
+            getCardDraftStore().clearDraft({ userUID: currentUser.uid, projectUID, kind: "card-edit", scopeUID: card.uid });
+            setCardEditMode("view");
+        },
+        [currentUser.uid, projectUID, card.uid]
+    );
     const toggleCardEditMode = useCallback(() => {
         if (!canEditCard) {
             return;
@@ -138,6 +173,8 @@ export const BoardCardProvider = ({ projectUID, card, currentUser, viewportRef, 
     const contextValue = useMemo(
         () => ({
             projectUID,
+            boardProject,
+            boardMemberSnapshot,
             card,
             currentUser,
             viewportRef,
@@ -145,16 +182,20 @@ export const BoardCardProvider = ({ projectUID, card, currentUser, viewportRef, 
             canEditCard,
             socket,
             replyRef,
+            anchoredCommentRef,
             cardEditMode,
             isCardEditing: cardEditMode === "edit",
             setCardEditMode,
             enterCardEditMode,
             leaveCardEditMode,
+            getCardEditSession,
             toggleCardEditMode,
             sharedClassNames,
         }),
         [
             projectUID,
+            boardProject,
+            boardMemberSnapshot,
             card,
             currentUser,
             viewportRef,
@@ -164,6 +205,7 @@ export const BoardCardProvider = ({ projectUID, card, currentUser, viewportRef, 
             cardEditMode,
             enterCardEditMode,
             leaveCardEditMode,
+            getCardEditSession,
             toggleCardEditMode,
             sharedClassNames,
         ]
@@ -177,13 +219,24 @@ export const BoardCardProvider = ({ projectUID, card, currentUser, viewportRef, 
             setIsActionPanelOpen,
             toggleActionPanel,
             commentLayoutMode,
+            commentSurfaceRef,
         }),
         [isCommentPanelOpen, toggleCommentPanel, isActionPanelOpen, toggleActionPanel, commentLayoutMode]
     );
 
     return (
         <BoardCardContext.Provider value={contextValue}>
-            <BoardCardPanelContext.Provider value={panelContextValue}>{children}</BoardCardPanelContext.Provider>
+            <BoardCardPanelContext.Provider value={panelContextValue}>
+                <NativeImageCommentProvider
+                    key={`${currentUser.uid}-${projectUID}-${card.uid}`}
+                    cardUID={card.uid}
+                    anchoredCommentRef={anchoredCommentRef}
+                    surfaceRef={commentSurfaceRef}
+                    openComments={() => setIsCommentPanelOpen(true)}
+                >
+                    {children}
+                </NativeImageCommentProvider>
+            </BoardCardPanelContext.Provider>
         </BoardCardContext.Provider>
     );
 };

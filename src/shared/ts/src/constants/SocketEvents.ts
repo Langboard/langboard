@@ -1,4 +1,5 @@
 const SERVER = {
+    SUBSCRIPTION_REVOKED: "subscription:revoked",
     DASHBOARD: {
         PROJECT: {
             ACTIVITY_RECORDED: "dashboard:project:activity:recorded:{uid}",
@@ -8,6 +9,7 @@ const SERVER = {
                 CREATED: "dashboard:project:column:created:{uid}",
                 NAME_CHANGED: "dashboard:project:column:name:changed:{uid}",
                 DESCRIPTION_CHANGED: "dashboard:project:column:description:changed:{uid}",
+                WORKFLOW_STAGE_CHANGED: "dashboard:project:column:workflow-stage:changed:{uid}",
                 ORDER_CHANGED: "dashboard:project:column:order:changed:{uid}",
                 DELETED: "dashboard:project:column:deleted:{uid}",
             },
@@ -35,6 +37,7 @@ const SERVER = {
             IS_AVAILABLE: "board:chat:available",
             SESSION: "board:chat:session",
             SENT: "board:chat:sent",
+            SEND_FAILED: "board:chat:send:failed",
             STREAM: "board:chat:stream",
             TEMPLATE: {
                 CREATED: "board:chat:template:created:{uid}",
@@ -46,6 +49,10 @@ const SERVER = {
             REQUESTED: "board:graph:approval:requested",
             UPDATED: "board:graph:approval:updated",
             DELETED: "board:graph:approval:deleted",
+            RESUME_RESULT: "board:editor:approval:resume:result",
+        },
+        EDITOR_AI: {
+            STATUS_RESULT: "board:editor:ai:status:result",
         },
         LABEL: {
             CREATED: "board:label:created:{uid}",
@@ -55,8 +62,10 @@ const SERVER = {
         },
         COLUMN: {
             CREATED: "board:column:created:{uid}",
+            DOCK_CHANGED: "board:column:dock:changed:{uid}",
             NAME_CHANGED: "board:column:name:changed:{uid}",
             DESCRIPTION_CHANGED: "board:column:description:changed:{uid}",
+            WORKFLOW_STAGE_CHANGED: "board:column:workflow-stage:changed:{uid}",
             ORDER_CHANGED: "board:column:order:changed:{uid}",
             DELETED: "board:column:deleted:{uid}",
         },
@@ -89,6 +98,7 @@ const SERVER = {
                 TITLE_CHANGED: "board:card:checklist:title:changed:{uid}",
                 ORDER_CHANGED: "board:card:checklist:order:changed:{uid}",
                 CHECKED_CHANGED: "board:card:checklist:checked:changed:{uid}",
+                PROGRESS_CHANGED: "board:card:checklist:progress:changed:{uid}",
                 DELETED: "board:card:checklist:deleted:{uid}",
             },
             CHECKITEM: {
@@ -146,6 +156,7 @@ const SERVER = {
     USER: {
         UPDATED: "user:updated",
         NOTIFIED: "user:notified",
+        NOTIFICATION_MUTATED: "user:notification:mutated",
         NOTIFICATION_DELETED: "user:notification:deleted",
         API_KEY_ROLES_UPDATED: "user:api-key-roles:updated:{uid}",
         SETTING_ROLES_UPDATED: "user:setting-roles:updated:{uid}",
@@ -156,6 +167,8 @@ const SERVER = {
         DEACTIVATED: "user:deactivated:{uid}",
     },
     GLOBALS: {
+        APP_REGISTRY_CHANGED: "apps:changed",
+        WORKFLOW_STAGES_CHANGED: "workflow-stages:changed",
         BOTS: {
             CREATED: "bot:created",
             UPDATED: "bot:updated:{uid}",
@@ -230,6 +243,10 @@ const SERVER = {
 
 const CLIENT = {
     BOARD: {
+        EDITOR_APPROVAL_RESUME: "board:editor:approval:resume",
+        EDITOR_AI: {
+            STATUS: "board:editor:ai:status",
+        },
         CHAT: {
             IS_AVAILABLE: "board:chat:available",
             SEND: "board:chat:send",

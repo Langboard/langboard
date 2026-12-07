@@ -8,6 +8,7 @@ const SettingsProxy = lazy(() => import("./index"));
 const ModalPage = lazy(() => import("./ModalPage"));
 
 const routes: RouteObject[] = [
+    { path: ROUTES.SETTINGS.APP_STORE, element: <Navigate to={ROUTES.APPS.ROUTE} replace /> },
     ...(!IS_OLLAMA_RUNNING
         ? [
               {
@@ -25,12 +26,22 @@ const routes: RouteObject[] = [
             </AuthGuard>
         ),
         children: [
+            { path: ROUTES.SETTINGS.MAIL, element: <></> },
             {
                 index: true,
                 element: <Navigate to={ROUTES.SETTINGS.API_KEYS} replace />,
             },
             {
                 path: ROUTES.SETTINGS.API_KEYS,
+                element: <></>,
+            },
+            { path: ROUTES.SETTINGS.KEYWORD_SEARCH, element: <></> },
+            { path: ROUTES.SETTINGS.WORKFLOW_STAGES, element: <></> },
+            { path: ROUTES.SETTINGS.APPS, element: <></> },
+            { path: ROUTES.SETTINGS.APP_GROUPS, element: <></> },
+            { path: ROUTES.SETTINGS.APP_PACKAGES, element: <></> },
+            {
+                path: ROUTES.SETTINGS.GLOBAL_LABELS,
                 element: <></>,
             },
             {
@@ -119,4 +130,5 @@ const routes: RouteObject[] = [
 
 export default {
     routes,
+    workbench: true,
 };

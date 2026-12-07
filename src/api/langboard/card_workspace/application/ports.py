@@ -1,9 +1,7 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 from ..domain import (
     CardDescriptionPatch,
-    CardGraphEdge,
-    CardGraphNewCard,
     ChecklistProjectionItem,
 )
 
@@ -18,6 +16,8 @@ class CardBundleSource:
     metadata: dict[str, str]
     bot_scopes: list[dict[str, Any]]
     bot_schedules: list[dict[str, Any]]
+    content_blocks: list[dict[str, Any]] = field(default_factory=list)
+    omitted_sections: list[dict[str, str]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -36,10 +36,15 @@ class ProjectCardPageSource:
     items: list[dict[str, Any]]
     total_count: int
     next_cursor_fields: tuple[str, str] | None
+    workflow_stages: dict[str, dict[str, Any]] = field(default_factory=dict)
+    columns: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 class CardWorkspaceQueryPort(Protocol):
     """Read capabilities required by card workspace queries."""
+
+    def get_project_card_relationships(self, project_uid: str, card_uids: list[str]) -> list[dict[str, Any]]:
+        """Batch relationships whose two currently readable endpoints are in this page."""
 
     def get_card_bundle_source(
         self,
@@ -56,10 +61,13 @@ class CardWorkspaceQueryPort(Protocol):
         before_created_at: str | None,
         before_comment_uid: str | None,
     ) -> CommentPageSource:
-        """Load one newest-first comment page."""
+        """Load one newest-first page of current compact comment context."""
 
     def get_project_identity(self, project_uid: str) -> dict[str, Any] | None:
         """Load the minimal identity of one accessible project."""
+
+    def card_query_actor(self) -> str:
+        """Return the server-resolved actor and transport identity for query binding."""
 
     def get_project_card_page(
         self,
@@ -67,6 +75,15 @@ class CardWorkspaceQueryPort(Protocol):
         limit: int,
         before_updated_at: str | None,
         before_card_uid: str | None,
+        *,
+        include_closed: bool = False,
+        workflow_stages: list[str] | None = None,
+        visibility: list[str] | None = None,
+        created_by: list[str] | None = None,
+        assigned_to: list[str] | None = None,
+        priorities: list[str] | None = None,
+        priority_order: bool = False,
+        before_priority: str | None = None,
     ) -> ProjectCardPageSource:
         """Load one bounded project-card keyset page."""
 
@@ -76,34 +93,6 @@ class CardWorkspaceQueryPort(Protocol):
 
 class CardWorkspaceCommandPort(Protocol):
     """Write capabilities required by card workspace commands."""
-
-    def create_project_board(
-        self,
-        title: str,
-        description: str | None,
-        template_name: str | None,
-        infer_template_prefix: bool,
-    ) -> dict[str, Any]:
-        """Create a project and its standard workflow."""
-
-    def create_card_in_leftmost_column(
-        self,
-        project_uid: str,
-        title: str,
-        description: str | None,
-        assign_user_uids: list[str] | None,
-    ) -> dict[str, Any]:
-        """Create a card in the server-selected leftmost active column."""
-
-    def apply_card_graph_patch(
-        self,
-        project_uid: str,
-        anchor_card_uid: str,
-        new_cards: list[CardGraphNewCard],
-        add_edges: list[CardGraphEdge],
-        remove_relationship_uids: list[str],
-    ) -> dict[str, Any]:
-        """Atomically create cards and add or remove typed relationship edges."""
 
     def patch_card_description(
         self,
@@ -122,66 +111,6 @@ class CardWorkspaceCommandPort(Protocol):
     ) -> str:
         """Atomically replace one revision-bound description, including an empty body."""
 
-    def add_card_comment(self, project_uid: str, card_uid: str, content: str) -> dict[str, Any]:
-        """Create a comment."""
-
-    def update_card_comment(self, project_uid: str, card_uid: str, comment_uid: str, content: str) -> dict[str, Any]:
-        """Update an owned comment."""
-
-    def delete_card_comment(self, project_uid: str, card_uid: str, comment_uid: str) -> None:
-        """Delete an owned comment."""
-
-    def create_card_checklist(self, project_uid: str, card_uid: str, title: str) -> dict[str, Any]:
-        """Create a checklist."""
-
-    def update_card_checklist(
-        self,
-        project_uid: str,
-        card_uid: str,
-        checklist_uid: str,
-        title: str | None,
-        is_checked: bool | None,
-    ) -> list[dict[str, Any]]:
-        """Validate and update checklist fields."""
-
-    def delete_card_checklist(self, project_uid: str, card_uid: str, checklist_uid: str) -> None:
-        """Delete a checklist."""
-
-    def create_card_checkitem(self, project_uid: str, card_uid: str, checklist_uid: str, title: str) -> dict[str, Any]:
-        """Create a checkitem."""
-
-    def cardify_card_checkitem(
-        self,
-        project_uid: str,
-        card_uid: str,
-        checkitem_uid: str,
-        project_column_uid: str,
-    ) -> dict[str, Any]:
-        """Create a card from one existing checkitem."""
-
-    def update_card_checkitem(
-        self,
-        project_uid: str,
-        card_uid: str,
-        checkitem_uid: str,
-        title: str | None,
-        deadline_at: str | None,
-        is_checked: bool | None,
-    ) -> list[dict[str, Any]]:
-        """Validate and update checkitem fields."""
-
-    def delete_card_checkitem(self, project_uid: str, card_uid: str, checkitem_uid: str) -> None:
-        """Delete a checkitem."""
-
-    def replace_card_people_and_labels(
-        self,
-        project_uid: str,
-        card_uid: str,
-        assign_user_uids: list[str] | None,
-        label_uids: list[str] | None,
-    ) -> dict[str, Any]:
-        """Validate complete replacement sets before mutating."""
-
     def replace_card_relationships(
         self,
         project_uid: str,
@@ -190,32 +119,6 @@ class CardWorkspaceCommandPort(Protocol):
         relationships: list[tuple[str, str]],
     ) -> list[dict[str, Any]]:
         """Validate all relationship edges before replacing them."""
-
-    def update_card_attachment(
-        self,
-        project_uid: str,
-        card_uid: str,
-        attachment_uid: str,
-        name: str | None,
-        order: int | None,
-    ) -> list[dict[str, Any]]:
-        """Validate and update attachment metadata."""
-
-    def delete_card_attachment(self, project_uid: str, card_uid: str, attachment_uid: str) -> None:
-        """Delete a card attachment."""
-
-    def save_public_card_metadata(
-        self,
-        project_uid: str,
-        card_uid: str,
-        key: str,
-        value: str,
-        old_key: str | None,
-    ) -> dict[str, str]:
-        """Save one public metadata entry."""
-
-    def delete_public_card_metadata(self, project_uid: str, card_uid: str, keys: list[str]) -> None:
-        """Delete public metadata entries."""
 
     def reconcile_card_checklist_projection(
         self,

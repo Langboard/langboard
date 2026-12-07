@@ -4,12 +4,28 @@ from . import factory
 
 class Repository(Factory):
     @property
+    def internal_bot_run(self):
+        return self._create_or_get_product(factory.InternalBotRunRepository)
+
+    @property
+    def ollama_model_pull(self):
+        return self._create_or_get_product(factory.OllamaModelPullRepository)
+
+    @property
     def user(self):
         return self._create_or_get_product(factory.UserRepository)
 
     @property
     def project(self):
         return self._create_or_get_product(factory.ProjectRepository)
+
+    @property
+    def workflow_stage(self):
+        return self._create_or_get_product(factory.WorkflowStageRepository)
+
+    @property
+    def global_label(self):
+        return self._create_or_get_product(factory.GlobalLabelRepository)
 
     @property
     def project_template(self):
@@ -26,6 +42,10 @@ class Repository(Factory):
     @property
     def project_email_notification(self):
         return self._create_or_get_product(factory.ProjectEmailNotificationRepository)
+
+    @property
+    def project_activity_email_delivery(self):
+        return self._create_or_get_product(factory.ProjectActivityEmailDeliveryRepository)
 
     @property
     def card(self):
@@ -50,6 +70,14 @@ class Repository(Factory):
     @property
     def card_attachment(self):
         return self._create_or_get_product(factory.CardAttachmentRepository)
+
+    @property
+    def card_content_block(self):
+        return self._create_or_get_product(factory.CardContentBlockRepository)
+
+    @property
+    def card_comment_compaction(self):
+        return self._create_or_get_product(factory.CardCommentCompactionRepository)
 
     @property
     def card_comment(self):
@@ -120,6 +148,10 @@ class Repository(Factory):
         return self._create_or_get_product(factory.UserNotificationRepository)
 
     @property
+    def notification_email_delivery(self):
+        return self._create_or_get_product(factory.NotificationEmailDeliveryRepository)
+
+    @property
     def project_invitation(self):
         return self._create_or_get_product(factory.ProjectInvitationRepository)
 
@@ -140,6 +172,14 @@ class Repository(Factory):
         return self._create_or_get_product(factory.UserEmailRepository)
 
     @property
+    def user_card_read_state(self):
+        return self._create_or_get_product(factory.UserCardReadStateRepository)
+
+    @property
+    def card_verification(self):
+        return self._create_or_get_product(factory.CardVerificationRepository)
+
+    @property
     def project_assigned_user(self):
         return self._create_or_get_product(factory.ProjectAssignedUserRepository)
 
@@ -154,6 +194,10 @@ class Repository(Factory):
     @property
     def scim_group(self):
         return self._create_or_get_product(factory.ScimGroupRepository)
+
+    @property
+    def organization(self):
+        return self._create_or_get_product(factory.OrganizationRepository)
 
     @property
     def scim_group_member(self):

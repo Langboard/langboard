@@ -1,3 +1,5 @@
+import ToolArgumentEdit from "./ToolArgumentEdit";
+import { IGraphExecutionPlan } from "@/core/models/GraphApprovalRequestModel";
 import IconComponent from "@/components/base/IconComponent";
 import Badge from "@/components/base/Badge";
 import { ChatBubble, ChatBubbleAvatar, ChatBubbleMessage } from "@/components/Chat/ChatBubble";
@@ -8,6 +10,7 @@ import Toast from "@/components/base/Toast";
 import Input from "@/components/base/Input";
 import { IGraphInterruptContent } from "@/core/models/Base";
 import { EGraphApprovalStatus } from "@/core/models/GraphApprovalRequestModel";
+import { EInternalBotRunStatus } from "@/core/constants/InternalBotRun";
 import { cn } from "@/core/utils/ComponentUtils";
 import { SocketEvents } from "@langboard/core/constants";
 import { ESocketTopic } from "@langboard/core/enums";
@@ -20,6 +23,8 @@ export interface IChatMessageProps {
 }
 
 function ChatMessage({ chatMessage }: IChatMessageProps): React.JSX.Element {
+    const { graphProgress } = useBoardChat();
+    const [t] = useTranslation();
     const message = chatMessage.useField("message");
     const isReceived = chatMessage.useField("is_received");
     const isPending = chatMessage.useField("isPending");
@@ -31,6 +36,11 @@ function ChatMessage({ chatMessage }: IChatMessageProps): React.JSX.Element {
             {isReceived && <ChatMessageBotAvatar />}
             <div className="flex min-w-0 max-w-full flex-col gap-2">
                 {isPending ? <ChatBubbleMessage isLoading /> : !graphInterrupt && <ChatBubbleMessage variant={variant} message={message} />}
+                {isPending && graphProgress?.uid === chatMessage.uid && (
+                    <span className="badge badge-sm" role="status">
+                        {t(`bot.graph_progress.${graphProgress.stage}`)}
+                    </span>
+                )}
                 {isReceived && !isPending && graphInterrupt && (
                     <ChatGraphInterruptActions chatMessageUID={chatMessage.uid} interrupt={graphInterrupt} resumeError={message.graph_resume_error} />
                 )}
@@ -61,7 +71,7 @@ interface IChatGraphInterruptActionsProps {
     resumeError?: string | null;
 }
 
-type TGraphResumeAction = "approve" | "reject" | "instruction";
+type TGraphResumeAction = "approve" | "reject" | "instruction" | "edit";
 
 function ChatGraphInterruptActions({ chatMessageUID, interrupt, resumeError }: IChatGraphInterruptActionsProps) {
     const interruptValue = useMemo(() => getGraphInterruptValue(interrupt), [interrupt]);
@@ -116,6 +126,7 @@ function ChatGraphInterruptApprovalActions({ approval, approvalUID, ...props }: 
     const status = approval.useField("status");
     const resolvedByUserUID = approval.useField("resolved_by_user_uid");
     const rejectionReason = approval.useField("rejection_reason");
+    const durableRunStatus = approval.useField("durable_run_status");
 
     useEffect(() => {
         if (!approvalUID || !status || status === EGraphApprovalStatus.Pending) {
@@ -132,6 +143,7 @@ function ChatGraphInterruptApprovalActions({ approval, approvalUID, ...props }: 
             status={status}
             resolvedByUserUID={resolvedByUserUID}
             rejectionReason={rejectionReason}
+            durableRunStatus={durableRunStatus}
         />
     );
 }
@@ -145,6 +157,7 @@ interface IChatGraphInterruptActionsContentProps {
     status?: EGraphApprovalStatus;
     resolvedByUserUID?: string;
     rejectionReason?: string;
+    durableRunStatus?: EInternalBotRunStatus | null;
     submittedInstruction?: string;
     resumeError?: string | null;
     interrupt: IGraphInterruptContent;
@@ -159,6 +172,7 @@ function ChatGraphInterruptActionsContent({
     status,
     resolvedByUserUID,
     rejectionReason,
+    durableRunStatus,
     submittedInstruction,
     resumeError,
     interrupt,
@@ -167,11 +181,20 @@ function ChatGraphInterruptActionsContent({
     const [t] = useTranslation();
     const [resumingAction, setResumingAction] = useState<TGraphResumeAction>();
     const [instruction, setInstruction] = useState("");
+    const plan = getGraphInterruptValue(interrupt).execution_plan as IGraphExecutionPlan | undefined;
     const isResuming = !!resumingAction;
+    const durableRunBlocked =
+        durableRunStatus !== undefined && durableRunStatus !== null && durableRunStatus !== EInternalBotRunStatus.AwaitingApproval;
 
     useEffect(() => {
         setResumingAction(undefined);
-    }, [interrupt, resumeError]);
+    }, [interrupt]);
+
+    useEffect(() => {
+        if (resumeError) {
+            setResumingAction(undefined);
+        }
+    }, [resumeError]);
 
     if (!threadID) {
         return null;
@@ -199,7 +222,27 @@ function ChatGraphInterruptActionsContent({
         );
     }
 
+    if (durableRunBlocked) {
+        return (
+            <div
+                className={cn(
+                    "w-full min-w-[12rem] max-w-full rounded-xl border p-3 text-xs shadow-sm",
+                    "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-50"
+                )}
+            >
+                <div className="font-semibold">{t("bot.Human input required")}</div>
+                {message && <div className="mt-1 opacity-80">{message}</div>}
+                <div className="mt-2 opacity-80">{t(`bot.runStatuses.${durableRunStatus}`)}</div>
+                {durableRunStatus === EInternalBotRunStatus.Uncertain && <div className="mt-2 opacity-80">{t("bot.Run outcome unknown")}</div>}
+            </div>
+        );
+    }
+
     const resume = (action: TGraphResumeAction, payload: Record<string, unknown>) => {
+        const chatMessage = ChatMessageModel.Model.getModel(chatMessageUID);
+        if (chatMessage?.message?.graph_resume_error) {
+            chatMessage.message = { ...chatMessage.message, graph_resume_error: null };
+        }
         setResumingAction(action);
         const result = socket.send({
             topic: ESocketTopic.Board,
@@ -250,6 +293,14 @@ function ChatGraphInterruptActionsContent({
             <div className="font-semibold">{t("bot.Human input required")}</div>
             {message && <div className="mt-1 text-amber-900/80 dark:text-amber-100/80">{message}</div>}
             {resumeError && <div className="mt-2 text-destructive dark:text-red-300">{resumeError}</div>}
+            {plan && (
+                <ToolArgumentEdit
+                    key={plan.plan_id}
+                    plan={plan}
+                    disabled={isResuming}
+                    onSubmit={(edit) => resume("edit", { approved: false, rejected: false, edit })}
+                />
+            )}
             <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button size="sm" onClick={() => resume("approve", { approved: true, rejected: false })} disabled={isResuming}>
                     {t(resumingAction === "approve" ? "bot.Resuming..." : "bot.Approve")}

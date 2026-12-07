@@ -111,6 +111,7 @@ export function serializeListNumbers(editor: SlateEditor, options?: Parameters<t
             // remark escapes them even in ordinary identifiers. Undo only
             // single escapes so intentional backslashes remain intact.
             .replace(/(?<!\\)\\_/g, "_")
+            .replace(/(?<!\\)\\\n/g, "\n")
             .replace(/^(\s*\d+[.)][^\n]*)\n(?=\s{4,}\d+[.)]\s)/gm, "$1\n\n")
     );
 }

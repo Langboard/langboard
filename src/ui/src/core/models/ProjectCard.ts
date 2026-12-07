@@ -16,49 +16,172 @@ import useCardChecklistTitleChangedHandlers from "@/controllers/socket/card/chec
 import useCardCommentAddedHandlers from "@/controllers/socket/card/comment/useCardCommentAddedHandlers";
 import useCardCommentDeletedHandlers from "@/controllers/socket/card/comment/useCardCommentDeletedHandlers";
 import useCardCommentReactedHandlers from "@/controllers/socket/card/comment/useCardCommentReactedHandlers";
+import useCardCommentUpdatedHandlers from "@/controllers/socket/card/comment/useCardCommentUpdatedHandlers";
 import useMetadataDeletedHandlers from "@/controllers/socket/metadata/useMetadataDeletedHandlers";
 import useMetadataUpdatedHandlers from "@/controllers/socket/metadata/useMetadataUpdatedHandlers";
 import { BaseModel, IBaseModel, IEditorContent } from "@/core/models/Base";
-import { registerModel } from "@/core/models/ModelRegistry";
+import { registerModel, type IModelMap, type TPickedModel } from "@/core/models/ModelRegistry";
 import { Utils } from "@langboard/core/utils";
 import { ProjectRole } from "@/core/models/roles";
+import type { TCardPriority } from "@langboard/core/constants";
 
 export interface Interface extends IBaseModel {
+    visibility?: "INTERNAL" | "SHARED" | "PRIVATE";
+    read_state_version?: number;
+    work_state?: IWorkState;
     project_uid: string;
     project_column_uid: string;
     title: string;
+    priority?: TCardPriority;
+    next_action?: string | null;
     description: IEditorContent;
     ai_description?: string;
     order: number;
     deadline_at?: Date;
+    next_reminder_at?: string | null;
+    reminder_event_uid?: string | null;
     archived_at?: Date;
     can_delete?: bool;
-    source_type?: "project_wiki" | (string & {});
+    can_cross_board?: boolean;
+    can_change_visibility?: bool;
+    visibility_choices?: ("PRIVATE" | "INTERNAL" | "SHARED")[];
+    visibility_revision?: string;
+    creator?: {
+        uid: string;
+        type: "user" | "bot";
+        name: string;
+        avatar: string | null;
+        created_at: string;
+    };
+    source_type?: "project_wiki" | "project_card" | (string & {});
     source_uid?: string;
     linked_resource?: {
-        type: "project_wiki" | (string & {});
+        type: "project_wiki" | "project_card" | (string & {});
         uid: string;
         status: "available" | "forbidden" | "missing";
         title?: string;
+        project_uid?: string;
+        url?: string;
+        allowed_actions?: ("open_original" | "remove_mirror")[];
         preview?: string;
         content?: IEditorContent;
     };
+    last_change_seq?: number;
+    last_change_target_type?: string;
+    last_change_target_uid?: string;
+    last_change_at?: Date | null;
+    has_unread_change?: bool;
+    unread_change_count?: number | null;
+    unread_change_count_status?: "exact" | "unknown_history" | "manual_unread" | "not_applicable";
+}
+
+export interface IWorkState {
+    version: number;
+    workflow_stage: string | null;
+    completed?: boolean | null;
+    active_queue_policy?: "include" | "exclude" | "conditional" | null;
+    overdue_policy?: "normal" | "suppress" | null;
+    overdue_suppressed?: boolean | null;
+    verification_state: "not_required" | "unverified" | "partial" | "verified" | "stale";
+    verification_source_change_seq: number;
+    verification: {
+        uid: string;
+        source_change_seq: number;
+        decision: "unverified" | "partial" | "verified";
+        recorded_at: string;
+        recorded_by_user_uid: string | null;
+        recorded_by_bot_uid: string | null;
+        evidence: Array<{
+            reference: string;
+            source_revision: string;
+            environment: string;
+            checkitem_uid: string | null;
+        }>;
+        required_checkitem_uids: string[];
+    } | null;
+    pending_approval_count?: number;
+    execution_generation?: number | null;
+    execution_state: "idle" | "human_active" | "agent_active" | "external_active" | "queued" | "paused" | "failed" | null;
+    external_execution_state?: "failed" | "conflict" | "running" | "queued" | "cancelled" | null;
+    blocker_state: "clear" | "blocked" | "needs_input" | "needs_approval" | null;
+    dependency_state?: {
+        state: "clear" | "blocked" | null;
+        direct_blockers: Array<{
+            relationship_uid: string;
+            card_uid: string | null;
+            title: string | null;
+            accessible: boolean;
+            code: string;
+        }> | null;
+    };
+    material_kind: "work" | "reference" | "meeting" | "wiki-like";
+    lifecycle: "active" | "archived";
+    active_queue_eligible: boolean | null;
+    checklist_progress: { total: number; completed: number };
+    reasons: Array<{ code: string; message: string; source_ref: string }>;
+    state_inconsistency: Array<{ code: string; message: string; source_ref: string }>;
+}
+
+export interface IContentBlock {
+    block_uid: string;
+    type: "rich_text" | "code" | "diagram";
+    order: number;
+    revision: number;
+    payload: Record<string, unknown>;
+    updated_at: string | null;
 }
 
 export interface IStore extends Interface {
     count_comment: number;
     member_uids: string[];
+    active_workers?: Array<{
+        user_uid: string;
+        status: "started" | "paused";
+        started_at: string | null;
+        elapsed_seconds: number;
+        checkitem_uid: string;
+        title: string;
+        checkitems: Array<{
+            uid: string;
+            title: string;
+            status: "started" | "paused";
+            started_at: string | null;
+            elapsed_seconds: number;
+            sampled_at: string;
+        }>;
+    }>;
     project_column_name: string;
+    content_blocks?: IContentBlock[];
+    description_content_source?: "blocks" | "description";
     current_auth_role_actions: ProjectRole.TActions[];
     project_members: User.Interface[];
     labels: ProjectLabel.Interface[];
     relationships: ProjectCardRelationship.Interface[];
+    // summary flag from the board API; absent on stale payloads and treated as false
+    has_description?: bool;
+    // check-card summary flags from the board API
+    completed?: bool;
+    is_check_card?: bool;
+    checklist_total_count?: number;
+    checklist_completed_count?: number;
 
     // variable set from the client side
     isCollapseOpened?: bool;
 }
 
 class ProjectCard extends BaseModel<IStore> {
+    public get read_state_version(): number {
+        return this.getValue("read_state_version") ?? 0;
+    }
+    public set read_state_version(value: number) {
+        this.update({ read_state_version: value });
+    }
+    public get work_state() {
+        return this.getValue("work_state");
+    }
+    public set work_state(value) {
+        this.update({ work_state: value });
+    }
     public static override get FOREIGN_MODELS() {
         return {
             project_members: User.Model.MODEL_NAME,
@@ -75,13 +198,29 @@ class ProjectCard extends BaseModel<IStore> {
 
     constructor(model: Record<string, unknown>) {
         super(model);
+        this.#subscribeCardSocketEvents();
+    }
 
+    protected override update<TUpdateModel extends Partial<IStore | TPickedModel<keyof IModelMap>>>(model: TUpdateModel) {
+        const projectUID = this.project_uid;
+        const sourceType = this.source_type;
+        super.update(model);
+
+        if (projectUID !== this.project_uid || sourceType !== this.source_type) {
+            // Rereads retain this model; replace handlers captured for its previous owner or kind.
+            ProjectCard.unsubscribeSocketEvents(this.uid);
+            this.#subscribeCardSocketEvents();
+        }
+    }
+
+    #subscribeCardSocketEvents() {
         const cardSocketHandlers =
-            this.source_type === "project_wiki"
+            this.source_type === "project_wiki" || this.source_type === "project_card"
                 ? [useCardColumnChangedHandlers, useCardDeletedHandlers]
                 : [
                       useCardDetailsChangedHandlers,
                       useCardCommentAddedHandlers,
+                      useCardCommentUpdatedHandlers,
                       useCardCommentDeletedHandlers,
                       useCardCommentReactedHandlers,
                       useCardProjectUsersUpdatedHandlers,
@@ -104,7 +243,7 @@ class ProjectCard extends BaseModel<IStore> {
             card: this,
         });
 
-        if (this.source_type !== "project_wiki") {
+        if (this.source_type !== "project_wiki" && this.source_type !== "project_card") {
             this.subscribeSocketEvents([useMetadataUpdatedHandlers, useMetadataDeletedHandlers], {
                 type: "card",
                 uid: this.uid,
@@ -113,7 +252,7 @@ class ProjectCard extends BaseModel<IStore> {
     }
 
     public static convertModel(model: IStore): IStore {
-        if (model.source_type === "project_wiki") {
+        if (model.source_type === "project_wiki" || model.source_type === "project_card") {
             model.title = model.linked_resource?.status === "available" ? (model.linked_resource.title ?? "") : "";
         }
         if (Utils.Type.isString(model.deadline_at)) {
@@ -139,8 +278,40 @@ class ProjectCard extends BaseModel<IStore> {
         this.update({ project_column_uid: value });
     }
 
+    public get completed() {
+        return this.getValue("completed");
+    }
+    public set completed(value) {
+        this.update({ completed: value });
+    }
+
+    public get next_action() {
+        return this.getValue("next_action");
+    }
+    public set next_action(value: string | null | undefined) {
+        this.update({ next_action: value });
+    }
+
     public get title() {
         return this.getValue("title");
+    }
+
+    public get priority(): TCardPriority {
+        return this.getValue("priority") ?? "P2";
+    }
+    public set priority(value: TCardPriority) {
+        this.update({ priority: value });
+    }
+
+    public get creator() {
+        return this.getValue("creator");
+    }
+
+    public get can_cross_board() {
+        return this.getValue("can_cross_board");
+    }
+    public set can_cross_board(value) {
+        this.update({ can_cross_board: value });
     }
 
     public get source_type() {
@@ -186,12 +357,77 @@ class ProjectCard extends BaseModel<IStore> {
     public get count_comment() {
         return this.getValue("count_comment");
     }
+
+    public get content_blocks(): IContentBlock[] {
+        return (this.getValue("content_blocks") as IContentBlock[] | undefined) ?? [];
+    }
+
+    public applyDescriptionSnapshot(snapshot: Partial<Pick<IStore, "description" | "content_blocks" | "description_content_source">>) {
+        this.update({
+            ...(snapshot.description !== undefined ? { description: snapshot.description } : {}),
+            ...(snapshot.content_blocks !== undefined ? { content_blocks: snapshot.content_blocks } : {}),
+            ...(snapshot.description_content_source !== undefined ? { description_content_source: snapshot.description_content_source } : {}),
+        });
+    }
     public set count_comment(value) {
         this.update({ count_comment: value });
     }
 
+    public get has_unread_change(): bool {
+        return this.getValue("has_unread_change") ?? false;
+    }
+    public set has_unread_change(value: bool) {
+        this.update({ has_unread_change: value });
+    }
+
+    public get unread_change_count(): number | null {
+        return this.getValue("unread_change_count") ?? null;
+    }
+
+    public get unread_change_count_status(): Interface["unread_change_count_status"] {
+        return this.getValue("unread_change_count_status");
+    }
+
+    public get last_change_target_type(): string | undefined {
+        return this.getValue("last_change_target_type");
+    }
+
+    public get last_change_seq(): number | undefined {
+        return this.getValue("last_change_seq");
+    }
+
+    public get last_change_at(): Date | undefined {
+        const value = this.getValue("last_change_at");
+        if (!value) return undefined;
+        const date = new Date(value);
+        return Number.isFinite(date.getTime()) ? date : undefined;
+    }
+
+    public get last_change_target_uid(): string | undefined {
+        return this.getValue("last_change_target_uid");
+    }
+
     public get member_uids() {
         return this.getValue("member_uids");
+    }
+
+    public get visibility_revision() {
+        return this.getValue("visibility_revision");
+    }
+    public set visibility_revision(value: string | undefined) {
+        this.update({ visibility_revision: value });
+    }
+    public get visibility_choices() {
+        return this.getValue("visibility_choices") ?? [];
+    }
+    public get can_change_visibility() {
+        return this.getValue("can_change_visibility") ?? false;
+    }
+    public set visibility(value) {
+        this.update({ visibility: value });
+    }
+    public get visibility() {
+        return this.getValue("visibility");
     }
     public set member_uids(value) {
         this.update({ member_uids: value });

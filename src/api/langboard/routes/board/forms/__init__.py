@@ -1,5 +1,17 @@
 from .Attachment import ChangeAttachmentNameForm
-from .Card import ChangeCardDetailsForm, CreateCardForm, UpdateCardLabelsForm, UpdateCardRelationshipsForm
+from .Card import (
+    CardifySelectionForm,
+    ChangeCardDetailsForm,
+    ChangeCardOrderForm,
+    ChangeCardVisibilityForm,
+    ConvertCheckboxesForm,
+    CopySelectionToWikiForm,
+    CreateCardForm,
+    PatchCardGraphForm,
+    SetCardCompletedForm,
+    UpdateCardLabelsForm,
+    UpdateCardRelationshipsForm,
+)
 from .Chat import CreateChatTemplate, UpdateChatTemplate
 from .Check import (
     CardChecklistNotifyForm,
@@ -8,8 +20,8 @@ from .Check import (
     ChangeCardCheckitemDeadlineForm,
     ChangeCardCheckitemStatusForm,
 )
-from .Column import ColumnDescriptionForm, ColumnForm, CreateColumnForm
-from .Comment import ToggleCardCommentReactionForm
+from .Column import ColumnDescriptionForm, ColumnForm, ColumnWorkflowStageForm, CreateColumnForm
+from .Comment import CreateCardCommentForm, ToggleCardCommentReactionForm, UpdateCardCommentForm
 from .Project import (
     ChangeInternalBotForm,
     ChangeInternalBotSettingsForm,
@@ -22,9 +34,10 @@ from .Project import (
     UpdateProjectChatSessionForm,
     UpdateProjectDetailsForm,
     UpdateProjectEmailNotificationPolicyForm,
+    UpdateProjectExecutionBindingForm,
     UpdateRolesForm,
 )
-from .ProjectLabel import CreateProjectLabelForm, UpdateProjectLabelDetailsForm
+from .ProjectLabel import CreateProjectLabelForm, UpdateProjectLabelDetailsForm, UseGlobalProjectLabelForm
 from .Shared import AssigneesForm, AssignUsersForm, ChangeChildOrderForm, ChangeRootOrderForm
 from .Wiki import ChangeWikiDetailsForm, ChangeWikiPublicForm, WikiForm
 
@@ -36,18 +49,28 @@ __all__ = [
     "ChangeChildOrderForm",
     "ColumnForm",
     "ColumnDescriptionForm",
+    "ColumnWorkflowStageForm",
     "CreateColumnForm",
     "CreateCardForm",
+    "ChangeCardOrderForm",
     "UpdateCardLabelsForm",
     "UpdateCardRelationshipsForm",
+    "PatchCardGraphForm",
+    "CardifySelectionForm",
+    "CopySelectionToWikiForm",
+    "ConvertCheckboxesForm",
     "ChangeCardDetailsForm",
+    "ChangeCardVisibilityForm",
+    "SetCardCompletedForm",
     "CreateChatTemplate",
     "UpdateChatTemplate",
     "InviteProjectMemberForm",
     "UpdateProjectDetailsForm",
     "UpdateProjectEmailNotificationPolicyForm",
+    "UpdateProjectExecutionBindingForm",
     "UpdateRolesForm",
     "CreateProjectLabelForm",
+    "UseGlobalProjectLabelForm",
     "UpdateProjectLabelDetailsForm",
     "ProjectInvitationForm",
     "ChatHistoryPagination",
@@ -55,6 +78,8 @@ __all__ = [
     "RejectGraphApprovalForm",
     "ChangeAttachmentNameForm",
     "ToggleCardCommentReactionForm",
+    "CreateCardCommentForm",
+    "UpdateCardCommentForm",
     "CardCheckRelatedForm",
     "ChangeCardCheckitemDeadlineForm",
     "ChangeCardCheckitemStatusForm",

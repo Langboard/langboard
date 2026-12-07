@@ -8,12 +8,30 @@ from langboard_shared.core.utils.decorators import class_instance, thread_safe_s
 _TAccessibleType = Literal["all", "user", "bot"]
 
 
+def compact_optional_schema(schema: dict) -> dict:
+    """Remove nullable defaults that encourage clients to send explicit nulls."""
+
+    def visit(value):
+        if isinstance(value, dict):
+            return {
+                key: visit(item)
+                for key, item in value.items()
+                if not (key == "default" and item is None)
+            }
+        if isinstance(value, list):
+            return [visit(item) for item in value]
+        return value
+
+    return visit(schema)
+
+
 class McpToolMetadata(TypedDict):
     description: str
     handler: Callable
     input_schema: dict
     accessible_type: _TAccessibleType
     exclude: list[str]
+    modern_only: tuple[str, ...]
 
 
 @class_instance()
@@ -23,11 +41,16 @@ class McpTool:
         self._tools: dict[str, McpToolMetadata] = {}
 
     def add(
-        self, accessible_type: _TAccessibleType = "all", description: str | None = None
+        self,
+        accessible_type: _TAccessibleType = "all",
+        description: str | None = None,
+        modern_only: tuple[str, ...] = (),
     ) -> Callable[[Callable], Callable]:
         """Register a model-visible MCP tool and derive its input schema."""
 
         def decorator(func: Callable) -> Callable:
+            if func.__name__ in self._tools:
+                raise ValueError(f"MCP tool already registered: {func.__name__}")
             sig = signature(func)
             params = sig.parameters
             exclude = [name for name, param in params.items() if self._is_injected_parameter(param)]
@@ -37,7 +60,7 @@ class McpTool:
                 return func(*args, **kwargs)
 
             visible_handler.__signature__ = sig.replace(
-                parameters=[param for name, param in params.items() if name not in exclude]
+                parameters=[param for name, param in params.items() if name not in exclude and name not in modern_only]
             )
             tool = Tool.from_function(
                 visible_handler,
@@ -48,9 +71,10 @@ class McpTool:
             self._tools[func.__name__] = {
                 "description": tool.description or func.__name__,
                 "handler": func,
-                "input_schema": tool.parameters,
+                "input_schema": compact_optional_schema(tool.parameters),
                 "accessible_type": accessible_type,
                 "exclude": exclude,
+                "modern_only": modern_only,
             }
 
             return func

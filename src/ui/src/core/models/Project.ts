@@ -18,6 +18,7 @@ import useBoardBotScopeTriggerConditionsUpdatedHandlers from "@/controllers/sock
 import useBoardChatTemplateCreatedHandlers from "@/controllers/socket/board/chat/useBoardChatTemplateCreatedHandlers";
 import useBoardColumnCreatedHandlers from "@/controllers/socket/board/column/useBoardColumnCreatedHandlers";
 import useBoardColumnNameChangedHandlers from "@/controllers/socket/board/column/useBoardColumnNameChangedHandlers";
+import useBoardColumnDockChangedHandlers from "@/controllers/socket/board/column/useBoardColumnDockChangedHandlers";
 import useBoardLabelCreatedHandlers from "@/controllers/socket/board/label/useBoardLabelCreatedHandlers";
 import useBoardLabelDeletedHandlers from "@/controllers/socket/board/label/useBoardLabelDeletedHandlers";
 import useCardRelationshipsUpdatedHandlers from "@/controllers/socket/card/useCardRelationshipsUpdatedHandlers";
@@ -37,24 +38,37 @@ import useDashboardProjectColumnDeletedHandlers from "@/controllers/socket/dashb
 import useDashboardProjectColumnNameChangedHandlers from "@/controllers/socket/dashboard/project/useDashboardProjectColumnNameChangedHandlers";
 import useDashboardProjectColumnOrderChangedHandlers from "@/controllers/socket/dashboard/project/useDashboardProjectColumnOrderChangedHandlers";
 import useProjectDeletedHandlers from "@/controllers/socket/shared/useProjectDeletedHandlers";
+import useProjectAccessRevokedHandlers from "@/controllers/socket/shared/useProjectAccessRevokedHandlers";
 import { IBaseModel, BaseModel } from "@/core/models/Base";
-import { registerModel } from "@/core/models/ModelRegistry";
+import { IModelMap, registerModel, TPickedModel } from "@/core/models/ModelRegistry";
+import { parseProjectActivityTimestamp } from "@/core/models/projectActivityTimestamp";
+import { monotonicProjectDockRevision, ProjectDockSnapshot } from "@/core/models/projectDock";
 import { Utils } from "@langboard/core/utils";
+import { ESocketTopic } from "@langboard/core/enums";
 import { ProjectRole } from "@/core/models/roles";
+
+import type { ProjectIdentity } from "./projectIdentity";
 
 export const TYPES = ["SI", "SW", "Other"];
 
 export interface Interface extends IBaseModel {
+    avatar?: string;
+    avatar_revision?: number;
+    identity?: ProjectIdentity | null;
     owner_uid: string;
     title: string;
     project_type: string;
     archive_visible_days: number;
+    dock_revision?: number;
 }
 
 export interface IStore extends Interface {
     all_members: User.Interface[];
     invited_member_uids: string[];
     starred: bool;
+    board_has_unread_change?: bool;
+    board_unread_card_count?: number;
+    user_unread_card_count?: number;
     internal_bots: InternalBotModel.Interface[];
     internal_bot_settings: Record<
         InternalBotModel.EInternalBotType,
@@ -68,13 +82,22 @@ export interface IStore extends Interface {
     description: string;
     ai_description?: string;
     last_viewed_at: Date;
+    view_count: number;
     last_activity_at: Date | null;
     related_to_current_user: bool;
+    related_activity_at: Date | null;
 
     member_roles: Record<string, ProjectRole.TActions[]>; // This will be used in board setting.
 }
 
 class Project extends BaseModel<IStore> {
+    public latestDockSnapshot: ProjectDockSnapshot | null = null;
+    protected override update<TUpdateModel extends Partial<IStore | TPickedModel<keyof IModelMap>>>(model: TUpdateModel) {
+        super.update(
+            "dock_revision" in model ? { ...model, dock_revision: monotonicProjectDockRevision(this.dock_revision, model.dock_revision) } : model
+        );
+    }
+
     public static override get FOREIGN_MODELS() {
         return {
             all_members: User.Model.MODEL_NAME,
@@ -96,6 +119,7 @@ class Project extends BaseModel<IStore> {
             [
                 useBoardColumnCreatedHandlers,
                 useBoardColumnNameChangedHandlers,
+                useBoardColumnDockChangedHandlers,
                 useBoardDetailsChangedHandlers,
                 useBoardAssignedUsersUpdatedHandlers,
                 useBoardUserRolesUpdatedHandlers,
@@ -128,6 +152,8 @@ class Project extends BaseModel<IStore> {
                 useDashboardCheckitemCheckedChangedHandlers,
                 useDashboardCheckitemDeletedHandlers,
                 useProjectDeletedHandlers,
+                ({ projectUID }) => useProjectAccessRevokedHandlers({ topic: ESocketTopic.Board, projectUID }),
+                ({ projectUID }) => useProjectAccessRevokedHandlers({ topic: ESocketTopic.Dashboard, projectUID }),
                 useBoardBotStatusChangedHandlers,
                 useBoardAssignedInternalBotSettingsChangedHandlers,
             ],
@@ -139,11 +165,15 @@ class Project extends BaseModel<IStore> {
     }
 
     public static convertModel(model: IStore): Interface {
+        if (model.avatar) model.avatar = Utils.String.convertServerFileURL(model.avatar);
         if (Utils.Type.isString(model.last_viewed_at)) {
             model.last_viewed_at = new Date(model.last_viewed_at);
         }
-        if (Utils.Type.isString(model.last_activity_at)) {
-            model.last_activity_at = new Date(model.last_activity_at);
+        if ("last_activity_at" in model) {
+            model.last_activity_at = parseProjectActivityTimestamp(model.last_activity_at);
+        }
+        if ("related_activity_at" in model) {
+            model.related_activity_at = parseProjectActivityTimestamp(model.related_activity_at);
         }
 
         if (!Utils.Type.isNullOrUndefined(model.internal_bot_settings)) {
@@ -164,6 +194,27 @@ class Project extends BaseModel<IStore> {
         this.update({ owner_uid: value });
     }
 
+    public get avatar_revision() {
+        return this.getValue("avatar_revision") ?? 0;
+    }
+    public set avatar_revision(value: number) {
+        this.update({ avatar_revision: value });
+    }
+
+    public get avatar() {
+        return this.getValue("avatar");
+    }
+    public set avatar(value: string | undefined) {
+        this.update({ avatar: value });
+    }
+
+    public get identity() {
+        return this.getValue("identity");
+    }
+    public set identity(value: ProjectIdentity | null | undefined) {
+        this.update({ identity: value });
+    }
+
     public get title() {
         return this.getValue("title");
     }
@@ -180,6 +231,13 @@ class Project extends BaseModel<IStore> {
 
     public get archive_visible_days() {
         return this.getValue("archive_visible_days");
+    }
+
+    public get dock_revision() {
+        return this.getValue("dock_revision") ?? 0;
+    }
+    public set dock_revision(value) {
+        this.update({ dock_revision: value });
     }
     public set archive_visible_days(value) {
         this.update({ archive_visible_days: value });
@@ -256,17 +314,32 @@ class Project extends BaseModel<IStore> {
     }
 
     public get last_activity_at(): Date | null {
-        return this.getValue("last_activity_at");
+        return this.getValue("last_activity_at") ?? null;
     }
     public set last_activity_at(value: string | Date | null) {
-        this.update({ last_activity_at: value as unknown as Date | null });
+        this.update({ last_activity_at: parseProjectActivityTimestamp(value) as unknown as Date | null });
+    }
+
+    public get board_unread_card_count(): number | undefined {
+        return this.getValue("board_unread_card_count");
+    }
+
+    public get board_has_unread_change(): bool | undefined {
+        return this.getValue("board_has_unread_change");
     }
 
     public get related_to_current_user(): bool {
-        return this.getValue("related_to_current_user");
+        return this.getValue("related_to_current_user") ?? false;
     }
     public set related_to_current_user(value: bool) {
         this.update({ related_to_current_user: value });
+    }
+
+    public get related_activity_at(): Date | null {
+        return this.getValue("related_activity_at") ?? null;
+    }
+    public set related_activity_at(value: Date | null) {
+        this.update({ related_activity_at: value });
     }
 
     public get member_roles() {

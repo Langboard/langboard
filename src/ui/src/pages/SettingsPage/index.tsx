@@ -1,48 +1,59 @@
-import { IHeaderNavItem } from "@/components/Header/types";
+import usePinnedAppRail from "@/core/apps/usePinnedAppRail";
 import { DashboardStyledLayout } from "@/components/Layout";
-import { ISidebarNavItem } from "@/components/Sidebar/types";
+import { IActivityRailItem } from "@/components/Layout/ActivityRail";
 import useGetSettingRoles from "@/controllers/api/settings/useGetSettingRoles";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import { AppSettingProvider } from "@/core/providers/AppSettingProvider";
 import { useAuth } from "@/core/providers/AuthProvider";
 import { ROUTES } from "@/core/routing/constants";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import Button from "@/components/base/Button";
 import { useTranslation } from "react-i18next";
 import { useSocket } from "@/core/providers/SocketProvider";
 import { EHttpStatus, ESettingSocketTopicID, ESocketTopic } from "@langboard/core/enums";
 import { IS_OLLAMA_RUNNING } from "@/constants";
-import { Navigate } from "react-router";
-import BotsPage from "@/pages/SettingsPage/BotsPage";
-import ApiComfortToolsPage from "@/pages/SettingsPage/ApiComfortToolsPage";
-import GlobalRelationshipsPage from "@/pages/SettingsPage/GlobalRelationshipsPage";
-import InternalBotsPage from "@/pages/SettingsPage/InternalBotsPage";
-import WebhooksPage from "@/pages/SettingsPage/WebhooksPage";
-import NotificationSchedulePage from "@/pages/SettingsPage/NotificationSchedulePage";
-import UsersPage from "@/pages/SettingsPage/UsersPage";
-import ApiKeysPage from "@/pages/SettingsPage/ApiKeysPage";
-import OllamaPage from "@/pages/SettingsPage/OllamaPage";
-import McpServerPage from "@/pages/SettingsPage/McpServerPage";
+import { Navigate, useLocation } from "react-router";
+
 import { AuthUser } from "@/core/models";
 import useRoleActionFilter from "@/core/hooks/useRoleActionFilter";
 import { ApiKeyRole, McpRole, SettingRole } from "@/core/models/roles";
 import useGetOllamaHealth from "@/controllers/api/settings/ollama/useGetOllamaHealth";
-import ProjectTemplatesPage from "@/pages/SettingsPage/ProjectTemplatesPage";
+
+import SettingsLoadState from "./SettingsLoadState";
+
+import { settingsRedirect } from "@/pages/SettingsPage/SettingsNavigation";
+
+const MailSettingsPage = lazy(() => import("./MailSettingsPage"));
+const BotsPage = lazy(() => import("./BotsPage"));
+const ApiComfortToolsPage = lazy(() => import("./ApiComfortToolsPage"));
+const GlobalRelationshipsPage = lazy(() => import("./GlobalRelationshipsPage"));
+const InternalBotsPage = lazy(() => import("./InternalBotsPage"));
+const WebhooksPage = lazy(() => import("./WebhooksPage"));
+const NotificationSchedulePage = lazy(() => import("./NotificationSchedulePage"));
+const UsersPage = lazy(() => import("./UsersPage"));
+const ApiKeysPage = lazy(() => import("./ApiKeysPage"));
+const KeywordSearchPage = lazy(() => import("./KeywordSearchPage"));
+const OllamaPage = lazy(() => import("./OllamaPage"));
+const McpServerPage = lazy(() => import("./McpServerPage"));
+const WorkflowStagesPage = lazy(() => import("./WorkflowStagesPage"));
+const GlobalLabelsPage = lazy(() => import("./GlobalLabelsPage"));
+const ProjectTemplatesPage = lazy(() => import("./ProjectTemplatesPage"));
+const AppGroupsPage = lazy(() => import("./AppGroupsPage"));
+const AppPackagesPage = lazy(() => import("./AppPackagesPage"));
+const AppGovernancePage = lazy(() => import("./AppGovernancePage"));
 
 function SettingsProxy(): React.JSX.Element {
     const { currentUser } = useAuth();
+    const [t] = useTranslation();
     const socket = useSocket();
     const navigate = usePageNavigateRef();
-    const pathname = location.pathname.split("/").slice(0, 3).join("/");
-    const { data, isFetching, error } = useGetSettingRoles();
+    const pathname = useLocation().pathname.split("/").slice(0, 3).join("/");
+    const { data, error, isFetching, refetch } = useGetSettingRoles();
     const [isReady, setIsReady] = useState(false);
     const [isOllamaAvailable, setIsOllamaAvailable] = useState(false);
     const [isOllamaHealthChecked, setIsOllamaHealthChecked] = useState(!IS_OLLAMA_RUNNING);
     const { mutateAsync: getOllamaHealthMutateAsync } = useGetOllamaHealth({ interceptToast: false });
-
-    if (pathname === ROUTES.SETTINGS.OLLAMA && !IS_OLLAMA_RUNNING) {
-        return <Navigate to={ROUTES.SETTINGS.API_KEYS} replace />;
-    }
 
     useEffect(() => {
         if (!error) {
@@ -59,7 +70,7 @@ function SettingsProxy(): React.JSX.Element {
     }, [error]);
 
     useEffect(() => {
-        if (!data || isFetching) {
+        if (!data) {
             setIsReady(() => false);
             return;
         }
@@ -79,7 +90,7 @@ function SettingsProxy(): React.JSX.Element {
         return () => {
             socket.unsubscribe(ESocketTopic.AppSettings, topicIds);
         };
-    }, [currentUser, data, isFetching, socket]);
+    }, [currentUser, data, socket]);
 
     useEffect(() => {
         if (!IS_OLLAMA_RUNNING) {
@@ -113,50 +124,23 @@ function SettingsProxy(): React.JSX.Element {
         };
     }, []);
 
-    let skeletonContent;
-    switch (pathname) {
-        case ROUTES.SETTINGS.API_KEYS:
-            skeletonContent = <></>;
-            break;
-        case ROUTES.SETTINGS.PROJECT_TEMPLATES:
-            skeletonContent = <></>;
-            break;
-        case ROUTES.SETTINGS.USERS:
-            skeletonContent = <></>;
-            break;
-        case ROUTES.SETTINGS.BOTS:
-            skeletonContent = <></>;
-            break;
-        case ROUTES.SETTINGS.INTERNAL_BOTS:
-            skeletonContent = <></>;
-            break;
-        case ROUTES.SETTINGS.GLOBAL_RELATIONSHIPS:
-            skeletonContent = <></>;
-            break;
-        case ROUTES.SETTINGS.API_COMFORT_TOOLS:
-            skeletonContent = <></>;
-            break;
-        case ROUTES.SETTINGS.WEBHOOKS:
-            skeletonContent = <></>;
-            break;
-        case ROUTES.SETTINGS.NOTIFICATION_SCHEDULE:
-            skeletonContent = <></>;
-            break;
-        case ROUTES.SETTINGS.MCP_TOOL_GROUPS:
-            skeletonContent = <></>;
-            break;
-        case ROUTES.SETTINGS.OLLAMA:
-            skeletonContent = <></>;
-            break;
+    if (pathname === ROUTES.SETTINGS.OLLAMA && !IS_OLLAMA_RUNNING) {
+        return <Navigate to={ROUTES.SETTINGS.API_KEYS} replace />;
     }
 
     return (
         <>
-            {isReady && isOllamaHealthChecked && currentUser ? (
+            {isReady && currentUser && (pathname !== ROUTES.SETTINGS.OLLAMA || isOllamaHealthChecked) ? (
                 <SettingsProxyDisplay currentUser={currentUser} isOllamaAvailable={isOllamaAvailable} />
             ) : (
-                <DashboardStyledLayout headerNavs={[]} sidebarNavs={[]}>
-                    {skeletonContent}
+                <DashboardStyledLayout
+                    headerNavs={[]}
+                    headerTitle={t("board.Settings")}
+                    activityRailItems={[]}
+                    reserveMobileActivityRail
+                    aria-busy={isFetching}
+                >
+                    <SettingsLoadState error={Boolean(error)} isFetching={isFetching} retry={() => void refetch()} />
                 </DashboardStyledLayout>
             )}
         </>
@@ -166,7 +150,8 @@ function SettingsProxy(): React.JSX.Element {
 function SettingsProxyDisplay({ currentUser, isOllamaAvailable }: { currentUser: AuthUser.TModel; isOllamaAvailable: bool }): React.JSX.Element {
     const [t] = useTranslation();
     const navigate = usePageNavigateRef();
-    const pathname = location.pathname.split("/").slice(0, 3).join("/");
+    const pinnedApps = usePinnedAppRail({ userUID: currentUser.uid });
+    const pathname = useLocation().pathname.split("/").slice(0, 3).join("/");
     const apiKeyRoleActions = currentUser.useField("api_key_role_actions");
     const settingRoleActions = currentUser.useField("setting_role_actions");
     const mcpRoleActions = currentUser.useField("mcp_role_actions");
@@ -174,106 +159,202 @@ function SettingsProxyDisplay({ currentUser, isOllamaAvailable }: { currentUser:
     const { hasRoleAction: hasSettingRoleAction } = useRoleActionFilter(settingRoleActions);
     const { hasRoleAction: hasMcpRoleAction } = useRoleActionFilter(mcpRoleActions);
 
-    const headerNavs: Record<string, IHeaderNavItem> = {};
-
-    const sidebarNavs: Record<string, ISidebarNavItem> = {
+    const settingsNavs: Record<string, IActivityRailItem> = {
+        [ROUTES.SETTINGS.MAIL]: {
+            icon: "mail",
+            label: t("settings.mail.title"),
+            onClick: () => navigate(ROUTES.SETTINGS.MAIL),
+            hidden: !currentUser.is_admin,
+        },
+        [ROUTES.SETTINGS.KEYWORD_SEARCH]: {
+            icon: "search",
+            label: t("settings.keywordSearch.title"),
+            onClick: () => navigate(ROUTES.SETTINGS.KEYWORD_SEARCH),
+            hidden: !currentUser.is_admin,
+        },
+        [ROUTES.SETTINGS.APP_PACKAGES]: {
+            icon: "package",
+            label: t("appStore.Manage installation"),
+            onClick: () => navigate(ROUTES.SETTINGS.APP_PACKAGES),
+            hidden: !currentUser.is_admin,
+        },
+        [ROUTES.SETTINGS.APPS]: {
+            icon: "app-window",
+            label: t("settings.Apps"),
+            onClick: () => navigate(ROUTES.SETTINGS.APPS),
+        },
+        [ROUTES.SETTINGS.APP_GROUPS]: {
+            icon: "layers",
+            label: t("settings.App groups"),
+            onClick: () => navigate(ROUTES.SETTINGS.APP_GROUPS),
+            hidden: !currentUser.is_admin,
+        },
+        [ROUTES.SETTINGS.WORKFLOW_STAGES]: {
+            icon: "list-tree",
+            label: t("settings.Workflow stages"),
+            onClick: () => navigate(ROUTES.SETTINGS.WORKFLOW_STAGES),
+            hidden: !currentUser.is_admin || !hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.WorkflowStage),
+        },
+        [ROUTES.SETTINGS.GLOBAL_LABELS]: {
+            icon: "tags",
+            label: t("settings.Global labels"),
+            onClick: () => navigate(ROUTES.SETTINGS.GLOBAL_LABELS),
+            hidden: !currentUser.is_admin || !hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.GlobalLabel),
+        },
         [ROUTES.SETTINGS.PROJECT_TEMPLATES]: {
             icon: "layout-template",
-            name: t("settings.Project templates"),
-            onClick: () => navigate(ROUTES.SETTINGS.PROJECT_TEMPLATES, { smooth: true }),
+            label: t("settings.Project templates"),
+            onClick: () => navigate(ROUTES.SETTINGS.PROJECT_TEMPLATES),
             hidden: !currentUser.is_admin,
         },
         [ROUTES.SETTINGS.API_KEYS]: {
             icon: "key-round",
-            name: t("settings.API keys"),
+            label: t("settings.API keys"),
             onClick: () => {
-                navigate(ROUTES.SETTINGS.API_KEYS, { smooth: true });
+                navigate(ROUTES.SETTINGS.API_KEYS);
             },
             hidden: !hasApiKeyRoleAction(...Object.values(ApiKeyRole.EAction)),
         },
         [ROUTES.SETTINGS.USERS]: {
             icon: "users",
-            name: t("settings.Users"),
+            label: t("settings.Users"),
             onClick: () => {
-                navigate(ROUTES.SETTINGS.USERS, { smooth: true });
+                navigate(ROUTES.SETTINGS.USERS);
             },
-            hidden: !hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.User),
+            hidden: !currentUser.is_admin || !hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.User, SettingRole.EAction.GroupRead),
         },
         [ROUTES.SETTINGS.BOTS]: {
             icon: "bot",
-            name: t("settings.Bots"),
+            label: t("settings.Bots"),
             onClick: () => {
-                navigate(ROUTES.SETTINGS.BOTS, { smooth: true });
+                navigate(ROUTES.SETTINGS.BOTS);
             },
             hidden: !hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.Bot),
         },
         [ROUTES.SETTINGS.INTERNAL_BOTS]: {
             icon: "bot-message-square",
-            name: t("settings.Internal bots"),
+            label: t("settings.Internal bots"),
             onClick: () => {
-                navigate(ROUTES.SETTINGS.INTERNAL_BOTS, { smooth: true });
+                navigate(ROUTES.SETTINGS.INTERNAL_BOTS);
             },
             hidden: !hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.InternalBot),
         },
         [ROUTES.SETTINGS.GLOBAL_RELATIONSHIPS]: {
             icon: "waypoints",
-            name: t("settings.Global relationships"),
+            label: t("settings.Global relationships"),
             onClick: () => {
-                navigate(ROUTES.SETTINGS.GLOBAL_RELATIONSHIPS, { smooth: true });
+                navigate(ROUTES.SETTINGS.GLOBAL_RELATIONSHIPS);
             },
             hidden: !hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.GlobalRelationship),
         },
         [ROUTES.SETTINGS.API_COMFORT_TOOLS]: {
             icon: "package-plus",
-            name: t("settings.API comfort tools"),
+            label: t("settings.API comfort tools"),
             onClick: () => {
-                navigate(ROUTES.SETTINGS.API_COMFORT_TOOLS, { smooth: true });
+                navigate(ROUTES.SETTINGS.API_COMFORT_TOOLS);
             },
             hidden: !hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.ApiComfortTool),
         },
         [ROUTES.SETTINGS.WEBHOOKS]: {
             icon: "webhook",
-            name: t("settings.Webhooks"),
+            label: t("settings.Webhooks"),
             onClick: () => {
-                navigate(ROUTES.SETTINGS.WEBHOOKS, { smooth: true });
+                navigate(ROUTES.SETTINGS.WEBHOOKS);
             },
             hidden: !hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.Webhook),
         },
         [ROUTES.SETTINGS.NOTIFICATION_SCHEDULE]: {
             icon: "bell",
-            name: t("settings.Notification schedule"),
+            label: t("settings.Notification schedule"),
             onClick: () => {
-                navigate(ROUTES.SETTINGS.NOTIFICATION_SCHEDULE, { smooth: true });
+                navigate(ROUTES.SETTINGS.NOTIFICATION_SCHEDULE);
             },
             hidden: !hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.NotificationSchedule),
         },
         [ROUTES.SETTINGS.MCP_TOOL_GROUPS]: {
             icon: "package",
-            name: t("mcp.MCP Server"),
+            label: t("mcp.MCP Server"),
             onClick: () => {
-                navigate(ROUTES.SETTINGS.MCP_TOOL_GROUPS, { smooth: true });
+                navigate(ROUTES.SETTINGS.MCP_TOOL_GROUPS);
             },
             hidden: !hasMcpRoleAction(...Object.values(McpRole.EAction)),
         },
     };
 
     if (IS_OLLAMA_RUNNING && isOllamaAvailable) {
-        sidebarNavs[ROUTES.SETTINGS.OLLAMA] = {
+        settingsNavs[ROUTES.SETTINGS.OLLAMA] = {
             icon: "ollama",
-            name: t("settings.Ollama"),
+            label: t("settings.Ollama"),
             onClick: () => {
-                navigate(ROUTES.SETTINGS.OLLAMA, { smooth: true });
+                navigate(ROUTES.SETTINGS.OLLAMA);
             },
             hidden: !hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.Ollama),
         };
     }
 
-    if (sidebarNavs[pathname]) {
-        sidebarNavs[pathname].current = true;
+    if (settingsNavs[pathname]) {
+        settingsNavs[pathname].active = true;
     }
+
+    const groups = [
+        {
+            label: "Workspace setup",
+            icon: "layout-template",
+            paths: [
+                ROUTES.SETTINGS.PROJECT_TEMPLATES,
+                ROUTES.SETTINGS.WORKFLOW_STAGES,
+                ROUTES.SETTINGS.GLOBAL_LABELS,
+                ROUTES.SETTINGS.GLOBAL_RELATIONSHIPS,
+            ],
+        },
+        {
+            label: "People and notifications",
+            icon: "users",
+            paths: [ROUTES.SETTINGS.USERS, ROUTES.SETTINGS.NOTIFICATION_SCHEDULE, ROUTES.SETTINGS.MAIL],
+        },
+        {
+            label: "AI and automation",
+            icon: "bot",
+            paths: [ROUTES.SETTINGS.INTERNAL_BOTS, ROUTES.SETTINGS.BOTS, ROUTES.SETTINGS.OLLAMA, ROUTES.SETTINGS.KEYWORD_SEARCH],
+        },
+        {
+            label: "Apps and integrations",
+            icon: "app-window",
+            paths: [
+                ROUTES.SETTINGS.APPS,
+                ROUTES.SETTINGS.APP_GROUPS,
+                ROUTES.SETTINGS.APP_PACKAGES,
+                ROUTES.SETTINGS.MCP_TOOL_GROUPS,
+                ROUTES.SETTINGS.API_KEYS,
+                ROUTES.SETTINGS.WEBHOOKS,
+                ROUTES.SETTINGS.API_COMFORT_TOOLS,
+            ],
+        },
+    ]
+        .map((group) => ({ ...group, paths: group.paths.filter((path) => settingsNavs[path] && !settingsNavs[path].hidden) }))
+        .filter((group) => group.paths.length);
+    const activeGroup = groups.find((group) => group.paths.some((path) => path === pathname)) ?? groups[0];
 
     let pageContent;
     switch (pathname) {
+        case ROUTES.SETTINGS.MAIL:
+            pageContent = <MailSettingsPage currentUser={currentUser} />;
+            break;
+        case ROUTES.SETTINGS.APP_PACKAGES:
+            pageContent = <AppPackagesPage currentUser={currentUser} />;
+            break;
+        case ROUTES.SETTINGS.APP_GROUPS:
+            pageContent = <AppGroupsPage key={currentUser.uid} currentUser={currentUser} />;
+            break;
+        case ROUTES.SETTINGS.APPS:
+            pageContent = <AppGovernancePage currentUser={currentUser} />;
+            break;
+        case ROUTES.SETTINGS.WORKFLOW_STAGES:
+            pageContent = <WorkflowStagesPage currentUser={currentUser} />;
+            break;
+        case ROUTES.SETTINGS.GLOBAL_LABELS:
+            pageContent = <GlobalLabelsPage currentUser={currentUser} />;
+            break;
         case ROUTES.SETTINGS.PROJECT_TEMPLATES:
             pageContent = <ProjectTemplatesPage />;
             break;
@@ -304,75 +385,60 @@ function SettingsProxyDisplay({ currentUser, isOllamaAvailable }: { currentUser:
         case ROUTES.SETTINGS.MCP_TOOL_GROUPS:
             pageContent = <McpServerPage />;
             break;
+        case ROUTES.SETTINGS.KEYWORD_SEARCH:
+            pageContent = currentUser.is_admin ? <KeywordSearchPage /> : null;
+            break;
         case ROUTES.SETTINGS.OLLAMA:
             pageContent = IS_OLLAMA_RUNNING && isOllamaAvailable ? <OllamaPage /> : null;
             break;
     }
 
     useEffect(() => {
-        const foundAvailableRoute = Object.entries(sidebarNavs).find(([_, nav]) => !nav.hidden)?.[0];
-        switch (pathname) {
-            case ROUTES.SETTINGS.PROJECT_TEMPLATES:
-                if (!currentUser.is_admin) {
-                    navigate(foundAvailableRoute ?? ROUTES.DASHBOARD.PROJECTS.ALL, { replace: true });
-                }
-                break;
-            case ROUTES.SETTINGS.API_KEYS:
-                if (!hasApiKeyRoleAction(...Object.values(ApiKeyRole.EAction))) {
-                    navigate(foundAvailableRoute ?? ROUTES.DASHBOARD.PROJECTS.ALL, { replace: true });
-                }
-                break;
-            case ROUTES.SETTINGS.USERS:
-                if (!hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.User)) {
-                    navigate(foundAvailableRoute ?? ROUTES.DASHBOARD.PROJECTS.ALL, { replace: true });
-                }
-                break;
-            case ROUTES.SETTINGS.BOTS:
-                if (!hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.Bot)) {
-                    navigate(foundAvailableRoute ?? ROUTES.DASHBOARD.PROJECTS.ALL, { replace: true });
-                }
-                break;
-            case ROUTES.SETTINGS.INTERNAL_BOTS:
-                if (!hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.InternalBot)) {
-                    navigate(foundAvailableRoute ?? ROUTES.DASHBOARD.PROJECTS.ALL, { replace: true });
-                }
-                break;
-            case ROUTES.SETTINGS.GLOBAL_RELATIONSHIPS:
-                if (!hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.GlobalRelationship)) {
-                    navigate(foundAvailableRoute ?? ROUTES.DASHBOARD.PROJECTS.ALL, { replace: true });
-                }
-                break;
-            case ROUTES.SETTINGS.API_COMFORT_TOOLS:
-                if (!hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.ApiComfortTool)) {
-                    navigate(foundAvailableRoute ?? ROUTES.DASHBOARD.PROJECTS.ALL, { replace: true });
-                }
-                break;
-            case ROUTES.SETTINGS.WEBHOOKS:
-                if (!hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.Webhook)) {
-                    navigate(foundAvailableRoute ?? ROUTES.DASHBOARD.PROJECTS.ALL, { replace: true });
-                }
-                break;
-            case ROUTES.SETTINGS.NOTIFICATION_SCHEDULE:
-                if (!hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.NotificationSchedule)) {
-                    navigate(foundAvailableRoute ?? ROUTES.DASHBOARD.PROJECTS.ALL, { replace: true });
-                }
-                break;
-            case ROUTES.SETTINGS.MCP_TOOL_GROUPS:
-                if (!hasMcpRoleAction(...Object.values(McpRole.EAction))) {
-                    navigate(foundAvailableRoute ?? ROUTES.DASHBOARD.PROJECTS.ALL, { replace: true });
-                }
-                break;
-            case ROUTES.SETTINGS.OLLAMA:
-                if (!IS_OLLAMA_RUNNING || !isOllamaAvailable || !hasSettingRoleAction(...SettingRole.CATEGORIZED_MAP.Ollama)) {
-                    navigate(foundAvailableRoute ?? ROUTES.DASHBOARD.PROJECTS.ALL, { replace: true });
-                }
-                break;
-        }
-    }, [hasApiKeyRoleAction, hasSettingRoleAction, hasMcpRoleAction, isOllamaAvailable]);
+        const redirect = settingsRedirect(settingsNavs, pathname, ROUTES.DASHBOARD.PROJECTS.ALL);
+        if (redirect) navigate(redirect, { replace: true });
+    }, [pathname, currentUser.is_admin, hasApiKeyRoleAction, hasSettingRoleAction, hasMcpRoleAction, isOllamaAvailable]);
 
     return (
-        <DashboardStyledLayout headerNavs={Object.values(headerNavs)} sidebarNavs={Object.values(sidebarNavs)}>
-            <AppSettingProvider currentUser={currentUser}>{pageContent}</AppSettingProvider>
+        <DashboardStyledLayout
+            headerNavs={[]}
+            headerTitle={t("board.Settings")}
+            activityRailItems={[
+                { icon: "folder-kanban", label: t("dashboard.Projects"), mobile: "primary", onClick: () => navigate(ROUTES.DASHBOARD.PROJECTS.ALL) },
+                ...pinnedApps.items,
+                { icon: "store", label: t("settings.App store"), mobile: "add", onClick: () => navigate(ROUTES.APPS.ROUTE) },
+                ...groups.map((group) => ({
+                    icon: group.icon,
+                    label: t(`settings.${group.label}`),
+                    active: group === activeGroup,
+                    placement: "bottom" as const,
+                    onClick: () => navigate(group.paths[0]),
+                })),
+            ]}
+        >
+            <AppSettingProvider currentUser={currentUser}>
+                <nav aria-label={t("board.Settings")} className="flex flex-wrap gap-2 border-b p-4">
+                    {activeGroup?.paths.map((path) => (
+                        <Button
+                            key={path}
+                            size="sm"
+                            variant={pathname === path ? "secondary" : "ghost"}
+                            aria-current={pathname === path ? "page" : undefined}
+                            onClick={settingsNavs[path].onClick}
+                        >
+                            {settingsNavs[path].label}
+                        </Button>
+                    ))}
+                </nav>
+                <Suspense
+                    fallback={
+                        <div role="status" className="p-6 text-sm text-muted-foreground">
+                            {t("common.Loading...")}
+                        </div>
+                    }
+                >
+                    {pageContent}
+                </Suspense>
+            </AppSettingProvider>
         </DashboardStyledLayout>
     );
 }

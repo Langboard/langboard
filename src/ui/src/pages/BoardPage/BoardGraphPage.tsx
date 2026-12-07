@@ -1,28 +1,43 @@
+import useHasExternalProjectMember from "@/core/cards/useHasExternalProjectMember";
+import { formatNumber } from "@/core/utils/LocaleFormat";
 import "@xyflow/react/dist/style.css";
 
 import { Background, Controls, Edge, Handle, MarkerType, MiniMap, Node, NodeProps, Position, ReactFlow, ReactFlowInstance } from "@xyflow/react";
 import Button from "@/components/base/Button";
 import useGetCards from "@/controllers/api/board/useGetCards";
-import { GlobalRelationshipType, ProjectCard, ProjectColumn } from "@/core/models";
+import { GlobalRelationshipType, Project, ProjectCard, ProjectColumn } from "@/core/models";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
+import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import { ROUTES } from "@/core/routing/constants";
 import { IBoardRelatedPageProps } from "@/pages/BoardPage/types";
 import { GRAPH_CARD_HEIGHT, GRAPH_CARD_WIDTH, GRAPH_DEFAULT_VIEWPORT, GRAPH_LANE_WIDTH, layoutBoardGraph } from "@/pages/BoardPage/BoardGraphLayout";
-import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/core/utils/ComponentUtils";
 import { useAuth } from "@/core/providers/AuthProvider";
 import useUserSettingsStore, { getUserSettingsStore, useUserSettings } from "@/core/stores/UserSettingsStore";
 import { boardGraphViewForUser, TBoardGraphView } from "@/pages/BoardPage/BoardGraphPreference";
 import { useTheme } from "next-themes";
+import { EHttpStatus } from "@langboard/core/enums";
+import CardTypeBadges from "@/components/CardTypeBadges";
+import { cardVisibilityPresentation } from "@/core/cards/CardPresentation";
+import { RELATIONSHIP_DISPLAY_GROUPS } from "@/pages/BoardPage/components/board/RelationshipTypePicker";
 
 const BoardNetworkGraph = lazy(() => import("@/pages/BoardPage/BoardNetworkGraph"));
 
-type TCardNode = Node<{ title: string; column: string; onOpen: () => void; onFocus: () => void; onBlur: () => void }, "card">;
+type TCardNode = Node<
+    { title: string; column: string; card: ProjectCard.TModel; project: Project.TModel; onOpen: () => void; onFocus: () => void; onBlur: () => void },
+    "card"
+>;
 
 function GraphCard({ data }: NodeProps<TCardNode>) {
+    const visibility = data.card.useField("visibility");
+    const hasExternal = useHasExternalProjectMember(data.project);
     return (
-        <div className="size-full rounded-xl border bg-card text-card-foreground shadow-sm hover:border-primary">
+        <div
+            data-card-privacy={cardVisibilityPresentation(visibility, hasExternal)}
+            className="size-full rounded-xl border bg-card text-card-foreground shadow-sm hover:border-primary"
+        >
             <button
                 type="button"
                 className={cn(
@@ -34,8 +49,11 @@ function GraphCard({ data }: NodeProps<TCardNode>) {
                 onFocus={data.onFocus}
                 onBlur={data.onBlur}
             >
-                <span className="line-clamp-3 break-words text-sm font-medium leading-5" title={data.title}>
-                    {data.title}
+                <span className="min-w-0">
+                    <CardTypeBadges card={data.card} />
+                    <span className="line-clamp-3 break-words text-sm font-medium leading-5" title={data.title}>
+                        {data.title}
+                    </span>
                 </span>
             </button>
             {[Position.Left, Position.Right].map((position) => (
@@ -49,10 +67,11 @@ function GraphCard({ data }: NodeProps<TCardNode>) {
 }
 
 function GraphLane({ data }: NodeProps<Node<{ name: string; count: number }, "lane">>) {
+    const [, i18n] = useTranslation();
     return (
         <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
             <span className="truncate text-sm font-semibold text-foreground">{data.name}</span>
-            <span className="rounded-md bg-background px-2 py-0.5 text-xs text-muted-foreground">{data.count}</span>
+            <span className="rounded-md bg-background px-2 py-0.5 text-xs text-muted-foreground">{formatNumber(data.count, i18n.language)}</span>
         </div>
     );
 }
@@ -60,7 +79,7 @@ function GraphLane({ data }: NodeProps<Node<{ name: string; count: number }, "la
 const nodeTypes = { card: GraphCard, lane: GraphLane };
 
 const BoardGraphPage = ({ project }: IBoardRelatedPageProps): React.JSX.Element => {
-    const [t] = useTranslation();
+    const [t, i18n] = useTranslation();
     const { resolvedTheme } = useTheme();
     const navigate = usePageNavigateRef();
     const { currentUser } = useAuth();
@@ -71,7 +90,7 @@ const BoardGraphPage = ({ project }: IBoardRelatedPageProps): React.JSX.Element 
         if (currentUser) updateSettingsByKey("graph_view_modes", { ...getUserSettingsStore().settings.graph_view_modes, [currentUser.uid]: next });
     };
     const [focusColumn, setFocusColumn] = useState<{ uid: string }>();
-    const { data, isError, refetch } = useGetCards({ project_uid: project.uid });
+    const { data, error, isError, refetch } = useGetCards({ project_uid: project.uid });
     const cards = ProjectCard.Model.useModels((card) => card.project_uid === project.uid, [project, data]);
     const columns = ProjectColumn.Model.useModels((column) => column.project_uid === project.uid, [project, data]);
     const relationshipTypes = GlobalRelationshipType.Model.useModels(() => true, []);
@@ -81,6 +100,18 @@ const BoardGraphPage = ({ project }: IBoardRelatedPageProps): React.JSX.Element 
     const flowRef = useRef<ReactFlowInstance | null>(null);
     const layout = useMemo(() => layoutBoardGraph(cards, columns, { includeArchive, showUnlinked }), [cards, columns, includeArchive, showUnlinked]);
 
+    useEffect(() => {
+        if (!error) return;
+        const { handle } = setupApiErrorHandler({
+            [EHttpStatus.HTTP_403_FORBIDDEN]: {
+                after: () => navigate(ROUTES.ERROR(EHttpStatus.HTTP_403_FORBIDDEN), { replace: true }),
+            },
+            [EHttpStatus.HTTP_404_NOT_FOUND]: {
+                after: () => navigate(ROUTES.ERROR(EHttpStatus.HTTP_404_NOT_FOUND), { replace: true }),
+            },
+        });
+        handle(error);
+    }, [error]);
     const nodes = useMemo<Node[]>(
         () => [
             ...layout.lanes.map(({ column, x, height, cards: laneCards }) => ({
@@ -108,6 +139,8 @@ const BoardGraphPage = ({ project }: IBoardRelatedPageProps): React.JSX.Element 
                     position: { x: (GRAPH_LANE_WIDTH - GRAPH_CARD_WIDTH) / 2, y },
                     data: {
                         title: card.title,
+                        card: card as ProjectCard.TModel,
+                        project,
                         column: column.name,
                         onOpen: () => navigate(ROUTES.BOARD.CARD(project.uid, card.uid)),
                         onFocus: () => setActiveCard(card.uid),
@@ -119,10 +152,15 @@ const BoardGraphPage = ({ project }: IBoardRelatedPageProps): React.JSX.Element 
                 }))
             ),
         ],
-        [layout, navigate, project.uid]
+        [layout, navigate, project]
     );
     const edges = useMemo<Edge[]>(() => {
-        const names = new Map(relationshipTypes.map((type) => [type.uid, type.child_name]));
+        const names = new Map(
+            relationshipTypes.map((type) => {
+                const group = RELATIONSHIP_DISPLAY_GROUPS.find(({ semantic }) => semantic === (type.machine_semantic ?? null));
+                return [type.uid, `${t(group?.label ?? "board.Legacy unclassified relationships")} · ${type.child_name}`];
+            })
+        );
         return layout.edges.map(({ typeUID, ...edge }) => {
             const emphasized = edge.source === activeCard || edge.target === activeCard;
             return {
@@ -138,7 +176,7 @@ const BoardGraphPage = ({ project }: IBoardRelatedPageProps): React.JSX.Element 
                 selectable: false,
             };
         });
-    }, [layout.edges, relationshipTypes, activeCard]);
+    }, [layout.edges, relationshipTypes, activeCard, t]);
 
     const showColumn = (x: number) => {
         const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200;
@@ -200,6 +238,19 @@ const BoardGraphPage = ({ project }: IBoardRelatedPageProps): React.JSX.Element 
                         {t("board.Include archive")}
                     </Button>
                 </div>
+                <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-label={t("board.Relationship graph")}>
+                    {RELATIONSHIP_DISPLAY_GROUPS.map(({ semantic, label, hint, Icon }) => {
+                        const types = relationshipTypes.filter((type) => (type.machine_semantic ?? null) === semantic);
+                        if (!types.length) return null;
+                        return (
+                            <li key={semantic ?? "legacy"} className="flex items-center gap-1" title={t(hint)}>
+                                <Icon size={16} aria-hidden="true" />
+                                <span>{t(label)}:</span>
+                                <span>{types.map((type) => `${type.parent_name} / ${type.child_name}`).join(", ")}</span>
+                            </li>
+                        );
+                    })}
+                </ul>
                 <nav aria-label={t("board.Columns")} className="flex gap-1 overflow-x-auto pb-1">
                     {layout.lanes.map(({ column, x, cards: laneCards }) => (
                         <Button
@@ -210,7 +261,7 @@ const BoardGraphPage = ({ project }: IBoardRelatedPageProps): React.JSX.Element 
                             onClick={() => (view === "columns" ? showColumn(x) : setFocusColumn({ uid: column.uid }))}
                         >
                             {column.name}
-                            <span className="text-xs text-muted-foreground">{laneCards.length}</span>
+                            <span className="text-xs text-muted-foreground">{formatNumber(laneCards.length, i18n.language)}</span>
                         </Button>
                     ))}
                 </nav>
@@ -227,6 +278,7 @@ const BoardGraphPage = ({ project }: IBoardRelatedPageProps): React.JSX.Element 
                     <Suspense fallback={<div className="size-full animate-pulse bg-muted/30" />}>
                         <BoardNetworkGraph
                             layout={layout}
+                            project={project}
                             focusColumn={focusColumn}
                             onOpen={(uid) => navigate(ROUTES.BOARD.CARD(project.uid, uid))}
                         />
@@ -237,6 +289,13 @@ const BoardGraphPage = ({ project }: IBoardRelatedPageProps): React.JSX.Element 
                         edges={edges}
                         nodeTypes={nodeTypes}
                         colorMode={resolvedTheme === "dark" ? "dark" : "light"}
+                        ariaLabelConfig={{
+                            "controls.ariaLabel": t("board.Graph controls"),
+                            "controls.zoomIn.ariaLabel": t("board.Zoom in"),
+                            "controls.zoomOut.ariaLabel": t("board.Zoom out"),
+                            "minimap.ariaLabel": t("board.Minimap"),
+                            "node.a11yDescription.keyboardDisabled": t("board.Graph node keyboard help"),
+                        }}
                         onInit={(instance) => {
                             flowRef.current = instance;
                         }}

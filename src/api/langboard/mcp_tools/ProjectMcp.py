@@ -1,8 +1,21 @@
 from re import fullmatch
+from typing import Annotated
+from uuid import UUID
+from fastmcp.exceptions import ValidationError
+from langboard_shared.core.security.CollaborationChannel import CollaborationChannel
 from langboard_shared.domain.models import Bot, ProjectRole, User
+from langboard_shared.domain.models.ProjectColumn import ProjectColumnWorkflowConflict
 from langboard_shared.domain.models.ProjectRole import ProjectRoleAction
+from langboard_shared.domain.services.DecisionGate import DecisionGateBlocked
 from langboard_shared.domain.services.DomainService import DomainService
+from langboard_shared.domain.services.factory.ProjectService import (
+    ProjectMemberCandidatesUnavailable,
+    ProjectMemberNotEligible,
+)
+from langboard_shared.Env import Env
 from langboard_shared.security import RoleFinder
+from pydantic import Field, StringConstraints
+from pydantic.experimental.missing_sentinel import MISSING
 from ..mcp_integration import McpRoleFilter, McpTool
 
 
@@ -19,13 +32,27 @@ def _normalize_invitation_emails(emails: list[str]) -> list[str]:
 
 @McpTool.add("user", description="Get starred projects for the current user.")
 def get_starred_projects(user: User, service: DomainService) -> dict:
-    projects = service.project.get_api_starred_project_list(user)
+    projects = service.project.get_api_starred_project_list(user, channel=CollaborationChannel.Mcp)
     return {"projects": projects}
 
 
-@McpTool.add("user", description="Get all projects for the current user.")
-def get_projects(user: User, service: DomainService) -> dict:
-    projects, _ = service.project.get_api_list(user)
+@McpTool.add(
+    "user",
+    description="Get authorized projects; modern clients may filter by title with query.",
+    modern_only=("query",),
+)
+def get_projects(
+    user: User,
+    service: DomainService,
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)] | None = None,
+) -> dict:
+    if query is not None:
+        if not isinstance(query, str) or not 1 <= len(query.strip()) <= 100:
+            raise ValueError("Project query must contain 1 to 100 characters")
+        query = query.strip().casefold()
+    projects, _ = service.project.get_api_list(user, channel=CollaborationChannel.Mcp)
+    if query is not None:
+        projects = [project for project in projects if query in project["title"].casefold()]
     return {"projects": projects}
 
 
@@ -37,10 +64,98 @@ def toggle_star_project(project_uid: str, user: User, service: DomainService) ->
     return {"message": "Toggled"}
 
 
-@McpTool.add("user", description="Create a new project.")
-def create_project(title: str, description: str | None, project_type: str, user: User, service: DomainService) -> dict:
-    project, _, _ = service.project_template.create_project(user, title, description, project_type)
-    return {"project_uid": project.get_uid()}
+def create_template_project(
+    title: str,
+    description: str | None,
+    project_type: str,
+    user: User,
+    service: DomainService,
+    template_name: str | None = None,
+    infer_template_prefix: bool = False,
+    request_uuid: Annotated[str, Field(json_schema_extra={"format": "uuid"})] | None = None,
+) -> dict:
+    """Use the project owner service and return the public template projection."""
+
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("Project title is required")
+    if template_name is not None:
+        if not isinstance(template_name, str) or not template_name.strip():
+            raise ValueError("Template name is required")
+        template_name = template_name.strip()
+    receipt = {}
+    if request_uuid is not None:
+        receipt["request_uuid"] = str(UUID(str(request_uuid)))
+    project, columns, template = service.project_template.create_project(
+        user, title.strip(), description, project_type, template_name, infer_template_prefix, **receipt
+    )
+    uid = project.get_uid()
+    # Receipts retain template identity, but deleted templates have no canonical name.
+    # Preserve the string output contract with an empty unavailable projection.
+    return {
+        "project": {
+            "uid": uid,
+            "title": project.title,
+            "project_type": project.project_type,
+            "url": f"{Env.PUBLIC_UI_URL}/board/{uid}",
+            "template": template.name if template is not None else "",
+        },
+        "columns": [{**column.api_response(), "count": 0} for column in columns],
+    }
+
+
+@McpTool.add(
+    "user",
+    description="Create a new project with an optional named workflow template.",
+    modern_only=("request_uuid",),
+)
+def create_project(
+    title: str,
+    description: str | None,
+    project_type: str,
+    user: User,
+    service: DomainService,
+    template_name: str | None = None,
+    infer_template_prefix: bool = False,
+    request_uuid: Annotated[str, Field(json_schema_extra={"format": "uuid"})] | None = None,
+) -> dict:
+    result = create_template_project(
+        title,
+        description,
+        project_type,
+        user,
+        service,
+        template_name,
+        infer_template_prefix,
+        **({"request_uuid": request_uuid} if request_uuid is not None else {}),
+    )
+    project = result["project"]
+    return {"project_uid": project["uid"]}
+
+
+@McpTool.add(
+    "user",
+    description="Compatibility entry for template-backed board creation.",
+    modern_only=("request_uuid",),
+)
+def create_project_board(
+    title: str,
+    user: User,
+    service: DomainService,
+    description: str | None = None,
+    template_name: str | None = None,
+    infer_template_prefix: bool = False,
+    request_uuid: Annotated[str, Field(json_schema_extra={"format": "uuid"})] | None = None,
+) -> dict:
+    return create_template_project(
+        title,
+        description,
+        "Other",
+        user,
+        service,
+        template_name,
+        infer_template_prefix,
+        **({"request_uuid": request_uuid} if request_uuid is not None else {}),
+    )
 
 
 @McpTool.add(description="Check if the project is available.")
@@ -61,8 +176,6 @@ def get_project(project_uid: str, user_or_bot: User | Bot, service: DomainServic
     project, response = result
     bot_scopes = service.project.get_api_bot_scope_list(project)
     bot_schedules = service.project.get_api_bot_schedule_list(project)
-    if isinstance(user_or_bot, User):
-        service.project.set_last_view(user_or_bot, project)
     return {"project": response, "project_bot_scopes": bot_scopes, "project_bot_schedules": bot_schedules}
 
 
@@ -75,13 +188,82 @@ def get_project_assigned_users(project_uid: str, service: DomainService) -> list
     return service.project.get_api_assigned_user_list(p)
 
 
-@McpTool.add(description="Get project columns.")
+@McpTool.add("user", description="Get project columns with counts of cards readable by the current user.")
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
-def get_project_columns(project_uid: str, service: DomainService) -> list[dict]:
-    p = service.project.get_by_id_like(project_uid)
-    if not p:
+def get_project_columns(project_uid: str, user: User, service: DomainService) -> list[dict]:
+    resolved = service.card.resolve_visibility_context(project_uid, user, CollaborationChannel.Mcp)
+    if resolved is None:
         raise ValueError("Project not found")
-    return service.project_column.get_api_list_by_project(p)
+    project, context = resolved
+    return service.project_column.get_api_list_by_project(project, context=context)
+
+
+@McpTool.add(description="Get native workflow stage options available to a project.")
+@McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+def get_project_workflow_stages(project_uid: str, service: DomainService) -> dict:
+    return {"stages": service.project_column.get_workflow_stage_options(project_uid)}
+
+
+@McpTool.add(
+    description="Set a column's explicit workflow stage; null clears it. Read current columns first. "
+    "Provide expected_workflow_stage (including null) to reject a stale value; omit to skip that check."
+)
+@McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
+def change_column_workflow_stage(
+    project_uid: str,
+    column_uid: str,
+    workflow_stage: str | None,
+    service: DomainService,
+    expected_workflow_stage: str | None | MISSING = MISSING,
+) -> dict:
+    if workflow_stage is not None and not isinstance(workflow_stage, str):
+        raise ValidationError("VA0000: Workflow stage must be a string or null")
+    expected = {}
+    if expected_workflow_stage is not MISSING:
+        if expected_workflow_stage is not None and not isinstance(expected_workflow_stage, str):
+            raise ValidationError("VA0000: Expected workflow stage must be a string or null")
+        expected = {"check_expected": True, "expected_workflow_stage": expected_workflow_stage}
+    try:
+        changed = service.project_column.change_workflow_stage(project_uid, column_uid, workflow_stage, **expected)
+    except ProjectColumnWorkflowConflict:
+        raise ValidationError("EX2001: Column workflow stage changed; read current columns before updating") from None
+    except ValueError as exc:
+        raise ValidationError(f"VA0000: {exc}") from exc
+    if not changed:
+        raise ValidationError("NF2004: Column not found in project")
+    return {"workflow_stage": workflow_stage}
+
+
+def _active_column_order(project_uid: str, service: DomainService) -> list[dict]:
+    project = service.project.get_by_id_like(project_uid)
+    if project is None:
+        raise ValueError("Project not found")
+    return [column for column in service.project_column.get_api_list_by_project(project) if not column["is_archive"]]
+
+
+def _column_target_order(
+    columns: list[dict],
+    *,
+    position: str | None,
+    after_column_uid: str | None,
+    before_column_uid: str | None,
+    moving_uid: str | None = None,
+) -> int:
+    selectors = sum(value is not None for value in (position, after_column_uid, before_column_uid))
+    if selectors > 1 or position not in (None, "leftmost", "rightmost"):
+        raise ValueError("Choose one valid column position")
+    uids = [column["uid"] for column in columns if column["uid"] != moving_uid]
+    if position == "leftmost":
+        return 0
+    if after_column_uid is not None:
+        if after_column_uid not in uids:
+            raise ValueError("After column not found in project")
+        return uids.index(after_column_uid) + 1
+    if before_column_uid is not None:
+        if before_column_uid not in uids:
+            raise ValueError("Before column not found in project")
+        return uids.index(before_column_uid)
+    return len(uids)
 
 
 @McpTool.add(description="Get project labels.")
@@ -93,13 +275,14 @@ def get_project_labels(project_uid: str, service: DomainService) -> list[dict]:
     return service.project_label.get_api_list_by_project(p)
 
 
-@McpTool.add(description="Get project checklists.")
+@McpTool.add("user", description="Get checklists on cards readable by the current user.")
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
-def get_project_checklists(project_uid: str, service: DomainService) -> dict:
-    p = service.project.get_by_id_like(project_uid)
-    if not p:
+def get_project_checklists(project_uid: str, user: User, service: DomainService) -> dict:
+    resolved = service.card.resolve_visibility_context(project_uid, user, CollaborationChannel.Mcp)
+    if resolved is None:
         raise ValueError("Project not found")
-    checklists = service.checklist.get_api_list_only_by_project(p)
+    project, context = resolved
+    checklists = service.checklist.get_api_list_only_by_project(project, context=context)
     return {"checklists": checklists}
 
 
@@ -111,7 +294,7 @@ def get_global_relationships(service: DomainService) -> dict:
 
 @McpTool.add(description="Get bot scopes for all columns in a project.")
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
-def get_column_bot_scopes(project_uid: str, service: DomainService) -> dict:
+def get_project_column_bot_scopes(project_uid: str, service: DomainService) -> dict:
     p = service.project.get_by_id_like(project_uid)
     if not p:
         raise ValueError("Project not found")
@@ -213,9 +396,12 @@ def add_project_people(
     selected_people = [service.user.get_by_id_like(member_uid) for member_uid in selected_uids]
     if any(person is None or person.deleted_at is not None for person in selected_people):
         raise ValueError("One or more selected people no longer exist")
-    result = service.project.add_existing_assigned_users(
-        user_or_bot, project_uid, [person for person in selected_people if person is not None]
-    )
+    try:
+        result = service.project.add_existing_assigned_users(
+            user_or_bot, project_uid, [person for person in selected_people if person is not None]
+        )
+    except (ProjectMemberCandidatesUnavailable, ProjectMemberNotEligible) as exc:
+        raise ValidationError(str(exc)) from exc
     if result is None:
         raise ValueError("Project not found")
     return result
@@ -246,11 +432,28 @@ def is_project_assignee(project_uid: str, assignee_uid: str, service: DomainServ
 
 @McpTool.add(description="Create a new column in a project.")
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
-def create_column(project_uid: str, user_or_bot: User | Bot, name: str, service: DomainService) -> dict:
-    column = service.project_column.create(user_or_bot, project_uid, name)
+def create_column(
+    project_uid: str,
+    user_or_bot: User | Bot,
+    name: str,
+    service: DomainService,
+    description: str = "",
+    position: str | None = None,
+    after_column_uid: str | None = None,
+    before_column_uid: str | None = None,
+) -> dict:
+    if not name.strip() or len(name) > 300:
+        raise ValueError("Column name must contain 1-300 characters")
+    columns = _active_column_order(project_uid, service)
+    order = _column_target_order(
+        columns, position=position, after_column_uid=after_column_uid, before_column_uid=before_column_uid
+    )
+    column = service.project_column.create(user_or_bot, project_uid, name.strip(), description=description)
     if not column:
         raise ValueError("Failed to create")
-    return {**column.api_response(), "count": 0}
+    if order < len(columns):
+        service.project_column.change_order(project_uid, column, order)
+    return next(item for item in _active_column_order(project_uid, service) if item["uid"] == column.get_uid())
 
 
 @McpTool.add(description="Change column name.")
@@ -269,21 +472,45 @@ def change_column_name(
 def change_column_order(
     project_uid: str,
     column_uid: str,
-    order: int,
+    order: int | None,
     service: DomainService,
+    position: str | None = None,
+    after_column_uid: str | None = None,
+    before_column_uid: str | None = None,
 ) -> dict:
-    if isinstance(order, bool) or order < 0:
+    columns = _active_column_order(project_uid, service)
+    if column_uid not in {column["uid"] for column in columns}:
+        raise ValueError("Column not found in project")
+    if order is not None and any(value is not None for value in (position, after_column_uid, before_column_uid)):
+        raise ValueError("Choose order or a relative position")
+    if order is None:
+        order = _column_target_order(
+            columns,
+            position=position,
+            after_column_uid=after_column_uid,
+            before_column_uid=before_column_uid,
+            moving_uid=column_uid,
+        )
+    if isinstance(order, bool) or order < 0 or order >= len(columns):
         raise ValueError("Column order must be a non-negative integer")
     result = service.project_column.change_order(project_uid, column_uid, order)
     if not result:
         raise ValueError("Failed")
-    return {"message": "Order changed"}
+    return {"column_uid": column_uid, "columns": _active_column_order(project_uid, service)}
 
 
 @McpTool.add(description="Delete a column from a project.")
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
 def delete_column(project_uid: str, column_uid: str, user_or_bot: User | Bot, service: DomainService) -> dict:
-    result = service.project_column.delete(user_or_bot, project_uid, column_uid)
+    try:
+        result = service.project_column.delete(
+            user_or_bot,
+            project_uid,
+            column_uid,
+            channel=CollaborationChannel.Mcp,
+        )
+    except DecisionGateBlocked as exc:
+        return exc.payload()
     if not result:
         raise ValueError("Failed")
     return {"message": "Deleted"}

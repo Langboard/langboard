@@ -15,9 +15,12 @@ class ApiErrorCode(Enum):
     EX1004 = "The account is already activated."
     EX1005 = "An existing account with this email must be linked explicitly before SCIM provisioning."
     EX1006 = "The external identity is already linked and cannot be reassigned."
+    EX2001 = "Shared column shortcuts changed since they were loaded."
+    EX2002 = "Another work timer is already running."
     EX3001 = "Bot uname already exists."
     EX3002 = "Default internal bot cannot be deleted."
     EX3003 = "MCP tool name already exists."
+    EX3004 = "The resource changed. Refresh it before retrying."
 
     # Permission Errors
     PE1001 = "Not enough permissions to access this endpoint."
@@ -77,12 +80,16 @@ class ApiErrorCode(Enum):
     VA3004 = "Invalid target table or UID."
     VA3005 = "Invalid request form."
     VA3006 = "API key has expired and cannot be modified."
+    VA3007 = "Configure a default document embedding profile in Internal AI settings, then retry this attachment."
+    VA3008 = "Complete this attachment's document processing before requesting embeddings."
 
     # Operation Failure
     OP0000 = "Internal server error."
     OP1001 = "Failed to send email."
     OP1002 = "Failed to upload."
     OP1003 = "Can't delete the user itself."
+    OP1004 = "Transfer organization ownership before deactivating or deleting its owner."
+    OP1005 = "Cannot revoke your own administrator access."
     OP3001 = "Failed to resume graph approval request."
 
     def to_dict(self):

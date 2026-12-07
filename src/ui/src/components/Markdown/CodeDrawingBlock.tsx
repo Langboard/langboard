@@ -7,6 +7,7 @@ import MarkdownCodeBlock from "@/components/Markdown/CodeBlock";
 import { cn, copyToClipboard } from "@/core/utils/ComponentUtils";
 import type { CodeDrawingType } from "@platejs/code-drawing";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 export interface IMarkdownCodeDrawingBlockProps {
     code: string;
@@ -37,9 +38,10 @@ const decodeCodeDrawingEntities = (content: string) => {
 };
 
 function MarkdownCodeDrawingBlock({ code, language }: IMarkdownCodeDrawingBlockProps) {
+    const [t] = useTranslation();
     const [image, setImage] = useState("");
     const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState("");
+    const [error, setError] = useState(false);
     const [isCopied, setIsCopied] = useState(false);
     const requestIDRef = useRef(0);
     const drawingType = useMemo(() => CODE_DRAWING_LANGUAGE_MAP[language.toLowerCase()], [language]);
@@ -49,7 +51,7 @@ function MarkdownCodeDrawingBlock({ code, language }: IMarkdownCodeDrawingBlockP
     useEffect(() => {
         if (!drawingType || !canRender) {
             setImage("");
-            setError("");
+            setError(false);
             setIsLoading(false);
             return;
         }
@@ -57,7 +59,7 @@ function MarkdownCodeDrawingBlock({ code, language }: IMarkdownCodeDrawingBlockP
         requestIDRef.current += 1;
         const requestID = requestIDRef.current;
         setIsLoading(true);
-        setError("");
+        setError(false);
 
         renderDiagram(drawingType, normalizedCode)
             .then((imageData) => {
@@ -67,13 +69,13 @@ function MarkdownCodeDrawingBlock({ code, language }: IMarkdownCodeDrawingBlockP
 
                 setImage(imageData);
             })
-            .catch((e) => {
+            .catch(() => {
                 if (requestIDRef.current !== requestID) {
                     return;
                 }
 
                 setImage("");
-                setError(e instanceof Error ? e.message : "Rendering failed");
+                setError(true);
             })
             .finally(() => {
                 if (requestIDRef.current === requestID) {
@@ -100,17 +102,20 @@ function MarkdownCodeDrawingBlock({ code, language }: IMarkdownCodeDrawingBlockP
         <Flex direction="col" mt="2" w="full" rounded="md" className="min-w-0 overflow-hidden border bg-card text-left">
             <Flex items="center" justify="between" w="full" pl="3" pr="1.5" py="1.5" className="border-b bg-muted/60">
                 <span className="text-sm font-semibold">{drawingType}</span>
-                <Button variant="ghost" size="icon-sm" onClick={copy}>
+                <Button variant="ghost" size="icon-sm" onClick={copy} aria-label={t("common.Copy")}>
                     <IconComponent icon={isCopied ? "check" : "copy"} size="4" />
                 </Button>
             </Flex>
             <Flex items="center" justify="center" className={cn("min-h-40 overflow-x-auto bg-background p-3", error && "items-stretch")}>
                 {isLoading ? (
-                    <Loading size="4" variant="secondary" spacing="2" animate="pulse" />
+                    <Loading role="status" size="4" variant="secondary" spacing="2" animate="pulse" />
                 ) : image ? (
-                    <img src={image} alt={`${drawingType} diagram`} className="h-auto max-h-[50vh] max-w-none object-contain" />
+                    <img src={image} alt={t("editor.Code drawing")} className="h-auto max-h-[50vh] max-w-none object-contain" />
                 ) : error ? (
-                    <MarkdownCodeBlock language={language} code={code} />
+                    <Flex direction="col" w="full">
+                        <span role="status">{t("editor.Rendering failed")}</span>
+                        <MarkdownCodeBlock language={language} code={code} />
+                    </Flex>
                 ) : null}
             </Flex>
         </Flex>

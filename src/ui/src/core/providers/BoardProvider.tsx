@@ -1,4 +1,6 @@
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from "react";
+import { refreshCardChecklistProgress } from "@/controllers/api/card/refreshCardChecklistProgress";
+import { useBoardCardsSnapshot, type IBoardCardsSnapshot } from "@/controllers/api/board/useGetCards";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
     AuthUser,
     GlobalRelationshipType,
@@ -24,11 +26,21 @@ import { ProjectRole } from "@/core/models/roles";
 import { parseDoclingMetadata } from "@/core/constants/DoclingMetadata";
 import { parseTaskMetadata } from "@/core/constants/TaskMetadata";
 import { ESocketTopic } from "@langboard/core/enums";
+import { SocketEvents } from "@langboard/core/constants";
+import useSocketHandler from "@/core/helpers/SocketHandler";
 import useSwitchSocketHandlers from "@/core/hooks/useSwitchSocketHandlers";
 import useBoardCardMetadataDeletedHandlers from "@/controllers/socket/metadata/useBoardCardMetadataDeletedHandlers";
 import useBoardCardMetadataUpdatedHandlers from "@/controllers/socket/metadata/useBoardCardMetadataUpdatedHandlers";
 import useCardLinkedResourceChangedHandlers from "@/controllers/socket/card/useCardLinkedResourceChangedHandlers";
+import useBoardChecklistProgressChangedHandlers from "@/controllers/socket/card/checklist/useBoardChecklistProgressChangedHandlers";
+import { matchesCardCreator } from "@/core/utils/CardCreatorFilter";
 import { useQueryClient } from "@tanstack/react-query";
+import useAuthStore from "@/core/stores/AuthStore";
+
+import { matchesWorkload } from "@/pages/DashboardPage/components/ProjectWorkload";
+
+import { matchesBoardDeadline } from "@/pages/BoardPage/components/board/BoardDeadlineFilter";
+import { matchesBoardWorkView } from "@/pages/BoardPage/components/board/BoardWorkView";
 
 const DEFAULT_ARCHIVE_CARD_VISIBLE_DAYS = 3;
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
@@ -36,18 +48,40 @@ const DAY_IN_MS = 24 * 60 * 60 * 1000;
 export interface IFilterMap extends ISearchFilterMap {
     keyword?: string[];
     members?: string[];
+    creators?: string[];
     labels?: string[];
     parents?: string[];
     children?: string[];
+    columns?: string[];
+    workflow_stages?: string[];
+    unfinished?: string[];
+    deadlines?: string[];
+    priorities?: string[];
+    work_views?: string[];
 }
 
-export const BOARD_FILTER_KEYS = ["keyword", "members", "labels", "parents", "children"] as (keyof IFilterMap)[];
+export const BOARD_FILTER_KEYS = [
+    "keyword",
+    "members",
+    "creators",
+    "labels",
+    "parents",
+    "children",
+    "columns",
+    "workflow_stages",
+    "unfinished",
+    "deadlines",
+    "priorities",
+    "work_views",
+] as (keyof IFilterMap)[];
 
 export interface IBoardContext {
     socket: ISocketContext;
     project: Project.TModel;
+    members: User.TModel[];
     columns: ProjectColumn.TModel[];
     cards: ProjectCard.TModel[];
+    cardsSnapshot?: IBoardCardsSnapshot;
     cardsMap: Record<string, ProjectCard.TModel>;
     currentUser: AuthUser.TModel;
     globalRelationshipTypes: GlobalRelationshipType.TModel[];
@@ -58,11 +92,13 @@ export interface IBoardContext {
     filterLabel: (label: ProjectLabel.TModel) => bool;
     filterCard: (card: ProjectCard.TModel) => bool;
     shouldShowArchivedCard: (card: ProjectCard.TModel) => bool;
+    filterCardCreator: (card: ProjectCard.TModel) => bool;
     filterCardMember: (card: ProjectCard.TModel) => bool;
     filterCardLabels: (card: ProjectCard.TModel) => bool;
     filterCardRelationships: (card: ProjectCard.TModel) => bool;
     canDragAndDrop: bool;
     canDragCards: bool;
+    deadlineClock: Date;
 }
 
 interface IBoardProviderProps {
@@ -74,6 +110,7 @@ interface IBoardProviderProps {
 const initialContext = {
     socket: {} as ISocketContext,
     project: {} as Project.TModel,
+    members: [],
     columns: [],
     cards: [],
     cardsMap: {},
@@ -86,11 +123,13 @@ const initialContext = {
     filterLabel: () => true,
     filterCard: () => true,
     shouldShowArchivedCard: () => true,
+    filterCardCreator: () => true,
     filterCardMember: () => true,
     filterCardLabels: () => true,
     filterCardRelationships: () => true,
     canDragAndDrop: false,
     canDragCards: false,
+    deadlineClock: new Date(),
 };
 
 const BoardContext = createContext<IBoardContext>(initialContext);
@@ -99,6 +138,11 @@ export const BoardProvider = memo(({ project, currentUser, children }: IBoardPro
     const navigate = usePageNavigateRef();
     const socket = useSocket();
     const queryClient = useQueryClient();
+    const [deadlineClock, setDeadlineClock] = useState(() => new Date());
+    useEffect(() => {
+        const timer = window.setInterval(() => setDeadlineClock(new Date()), 60 * 1000);
+        return () => window.clearInterval(timer);
+    }, []);
     const { selectCardViewType } = useBoardController();
     const [t] = useTranslation();
     const members = project.useForeignFieldArray("all_members");
@@ -115,7 +159,10 @@ export const BoardProvider = memo(({ project, currentUser, children }: IBoardPro
     const currentUserRoleActions = project.useField("current_auth_role_actions");
     const archiveVisibleDays = project.useField("archive_visible_days");
     const { hasRoleAction } = useRoleActionFilter(currentUserRoleActions);
+    const [, refreshColumnFilters] = useReducer((value: number) => value + 1, 0);
     const columns = ProjectColumn.Model.useModels((model) => model.project_uid === project.uid);
+    const authorizedSnapshot = useBoardCardsSnapshot(project.uid);
+    const cardsSnapshot = authorizedSnapshot?.actorUID === currentUser.uid ? authorizedSnapshot : undefined;
     const cards = ProjectCard.Model.useModels((model) => model.project_uid === project.uid);
     const cardUIDs = useMemo(() => cards.map((card) => card.uid), [cards]);
     const [metadataUpdated, forceMetadataUpdate] = useReducer((value) => value + 1, 0);
@@ -136,7 +183,10 @@ export const BoardProvider = memo(({ project, currentUser, children }: IBoardPro
             ]),
         [cardUIDs, handleMetadataChanged]
     );
-    const linkedCardUIDs = useMemo(() => cards.filter((card) => card.source_type === "project_wiki").map((card) => card.uid), [cards]);
+    const linkedCardUIDs = useMemo(
+        () => cards.filter((card) => card.source_type === "project_wiki" || card.source_type === "project_card").map((card) => card.uid),
+        [cards]
+    );
     const linkedResourceHandlers = useMemo(
         () =>
             linkedCardUIDs.map((cardUID) =>
@@ -149,8 +199,38 @@ export const BoardProvider = memo(({ project, currentUser, children }: IBoardPro
         [linkedCardUIDs, project, queryClient]
     );
     const boardSocketHandlers = useMemo(
-        () => [...boardCardMetadataHandlers, ...linkedResourceHandlers],
-        [boardCardMetadataHandlers, linkedResourceHandlers]
+        () => [
+            ...boardCardMetadataHandlers,
+            ...linkedResourceHandlers,
+            useBoardChecklistProgressChangedHandlers({
+                projectUID: project.uid,
+                callback: (event) => void refreshCardChecklistProgress(project.uid, event.card_uid, queryClient),
+            }),
+            useSocketHandler<unknown>({
+                topic: ESocketTopic.Board,
+                topicId: project.uid,
+                eventKey: `board-visibility-${project.uid}`,
+                onProps: {
+                    name: SocketEvents.SERVER.BOARD.DETAILS_CHANGED,
+                    params: { uid: project.uid },
+                    callback: (data) => {
+                        if (!data || typeof data !== "object" || !("card_visibility_changed" in data) || data.card_visibility_changed !== true)
+                            return;
+                        void queryClient.invalidateQueries({
+                            predicate: ({ queryKey }) =>
+                                typeof queryKey[0] === "string" &&
+                                (queryKey[0] === `get-cards-${project.uid}` ||
+                                    queryKey[0].startsWith(`get-card-details-${project.uid}-`) ||
+                                    (queryKey[0] === "resolve-card-location" &&
+                                        queryKey[1] === project.uid &&
+                                        queryKey[3] === currentUser.uid &&
+                                        queryKey[4] === useAuthStore.getState().getSessionVersion())),
+                        });
+                    },
+                },
+            }),
+        ],
+        [boardCardMetadataHandlers, linkedResourceHandlers, project, currentUser.uid, queryClient]
     );
     const cardMetadataRecords = MetadataModel.Model.useModels((model) => model.type === "card", [cards, metadataUpdated]);
     const forbiddenMessageIdRef = useRef<string | number | null>(null);
@@ -203,7 +283,7 @@ export const BoardProvider = memo(({ project, currentUser, children }: IBoardPro
     useSwitchSocketHandlers({
         socket,
         handlers: boardSocketHandlers,
-        dependencies: boardSocketHandlers,
+        dependencies: [boardSocketHandlers],
     });
 
     const navigateWithFilters = (to?: To, options?: IPageNavigateOptions) => {
@@ -253,6 +333,32 @@ export const BoardProvider = memo(({ project, currentUser, children }: IBoardPro
     };
 
     const filterCard = (card: ProjectCard.TModel) => {
+        const workView = filters.work_views?.[0];
+        if (workView && !matchesBoardWorkView(card, currentUser.uid, workView)) return false;
+        if (filters.priorities?.length && !filters.priorities.includes(card.priority)) return false;
+        if (
+            filters.deadlines?.length &&
+            !matchesBoardDeadline(
+                card,
+                columns.find((column) => column.uid === card.project_column_uid),
+                filters.deadlines,
+                deadlineClock
+            )
+        )
+            return false;
+        if (filters.columns?.length && !filters.columns.includes(card.project_column_uid)) return false;
+        if (filters.workflow_stages?.length) {
+            const stage = columns.find((column) => column.uid === card.project_column_uid)?.workflow_stage;
+            if (!stage || !filters.workflow_stages.includes(stage)) return false;
+        }
+        if (
+            filters.unfinished?.includes("yes") &&
+            !matchesWorkload(
+                card,
+                columns.find((column) => column.uid === card.project_column_uid)
+            )
+        )
+            return false;
         const keyword = filters.keyword?.join(",");
         if (!keyword) {
             return true;
@@ -294,10 +400,21 @@ export const BoardProvider = memo(({ project, currentUser, children }: IBoardPro
 
         return (
             card.title.toLowerCase().includes(keyword.toLowerCase()) ||
-            card.description.content.toLowerCase().includes(keyword.toLowerCase()) ||
+            (card.description?.content ?? "").toLowerCase().includes(keyword.toLowerCase()) ||
             searchableTaskText.includes(keyword.toLowerCase()) ||
             parseDoclingMetadata(cardMetadataMap[card.uid]).some((document) => {
-                const searchableDocumentText = [document.document_type, document.status, document.content.filename, document.content.markdown]
+                const attributes = document.content.search_keywords;
+                const terms =
+                    attributes && typeof attributes === "object" && !Array.isArray(attributes)
+                        ? Object.values(attributes).flatMap((value) => (Array.isArray(value) ? value.filter((term) => typeof term === "string") : []))
+                        : [];
+                const searchableDocumentText = [
+                    document.document_type,
+                    document.status,
+                    document.content.filename,
+                    document.content.markdown,
+                    ...terms,
+                ]
                     .join(" ")
                     .toLowerCase();
                 return searchableDocumentText.includes(keyword.toLowerCase());
@@ -319,6 +436,8 @@ export const BoardProvider = memo(({ project, currentUser, children }: IBoardPro
         const visibleDays = archiveVisibleDays ?? DEFAULT_ARCHIVE_CARD_VISIBLE_DAYS;
         return Date.now() - card.archived_at.getTime() <= visibleDays * DAY_IN_MS;
     };
+
+    const filterCardCreator = (card: ProjectCard.TModel) => matchesCardCreator(card.creator, filters.creators, currentUser.uid);
 
     const filterCardMember = (card: ProjectCard.TModel) => {
         if (!filters.members?.length) {
@@ -389,8 +508,10 @@ export const BoardProvider = memo(({ project, currentUser, children }: IBoardPro
             value={{
                 socket,
                 project,
+                members,
                 columns,
                 cards,
+                cardsSnapshot,
                 cardsMap,
                 currentUser,
                 globalRelationshipTypes,
@@ -401,13 +522,21 @@ export const BoardProvider = memo(({ project, currentUser, children }: IBoardPro
                 filterLabel,
                 filterCard,
                 shouldShowArchivedCard,
+                filterCardCreator,
                 filterCardMember,
                 filterCardLabels,
                 filterCardRelationships,
                 canDragAndDrop,
                 canDragCards,
+                deadlineClock,
             }}
         >
+            {columns.map((column) => (
+                <ColumnFilterSubscription key={column.uid} column={column} refresh={refreshColumnFilters} />
+            ))}
+            {cards.map((card) => (
+                <CardPolicySubscription key={card.uid} card={card} refresh={refreshColumnFilters} />
+            ))}
             {children}
         </BoardContext.Provider>
     );
@@ -420,3 +549,26 @@ export const useBoard = () => {
     }
     return context;
 };
+
+/** Reevaluate every board filter consumer when column classification changes. */
+function ColumnFilterSubscription({ column, refresh }: { column: ProjectColumn.TModel; refresh: () => void }) {
+    column.useField("workflow_stage", refresh);
+    column.useField("workflow_counts_as_completed", refresh);
+    column.useField("is_archive", refresh);
+    column.useField("name", refresh);
+    return null;
+}
+
+/** Refresh board filters when the server reinterprets a global workflow policy. */
+function CardPolicySubscription({ card, refresh }: { card: ProjectCard.TModel; refresh: () => void }) {
+    card.useField("work_state", refresh);
+    card.useField("member_uids", refresh);
+    card.useField("creator", refresh);
+    card.useField("deadline_at", refresh);
+    card.useField("completed", refresh);
+    card.useField("archived_at", refresh);
+    card.useField("project_column_uid", refresh);
+    card.useField("checklist_completed_count", refresh);
+    card.useField("checklist_total_count", refresh);
+    return null;
+}

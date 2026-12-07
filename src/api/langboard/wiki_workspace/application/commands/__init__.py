@@ -1,5 +1,6 @@
 """Revision-guarded wiki append commands."""
 
+from langboard_shared.core.exceptions.WikiContentConflict import WikiContentConflict
 from ...domain import WikiRepository, WikiSnapshot, append_content, replace_all_content, replace_content
 
 
@@ -43,13 +44,11 @@ def replace_wiki(
     return {"wiki_uid": wiki_uid, "revision": WikiSnapshot(wiki_uid, before.title, after).revision}
 
 
-def delete_wiki(
-    repository: WikiRepository, project_uid: str, wiki_uid: str, expected_revision: str
-) -> dict[str, bool]:
+def delete_wiki(repository: WikiRepository, project_uid: str, wiki_uid: str, expected_revision: str) -> dict[str, bool]:
     """Delete one exact reviewed wiki without title-based guessing."""
 
     before = repository.snapshot(project_uid, wiki_uid)
     if before.revision != expected_revision:
-        raise ValueError("Wiki changed after review; read it again before deleting")
+        raise WikiContentConflict("Wiki changed after review; read it again before deleting")
     repository.delete(project_uid, wiki_uid, before.content)
     return {"deleted": True}

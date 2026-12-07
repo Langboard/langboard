@@ -1,8 +1,10 @@
 from enum import Enum
 from importlib.metadata import version
+from ipaddress import ip_network
 from os import environ
 from os.path import dirname
 from pathlib import Path
+from re import fullmatch
 from typing import Any, Literal, cast
 from dotenv import load_dotenv
 from .core.utils.decorators import class_instance, thread_safe_singleton
@@ -15,6 +17,12 @@ for env_path in expected_env_paths:
         continue
     load_dotenv(env_path)
 expected_env_paths.clear()
+
+
+def _redis_key_prefix(prefix: str, name: str) -> str:
+    if prefix and not fullmatch(r"[A-Za-z0-9][A-Za-z0-9:_-]{0,126}:", prefix):
+        raise ValueError(f"{name} must be a literal namespace ending with ':' (maximum 128 characters)")
+    return prefix
 
 
 @class_instance()
@@ -35,6 +43,10 @@ class Env:
     @property
     def PROJECT_NAME(self) -> str:
         return self.__get_from_cache("PROJECT_NAME")
+
+    @property
+    def INSTANCE_DEFAULT_LANGUAGE(self) -> str:
+        return self.__get_from_cache("INSTANCE_DEFAULT_LANGUAGE", "")
 
     @property
     def PROJECT_SHORT_NAME(self) -> str:
@@ -73,6 +85,22 @@ class Env:
         return self.__get_from_cache("API_INTERNAL_URL", f"http://{self.API_HOST}:{self.API_PORT}").rstrip("/")
 
     @property
+    def MCP_OIDC_DEFAULT_TOOL_GROUP_UID(self) -> str:
+        return self.__get_from_cache("MCP_OIDC_DEFAULT_TOOL_GROUP_UID", "").strip()
+
+    @property
+    def IDENTITY_PROOF_ISSUER(self) -> str:
+        return self.__get_from_cache("IDENTITY_PROOF_ISSUER", "").strip()
+
+    @property
+    def IDENTITY_PROOF_AUDIENCE(self) -> str:
+        return self.__get_from_cache("IDENTITY_PROOF_AUDIENCE", "").strip()
+
+    @property
+    def IDENTITY_PROOF_SIGNING_KEY_PATH(self) -> str:
+        return self.__get_from_cache("IDENTITY_PROOF_SIGNING_KEY_PATH", "").strip()
+
+    @property
     def MCP_ALLOWED_HOSTS(self) -> list[str]:
         """Return explicitly allowed MCP Host header values."""
 
@@ -87,6 +115,38 @@ class Env:
         return [origin.strip().rstrip("/") for origin in origins.split(",") if origin.strip()]
 
     @property
+    def MCP_OAUTH_ENABLED(self) -> bool:
+        return self.__get_from_cache("MCP_OAUTH_ENABLED", "false").lower() == "true"
+
+    @property
+    def MCP_OAUTH_BASE_URL(self) -> str:
+        return self.__get_from_cache("MCP_OAUTH_BASE_URL", "")
+
+    @property
+    def MCP_OAUTH_DISCOVERY_URL(self) -> str:
+        return self.__get_from_cache("MCP_OAUTH_DISCOVERY_URL", "")
+
+    @property
+    def MCP_OAUTH_CLIENT_ID(self) -> str:
+        return self.__get_from_cache("MCP_OAUTH_CLIENT_ID", "")
+
+    @property
+    def MCP_OAUTH_CLIENT_SECRET(self) -> str:
+        return self.__get_from_cache("MCP_OAUTH_CLIENT_SECRET", "")
+
+    @property
+    def MCP_OAUTH_SIGNING_KEY(self) -> str:
+        return self.__get_from_cache("MCP_OAUTH_SIGNING_KEY", "")
+
+    @property
+    def MCP_OAUTH_SCOPES(self) -> str:
+        return self.__get_from_cache("MCP_OAUTH_SCOPES", "openid profile mcp:access")
+
+    @property
+    def MCP_OAUTH_PROMPT(self) -> str:
+        return self.__get_from_cache("MCP_OAUTH_PROMPT", "")
+
+    @property
     def UI_PORT(self) -> int:
         return int(self.__get_from_cache("UI_PORT", "5173"))
 
@@ -97,6 +157,14 @@ class Env:
     @property
     def SOCKET_INTERNAL_URL(self) -> str:
         return self.__get_from_cache("SOCKET_INTERNAL_URL", f"http://localhost:{self.SOCKET_PORT}").rstrip("/")
+
+    @property
+    def SOCKET_EDITOR_INTERNAL_URL(self) -> str:
+        return self.__get_from_cache("SOCKET_EDITOR_INTERNAL_URL", self.SOCKET_INTERNAL_URL).rstrip("/")
+
+    @property
+    def SOCKET_PHOENIX_INTERNAL_SECRET(self) -> str:
+        return self.__get_from_cache("SOCKET_PHOENIX_INTERNAL_SECRET", "")
 
     @property
     def API_URL(self) -> str:
@@ -139,12 +207,24 @@ class Env:
         return int(self.__get_from_cache("AI_REQUEST_TIMEOUT", "120"))
 
     @property
+    def AI_STREAM_MAX_BUFFER_MB(self) -> int:
+        return int(self.__get_from_cache("AI_STREAM_MAX_BUFFER_MB", "4"))
+
+    @property
     def AI_REQUEST_TRIALS(self) -> int:
         return int(self.__get_from_cache("AI_REQUEST_TRIALS", "5"))
 
     @property
     def MAX_FILE_SIZE_MB(self) -> int:
         return int(self.__get_from_cache("MAX_FILE_SIZE_MB", "50"))
+
+    @property
+    def CHAT_UPLOAD_MAX_CONCURRENCY(self) -> int:
+        return int(self.__get_from_cache("CHAT_UPLOAD_MAX_CONCURRENCY", "2"))
+
+    @property
+    def EDITOR_SYNC_MAX_REQUEST_SIZE_MB(self) -> int:
+        return int(self.__get_from_cache("EDITOR_SYNC_MAX_REQUEST_SIZE_MB", "8"))
 
     @property
     def BATCH_MAX_RESPONSE_SIZE_MB(self) -> int:
@@ -229,6 +309,22 @@ class Env:
         return self.__get_from_cache("SENTRY_DSN")
 
     @property
+    def SENTRY_ENVIRONMENT(self) -> str:
+        return self.__get_from_cache("SENTRY_ENVIRONMENT", "") or self.ENVIRONMENT
+
+    @property
+    def SENTRY_RELEASE(self) -> str | None:
+        return self.__get_from_cache("SENTRY_RELEASE", "") or None
+
+    @property
+    def SENTRY_TRACES_SAMPLE_RATE(self) -> float:
+        try:
+            rate = float(self.__get_from_cache("SENTRY_TRACES_SAMPLE_RATE", "0"))
+        except (TypeError, ValueError):
+            return 0.0
+        return rate if 0 <= rate <= 1 else 0.0
+
+    @property
     def BROADCAST_TYPE(self) -> Literal["in-memory", "kafka"]:
         broadcast_type = cast(Any, self.__get_from_cache("BROADCAST_TYPE", "in-memory"))
         _available_broadcast_types = {"in-memory", "kafka"}
@@ -240,6 +336,48 @@ class Env:
     def BROADCAST_URLS(self) -> list[str]:
         urls = self.__get_from_cache("BROADCAST_URLS", "")
         return urls.split(",") if urls else []
+
+    @property
+    def BROADCAST_KAFKA_CONFIG(self) -> dict[str, Any]:
+        from .core.broadcast.kafka.Transport import transport_options
+
+        names = (
+            "SECURITY_PROTOCOL",
+            "SSL_CAFILE",
+            "SSL_CERTFILE",
+            "SSL_KEYFILE",
+            "SASL_MECHANISM",
+            "SASL_USERNAME",
+            "SASL_PASSWORD",
+        )
+        values = {
+            f"BROADCAST_KAFKA_{name}": self.__get_from_cache(
+                f"BROADCAST_KAFKA_{name}", "PLAINTEXT" if name == "SECURITY_PROTOCOL" else ""
+            )
+            for name in names
+        }
+        return transport_options(values)
+
+    @property
+    def BROADCAST_MAX_MESSAGE_BYTES(self) -> int:
+        return int(self.__get_from_cache("BROADCAST_MAX_MESSAGE_BYTES", str(10 * 1024 * 1024)))
+
+    @property
+    def BROADCAST_PUBLISH_TIMEOUT_SECONDS(self) -> int:
+        return int(self.__get_from_cache("BROADCAST_PUBLISH_TIMEOUT_SECONDS", "30"))
+
+    @property
+    def TRUSTED_PROXY_IPS(self) -> list[str]:
+        """Comma-separated proxy IPs/CIDRs whose forwarded headers may be trusted.
+
+        Empty by default: forwarded headers are never trusted and IP-restricted
+        keys are evaluated against the direct peer address (fail-closed).
+        """
+        proxies = self.__get_from_cache("TRUSTED_PROXY_IPS", "")
+        trusted = [proxy.strip() for proxy in proxies.split(",") if proxy.strip()]
+        for proxy in trusted:
+            ip_network(proxy, strict=False)
+        return trusted
 
     @property
     def CACHE_TYPE(self) -> Literal["in-memory", "redis"]:
@@ -254,8 +392,16 @@ class Env:
         return self.__get_from_cache("CACHE_URL", "")
 
     @property
+    def CACHE_KEY_PREFIX(self) -> str:
+        return _redis_key_prefix(self.__get_from_cache("CACHE_KEY_PREFIX", ""), "CACHE_KEY_PREFIX")
+
+    @property
     def BROKER_URL(self) -> str:
         return self.__get_from_cache("BROKER_URL", self.CACHE_URL)
+
+    @property
+    def BROKER_KEY_PREFIX(self) -> str:
+        return _redis_key_prefix(self.__get_from_cache("BROKER_KEY_PREFIX", ""), "BROKER_KEY_PREFIX")
 
     @property
     def COMMON_SECRET_KEY(self) -> str:
@@ -343,11 +489,11 @@ class Env:
 
     @property
     def OIDC_RESOURCE_AUDIENCE(self) -> str:
-        return self.__get_from_cache("OIDC_RESOURCE_AUDIENCE", self.OIDC_CLIENT_ID)
+        return self.__get_from_cache("OIDC_RESOURCE_AUDIENCE", "")
 
     @property
     def OIDC_AUTO_LINK_BY_EMAIL(self) -> bool:
-        return self.__get_from_cache("OIDC_AUTO_LINK_BY_EMAIL", "true").lower() == "true"
+        return self.__get_from_cache("OIDC_AUTO_LINK_BY_EMAIL", "false").lower() == "true"
 
     @property
     def OIDC_AUTO_PROVISION(self) -> bool:
@@ -364,6 +510,33 @@ class Env:
     @property
     def SCIM_ISSUER(self) -> str:
         return self.__get_from_cache("SCIM_ISSUER", "")
+
+    @property
+    def MCP_EMPLOYEE_GROUP_IDS(self) -> list[str]:
+        """Explicit SCIM group external IDs whose members are employees.
+
+        Empty means the deployment has no employee classification policy.
+        """
+        raw = self.__get_from_cache("MCP_EMPLOYEE_GROUP_IDS", "")
+        return list(dict.fromkeys(value.strip() for value in raw.split(",") if value.strip()))
+
+    @property
+    def CARD_INTERNAL_ACCESS_MODE(self) -> str:
+        """Explicit deployment policy: SCIM employees or current board members.
+
+        Unknown values deny access; missing configuration retains strict SCIM.
+        Board membership does not classify anyone as an employee.
+        """
+        return self.__get_from_cache("CARD_INTERNAL_ACCESS_MODE", "scim").strip()
+
+    @property
+    def CARD_INTERNAL_OIDC_ISSUERS(self) -> list[str]:
+        """Operator-selected identity authorities for internal collaboration.
+
+        Empty grants nothing; this does not imply employee classification.
+        """
+        raw = self.__get_from_cache("CARD_INTERNAL_OIDC_ISSUERS", "")
+        return list(dict.fromkeys(value.strip().rstrip("/") for value in raw.split(",") if value.strip()))
 
     @property
     def REFRESH_TOKEN_NAME(self) -> str:
@@ -418,6 +591,14 @@ class Env:
         return self.__get_from_cache("MAIL_SSL_TLS", "false") == "true"
 
     @property
+    def NOTIFICATION_EMAIL_OUTBOX_ENABLED(self) -> bool:
+        return self.__get_from_cache("NOTIFICATION_EMAIL_OUTBOX_ENABLED", "true") == "true"
+
+    @property
+    def NOTIFICATION_EMAIL_OUTBOX_RETENTION_DAYS(self) -> int:
+        return int(self.__get_from_cache("NOTIFICATION_EMAIL_OUTBOX_RETENTION_DAYS", "90"))
+
+    @property
     def WORKER(self) -> str:
         return self.__get_from_cache("WORKER", "main")
 
@@ -467,6 +648,25 @@ class Env:
     @property
     def KEY_PROVIDER_OPENBAO_URL(self) -> str:
         return self.__get_from_cache("KEY_PROVIDER_OPENBAO_URL", "http://127.0.0.1:8200")
+
+    @property
+    def KEY_PROVIDER_OPENBAO_ROLE_ID(self) -> str:
+        return self.__get_from_cache("KEY_PROVIDER_OPENBAO_ROLE_ID", "")
+
+    @property
+    def KEY_PROVIDER_OPENBAO_SECRET_ID(self) -> str:
+        return self.__get_from_cache("KEY_PROVIDER_OPENBAO_SECRET_ID", "")
+
+    @property
+    def KEY_PROVIDER_VAULT_CA_CERT(self) -> str:
+        return self.__get_from_cache("KEY_PROVIDER_VAULT_CA_CERT", "")
+
+    @property
+    def KEY_PROVIDER_VAULT_TIMEOUT(self) -> int:
+        value = int(self.__get_from_cache("KEY_PROVIDER_VAULT_TIMEOUT", "30"))
+        if not 1 <= value <= 120:
+            raise ValueError("KEY_PROVIDER_VAULT_TIMEOUT must be between 1 and 120 seconds")
+        return value
 
     @property
     def KEY_PROVIDER_HASHICORP_URL(self) -> str:

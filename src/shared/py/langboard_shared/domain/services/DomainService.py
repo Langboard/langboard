@@ -3,9 +3,18 @@ from typing import cast
 from ...core.types import Factory, IFactoryProduct
 from ...infrastructure.repositories import Repository
 from . import factory
+from .factory.GroupDirectoryService import GroupDirectoryService
 
 
 class DomainService(Factory):
+    @property
+    def internal_bot_run(self):
+        return self._create_or_get_product(factory.InternalBotRunService)
+
+    @property
+    def ollama_model_pull(self):
+        return self._create_or_get_product(factory.OllamaModelPullService)
+
     def __init__(self):
         super().__init__()
         self.__repo: Repository | None = None
@@ -31,8 +40,24 @@ class DomainService(Factory):
         return self._create_or_get_product(factory.UserService)
 
     @property
+    def organization(self):
+        return self._create_or_get_product(factory.OrganizationService)
+
+    @property
     def project(self):
         return self._create_or_get_product(factory.ProjectService)
+
+    @property
+    def secret_reference(self):
+        return self._create_or_get_product(factory.SecretReferenceService)
+
+    @property
+    def workflow_stage(self):
+        return self._create_or_get_product(factory.WorkflowStageService)
+
+    @property
+    def global_label(self):
+        return self._create_or_get_product(factory.GlobalLabelService)
 
     @property
     def project_template(self):
@@ -115,6 +140,10 @@ class DomainService(Factory):
         return self._create_or_get_product(factory.IdentityLinkService)
 
     @property
+    def group_directory(self):
+        return self._create_or_get_product(GroupDirectoryService)
+
+    @property
     def scim_provisioning(self):
         return self._create_or_get_product(factory.ScimProvisioningService)
 
@@ -135,12 +164,32 @@ class DomainService(Factory):
         return self._create_or_get_product(factory.CardRelationshipService)
 
     @property
+    def wiki_document(self):
+        return self._create_or_get_product(factory.WikiDocumentService)
+
+    @property
+    def project_document(self):
+        return self._create_or_get_product(factory.ProjectDocumentService)
+
+    @property
+    def project_attachment(self):
+        return self._create_or_get_product(factory.ProjectAttachmentService)
+
+    @property
     def card_attachment(self):
         return self._create_or_get_product(factory.CardAttachmentService)
 
     @property
+    def card_comment_compaction(self):
+        return self._create_or_get_product(factory.CardCommentCompactionService)
+
+    @property
     def card_comment(self):
         return self._create_or_get_product(factory.CardCommentService)
+
+    @property
+    def card_content_block(self):
+        return self._create_or_get_product(factory.CardContentBlockService)
 
     @property
     def docling_metadata(self):

@@ -1,46 +1,61 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { signalInboxSelection } from "./components/board/SignalInboxPanel";
+import { BoardViewportProvider } from "@/core/providers/BoardViewportProvider";
+import { hasPanelAccess } from "@/core/apps/PanelAccess";
+import usePinnedAppRail from "@/core/apps/usePinnedAppRail";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Navigate, useLocation } from "react-router";
-import { DashboardStyledLayout } from "@/components/Layout";
+import { Navigate } from "react-router";
+import { usePageLocation } from "@/core/hooks/usePageLocation";
+import BoardPaneLayout from "./BoardPaneLayout";
+import { useBoardSplitContext, useBoardSplitPane } from "@/core/providers/BoardSplitProvider";
 import Box from "@/components/base/Box";
 import Button from "@/components/base/Button";
+import Skeleton from "@/components/base/Skeleton";
 import Flex from "@/components/base/Flex";
 import BoardFloatingNavigation from "@/pages/BoardPage/components/board/BoardFloatingNavigation";
+import { useFlippedCards } from "@/pages/BoardPage/components/card/CardFlipStore";
 import IconComponent from "@/components/base/IconComponent";
-import Input from "@/components/base/Input";
-import ScrollArea from "@/components/base/ScrollArea";
 import Toast from "@/components/base/Toast";
 import { ROUTES } from "@/core/routing/constants";
-import ChatSidebar from "@/pages/BoardPage/components/chat/ChatSidebar";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import useIsBoardChatAvailableHandlers from "@/controllers/socket/board/chat/useIsBoardChatAvailableHandlers";
 import { useSocket } from "@/core/providers/SocketProvider";
 import { useAuth } from "@/core/providers/AuthProvider";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
+import BoardLoadError from "./BoardLoadError";
 import BoardPage from "@/pages/BoardPage/BoardPage";
-import BoardCardPage from "@/pages/BoardPage/BoardCardPage";
+import SuspenseComponent from "@/components/base/SuspenseComponent";
 import { IHeaderNavItem } from "@/components/Header/types";
-import BoardWikiPage, { SkeletonBoardWikiPage } from "@/pages/BoardPage/BoardWikiPage";
-import BoardSettingsPage, { SkeletonBoardSettingsPage } from "@/pages/BoardPage/BoardSettingsPage";
+import { SkeletonBoardSettingsPage } from "@/pages/BoardPage/SkeletonBoardSettingsPage";
 import { TBoardViewType, useBoardController } from "@/core/providers/BoardController";
 import useBoardAssignedUsersUpdatedHandlers from "@/controllers/socket/board/useBoardAssignedUsersUpdatedHandlers";
 import useProjectDeletedHandlers from "@/controllers/socket/shared/useProjectDeletedHandlers";
+import useProjectAccessRevokedHandlers from "@/controllers/socket/shared/useProjectAccessRevokedHandlers";
 import { usePageHeader } from "@/core/providers/PageHeaderProvider";
 import { SkeletonBoard } from "@/pages/BoardPage/components/board/Board";
 import useBoardAssignedInternalBotChangedHandlers from "@/controllers/socket/board/useBoardAssignedInternalBotChangedHandlers";
 import useInternalBotUpdatedHandlers from "@/controllers/socket/global/useInternalBotUpdatedHandlers";
 import useSwitchSocketHandlers from "@/core/hooks/useSwitchSocketHandlers";
-import { GraphApprovalRequestModel, InternalBotModel, Project } from "@/core/models";
-import { EGraphApprovalScopeTable, EGraphApprovalStatus } from "@/core/models/GraphApprovalRequestModel";
+import useAuthStore from "@/core/stores/AuthStore";
+import { InternalBotModel, Project, ProjectCard } from "@/core/models";
 import { EHttpStatus, ESocketTopic } from "@langboard/core/enums";
 import useBoardBotStatusMapHandlers from "@/controllers/socket/board/useBoardBotStatusMapHandlers";
-import { BoardBotScopeList, isBoardBotScopeGraphApprovalOriginType } from "@/pages/BoardPage/components/board/BoardBotScope";
+import { BoardBotScopeList } from "@/pages/BoardPage/components/board/BoardBotScope";
 import useGetProject from "@/controllers/api/board/useGetProject";
-import useGetGraphApprovals from "@/controllers/api/board/graphApprovals/useGetGraphApprovals";
-import BoardActivityDialog from "@/pages/BoardPage/components/board/BoardActivityDialog";
+import useResolveCardLocation from "@/controllers/api/card/useResolveCardLocation";
+import useGetCards from "@/controllers/api/board/useGetCards";
+import useBoardUnreadCards from "@/pages/BoardPage/components/board/BoardUnreadCards";
+import useGetGraphApprovalCount from "@/controllers/api/board/graphApprovals/useGetGraphApprovalCount";
+import ActivityList from "@/components/ActivityList";
+import { SocketEvents } from "@langboard/core/constants";
+import useSocketHandler from "@/core/helpers/SocketHandler";
+import useBoardAppCatalog from "@/controllers/api/board/useBoardAppCatalog";
+import { deletePanelState, invalidatePanelSessions } from "@/core/apps/PanelSession";
+import AppPanel from "@/pages/BoardPage/components/apps/AppPanel";
+
 import { cn } from "@/core/utils/ComponentUtils";
 import useCardRelationshipsUpdatedHandlers from "@/controllers/socket/card/useCardRelationshipsUpdatedHandlers";
-import useGetProjects from "@/controllers/api/dashboard/useGetProjects";
 import useRoleActionFilter from "@/core/hooks/useRoleActionFilter";
 import { ProjectRole } from "@/core/models/roles";
 import { ScreenMap } from "@/core/utils/VariantUtils";
@@ -55,11 +70,35 @@ import useBoardBotCronUnscheduledHandlers from "@/controllers/socket/board/botSc
 import useBoardGraphApprovalDeletedHandlers from "@/controllers/socket/board/graphApprovals/useBoardGraphApprovalDeletedHandlers";
 import useBoardGraphApprovalRequestedHandlers from "@/controllers/socket/board/graphApprovals/useBoardGraphApprovalRequestedHandlers";
 import useBoardGraphApprovalUpdatedHandlers from "@/controllers/socket/board/graphApprovals/useBoardGraphApprovalUpdatedHandlers";
-import { getBoardChatStore } from "@/core/stores/BoardChatStore";
-import { compareProjectActivityPriority } from "@/pages/DashboardPage/components/ProjectActivityPriority";
-import { Utils } from "@langboard/core/utils";
+import { useWorkbenchContextOpen, useUserSettings } from "@/core/stores/UserSettingsStore";
+import ProjectExplorerSidebar from "@/pages/DashboardPage/components/ProjectExplorerSidebar";
+import {
+    WORKBENCH_OPEN_CHANGES_EVENT,
+    WORKBENCH_OPEN_MY_WORK_EVENT,
+    WORKBENCH_OPEN_RELATIONS_EVENT,
+    WORKBENCH_TOGGLE_CONTEXT_EVENT,
+} from "@/pages/DashboardPage/components/WorkbenchCommands";
+import { currentMyWorkWorkspaceFilter, type MyWorkWorkspaceSelection } from "./components/board/MyWorkWorkspaceFilter";
+import type { MyWorkFilter } from "@/pages/DashboardPage/my-work-context/MyWorkContext";
+import { closeProject } from "@/pages/DashboardPage/components/OpenCardsStore";
 
+const BoardAutomationRuns = lazy(() => import("./BoardAutomationRuns"));
+const ChatSidebar = lazy(() => import("@/pages/BoardPage/components/chat/ChatSidebar"));
+const BoardCardPage = lazy(() => import("@/pages/BoardPage/BoardCardPage"));
+const BoardSettingsPage = lazy(() => import("@/pages/BoardPage/BoardSettingsPage"));
 const BoardGraphPage = lazy(() => import("@/pages/BoardPage/BoardGraphPage"));
+const BoardWikiPage = lazy(() => import("@/pages/BoardPage/BoardWikiPage"));
+const BoardSignalInbox = lazy(() => import("@/pages/BoardPage/components/board/BoardSignalInbox"));
+const BoardChangesSidebar = lazy(() => import("@/pages/BoardPage/components/board/BoardChangesSidebar"));
+const MyWorkSidebar = lazy(() => import("@/pages/DashboardPage/MyWorkPage"));
+const BoardRelationsSidebar = lazy(() => import("@/pages/BoardPage/components/board/BoardRelationsSidebar"));
+const BoardOutlineSidebar = lazy(() => import("@/pages/BoardPage/components/board/BoardOutlineSidebar"));
+const BoardCloud = lazy(() => import("@/pages/BoardPage/components/cloud/BoardCloud"));
+const BoardMcpConnection = lazy(() => import("./components/mcp/BoardMcpConnection"));
+const BoardCloudPage = lazy(() => import("@/pages/BoardPage/BoardCloudPage"));
+const BoardScheduleSidebar = lazy(() => import("@/pages/BoardPage/components/board/BoardScheduleSidebar"));
+const BoardWikiSidebar = lazy(() => import("@/pages/BoardPage/components/board/BoardWikiSidebar"));
+const SkeletonBoardWikiPage = () => <Skeleton className="m-4 h-48 w-[min(36rem,calc(100%-2rem))]" />;
 
 const getCurrentPage = (pageRoute?: string): TBoardViewType => {
     switch (pageRoute) {
@@ -67,6 +106,8 @@ const getCurrentPage = (pageRoute?: string): TBoardViewType => {
             return "card";
         case "wiki":
             return "wiki";
+        case "cloud":
+            return "cloud";
         case "graph":
             return "graph";
         case "settings":
@@ -77,52 +118,113 @@ const getCurrentPage = (pageRoute?: string): TBoardViewType => {
 };
 
 type TBoardSidePanel = "botScope" | "switchProject";
+type TWorkbenchContext =
+    | "explorer"
+    | "my-work"
+    | "changes"
+    | "inbox"
+    | "activity"
+    | "relations"
+    | "outline"
+    | "wiki"
+    | "schedule"
+    | "cloud"
+    | "mcp"
+    | "chat"
+    | "app";
 
 const BoardProxy = memo((): React.JSX.Element => {
+    const [t] = useTranslation();
     const { setPageAliasRef } = usePageHeader();
+    const split = useBoardSplitContext();
+    const paneID = useBoardSplitPane();
+    const focused = !split || !paneID || split.focusedPane === paneID;
+    const { currentUser } = useAuth();
     const socket = useSocket();
     const navigate = usePageNavigateRef();
-    const location = useLocation();
+    const location = usePageLocation();
     const [projectUID, pageRoute] = location.pathname.split("/").slice(2);
     if (!projectUID) {
         return <Navigate to={ROUTES.ERROR(EHttpStatus.HTTP_404_NOT_FOUND)} replace />;
     }
 
-    const { data, isFetching, error, refetch } = useGetProject({ uid: projectUID });
+    const isCardRoute = !!pageRoute && !["graph", "wiki", "cloud", "settings"].includes(pageRoute);
+    const cardLocation = useResolveCardLocation(projectUID, isCardRoute ? pageRoute : undefined, paneID, location.key);
+    const canonicalProjectUID = cardLocation.data?.canonical_project_uid;
+    const locationReady = !isCardRoute || canonicalProjectUID === projectUID;
+    const redirectHistory = useRef<{ cardUID: string; actorUID?: string; projects: Set<string> }>({ cardUID: "", projects: new Set() });
+    if (redirectHistory.current.cardUID !== pageRoute || redirectHistory.current.actorUID !== currentUser?.uid) {
+        redirectHistory.current = { cardUID: pageRoute, actorUID: currentUser?.uid, projects: new Set() };
+    }
+    const locationLoop = !!canonicalProjectUID && canonicalProjectUID !== projectUID && redirectHistory.current.projects.has(canonicalProjectUID);
+    useEffect(() => {
+        if (!isCardRoute || !canonicalProjectUID || locationLoop) return;
+        if (canonicalProjectUID === projectUID) {
+            redirectHistory.current.projects.clear();
+            return;
+        }
+        redirectHistory.current.projects.add(projectUID);
+        navigate(`${ROUTES.BOARD.CARD(canonicalProjectUID, pageRoute)}${location.search}${location.hash}`, {
+            replace: true,
+            state: location.state,
+            fromCardLocation: true,
+        });
+    }, [canonicalProjectUID, isCardRoute, projectUID, pageRoute, locationLoop, location.search, location.hash, location.state, navigate]);
+
+    const session = useAuthStore((state) => state.getSessionVersion());
+    const projectScope = JSON.stringify([projectUID, currentUser?.uid, session]);
+    const acceptedProjectScope = useRef<string | undefined>(undefined);
+    // Resolving a card must not disable the already authorized board query or
+    // unmount its realtime owners. A different board or session still starts cold.
+    const retainBoard = acceptedProjectScope.current === projectScope;
+    const { data, isFetching, error, refetch } = useGetProject(
+        { uid: projectUID },
+        { enabled: locationReady || retainBoard, placeholderData: isCardRoute ? undefined : keepPreviousData }
+    );
     const { send: sendBoardBotStatusMap } = useBoardBotStatusMapHandlers({ projectUID });
+    const hasCurrentProject = (locationReady || retainBoard) && !!data && data.project.uid === projectUID;
+    if (hasCurrentProject && !error) acceptedProjectScope.current = projectScope;
 
     useEffect(() => {
-        if (!error) {
+        if (!error || !locationReady) {
             return;
         }
 
         const { handle } = setupApiErrorHandler({
             [EHttpStatus.HTTP_403_FORBIDDEN]: {
-                after: () => navigate(ROUTES.ERROR(EHttpStatus.HTTP_403_FORBIDDEN), { replace: true }),
+                after: () => {
+                    if (currentUser) closeProject(currentUser.uid, projectUID);
+                    if (paneID && split?.close(paneID, true)) return;
+                    navigate(ROUTES.ERROR(EHttpStatus.HTTP_403_FORBIDDEN), { replace: true });
+                },
             },
             [EHttpStatus.HTTP_404_NOT_FOUND]: {
-                after: () => navigate(ROUTES.ERROR(EHttpStatus.HTTP_404_NOT_FOUND), { replace: true }),
-            },
-            network: {
                 after: () => {
-                    setTimeout(() => {
-                        refetch();
-                    }, 5000);
+                    if (currentUser) closeProject(currentUser.uid, projectUID);
+                    if (paneID && split?.close(paneID, true)) return;
+                    navigate(ROUTES.ERROR(EHttpStatus.HTTP_404_NOT_FOUND), { replace: true });
                 },
             },
         });
 
         handle(error);
-    }, [error]);
+    }, [error, locationReady, paneID, split]);
 
     useEffect(() => {
-        if (!data || isFetching) {
+        if (!focused) return;
+        if (!data || !hasCurrentProject) {
             setPageAliasRef.current();
             return;
         }
 
         if (pageRoute !== "card") {
             setPageAliasRef.current(data.project.title);
+        }
+    }, [data, hasCurrentProject, pageRoute, focused]);
+
+    useEffect(() => {
+        if (!hasCurrentProject) {
+            return;
         }
 
         socket.subscribe(ESocketTopic.Board, [projectUID], () => {
@@ -134,77 +236,199 @@ const BoardProxy = memo((): React.JSX.Element => {
             socket.unsubscribe(ESocketTopic.Board, [projectUID]);
             socket.unsubscribe(ESocketTopic.BoardSettings, [projectUID]);
         };
-    }, [data, isFetching, pageRoute, projectUID]);
+    }, [hasCurrentProject, projectUID]);
 
-    if (!data || data.project.uid !== projectUID) {
-        return <SkeletonBoard />;
+    if (!locationReady && (!hasCurrentProject || cardLocation.error || locationLoop)) {
+        return cardLocation.error || locationLoop ? (
+            <BoardLoadError isFetching={cardLocation.isFetching} retry={() => void cardLocation.refetch()} message={t("card.Could not load card")} />
+        ) : (
+            <SkeletonBoard />
+        );
     }
 
-    return <BoardProxyDisplay project={data.project} pageRoute={pageRoute} isFetching={isFetching} />;
+    if (!data) {
+        return error ? <BoardLoadError isFetching={isFetching} retry={() => void refetch()} /> : <SkeletonBoard />;
+    }
+
+    return (
+        <BoardProxyDisplay
+            project={data.project}
+            pageRoute={locationReady ? pageRoute : ""}
+            isFetching={isFetching}
+            isProjectLoading={data.project.uid !== projectUID}
+        />
+    );
 });
 
 interface IBoardProxyDisplayProps {
     project: Project.TModel;
     pageRoute: string;
-    isFetching: bool;
+    isFetching: boolean;
+    isProjectLoading: boolean;
 }
 
-function BoardProxyDisplay({ pageRoute, isFetching, project }: IBoardProxyDisplayProps): React.JSX.Element {
-    const [t] = useTranslation();
+function BoardHeaderProjectTitle({ project }: { project: Project.TModel }) {
+    const title = project.useField("title");
+    const split = useBoardSplitContext();
+    const paneID = useBoardSplitPane();
+    const focused = !split || !paneID || split.focusedPane === paneID;
     const { setPageAliasRef } = usePageHeader();
+    useEffect(() => {
+        if (focused) setPageAliasRef.current(title);
+    }, [title, setPageAliasRef, focused]);
+    return <span className="max-w-32 shrink-0 truncate">{title}</span>;
+}
+
+function BoardHeaderCardTitle({ card }: { card: ProjectCard.TModel }) {
+    const title = card.useField("title");
+    return <span className="min-w-0 truncate">{title}</span>;
+}
+
+function BoardProxyDisplay({ pageRoute, isFetching, isProjectLoading, project }: IBoardProxyDisplayProps): React.JSX.Element {
+    const boardTitle = project.useField("title");
+    const boardMemberSnapshot = project.useForeignFieldArray("all_members");
+    const currentUserRoleActions = project.useField("current_auth_role_actions");
+    const { hasRoleAction } = useRoleActionFilter(currentUserRoleActions);
+    const split = useBoardSplitContext();
+    const paneID = useBoardSplitPane();
+    const focused = !split || !paneID || split.focusedPane === paneID;
+    const [t] = useTranslation();
     const socket = useSocket();
     const { currentUser } = useAuth();
+    const flippedCards = useFlippedCards(currentUser?.uid ?? "", project.uid);
     const navigate = usePageNavigateRef();
+    const myWorkWorkspaceRef = useRef<HTMLDivElement>(null);
+    const identityVersion = useAuthStore((state) => state.getIdentityVersion());
+    const [myWorkSelection, setMyWorkSelection] = useState<MyWorkWorkspaceSelection | null>(null);
+    const myWorkFilter = currentMyWorkWorkspaceFilter(myWorkSelection, currentUser?.uid, identityVersion, project.uid);
+    const selectMyWorkFilter = (filter: MyWorkFilter) => {
+        if (!currentUser) return;
+        setMyWorkSelection({ actorUID: currentUser.uid, identityVersion, projectUID: project.uid, filter });
+        if (isMobile) setActiveSidePanel(undefined);
+    };
     const [isCardExpanded, setIsCardExpanded] = useState(false);
-    const [isActivityDialogOpened, setIsActivityDialogOpened] = useState(false);
+    const [nowWorkOpen, setNowWorkOpen] = useState(false);
+    const nowWorkToggleRef = useRef<HTMLDivElement>(null);
     const [activeSidePanel, setActiveSidePanel] = useState<TBoardSidePanel>();
+    const [chatPanelOpened, setChatPanelOpened] = useState(false);
+    const { data: appCatalog, isError: appCatalogError } = useBoardAppCatalog(project.uid, currentUser?.uid);
+    const [selectedAppKey, setSelectedAppKey] = useState<string>();
+    const panelApps = (appCatalogError ? [] : (appCatalog ?? [])).filter(hasPanelAccess);
+    const selectedApp = panelApps.find((app) => app.key === selectedAppKey);
+    const previousPanelKeys = useRef<{ scope: string; keys: string[] }>({ scope: "", keys: [] });
+    useEffect(() => {
+        const scope = JSON.stringify([currentUser?.uid, project.uid]);
+        const currentKeys = panelApps.map((app) => JSON.stringify([currentUser?.uid, project.uid, app.key, app.version]));
+        for (const key of previousPanelKeys.current.scope === scope ? previousPanelKeys.current.keys : []) {
+            if (!currentKeys.includes(key)) deletePanelState(key);
+        }
+        previousPanelKeys.current = { scope, keys: currentKeys };
+    }, [appCatalog, appCatalogError, currentUser?.uid, project.uid]);
+    const handoffLocation = usePageLocation();
+    const handoffSignal = signalInboxSelection(handoffLocation.search);
+    const [workbenchContextMode, setWorkbenchContextMode] = useState<TWorkbenchContext>("explorer");
+    const workbenchContextTitle = {
+        explorer: t("common.Explorer"),
+        "my-work": t("dashboard.My Work"),
+        changes: t("dashboard.Changes"),
+        inbox: t("card.inbox.title"),
+        activity: t("board.Activity"),
+        relations: t("dashboard.Relations"),
+        outline: t("dashboard.Outline"),
+        wiki: t("board.Wiki"),
+        schedule: t("dashboard.Schedule"),
+        cloud: t("cloud.Cloud"),
+        mcp: t("mcp.Langboard connection"),
+        chat: t("project.Chat with AI"),
+        app: selectedApp?.panel?.name ?? t("project.App panel"),
+    }[workbenchContextMode];
+    const [isContextOpen, setIsContextOpen] = useWorkbenchContextOpen(currentUser?.uid);
     const [isMobile, setIsMobile] = useState(window.innerWidth < ScreenMap.size.md);
+    useEffect(() => {
+        if (!isMobile || !myWorkFilter) return;
+        const frame = requestAnimationFrame(() => myWorkWorkspaceRef.current?.focus({ preventScroll: true }));
+        return () => cancelAnimationFrame(frame);
+    }, [isMobile, myWorkFilter]);
     const isBotScopeOpened = activeSidePanel === "botScope";
-    const isSwitchProjectOpened = activeSidePanel === "switchProject";
-    const openActivityDialog = useCallback(() => {
-        setIsActivityDialogOpened(true);
-    }, [setIsActivityDialogOpened]);
+    const collapsedPanels = useUserSettings("workbench_sidebar_collapsed");
+    const isWorkbenchContextVisible =
+        !isBotScopeOpened && (isMobile ? activeSidePanel === "switchProject" : isContextOpen && !collapsedPanels?.[currentUser?.uid ?? ""]);
     const toggleBotScope = useCallback(() => {
         setActiveSidePanel((value) => (value === "botScope" ? undefined : "botScope"));
-    }, [setActiveSidePanel]);
+        if (!isMobile) setIsContextOpen(true);
+    }, [isMobile, setIsContextOpen]);
     const toggleSwitchProject = useCallback(() => {
-        setActiveSidePanel((value) => (value === "switchProject" ? undefined : "switchProject"));
-    }, [setActiveSidePanel]);
-    const {
-        boardViewType,
-        selectCardViewType,
-        chatResizableSidebar,
-        chatSidebarRef,
-        boardChat,
-        setBoardViewType,
-        setChatResizableSidebar,
-        setBoardChat,
-    } = useBoardController();
-    const isCardPage = !!pageRoute && !["graph", "wiki", "settings"].includes(pageRoute);
-    const projectTitle = project.useField("title");
-    useGetGraphApprovals(
-        {
-            project_uid: project.uid,
-            status: EGraphApprovalStatus.Pending,
-            limit: 100,
-        },
-        {
-            interceptToast: false,
+        if (isMobile) {
+            setActiveSidePanel((value) => (value === "switchProject" ? undefined : "switchProject"));
+        } else if (isBotScopeOpened) {
+            setActiveSidePanel(undefined);
+            setIsContextOpen(true);
+        } else {
+            setIsContextOpen((open) => !open);
         }
+    }, [isMobile, isBotScopeOpened, setIsContextOpen]);
+    const showWorkbenchContext = useCallback(
+        (mode: TWorkbenchContext) => {
+            setWorkbenchContextMode(mode);
+            if (mode === "chat") setChatPanelOpened(true);
+            if (!isMobile) setIsContextOpen(true);
+            setActiveSidePanel(isMobile ? "switchProject" : undefined);
+        },
+        [isMobile, setIsContextOpen]
     );
-    const graphApprovalRequestedHandlers = useBoardGraphApprovalRequestedHandlers({ projectUID: project.uid });
-    const graphApprovalUpdatedHandlers = useBoardGraphApprovalUpdatedHandlers({ projectUID: project.uid });
-    const graphApprovalDeletedHandlers = useBoardGraphApprovalDeletedHandlers({ projectUID: project.uid });
-    const pendingGraphApprovals = GraphApprovalRequestModel.Model.useModels(
-        (approval) =>
-            approval.project_uid === project.uid &&
-            approval.status === EGraphApprovalStatus.Pending &&
-            isBoardBotScopeGraphApprovalOriginType(approval.origin_type) &&
-            approval.scope_table === EGraphApprovalScopeTable.Project &&
-            approval.scope_uid === project.uid,
-        [project]
-    );
-    const pendingGraphApprovalCount = pendingGraphApprovals.length;
+    useEffect(() => {
+        if (handoffSignal) showWorkbenchContext("inbox");
+    }, [handoffSignal, project.uid, currentUser?.uid, showWorkbenchContext]);
+    const toggleWorkbenchContext = (mode: TWorkbenchContext) => {
+        if (isWorkbenchContextVisible && workbenchContextMode === mode) {
+            if (isMobile) setActiveSidePanel(undefined);
+            else setIsContextOpen(false);
+        } else showWorkbenchContext(mode);
+    };
+    const pinnedApps = usePinnedAppRail({
+        userUID: currentUser?.uid,
+        projectUID: project.uid,
+        activeKey: isWorkbenchContextVisible && workbenchContextMode === "app" ? selectedAppKey : undefined,
+        onLaunch: (key) => {
+            if (!panelApps.some((app) => app.key === key)) return false;
+            setSelectedAppKey(key);
+            showWorkbenchContext("app");
+            return true;
+        },
+    });
+    useEffect(() => {
+        if (!focused) return;
+        const toggleContext = () => toggleSwitchProject();
+        const openChanges = () => showWorkbenchContext("changes");
+        const openMyWork = () => showWorkbenchContext("my-work");
+        const openRelations = () => showWorkbenchContext("relations");
+        window.addEventListener(WORKBENCH_TOGGLE_CONTEXT_EVENT, toggleContext);
+        window.addEventListener(WORKBENCH_OPEN_CHANGES_EVENT, openChanges);
+        window.addEventListener(WORKBENCH_OPEN_MY_WORK_EVENT, openMyWork);
+        window.addEventListener(WORKBENCH_OPEN_RELATIONS_EVENT, openRelations);
+        return () => {
+            window.removeEventListener(WORKBENCH_TOGGLE_CONTEXT_EVENT, toggleContext);
+            window.removeEventListener(WORKBENCH_OPEN_CHANGES_EVENT, openChanges);
+            window.removeEventListener(WORKBENCH_OPEN_MY_WORK_EVENT, openMyWork);
+            window.removeEventListener(WORKBENCH_OPEN_RELATIONS_EVENT, openRelations);
+        };
+    }, [toggleSwitchProject, showWorkbenchContext, focused]);
+    const { boardViewType, selectCardViewType, chatSidebarRef, boardChat, setBoardViewType, setChatResizableSidebar, setBoardChat } =
+        useBoardController();
+    const isCardPage = !!pageRoute && !["graph", "wiki", "cloud", "settings"].includes(pageRoute);
+    // BoardPage owns fetching; the shell observes its current account/session snapshot.
+    const { data: boardCardsData, dataUpdatedAt: boardCardsUpdatedAt } = useGetCards({ project_uid: project.uid }, { enabled: false });
+    const unreadCards = useBoardUnreadCards(project.uid, currentUser && boardCardsData && !isProjectLoading ? boardCardsUpdatedAt : 0);
+    const activeCard = boardCardsData && isCardPage ? ProjectCard.Model.getModel(pageRoute) : undefined;
+    const { data: approvalCountData, refetch: refetchApprovalCount } = useGetGraphApprovalCount(project.uid, {
+        interceptToast: false,
+        enabled: !isProjectLoading,
+    });
+    const refreshApprovalCount = useCallback(() => void refetchApprovalCount(), [refetchApprovalCount]);
+    const graphApprovalRequestedHandlers = useBoardGraphApprovalRequestedHandlers({ projectUID: project.uid, callback: refreshApprovalCount });
+    const graphApprovalUpdatedHandlers = useBoardGraphApprovalUpdatedHandlers({ projectUID: project.uid, callback: refreshApprovalCount });
+    const graphApprovalDeletedHandlers = useBoardGraphApprovalDeletedHandlers({ projectUID: project.uid, callback: refreshApprovalCount });
+    const pendingGraphApprovalCount = approvalCountData?.count ?? 0;
     const pendingGraphApprovalBadge = pendingGraphApprovalCount > 99 ? "99+" : pendingGraphApprovalCount || undefined;
     const isBoardChatAvailableHandlers = useMemo(
         () =>
@@ -217,18 +441,14 @@ function BoardProxyDisplay({ pageRoute, isFetching, project }: IBoardProxyDispla
                             projectUID: project.uid,
                         });
                         setChatResizableSidebar(() => ({
-                            children: (
-                                <Suspense>
-                                    <ChatSidebar ref={chatSidebarRef} />
-                                </Suspense>
-                            ),
+                            children: null,
                             initialWidth: 280,
                             collapsableWidth: 210,
                             floatingIcon: "message-circle",
                             floatingTitle: t("project.Chat with AI"),
                             floatingFullScreen: true,
                             widthCssVariable: "--board-chat-sidebar-width",
-                            hidden: window.innerWidth < ScreenMap.size.md || getBoardChatStore().isChatHidden(project.uid),
+                            hidden: true,
                         }));
                     } else {
                         setBoardChat(undefined);
@@ -261,11 +481,24 @@ function BoardProxyDisplay({ pageRoute, isFetching, project }: IBoardProxyDispla
                 topic: ESocketTopic.Board,
                 projectUID: project.uid,
                 callback: () => {
+                    if (currentUser) closeProject(currentUser.uid, project.uid);
                     Toast.Add.error(t("project.errors.Project closed."));
                     navigate(ROUTES.DASHBOARD.PROJECTS.ALL, { replace: true });
                 },
             }),
         [project]
+    );
+    const projectAccessRevokedHandlers = useMemo(
+        () =>
+            useProjectAccessRevokedHandlers({
+                topic: ESocketTopic.Board,
+                projectUID: project.uid,
+                callback: () => {
+                    if (paneID && split?.close(paneID, true)) return;
+                    navigate(ROUTES.DASHBOARD.PROJECTS.ALL, { replace: true });
+                },
+            }),
+        [project, paneID, split]
     );
     const boardAssignedInternalBotChangedHandlers = useMemo(
         () =>
@@ -362,13 +595,32 @@ function BoardProxyDisplay({ pageRoute, isFetching, project }: IBoardProxyDispla
             }),
         [project]
     );
+    const appQueryClient = useQueryClient();
+    const appRegistryChangedHandlers = useMemo(
+        () =>
+            useSocketHandler({
+                topic: ESocketTopic.Global,
+                eventKey: "app-registry-changed",
+                onProps: {
+                    name: SocketEvents.SERVER.GLOBALS.APP_REGISTRY_CHANGED,
+                    callback: () => {
+                        invalidatePanelSessions();
+                        setSelectedAppKey(undefined);
+                        void appQueryClient.invalidateQueries({ queryKey: ["board-app-catalog"] });
+                    },
+                },
+            }),
+        [appQueryClient]
+    );
     const handlers = useMemo(
         () => [
             isBoardChatAvailableHandlers,
             boardAssignedUsersUpdatedHandlers,
             projectDeletedHandlers,
+            projectAccessRevokedHandlers,
             boardAssignedInternalBotChangedHandlers,
             internalBotUpdatedHandlers,
+            appRegistryChangedHandlers,
             cardRelationshipsUpdatedHandlers,
             boardBotScopeCreatedHandlers,
             boardBotScopeTriggerConditionsUpdatedHandlers,
@@ -385,8 +637,10 @@ function BoardProxyDisplay({ pageRoute, isFetching, project }: IBoardProxyDispla
             isBoardChatAvailableHandlers,
             boardAssignedUsersUpdatedHandlers,
             projectDeletedHandlers,
+            projectAccessRevokedHandlers,
             boardAssignedInternalBotChangedHandlers,
             internalBotUpdatedHandlers,
+            appRegistryChangedHandlers,
             cardRelationshipsUpdatedHandlers,
             boardBotScopeCreatedHandlers,
             boardBotScopeTriggerConditionsUpdatedHandlers,
@@ -421,29 +675,12 @@ function BoardProxyDisplay({ pageRoute, isFetching, project }: IBoardProxyDispla
     }, [isFetching, subscribedTopics]);
 
     useEffect(() => {
-        setPageAliasRef.current(projectTitle);
-    }, [projectTitle]);
-
-    useEffect(() => {
         setBoardViewType(getCurrentPage(pageRoute));
     }, [pageRoute]);
 
     useEffect(() => {
         setIsCardExpanded(false);
     }, [pageRoute]);
-
-    useEffect(() => {
-        setChatResizableSidebar((prev) => {
-            if (!prev) {
-                return prev;
-            }
-
-            return {
-                ...prev,
-                hidden: isMobile ? true : getBoardChatStore().isChatHidden(project.uid),
-            };
-        });
-    }, [isMobile, project, setChatResizableSidebar]);
 
     const headerNavs: IHeaderNavItem[] = [
         {
@@ -475,8 +712,8 @@ function BoardProxyDisplay({ pageRoute, isFetching, project }: IBoardProxyDispla
         },
         {
             name: t("board.Activity"),
-            onClick: openActivityDialog,
-            active: isActivityDialogOpened,
+            onClick: () => showWorkbenchContext("activity"),
+            active: workbenchContextMode === "activity" && isWorkbenchContextVisible,
             hidden: !!selectCardViewType,
         },
         {
@@ -495,79 +732,30 @@ function BoardProxyDisplay({ pageRoute, isFetching, project }: IBoardProxyDispla
             hidden: !!selectCardViewType && !!currentUser && currentUser.is_admin,
         },
     ];
-    const floatingNavs: IBoardFloatingNavItem[] = [
-        ...(boardChat && chatResizableSidebar
-            ? [
-                  {
-                      name: t("project.Chat with AI"),
-                      icon: "message-circle",
-                      active: !chatResizableSidebar.hidden,
-                      hidden: !!selectCardViewType,
-                      onClick: () => {
-                          setChatResizableSidebar((prev) => {
-                              if (!prev) {
-                                  return prev;
-                              }
-
-                              const hidden = !prev.hidden;
-                              if (!isMobile) {
-                                  getBoardChatStore().setChatVisible(project.uid, !hidden);
-                              }
-
-                              return { ...prev, hidden };
-                          });
-                      },
-                  } satisfies IBoardFloatingNavItem,
-              ]
-            : []),
-        {
-            name: t("board.Board"),
-            icon: "columns-3",
-            active: boardViewType === "board" || boardViewType === "card",
-            hidden: !!selectCardViewType,
-            onClick: () => {
-                setActiveSidePanel(undefined);
-                setBoardViewType("board");
-                navigate(ROUTES.BOARD.MAIN(project.uid), { smooth: true });
-            },
-        },
-        {
-            name: t("board.Relationship graph"),
-            icon: "git-fork",
-            active: boardViewType === "graph",
-            hidden: !!selectCardViewType,
-            onClick: () => {
-                setActiveSidePanel(undefined);
-                setBoardViewType("graph");
-                navigate(ROUTES.BOARD.GRAPH(project.uid), { smooth: true });
-            },
-        },
-        {
-            name: t("settings.Bots"),
-            icon: "bot",
-            badge: pendingGraphApprovalBadge,
-            onClick: toggleBotScope,
-            active: isBotScopeOpened,
-            hidden: !!selectCardViewType && !!currentUser && currentUser.is_admin,
-        },
-        {
-            name: t("project.Switch Project"),
-            icon: "shuffle",
-            active: isSwitchProjectOpened,
-            hidden: !!selectCardViewType,
-            onClick: toggleSwitchProject,
-        },
-    ];
-
+    headerNavs.push({
+        name: t("cloud.Cloud"),
+        onClick: () => navigate(ROUTES.BOARD.CLOUD(project.uid)),
+        active: boardViewType === "cloud",
+        hidden: !!selectCardViewType,
+    });
     let PageComponent;
     let SkeletonComponent;
-    switch (boardViewType) {
+    // Route-backed pages must win during the render that observes a location
+    // change. Waiting for the boardViewType effect leaves the previous Wiki
+    // tree mounted for one render, where its auto-selection can overwrite a
+    // card deep link or the bare board route and navigate back to the Wiki.
+    const renderedViewType = getCurrentPage(pageRoute);
+    switch (renderedViewType) {
         case "graph":
             PageComponent = BoardGraphPage;
             SkeletonComponent = SkeletonBoard;
             break;
         case "wiki":
             PageComponent = BoardWikiPage;
+            SkeletonComponent = SkeletonBoardWikiPage;
+            break;
+        case "cloud":
+            PageComponent = BoardCloudPage;
             SkeletonComponent = SkeletonBoardWikiPage;
             break;
         case "settings":
@@ -582,170 +770,429 @@ function BoardProxyDisplay({ pageRoute, isFetching, project }: IBoardProxyDispla
 
     return (
         <>
-            <DashboardStyledLayout
-                headerNavs={headerNavs}
-                headerTitle={projectTitle}
-                resizableSidebar={
-                    chatResizableSidebar
+            <BoardPaneLayout
+                boardTitle={boardTitle}
+                workbenchStatus={
+                    !isProjectLoading && currentUser && boardCardsData
                         ? {
-                              ...chatResizableSidebar,
-                              floatingHidden: true,
-                              hidden: isMobile || !!selectCardViewType || !!chatResizableSidebar.hidden,
+                              userUID: currentUser.uid,
+                              sessionVersion: useAuthStore.getState().getSessionVersion(),
+                              card: activeCard?.project_uid === project.uid ? activeCard : undefined,
+                              project,
+                              view: {
+                                  board: t("board.Board"),
+                                  card: t("board.Board"),
+                                  wiki: t("board.Wiki"),
+                                  graph: t("board.Relationship graph"),
+                                  cloud: t("cloud.Cloud"),
+                                  settings: t("board.Settings"),
+                              }[renderedViewType],
+                              unreadCount: boardCardsData ? unreadCards.length : undefined,
+                          }
+                        : undefined
+                }
+                inert={isProjectLoading}
+                aria-busy={isProjectLoading}
+                headerNavs={[
+                    ...headerNavs,
+                    {
+                        name: t("dashboard.Relations panel"),
+                        onClick: () => showWorkbenchContext("relations"),
+                        active: workbenchContextMode === "relations",
+                    },
+                    {
+                        name: t("dashboard.Outline"),
+                        onClick: () => showWorkbenchContext("outline"),
+                        active: workbenchContextMode === "outline",
+                    },
+                    {
+                        name: t("dashboard.Wiki panel"),
+                        onClick: () => showWorkbenchContext("wiki"),
+                        active: workbenchContextMode === "wiki",
+                    },
+                ]}
+                headerTitle={
+                    <span className="flex min-w-0 items-center gap-1">
+                        <BoardHeaderProjectTitle key={project.uid} project={project} />
+                        {isCardPage && activeCard && (
+                            <>
+                                <IconComponent icon="chevron-right" size="3" className="shrink-0 text-muted-foreground" />
+                                <BoardHeaderCardTitle key={activeCard.uid} card={activeCard} />
+                            </>
+                        )}
+                    </span>
+                }
+                activityRailItems={[
+                    {
+                        icon: "panel-left",
+                        label: t("common.Explorer"),
+                        mobile: "primary",
+                        onClick: () => toggleWorkbenchContext("explorer"),
+                        active: isWorkbenchContextVisible && workbenchContextMode === "explorer",
+                    },
+                    {
+                        icon: "list-checks",
+                        label: t("dashboard.My Work"),
+                        mobile: "primary",
+                        onClick: () => toggleWorkbenchContext("my-work"),
+                        active: isWorkbenchContextVisible && workbenchContextMode === "my-work",
+                    },
+                    {
+                        icon: "inbox",
+                        label: t("card.inbox.title"),
+                        onClick: () => toggleWorkbenchContext("inbox"),
+                        active: isWorkbenchContextVisible && workbenchContextMode === "inbox",
+                    },
+                    {
+                        icon: "circle-dot",
+                        label: t("dashboard.Changes"),
+                        badge: unreadCards.length || undefined,
+                        onClick: () => toggleWorkbenchContext("changes"),
+                        active: isWorkbenchContextVisible && workbenchContextMode === "changes",
+                    },
+                    {
+                        icon: "network",
+                        label: t("dashboard.Relations"),
+                        onClick: () => toggleWorkbenchContext("relations"),
+                        active: isWorkbenchContextVisible && workbenchContextMode === "relations",
+                    },
+                    {
+                        icon: "list-tree",
+                        label: t("dashboard.Outline"),
+                        onClick: () => toggleWorkbenchContext("outline"),
+                        active: isWorkbenchContextVisible && workbenchContextMode === "outline",
+                    },
+                    {
+                        icon: "notebook-pen",
+                        label: t("board.Wiki"),
+                        onClick: () => toggleWorkbenchContext("wiki"),
+                        active: isWorkbenchContextVisible && workbenchContextMode === "wiki",
+                    },
+                    {
+                        icon: "calendar",
+                        label: t("dashboard.Schedule"),
+                        onClick: () => toggleWorkbenchContext("schedule"),
+                        active: isWorkbenchContextVisible && workbenchContextMode === "schedule",
+                    },
+                    {
+                        label: t("project.Chat with AI"),
+                        icon: "message-circle",
+                        onClick: () => toggleWorkbenchContext("chat"),
+                        active: workbenchContextMode === "chat" && isWorkbenchContextVisible,
+                        hidden: !!selectCardViewType,
+                    },
+                    {
+                        icon: "cloud",
+                        label: t("cloud.Cloud"),
+                        onClick: () => toggleWorkbenchContext("cloud"),
+                        active: isWorkbenchContextVisible && workbenchContextMode === "cloud",
+                        hidden: !!selectCardViewType,
+                    },
+                    {
+                        icon: "plug",
+                        label: t("mcp.Langboard connection"),
+                        onClick: () => toggleWorkbenchContext("mcp"),
+                        active: isWorkbenchContextVisible && workbenchContextMode === "mcp",
+                        hidden: !!selectCardViewType,
+                    },
+                    ...pinnedApps.items.map((item) => ({ ...item, hidden: !!selectCardViewType })),
+                    {
+                        icon: "store",
+                        label: t("settings.App store"),
+                        mobile: "add",
+                        onClick: () => navigate(`${ROUTES.APPS.ROUTE}?project_uid=${project.uid}`),
+                    },
+                    ...headerNavs.map((nav, index) => ({
+                        icon: ["columns-3", "notebook-pen", "network", "history", "settings", "bot", "cloud"][index],
+                        label: String(nav.name),
+                        onClick: nav.onClick!,
+                        active: nav.active,
+                        hidden: nav.hidden || index === 0 || index === 1 || index === 2 || index === 6,
+                        placement: "bottom" as const,
+                        badge: index === 5 ? pendingGraphApprovalBadge : undefined,
+                    })),
+                ]}
+                workbenchContext={
+                    <div className="size-full">
+                        {chatPanelOpened && boardChat && (
+                            <div
+                                data-workbench-command-context="chat"
+                                hidden={workbenchContextMode !== "chat" || isBotScopeOpened}
+                                role="region"
+                                aria-label={t("project.Chat with AI")}
+                                className="h-full"
+                            >
+                                <Suspense fallback={<Skeleton className="m-3 h-24" />}>
+                                    <ChatSidebar
+                                        ref={chatSidebarRef}
+                                        active={workbenchContextMode === "chat" && isWorkbenchContextVisible}
+                                        onClose={isMobile ? () => setActiveSidePanel(undefined) : undefined}
+                                    />
+                                </Suspense>
+                            </div>
+                        )}
+                        {workbenchContextMode === "app" &&
+                        isWorkbenchContextVisible &&
+                        !selectCardViewType &&
+                        !isProjectLoading &&
+                        currentUser &&
+                        selectedApp ? (
+                            <AppPanel
+                                key={`${currentUser.uid}:${project.uid}:${selectedApp.key}`}
+                                app={selectedApp}
+                                projectUID={project.uid}
+                                userUID={currentUser.uid}
+                                onClose={() => {
+                                    setIsContextOpen(false);
+                                    setActiveSidePanel(undefined);
+                                }}
+                            />
+                        ) : isBotScopeOpened ? (
+                            <BoardBotScopeSidebar project={project} />
+                        ) : workbenchContextMode === "explorer" ? (
+                            <ProjectExplorerSidebar
+                                active={isWorkbenchContextVisible}
+                                currentProject={project}
+                                onNavigate={() => setActiveSidePanel(undefined)}
+                            />
+                        ) : (
+                            <div
+                                data-workbench-command-context={workbenchContextMode}
+                                hidden={workbenchContextMode === "chat" && !!boardChat}
+                                tabIndex={-1}
+                                role="region"
+                                aria-label={workbenchContextTitle}
+                                className="h-full outline-none"
+                            >
+                                <Suspense fallback={<Skeleton className="m-3 h-24" />}>
+                                    {workbenchContextMode === "app" ? (
+                                        <p className="p-3 text-sm" role="status">
+                                            {t("project.App panel unavailable")}
+                                        </p>
+                                    ) : workbenchContextMode === "chat" ? (
+                                        !boardChat && (
+                                            <div role="status" className="space-y-3 p-4 text-sm text-muted-foreground">
+                                                <p>{t("errors.Server has been temporarily disabled. Please try again later.")}</p>
+                                                <Button variant="outline" size="sm" onClick={() => isBoardChatAvailableHandlers.send({})}>
+                                                    {t("common.Retry")}
+                                                </Button>
+                                            </div>
+                                        )
+                                    ) : workbenchContextMode === "my-work" ? (
+                                        <div className="h-full overflow-y-auto">
+                                            <MyWorkSidebar
+                                                key={`${currentUser?.uid}:${identityVersion}:${project.uid}`}
+                                                compact
+                                                projectUID={project.uid}
+                                                filter={myWorkFilter ?? { projectUID: project.uid, group: null }}
+                                                onFilterChange={selectMyWorkFilter}
+                                                onNavigate={() => {
+                                                    setMyWorkSelection(null);
+                                                    if (isMobile) setActiveSidePanel(undefined);
+                                                }}
+                                            />
+                                        </div>
+                                    ) : workbenchContextMode === "schedule" ? (
+                                        isWorkbenchContextVisible &&
+                                        !isProjectLoading &&
+                                        currentUser && (
+                                            <BoardScheduleSidebar
+                                                key={`${currentUser.uid}:${project.uid}`}
+                                                project={project}
+                                                onNavigate={() => isMobile && setActiveSidePanel(undefined)}
+                                            />
+                                        )
+                                    ) : workbenchContextMode === "inbox" ? (
+                                        <BoardSignalInbox
+                                            key={`${currentUser?.uid}:${identityVersion}:${project.uid}:${handoffSignal ?? ""}`}
+                                            project={project}
+                                        />
+                                    ) : workbenchContextMode === "changes" ? (
+                                        <BoardChangesSidebar projectUID={project.uid} onNavigate={() => isMobile && setActiveSidePanel(undefined)} />
+                                    ) : workbenchContextMode === "activity" && currentUser ? (
+                                        <ActivityList
+                                            key={project.uid}
+                                            className="h-full"
+                                            form={{ listType: "ActivityModel", type: "project", project_uid: project.uid }}
+                                            currentUser={currentUser}
+                                            outerClassName="h-full px-3"
+                                        />
+                                    ) : workbenchContextMode === "relations" ? (
+                                        <BoardRelationsSidebar projectUID={project.uid} cardUID={activeCard?.uid} />
+                                    ) : workbenchContextMode === "cloud" ? (
+                                        <BoardCloud key={project.uid} projectUID={project.uid} panel />
+                                    ) : workbenchContextMode === "mcp" && currentUser ? (
+                                        <BoardMcpConnection
+                                            key={`${currentUser.uid}:${project.uid}`}
+                                            projectUID={project.uid}
+                                            projectTitle={project.title}
+                                            userUID={currentUser.uid}
+                                        />
+                                    ) : workbenchContextMode === "outline" ? (
+                                        <BoardOutlineSidebar
+                                            cardUID={activeCard?.uid}
+                                            onRelations={() => showWorkbenchContext("relations")}
+                                            onNavigate={() => isMobile && setActiveSidePanel(undefined)}
+                                        />
+                                    ) : (
+                                        <BoardWikiSidebar
+                                            projectUID={project.uid}
+                                            canLinkCards={
+                                                !isProjectLoading &&
+                                                !!currentUser &&
+                                                (currentUser.is_admin || hasRoleAction(ProjectRole.EAction.CardUpdate)) &&
+                                                !selectCardViewType
+                                            }
+                                            onNavigate={() => setActiveSidePanel(undefined)}
+                                        />
+                                    )}
+                                </Suspense>
+                            </div>
+                        )}
+                    </div>
+                }
+                workbenchContextHidden={!isContextOpen || isMobile || !!selectCardViewType}
+                mobileWorkbenchContext={
+                    isMobile && !selectCardViewType && activeSidePanel
+                        ? {
+                              title: isBotScopeOpened ? t("settings.Bots") : workbenchContextTitle,
+                              immersive: !isBotScopeOpened && workbenchContextMode === "chat",
+                              icon: isBotScopeOpened
+                                  ? "bot"
+                                  : {
+                                        explorer: "panel-left",
+                                        "my-work": "list-checks",
+                                        changes: "circle-dot",
+                                        inbox: "inbox",
+                                        activity: "history",
+                                        relations: "network",
+                                        outline: "list-tree",
+                                        wiki: "notebook-pen",
+                                        schedule: "calendar",
+                                        cloud: "cloud",
+                                        mcp: "plug",
+                                        chat: "message-circle",
+                                        app: "puzzle",
+                                    }[workbenchContextMode],
+                              onClose: () => setActiveSidePanel(undefined),
                           }
                         : undefined
                 }
                 className="!p-0"
             >
-                {currentUser && project ? (
+                {!isProjectLoading && currentUser && project ? (
                     <Flex
                         position="relative"
                         w="full"
                         h="full"
-                        className={cn(
-                            "h-[calc(100dvh_-_theme(spacing.16))] min-h-[calc(100dvh_-_theme(spacing.16))]",
-                            pageRoute === "settings" ? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"
-                        )}
+                        className={cn("h-full min-h-0", pageRoute === "settings" ? "overflow-y-auto overflow-x-hidden" : "overflow-hidden")}
                     >
-                        {!selectCardViewType && (
-                            <BoardSidePanel
-                                activePanel={activeSidePanel}
-                                currentProjectUID={project.uid}
-                                project={project}
-                                onSelectProject={(selectedProjectUID) => {
-                                    setActiveSidePanel(undefined);
-                                    setBoardViewType("board");
-                                    navigate(ROUTES.BOARD.MAIN(selectedProjectUID), { smooth: true });
-                                }}
-                            />
-                        )}
-                        <Box className="relative min-w-0 flex-1">
-                            <Box
-                                className={cn(
-                                    "relative size-full",
-                                    isCardPage &&
-                                        isCardExpanded &&
+                        <BoardViewportProvider>
+                            <Box className="relative min-w-0 flex-1">
+                                <div inert={!!myWorkFilter} className={cn("size-full", myWorkFilter && "pointer-events-none invisible")}>
+                                    <Box
+                                        className={cn(
+                                            "relative size-full",
+                                            isCardPage &&
+                                                isCardExpanded &&
+                                                !selectCardViewType &&
+                                                "pointer-events-none absolute inset-0 -z-[9999] overflow-hidden"
+                                        )}
+                                    >
+                                        <Suspense fallback={<SkeletonComponent />}>
+                                            <PageComponent key={project.uid} project={project} currentUser={currentUser} />
+                                        </Suspense>
+                                    </Box>
+                                    {isCardPage && (
+                                        <SuspenseComponent isPage>
+                                            <BoardCardPage
+                                                key={pageRoute}
+                                                projectUID={project.uid}
+                                                boardProject={project}
+                                                boardMemberSnapshot={boardMemberSnapshot}
+                                                cardUID={pageRoute}
+                                                embedded
+                                                isExpanded={isCardExpanded}
+                                                setIsExpanded={setIsCardExpanded}
+                                            />
+                                        </SuspenseComponent>
+                                    )}
+                                    {!isCardPage &&
                                         !selectCardViewType &&
-                                        "pointer-events-none absolute inset-0 -z-[9999] overflow-hidden"
+                                        (isMobile || boardChat || renderedViewType === "board" || flippedCards.length > 0) && (
+                                            <div ref={nowWorkToggleRef}>
+                                                <BoardFloatingNavigation
+                                                    key={project.uid}
+                                                    project={project}
+                                                    currentUser={currentUser}
+                                                    dockEnabled={renderedViewType === "board"}
+                                                    items={[
+                                                        {
+                                                            key: "now-work",
+                                                            label: t("dashboard.Now work"),
+                                                            icon: "list-ordered",
+                                                            active: nowWorkOpen,
+                                                            hidden: isMobile || renderedViewType !== "board",
+                                                            onClick: () => setNowWorkOpen((open) => !open),
+                                                        },
+                                                    ]}
+                                                />
+                                            </div>
+                                        )}
+                                </div>
+                                {myWorkFilter && (
+                                    <div
+                                        ref={myWorkWorkspaceRef}
+                                        tabIndex={-1}
+                                        className="absolute inset-0 overflow-y-auto bg-background"
+                                        data-my-work-workspace=""
+                                    >
+                                        <Suspense fallback={<SkeletonBoard />}>
+                                            <MyWorkSidebar
+                                                projectUID={project.uid}
+                                                filter={myWorkFilter}
+                                                onFilterChange={selectMyWorkFilter}
+                                                onClear={() => setMyWorkSelection(null)}
+                                                onNavigate={() => {
+                                                    setMyWorkSelection(null);
+                                                    if (isMobile) setActiveSidePanel(undefined);
+                                                }}
+                                            />
+                                        </Suspense>
+                                    </div>
                                 )}
-                            >
-                                <PageComponent project={project} currentUser={currentUser} />
                             </Box>
-                            {isCardPage && (
-                                <BoardCardPage
-                                    projectUID={project.uid}
-                                    cardUID={pageRoute}
-                                    embedded
-                                    isExpanded={isCardExpanded}
-                                    setIsExpanded={setIsCardExpanded}
-                                />
+                            {nowWorkOpen && !isMobile && !isCardPage && !selectCardViewType && renderedViewType === "board" && (
+                                <aside
+                                    className="h-full w-80 max-w-[40%] shrink-0 overflow-y-auto border-l bg-background"
+                                    data-now-work=""
+                                    aria-label={t("dashboard.Now work")}
+                                >
+                                    <div className="flex justify-end p-2">
+                                        <Button
+                                            size="icon"
+                                            variant="ghost"
+                                            aria-label={t("common.Close")}
+                                            onClick={() => {
+                                                setNowWorkOpen(false);
+                                                nowWorkToggleRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+                                            }}
+                                        >
+                                            <IconComponent icon="x" size="4" />
+                                        </Button>
+                                    </div>
+                                    <Suspense fallback={<SkeletonBoard />}>
+                                        <MyWorkSidebar projectUID={project.uid} compact order="priority" />
+                                    </Suspense>
+                                </aside>
                             )}
-                            {!isCardPage && !selectCardViewType && (
-                                <BoardFloatingNavigation
-                                    project={project}
-                                    currentUser={currentUser}
-                                    items={floatingNavs.map((nav, index) => ({
-                                        key: index,
-                                        label: nav.name,
-                                        icon: nav.icon,
-                                        badge: nav.badge,
-                                        active: nav.active,
-                                        hidden: nav.hidden,
-                                        onClick: nav.onClick,
-                                    }))}
-                                />
-                            )}
-                            <BoardMobileChatOverlay
-                                isOpened={isMobile && !selectCardViewType && !!chatResizableSidebar && !chatResizableSidebar.hidden}
-                                onClose={() => {
-                                    setChatResizableSidebar((prev) => (prev ? { ...prev, hidden: true } : prev));
-                                }}
-                            >
-                                {chatResizableSidebar?.children}
-                            </BoardMobileChatOverlay>
-                        </Box>
+                        </BoardViewportProvider>
                     </Flex>
                 ) : (
                     <SkeletonComponent />
                 )}
-            </DashboardStyledLayout>
-            <BoardActivityDialog isOpened={isActivityDialogOpened} setIsOpened={setIsActivityDialogOpened} />
+            </BoardPaneLayout>
         </>
-    );
-}
-
-function BoardMobileChatOverlay({
-    children,
-    isOpened,
-    onClose,
-}: {
-    children: React.ReactNode;
-    isOpened: bool;
-    onClose: () => void;
-}): React.JSX.Element | null {
-    if (!isOpened) {
-        return null;
-    }
-
-    return (
-        <Box className="fixed inset-x-0 bottom-[4.75rem] top-16 z-50 overflow-hidden border-t bg-background shadow-2xl md:hidden">
-            <Button variant="ghost" size="icon-sm" className="absolute right-2 top-2 z-10" onClick={onClose}>
-                <IconComponent icon="x" size="5" />
-            </Button>
-            {children}
-        </Box>
-    );
-}
-
-function BoardSidePanel({
-    activePanel,
-    currentProjectUID,
-    project,
-    onSelectProject,
-}: {
-    activePanel?: TBoardSidePanel;
-    currentProjectUID: string;
-    project: Project.TModel;
-    onSelectProject: (projectUID: string) => void;
-}): React.JSX.Element {
-    const isOpened = !!activePanel;
-    const isBotScope = activePanel === "botScope";
-    const title = isBotScope ? "Bots" : "Switch Project";
-    const icon = isBotScope ? "bot" : "folder-kanban";
-    const widthClassName = isBotScope ? "w-auto md:w-80" : "w-auto md:w-72";
-
-    return (
-        <Box
-            className={cn(
-                "fixed bottom-[4.75rem] left-2 right-2 z-40 h-[60dvh] max-h-[calc(100dvh-7rem)]",
-                "overflow-hidden rounded-2xl border bg-background shadow-lg",
-                "transition-[opacity,transform,width] duration-200 ease-out",
-                "md:static md:h-full md:max-h-none md:shrink-0 md:rounded-none md:border-y-0 md:border-l-0 md:border-r md:shadow-none",
-                isOpened
-                    ? `translate-y-0 opacity-100 md:translate-y-0 ${widthClassName}`
-                    : "pointer-events-none translate-y-4 opacity-0 md:w-0 md:translate-y-0 md:border-r-0"
-            )}
-            aria-hidden={!isOpened}
-        >
-            <Flex
-                direction="col"
-                h="full"
-                className={cn(widthClassName, "transition-transform duration-200 ease-out", isOpened ? "translate-x-0" : "-translate-x-4")}
-            >
-                <Flex items="center" gap="2" className="shrink-0 border-b px-4 py-3" weight="semibold">
-                    <IconComponent icon={icon} size="4" />
-                    <span>{title}</span>
-                </Flex>
-                <Box className="min-h-0 flex-1">
-                    {!isOpened ? (
-                        <></>
-                    ) : isBotScope ? (
-                        <BoardBotScopeSidebar project={project} />
-                    ) : (
-                        <BoardSwitchProjectSidebar currentProjectUID={currentProjectUID} currentProject={project} onSelectProject={onSelectProject} />
-                    )}
-                </Box>
-            </Flex>
-        </Box>
     );
 }
 
@@ -753,112 +1200,16 @@ function BoardBotScopeSidebar({ project }: { project: Project.TModel }): React.J
     const currentUserRoleActions = project.useField("current_auth_role_actions");
     const { hasRoleAction } = useRoleActionFilter(currentUserRoleActions);
 
-    if (!hasRoleAction(ProjectRole.EAction.Update)) {
-        return <></>;
-    }
-
     return (
-        <Box className="h-full">
-            <BoardBotScopeList target={{ target_table: "project", target: project }} className="h-full pb-3" />
+        <Box className="h-full overflow-y-auto">
+            <Suspense fallback={<Skeleton className="m-3 h-24" />}>
+                <BoardAutomationRuns project={project} />
+            </Suspense>
+            {hasRoleAction(ProjectRole.EAction.Update) && (
+                <BoardBotScopeList target={{ target_table: "project", target: project }} className="pb-3" />
+            )}
         </Box>
     );
-}
-
-function BoardSwitchProjectSidebar({
-    currentProjectUID,
-    currentProject,
-    onSelectProject,
-}: {
-    currentProjectUID: string;
-    currentProject: Project.TModel;
-    onSelectProject: (projectUID: string) => void;
-}): React.JSX.Element {
-    const [t] = useTranslation();
-    const { data, isFetching, isLoading } = useGetProjects();
-    const [searchQuery, setSearchQuery] = useState("");
-    const projects = useMemo(() => {
-        const projectMap = new Map<string, Project.TModel>();
-        [currentProject, ...(data?.projects ?? [])].forEach((project) => {
-            projectMap.set(project.uid, project);
-        });
-        const query = searchQuery.trim().toLowerCase();
-        return [...projectMap.values()]
-            .filter((project) => !query || project.title.toLowerCase().includes(query))
-            .sort(compareProjectActivityPriority);
-    }, [currentProject, data, searchQuery]);
-
-    return (
-        <Flex direction="col" h="full" className="min-h-0">
-            <Box className="shrink-0 border-b p-2">
-                <Input
-                    value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.currentTarget.value)}
-                    placeholder={t("dashboard.Search projects...")}
-                    aria-label={t("dashboard.Search projects")}
-                    leftIcon={<IconComponent icon="search" />}
-                    clearable
-                />
-            </Box>
-            <ScrollArea.Root className="h-full min-h-0">
-                <Flex direction="col" gap="1" p="2">
-                    {(isLoading || isFetching) && projects.length === 0 ? (
-                        <Box className="px-2 py-3 text-sm text-muted-foreground">{t("common.Loading...")}</Box>
-                    ) : projects.length === 0 ? (
-                        <Box className="px-2 py-3 text-sm text-muted-foreground">{t("dashboard.No projects found")}</Box>
-                    ) : (
-                        projects.map((project) => (
-                            <BoardSwitchProjectSidebarItem
-                                key={project.uid}
-                                project={project}
-                                active={project.uid === currentProjectUID}
-                                onClick={() => onSelectProject(project.uid)}
-                            />
-                        ))
-                    )}
-                </Flex>
-            </ScrollArea.Root>
-        </Flex>
-    );
-}
-
-function BoardSwitchProjectSidebarItem({
-    project,
-    active,
-    onClick,
-}: {
-    project: Project.TModel;
-    active: bool;
-    onClick: () => void;
-}): React.JSX.Element {
-    const [t, i18n] = useTranslation();
-    const title = project.useField("title");
-    const projectType = project.useField("project_type");
-    const starred = project.useField("starred");
-    const lastActivityAt = project.useField("last_activity_at");
-    const createdAt = project.useField("created_at");
-
-    return (
-        <Button
-            type="button"
-            variant={active ? "secondary" : "ghost"}
-            className="h-auto justify-start gap-2 rounded-lg px-3 py-2 text-left"
-            onClick={onClick}
-        >
-            <IconComponent icon={starred ? "star" : "folder-kanban"} size="4" />
-            <Box className="min-w-0">
-                <Box className="truncate text-sm font-medium">{title}</Box>
-                <Box className="truncate text-xs text-muted-foreground">
-                    {t(projectType === "Other" ? "common.Other" : `project.types.${projectType}`)} ·{" "}
-                    {Utils.String.formatDateDistance(i18n, t, lastActivityAt ?? createdAt)}
-                </Box>
-            </Box>
-        </Button>
-    );
-}
-
-interface IBoardFloatingNavItem extends IHeaderNavItem {
-    icon: string;
-    badge?: React.ReactNode;
 }
 
 export default BoardProxy;

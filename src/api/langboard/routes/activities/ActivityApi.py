@@ -1,14 +1,17 @@
 from typing import Any, Literal
-from fastapi import Depends, Query
+from fastapi import Depends, Query, Request
 from langboard_shared.core.filter import AuthFilter
 from langboard_shared.core.routing import ApiErrorCode, ApiException, ApiPermission, AppRouter, JsonResponse
 from langboard_shared.core.schema import InfiniteRefreshableList, OpenApiSchema
+from langboard_shared.core.security.CollaborationChannel import CollaborationChannel
 from langboard_shared.domain.models import Bot, ProjectRole, ProjectWikiActivity, User, UserActivity
 from langboard_shared.domain.models.bases import BaseActivityModel
 from langboard_shared.domain.models.ProjectRole import ProjectRoleAction
 from langboard_shared.domain.services import DomainService
+from langboard_shared.domain.services.factory.CardCommentCompactionService import CommentCompactionError
 from langboard_shared.filter import RoleFilter
 from langboard_shared.security import Auth, RoleFinder
+from ..board.CardAccess import require_visible_card
 from .ActivityForm import ActivityPagination
 
 
@@ -29,6 +32,7 @@ USER_ACTIVITY_SCHEMA = InfiniteRefreshableList.api_schema(
 @AuthFilter.add("user")
 def get_shared_user_activities(
     user_uid: str,
+    request: Request,
     pagination: ActivityPagination = Depends(),
     activity_uid: str | None = None,
     scope: Literal["project", "wiki"] | None = None,
@@ -42,7 +46,8 @@ def get_shared_user_activities(
 ) -> JsonResponse:
     try:
         result = service.activity.get_shared_user_activities(
-            user, user_uid, pagination, activity_uid, scope, offset, max_chars, project_uid, since, until
+            user, user_uid, pagination, activity_uid, scope, offset, max_chars, project_uid, since, until,
+            channel=request.scope.get("collaboration_channel", CollaborationChannel.Api),
         )
     except ValueError as exc:
         raise ApiException.BadRequest_400(ApiErrorCode.VA0000) from exc
@@ -68,15 +73,16 @@ def _create_project_activity_schema(
 )
 @AuthFilter.add("user")
 def get_current_user_activities(
+    request: Request,
     pagination: ActivityPagination = Depends(),
     user: User = Auth.scope("user"),
     service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
     if pagination.only_count:
-        result = service.activity.get_api_list_by_user(user, pagination, only_count=True)
+        result = service.activity.get_api_list_by_user(user, pagination, only_count=True, channel=request.scope.get("collaboration_channel", CollaborationChannel.Api))
         return JsonResponse(content={"count_new_records": result or 0})
 
-    result = service.activity.get_api_list_by_user(user, pagination)
+    result = service.activity.get_api_list_by_user(user, pagination, channel=request.scope.get("collaboration_channel", CollaborationChannel.Api))
     if not result:
         return JsonResponse(content=InfiniteRefreshableList())
     activities, count_new_records, _ = result
@@ -92,6 +98,7 @@ def get_current_user_activities(
 @AuthFilter.add()
 def get_project_activities(
     project_uid: str,
+    request: Request,
     pagination: ActivityPagination = Depends(),
     user: User = Auth.scope("user"),
     service: DomainService = DomainService.scope(),
@@ -102,11 +109,11 @@ def get_project_activities(
 
     if pagination.only_count:
         result = service.activity.get_api_list_by_project(
-            project_uid, pagination, only_count=True, assignee=pagination.assignee_uid
+            project_uid, pagination, only_count=True, assignee=pagination.assignee_uid, user=user, channel=request.scope.get("collaboration_channel", CollaborationChannel.Api)
         )
         return JsonResponse(content=InfiniteRefreshableList(count_new_records=result or 0))
 
-    result = service.activity.get_api_list_by_project(project_uid, pagination, assignee=pagination.assignee_uid)
+    result = service.activity.get_api_list_by_project(project_uid, pagination, assignee=pagination.assignee_uid, user=user, channel=request.scope.get("collaboration_channel", CollaborationChannel.Api))
     if not result:
         return JsonResponse(content=InfiniteRefreshableList())
     activities, count_new_records, project = result
@@ -133,6 +140,7 @@ def get_project_activities(
 @AuthFilter.add()
 def get_project_column_activities(
     project_uid: str,
+    request: Request,
     column_uid: str,
     pagination: ActivityPagination = Depends(),
     user: User = Auth.scope("user"),
@@ -144,11 +152,11 @@ def get_project_column_activities(
 
     if pagination.only_count:
         result = service.activity.get_api_list_by_column(
-            project_uid, column_uid, pagination, only_count=True, assignee=assignee
+            project_uid, column_uid, pagination, only_count=True, assignee=assignee, user=user, channel=request.scope.get("collaboration_channel", CollaborationChannel.Api)
         )
         return JsonResponse(content=InfiniteRefreshableList(count_new_records=result or 0))
 
-    result = service.activity.get_api_list_by_column(project_uid, column_uid, pagination, assignee=assignee)
+    result = service.activity.get_api_list_by_column(project_uid, column_uid, pagination, assignee=assignee, user=user, channel=request.scope.get("collaboration_channel", CollaborationChannel.Api))
     if not result:
         return JsonResponse(content=InfiniteRefreshableList())
     activities, count_new_records, project, column = result
@@ -184,21 +192,23 @@ def get_project_column_activities(
 def get_card_activities(
     project_uid: str,
     card_uid: str,
+    request: Request,
     pagination: ActivityPagination = Depends(),
     user: User = Auth.scope("user"),
     service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
+    require_visible_card(project_uid, card_uid, request, user, service)
     assignee = service.activity.get_user_or_bot(pagination.assignee_uid) if pagination.assignee_uid else None
     if not _can_view_other_assignee_activities(project_uid, user, assignee, service):
         return JsonResponse(content=InfiniteRefreshableList())
 
     if pagination.only_count:
         result = service.activity.get_api_list_by_card(
-            project_uid, card_uid, pagination, only_count=True, assignee=assignee
+            project_uid, card_uid, pagination, only_count=True, assignee=assignee, user=user, channel=request.scope.get("collaboration_channel", CollaborationChannel.Api)
         )
         return JsonResponse(content=InfiniteRefreshableList(count_new_records=result or 0))
 
-    result = service.activity.get_api_list_by_card(project_uid, card_uid, pagination, assignee=assignee)
+    result = service.activity.get_api_list_by_card(project_uid, card_uid, pagination, assignee=assignee, user=user, channel=request.scope.get("collaboration_channel", CollaborationChannel.Api))
     if not result:
         return JsonResponse(content=InfiniteRefreshableList())
     activities, count_new_records, project, card = result
@@ -215,6 +225,52 @@ def get_card_activities(
             },
         }
     )
+
+
+@AppRouter.api.get("/activity/project/{project_uid}/card/{card_uid}/timeline", tags=["Activity"])
+@AppRouter.schema(permission=ApiPermission.Read)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+@AuthFilter.add()
+def get_card_timeline(
+    project_uid: str,
+    card_uid: str,
+    request: Request,
+    before: str | None = Query(None, max_length=64),
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+    *,
+    compact: bool = False,
+) -> JsonResponse:
+    require_visible_card(project_uid, card_uid, request, user, service)
+    if compact:
+        try:
+            result = service.card_comment_compaction.get_view(user, project_uid, card_uid, before=before,
+                channel=request.scope.get("collaboration_channel", CollaborationChannel.Api))
+            return JsonResponse(content=result, headers={"Cache-Control": "no-store"})
+        except CommentCompactionError as error:
+            return JsonResponse(content={"code": error.code}, status_code=error.status, headers={"Cache-Control": "no-store"})
+    return JsonResponse(content=service.activity.get_card_timeline(project_uid, card_uid, before=before))
+
+
+@AppRouter.api.get("/activity/project/{project_uid}/card/{card_uid}/column-history", tags=["Activity"])
+@AppRouter.schema(permission=ApiPermission.Read)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+@AuthFilter.add()
+def get_card_column_history(
+    project_uid: str,
+    card_uid: str,
+    request: Request,
+    before_activity_uid: str | None = Query(None),
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    require_visible_card(project_uid, card_uid, request, user, service)
+    records = service.activity.get_card_column_history(project_uid, card_uid, before_activity_uid=before_activity_uid)
+    page = records[:20]
+    return JsonResponse(content={
+        "records": list(reversed(page)),
+        "next_cursor": page[-1]["uid"] if len(records) > 20 else None,
+    })
 
 
 @AppRouter.api.get(

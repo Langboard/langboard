@@ -1,4 +1,5 @@
 import useGetWikis from "@/controllers/api/wiki/useGetWikis";
+import { acquireWorkspaceSummaryTopics } from "@/controllers/api/WorkspaceSummaryInvalidation";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import { BoardWikiProvider } from "@/core/providers/BoardWikiProvider";
@@ -9,15 +10,18 @@ import WikiList, { SkeletonWikiList } from "@/pages/BoardPage/components/wiki/Wi
 import { IBoardRelatedPageProps } from "@/pages/BoardPage/types";
 import { EHttpStatus, ESocketTopic } from "@langboard/core/enums";
 import { memo, useEffect } from "react";
+import { useTranslation } from "react-i18next";
+import BoardLoadError from "./BoardLoadError";
 
 export function SkeletonBoardWikiPage(): React.JSX.Element {
     return <SkeletonWikiList />;
 }
 
 const BoardWikiPage = memo(({ project, currentUser }: IBoardRelatedPageProps) => {
+    const [t] = useTranslation();
     const socket = useSocket();
     const navigate = usePageNavigateRef();
-    const { data, isFetching, error } = useGetWikis({ project_uid: project.uid });
+    const { data, error, isFetching, refetch } = useGetWikis({ project_uid: project.uid });
 
     useEffect(() => {
         if (!error) {
@@ -37,36 +41,28 @@ const BoardWikiPage = memo(({ project, currentUser }: IBoardRelatedPageProps) =>
     }, [error]);
 
     useEffect(() => {
-        if (!data || isFetching) {
+        if (!data) {
             return;
         }
 
-        socket.subscribe(ESocketTopic.BoardWiki, [project.uid]);
-        socket.subscribe(
-            ESocketTopic.BoardWikiPrivate,
-            data.wikis.map((wiki) => wiki.uid)
-        );
-
-        return () => {
-            socket.unsubscribe(ESocketTopic.BoardWiki, [project.uid]);
-            socket.unsubscribe(
-                ESocketTopic.BoardWikiPrivate,
-                data.wikis.map((wiki) => wiki.uid)
-            );
-        };
-    }, [data, isFetching, project]);
+        return acquireWorkspaceSummaryTopics(socket, [
+            [ESocketTopic.BoardWiki, project.uid],
+            ...data.wikis.map((wiki) => [ESocketTopic.BoardWikiPrivate, wiki.uid] as const),
+        ]);
+    }, [data, project, socket]);
 
     return (
         <>
-            {!data || isFetching ? (
+            {error && <BoardLoadError isFetching={isFetching} retry={() => void refetch()} message={t("dashboard.Could not load wikis")} />}
+            {!data && !error ? (
                 <SkeletonWikiList />
-            ) : (
-                <BoardWikiProvider project={project} projectMembers={data.project_members} currentUser={currentUser}>
+            ) : data ? (
+                <BoardWikiProvider key={project.uid} project={project} projectMembers={data.project_members} currentUser={currentUser}>
                     <BoardWikiUnsavedProvider>
                         <WikiList />
                     </BoardWikiUnsavedProvider>
                 </BoardWikiProvider>
-            )}
+            ) : null}
         </>
     );
 });

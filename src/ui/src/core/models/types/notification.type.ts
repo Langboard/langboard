@@ -7,6 +7,11 @@ export enum ENotificationType {
     ReactedToComment = "reacted_to_comment",
     NotifiedFromChecklist = "notified_from_checklist",
     ScheduledRule = "scheduled_rule",
+    CardReminder = "card_reminder",
+    BotScheduleFailed = "bot_schedule_failed",
+    WorkflowStageEntered = "workflow_stage_entered",
+    CardCommentAdded = "card_comment_added",
+    CardMoved = "card_moved",
 }
 export enum ENotificationScope {
     All = "all",
@@ -18,6 +23,20 @@ export enum ENotificationChannel {
     Email = "email",
     Mobile = "mobile",
     IoT = "iot",
+}
+
+export enum ENotificationMutationAction {
+    Read = "read",
+    ReadAll = "read_all",
+    Delete = "delete",
+    DeleteAll = "delete_all",
+}
+
+export interface INotificationMutation {
+    action: ENotificationMutationAction;
+    unread_count: number;
+    notification_uid?: string;
+    read_at?: string;
 }
 
 export type TNotificationType = Exclude<ENotificationType, ENotificationType.ProjectInvited>;
@@ -40,6 +59,11 @@ export const DEEP_NOTIFICATION_TYPE_MAP = {
                 ENotificationType.ReactedToComment,
                 ENotificationType.NotifiedFromChecklist,
                 ENotificationType.ScheduledRule,
+                ENotificationType.CardReminder,
+                ENotificationType.BotScheduleFailed,
+                ENotificationType.WorkflowStageEntered,
+                ENotificationType.CardCommentAdded,
+                ENotificationType.CardMoved,
             ],
         },
         wiki: [ENotificationType.MentionedInWiki],
@@ -54,6 +78,11 @@ export const FLAT_NOTIFICATION_TYPE_MAP: Record<TNotificationSpecificType, TNoti
         ENotificationType.ReactedToComment,
         ENotificationType.NotifiedFromChecklist,
         ENotificationType.ScheduledRule,
+        ENotificationType.CardReminder,
+        ENotificationType.BotScheduleFailed,
+        ENotificationType.WorkflowStageEntered,
+        ENotificationType.CardCommentAdded,
+        ENotificationType.CardMoved,
         ENotificationType.MentionedInWiki,
     ],
     column: [
@@ -63,6 +92,11 @@ export const FLAT_NOTIFICATION_TYPE_MAP: Record<TNotificationSpecificType, TNoti
         ENotificationType.ReactedToComment,
         ENotificationType.NotifiedFromChecklist,
         ENotificationType.ScheduledRule,
+        ENotificationType.CardReminder,
+        ENotificationType.BotScheduleFailed,
+        ENotificationType.WorkflowStageEntered,
+        ENotificationType.CardCommentAdded,
+        ENotificationType.CardMoved,
     ],
     card: [
         ENotificationType.MentionedInCard,
@@ -71,6 +105,11 @@ export const FLAT_NOTIFICATION_TYPE_MAP: Record<TNotificationSpecificType, TNoti
         ENotificationType.ReactedToComment,
         ENotificationType.NotifiedFromChecklist,
         ENotificationType.ScheduledRule,
+        ENotificationType.CardReminder,
+        ENotificationType.BotScheduleFailed,
+        ENotificationType.WorkflowStageEntered,
+        ENotificationType.CardCommentAdded,
+        ENotificationType.CardMoved,
     ],
     wiki: [ENotificationType.MentionedInWiki],
 };

@@ -6,7 +6,7 @@ import IconComponent from "@/components/base/IconComponent";
 import Tooltip from "@/components/base/Tooltip";
 import { cn } from "@/core/utils/ComponentUtils";
 
-const SidebarNavItems = memo(({ isFloating, navs }: TSidebarNavItemsProps): React.JSX.Element => {
+const SidebarNavItems = memo(({ isFloating, isCollapsed, navs }: TSidebarNavItemsProps): React.JSX.Element => {
     return (
         <>
             {navs.map((item, index) => {
@@ -14,15 +14,17 @@ const SidebarNavItems = memo(({ isFloating, navs }: TSidebarNavItemsProps): Reac
                 const Comp = isFloating ? FloatingNavItem : SidebarNavItem;
 
                 return (
-                    <Tooltip.Root key={key}>
+                    <Tooltip.Root key={`${key}:${Boolean(isFloating || isCollapsed)}`} open={isFloating || isCollapsed ? undefined : false}>
                         <Tooltip.Trigger asChild>
                             <span className="w-full">
                                 <Comp item={item} />
                             </span>
                         </Tooltip.Trigger>
-                        <Tooltip.Content side="right" className="group-data-[collapsed=true]/sidebar:block">
-                            {item.name}
-                        </Tooltip.Content>
+                        {(isFloating || isCollapsed) && (
+                            <Tooltip.Portal>
+                                <Tooltip.Content side="right">{item.name}</Tooltip.Content>
+                            </Tooltip.Portal>
+                        )}
                     </Tooltip.Root>
                 );
             })}
@@ -44,6 +46,7 @@ const FloatingNavItem = forwardRef<HTMLAnchorElement, ISidebarNavItemProps>(({ i
             <a
                 href={item.href}
                 onClick={item.onClick}
+                aria-label={item.name}
                 aria-current={item.current ? "page" : undefined}
                 className={ButtonVariants({
                     variant: "secondary",
@@ -69,12 +72,14 @@ const SidebarNavItem = forwardRef<HTMLAnchorElement, ISidebarNavItemProps>(({ it
             {...props}
             href={item.href}
             onClick={item.onClick}
+            aria-label={item.name}
             aria-current={item.current ? "page" : undefined}
             className={cn(
                 item.current ? "text-primary group-data-[collapsed=false]/sidebar:bg-muted" : "text-muted-foreground",
                 "select-none group-data-[fullscreen=false]/floating:justify-center",
-                "inline-flex w-full cursor-pointer items-center gap-3 rounded-lg py-1 text-base",
-                "transition-all duration-100 hover:text-primary",
+                "inline-flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-md py-1 text-sm",
+                "transition-colors duration-150 hover:bg-muted hover:text-foreground",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 "group-data-[collapsed=false]/sidebar:px-3 group-data-[collapsed=false]/sidebar:py-2",
                 item.hidden && "hidden"
             )}
@@ -88,10 +93,10 @@ const SidebarNavItem = forwardRef<HTMLAnchorElement, ISidebarNavItemProps>(({ it
                     "group-data-[collapsed=true]/sidebar:max-h-8 group-data-[collapsed=true]/sidebar:max-w-8",
                     "group-data-[fullscreen=false]/floating:min-h-8 group-data-[fullscreen=false]/floating:min-w-8",
                     "group-data-[fullscreen=false]/floating:max-h-8 group-data-[fullscreen=false]/floating:max-w-8",
-                    "stroke-2 transition-all duration-100 group-data-[collapsed=true]/sidebar:stroke-1"
+                    "stroke-[1.5]"
                 )}
             />
-            <span className="hidden truncate transition-all duration-100 group-data-[collapsed=false]/sidebar:block">{item.name}</span>
+            <span className="hidden truncate group-data-[collapsed=false]/sidebar:block">{item.name}</span>
         </a>
     );
 });

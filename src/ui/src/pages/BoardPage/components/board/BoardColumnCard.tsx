@@ -1,9 +1,15 @@
 "use client";
 
+import { DISABLE_DRAGGING_ATTR } from "@/constants";
+import Button from "@/components/base/Button";
+import BoardCardMove from "./BoardCardMove";
+import IconComponent from "@/components/base/IconComponent";
+import { useTranslation } from "react-i18next";
+import useColumnCardSort from "./useColumnCardSort";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import invariant from "tiny-invariant";
-import { BOARD_CARD_TOUCH_DND_ATTR, BOARD_DND_SYMBOL_SET } from "@/pages/BoardPage/components/board/BoardConstants";
+import { BOARD_CARD_TOUCH_DND_ATTR, BOARD_CARD_TOUCH_HANDLE_ATTR, BOARD_DND_SYMBOL_SET } from "@/pages/BoardPage/components/board/BoardConstants";
 import { ProjectCard, ProjectCardRelationship } from "@/core/models";
 import Box from "@/components/base/Box";
 import Card from "@/components/base/Card";
@@ -24,10 +30,9 @@ export function SkeletonBoardColumnCard({ ref }: { ref?: React.Ref<HTMLDivElemen
     return (
         <Card.Root className="border-transparent shadow-transparent" ref={ref}>
             <Card.Header className="relative block py-4">
-                <Card.Title className="max-w-[calc(100%_-_theme(spacing.8))] leading-tight">
+                <Card.Title className="leading-tight">
                     <Skeleton display="inline-block" h="4" className="w-3/4" />
                 </Card.Title>
-                <Skeleton position="absolute" right="2.5" top="1" display="inline-block" size="8" />
             </Card.Header>
             <Card.Content></Card.Content>
             <Card.Footer className="flex items-end justify-between gap-1.5 pb-4">
@@ -47,8 +52,25 @@ const outerStyles: { [Key in TRowState["type"]]?: string } = {
     "is-dragging-and-left-self": "opacity-40",
 };
 
-function BoardColumnCard({ card, hierarchyDepth = 0, grouped = false }: { card: ProjectCard.TModel; hierarchyDepth?: number; grouped?: boolean }) {
-    const { canDragCards } = useBoard();
+interface IChildCollapseProps {
+    childCount?: number;
+    childrenExpanded?: boolean;
+    onToggleChildren?: () => void;
+}
+
+function BoardColumnCard({
+    card,
+    hierarchyDepth = 0,
+    grouped = false,
+    ...childCollapse
+}: {
+    card: ProjectCard.TModel;
+    hierarchyDepth?: number;
+    grouped?: boolean;
+} & IChildCollapseProps) {
+    const { canDragCards: boardCanDragCards } = useBoard();
+    const canDragCards = boardCanDragCards && card.source_type !== "project_card";
+    const { mode } = useColumnCardSort(card.project_uid, card.project_column_uid);
     const outerRef = useRef<HTMLDivElement | null>(null);
     const innerRef = useRef<HTMLDivElement | null>(null);
     const [state, setState] = useState<TRowState>(ROW_IDLE);
@@ -67,6 +89,7 @@ function BoardColumnCard({ card, hierarchyDepth = 0, grouped = false }: { card: 
 
         return columnRowDndHelpers.row({
             row: card,
+            canDropRow: (row) => row.project_uid === card.project_uid && (mode === "manual" || row.project_column_uid !== columnUID),
             symbolSet: BOARD_DND_SYMBOL_SET,
             draggable: inner,
             dropTarget: outer,
@@ -82,7 +105,7 @@ function BoardColumnCard({ card, hierarchyDepth = 0, grouped = false }: { card: 
                 });
             },
         });
-    }, [canDragCards, card, order, columnUID]);
+    }, [canDragCards, mode, card, order, columnUID]);
 
     return (
         <>
@@ -93,6 +116,8 @@ function BoardColumnCard({ card, hierarchyDepth = 0, grouped = false }: { card: 
                 card={card}
                 hierarchyDepth={hierarchyDepth}
                 grouped={grouped}
+                canTouchDrag={canDragCards}
+                {...childCollapse}
             />
             {state.type === "preview"
                 ? createPortal(
@@ -111,6 +136,10 @@ function BoardColumnCardDisplay({
     innerRef,
     hierarchyDepth,
     grouped,
+    canTouchDrag = false,
+    childCount = 0,
+    childrenExpanded = true,
+    onToggleChildren,
 }: {
     card: ProjectCard.TModel;
     state: TRowState;
@@ -118,7 +147,9 @@ function BoardColumnCardDisplay({
     innerRef?: React.Ref<HTMLDivElement | null>;
     hierarchyDepth: number;
     grouped: boolean;
-}) {
+    canTouchDrag?: boolean;
+} & IChildCollapseProps) {
+    const [t] = useTranslation();
     const { selectCardViewType, currentCardUIDRef, getRelationshipSelectionActor, isSelectedCard, isDisabledCard } = useBoardController();
     const { filters, canDragCards, navigateWithFilters } = useBoard();
     const isSelectedRelationshipCard = isSelectedCard(card.uid);
@@ -140,7 +171,7 @@ function BoardColumnCardDisplay({
     };
 
     const cardClassName = cn(
-        "group/relationship-card relative min-w-0",
+        "group/relationship-card relative flex min-w-0 items-start",
         "data-[relationship-drop-target=true]:ring-2 data-[relationship-drop-target=true]:ring-primary",
         canDragCards
             ? "cursor-pointer touch-pan-y"
@@ -165,7 +196,7 @@ function BoardColumnCardDisplay({
                 <Box
                     className={cardClassName}
                     ref={outerRef}
-                    {...{ [BOARD_CARD_TOUCH_DND_ATTR]: card.uid }}
+                    {...{ [BOARD_CARD_TOUCH_DND_ATTR]: card.source_type === "project_card" ? undefined : card.uid }}
                     style={relationshipSelectionActor ? ({ "--tw-ring-color": relationshipSelectionActor.color } as React.CSSProperties) : undefined}
                 >
                     {relationshipSelectionActor ? (
@@ -184,12 +215,51 @@ function BoardColumnCardDisplay({
                     <Box
                         ref={innerRef}
                         className={cn(
-                            "w-full rounded-xl transition-shadow data-[member-drop-target=true]:ring-2 data-[member-drop-target=true]:ring-primary",
+                            "min-w-0 flex-1 rounded-xl transition-shadow",
+                            "data-[member-drop-target=true]:ring-2 data-[member-drop-target=true]:ring-primary",
                             "data-[member-drop-target=true]:ring-offset-2 data-[member-drop-target=true]:ring-offset-background"
                         )}
                     >
                         <BoardColumnCardCollapsible isDragging={state.type !== "idle"} compact={grouped} />
+                        {childCount > 0 && onToggleChildren && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 gap-1 px-2"
+                                aria-expanded={childrenExpanded}
+                                aria-label={t(childrenExpanded ? "board.Collapse child cards" : "board.Expand child cards", { count: childCount })}
+                                onPointerDown={(event) => {
+                                    // Suppress native dragging inherited from the card while retaining control focus.
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    event.currentTarget.focus({ preventScroll: true });
+                                }}
+                                onKeyDown={(event) => event.stopPropagation()}
+                                onClick={(event) => {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    onToggleChildren();
+                                }}
+                                {...{ [DISABLE_DRAGGING_ATTR]: "" }}
+                            >
+                                <IconComponent icon="git-fork" size="3" className="rotate-180" aria-hidden="true" />
+                                <span className="tabular-nums">{childCount}</span>
+                            </Button>
+                        )}
                     </Box>
+                    {canTouchDrag && (
+                        <>
+                            <Box
+                                className="flex size-11 shrink-0 touch-none items-center justify-center text-muted-foreground md:hidden"
+                                aria-hidden="true"
+                                {...{ [BOARD_CARD_TOUCH_HANDLE_ATTR]: "" }}
+                            >
+                                <IconComponent icon="grip-vertical" size="4" />
+                            </Box>
+                            <BoardCardMove card={card} />
+                        </>
+                    )}
                 </Box>
                 {state.type === "is-over" && state.closestEdge === "bottom" ? <BoardColumnCardShadow dragging={state.dragging} /> : null}
             </Flex>

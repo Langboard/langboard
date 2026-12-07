@@ -87,15 +87,15 @@ class OidcClient:
 
         algorithm = str(unverified_header.get("alg", "RS256"))
         if algorithm.lower() == "none":
-            raise RuntimeError("OIDC ID token algorithm 'none' is not allowed")
+            raise RuntimeError("OIDC token algorithm 'none' is not allowed")
         if algorithm.startswith("HS"):
             signing_key: Any = Env.OIDC_CLIENT_SECRET
             if not signing_key:
-                raise RuntimeError("OIDC client secret is required for HMAC-signed ID tokens")
+                raise RuntimeError("OIDC client secret is required for HMAC-signed tokens")
         else:
             jwk = OidcClient._find_jwk(unverified_header)
             if not jwk:
-                raise RuntimeError("OIDC JWK for ID token is not found")
+                raise RuntimeError("OIDC JWK for token is not found")
             signing_key = RSAAlgorithm.from_jwk(json_dumps(jwk))
 
         issuer = str(discovery.get("issuer", Env.OIDC_ISSUER)).strip()
@@ -132,7 +132,10 @@ class OidcClient:
     @staticmethod
     def get_discovery() -> dict[str, Any]:
         cache_key = "oidc:discovery"
-        cached = Cache.get(cache_key)
+        try:
+            cached = Cache.get(cache_key)
+        except Exception:
+            cached = None
         if isinstance(cached, dict):
             return cached
 
@@ -140,13 +143,19 @@ class OidcClient:
         if not discovery_url:
             raise RuntimeError("OIDC discovery URL is missing")
         data = OidcClient._request_json("GET", discovery_url)
-        Cache.set(cache_key, data, Env.OIDC_DISCOVERY_CACHE_SEC)
+        try:
+            Cache.set(cache_key, data, Env.OIDC_DISCOVERY_CACHE_SEC)
+        except Exception:
+            pass
         return data
 
     @staticmethod
     def get_jwks() -> dict[str, Any]:
         cache_key = "oidc:jwks"
-        cached = Cache.get(cache_key)
+        try:
+            cached = Cache.get(cache_key)
+        except Exception:
+            cached = None
         if isinstance(cached, dict):
             return cached
 
@@ -155,7 +164,10 @@ class OidcClient:
         if not jwks_uri:
             raise RuntimeError("OIDC jwks_uri is missing")
         data = OidcClient._request_json("GET", jwks_uri)
-        Cache.set(cache_key, data, Env.OIDC_JWKS_CACHE_TTL_SEC)
+        try:
+            Cache.set(cache_key, data, Env.OIDC_JWKS_CACHE_TTL_SEC)
+        except Exception:
+            pass
         return data
 
     @staticmethod

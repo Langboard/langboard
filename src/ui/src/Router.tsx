@@ -1,72 +1,33 @@
 import { createBrowserRouter, Navigate, RouteObject } from "react-router";
 import { RouterProvider } from "react-router/dom";
-import SuspenseComponent from "@/components/base/SuspenseComponent";
+import BrandLoading from "@/components/BrandLoading";
+import Progress from "@/components/base/Progress";
 import { ROUTES } from "@/core/routing/constants";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, Suspense, useEffect, useMemo } from "react";
 import useAuthStore from "@/core/stores/AuthStore";
 import SwallowErrorBoundary from "@/components/SwallowErrorBoundary";
 import { EHttpStatus } from "@langboard/core/enums";
-import { IS_OLLAMA_RUNNING } from "@/constants";
-
-interface IRouteConfig {
-    routes: RouteObject[];
-}
+import { IRouteConfig, toRoutes } from "@/core/routing/workbenchRoutes";
+import RouteLoadError from "@/components/RouteLoadError";
 
 type TRouteModule = { default: IRouteConfig };
-type TRouteImporter = () => Promise<TRouteModule>;
+// Route declarations are small; their page components remain lazy. Bootstrap
+// must not wait for every unrelated route chunk before authentication starts.
+const pages = Object.values(import.meta.glob<TRouteModule>("./pages/**/Route.tsx", { eager: true }));
 
-const pages = Object.values(import.meta.glob<TRouteModule>("./pages/**/Route.tsx"));
-
-const loadRouteConfigs = async (importers: TRouteImporter[]) => {
-    return Promise.all(
-        importers.map(async (importPage) => {
-            return (await importPage()).default;
-        })
-    );
-};
-
-const toRoutes = (routeConfigs: IRouteConfig[]) => routeConfigs.flatMap((routeConfig) => routeConfig.routes);
+const routes = toRoutes(pages.map((page) => page.default));
 
 export interface IRouterProps {
     children: React.ReactNode;
 }
 
 const Router = memo(({ children }: IRouterProps) => {
-    const [routes, setRoutes] = useState<RouteObject[] | null>(null);
-
     useEffect(() => {
-        let isDisposed = false;
-
-        void loadRouteConfigs(pages).then((loadedConfigs) => {
-            if (isDisposed) {
-                return;
-            }
-
-            setRoutes(toRoutes(loadedConfigs));
-            useAuthStore.setState(() => ({
-                pageLoaded: true,
-            }));
-        });
-
-        return () => {
-            isDisposed = true;
-        };
+        useAuthStore.setState(() => ({ pageLoaded: true }));
     }, []);
 
     const router = useMemo(() => {
-        if (!routes) {
-            return null;
-        }
-
         const routeList: RouteObject[] = [
-            ...(!IS_OLLAMA_RUNNING
-                ? [
-                      {
-                          path: ROUTES.SETTINGS.OLLAMA,
-                          element: <Navigate to={ROUTES.SETTINGS.API_KEYS} replace />,
-                      },
-                  ]
-                : []),
             ...routes,
             {
                 path: "*",
@@ -77,23 +38,23 @@ const Router = memo(({ children }: IRouterProps) => {
         return createBrowserRouter([
             {
                 path: "/",
+                errorElement: <RouteLoadError />,
                 element: (
                     <SwallowErrorBoundary>
-                        <SuspenseComponent shouldWrapChildren={false} isPage>
-                            {children}
-                        </SuspenseComponent>
+                        <Suspense fallback={<RouteLoading />}>{children}</Suspense>
                     </SwallowErrorBoundary>
                 ),
                 children: routeList,
             },
         ]);
-    }, [children, routes]);
-
-    if (!router) {
-        return null;
-    }
+    }, [children]);
 
     return <RouterProvider router={router} />;
 });
+
+function RouteLoading() {
+    const ready = useAuthStore((state) => state.state === "loaded");
+    return ready ? <Progress indeterminate height="1" className="fixed top-0 z-[9999999]" /> : <BrandLoading />;
+}
 
 export default Router;

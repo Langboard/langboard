@@ -170,7 +170,12 @@ export const SelectEditorInput = React.forwardRef<HTMLDivElement, React.Componen
     const updateSearch = React.useCallback(
         (target?: HTMLElement | null) => {
             window.setTimeout(() => {
-                const search = target?.textContent ?? editor.api.string([]);
+                const search = target
+                    ? Array.from(target.querySelectorAll("[data-slate-string]"))
+                          .filter((node) => !node.closest('[contenteditable="false"]'))
+                          .map((node) => node.textContent ?? "")
+                          .join("")
+                    : editor.api.string([]);
                 setSearch(search);
                 onSearchChange?.(search);
             }, 0);
@@ -259,10 +264,11 @@ export const SelectEditorInput = React.forwardRef<HTMLDivElement, React.Componen
     );
 });
 
-export function SelectEditorCombobox() {
+export function SelectEditorCombobox({ inline = false }: { inline?: bool } = {}) {
     const editor = useEditorRef();
     const containerRef = useEditorContainerRef();
-    const { items, open, onValueChange, onSearchChange, canAddNew, validateNewItem, createNewItemLabel, renderItem } = useSelectEditorContext();
+    const { items, open, setOpen, onValueChange, onSearchChange, canAddNew, validateNewItem, createNewItemLabel, renderItem } =
+        useSelectEditorContext();
     const search = useCommandState((state) => state.search);
     const fzfFilter = React.useMemo(() => createFzfFilter(items), [items]);
     const selectableItems = useSelectableItems({
@@ -277,12 +283,54 @@ export function SelectEditorCombobox() {
         onSearchChange?.(search);
     }, [onSearchChange, search]);
 
-    useSelectEditorCombobox({ open, selectFirstItem, onValueChange });
+    const showOptions = inline || open;
+    useSelectEditorCombobox({ open: showOptions, selectFirstItem, onValueChange });
 
-    if (!open || selectableItems.length === 0) return null;
+    if (!showOptions || selectableItems.length === 0) return null;
+
+    const suggestions = (
+        <CommandList>
+            <CommandGroup>
+                {selectableItems.map((item) =>
+                    !canAddNew && item.isNew ? null : (
+                        <CommandItem
+                            key={item.value}
+                            className="cursor-pointer gap-2"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onSelect={() => {
+                                editor.getTransforms(TagPlugin).insert.tag(item);
+                            }}
+                            keywords={item.keywords}
+                        >
+                            {item.isNew ? (
+                                <div className="flex items-center gap-1">
+                                    <PlusIcon className="size-4 text-foreground" />
+                                    {createNewItemLabel ? (
+                                        createNewItemLabel(item)
+                                    ) : (
+                                        <Trans
+                                            i18nKey={'common.Add "{value}"'}
+                                            values={{ value: item.value }}
+                                            components={{ highlight: <span className="text-gray-600" /> }}
+                                        />
+                                    )}
+                                </div>
+                            ) : renderItem ? (
+                                renderItem(item)
+                            ) : (
+                                (item.label ?? item.value)
+                            )}
+                        </CommandItem>
+                    )
+                )}
+            </CommandGroup>
+        </CommandList>
+    );
+
+    if (inline) return suggestions;
 
     return (
-        <Popover.Root open={open}>
+        <Popover.Root open={open} onOpenChange={setOpen}>
             <Popover.Anchor virtualRef={containerRef as any} />
             <Popover.Content
                 className="p-0"
@@ -295,42 +343,7 @@ export function SelectEditorCombobox() {
                 alignOffset={-4}
                 sideOffset={8}
             >
-                <CommandList>
-                    <CommandGroup>
-                        {selectableItems.map((item) =>
-                            !canAddNew && item.isNew ? null : (
-                                <CommandItem
-                                    key={item.value}
-                                    className="cursor-pointer gap-2"
-                                    onMouseDown={(e) => e.preventDefault()}
-                                    onSelect={() => {
-                                        editor.getTransforms(TagPlugin).insert.tag(item);
-                                    }}
-                                    keywords={item.keywords}
-                                >
-                                    {item.isNew ? (
-                                        <div className="flex items-center gap-1">
-                                            <PlusIcon className="size-4 text-foreground" />
-                                            {createNewItemLabel ? (
-                                                createNewItemLabel(item)
-                                            ) : (
-                                                <Trans
-                                                    i18nKey={'common.Add "{value}"'}
-                                                    values={{ value: item.value }}
-                                                    components={{ highlight: <span className="text-gray-600" /> }}
-                                                />
-                                            )}
-                                        </div>
-                                    ) : renderItem ? (
-                                        renderItem(item)
-                                    ) : (
-                                        (item.label ?? item.value)
-                                    )}
-                                </CommandItem>
-                            )
-                        )}
-                    </CommandGroup>
-                </CommandList>
+                {suggestions}
             </Popover.Content>
         </Popover.Root>
     );

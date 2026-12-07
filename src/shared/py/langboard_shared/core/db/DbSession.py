@@ -1,7 +1,22 @@
+from collections.abc import Callable
 from contextlib import contextmanager
+from contextvars import ContextVar
 from enum import Enum
 from time import sleep
-from typing import Any, ClassVar, Dict, Generic, Iterable, Mapping, Optional, Sequence, TypeVar, Union, cast, overload
+from typing import (
+    Any,
+    ClassVar,
+    Dict,
+    Generic,
+    Iterable,
+    Mapping,
+    Optional,
+    Sequence,
+    TypeVar,
+    Union,
+    cast,
+    overload,
+)
 from pydantic import ValidationError
 from sqlalchemy import CompoundSelect, Delete, Insert, Update, delete, insert, update
 from sqlalchemy import Sequence as SqlSequence
@@ -15,9 +30,11 @@ from sqlalchemy.util import EMPTY_DICT
 from ...Env import Env
 from ..logger import Logger
 from ..types import SafeDateTime, SnowflakeID
+from ..types.SnowflakeID import SnowflakeID as SnowflakeAllocator
 from .DbEngine import DbEngine
 from .Models import BaseDbModel, SoftDeleteModel
 from .queries.Select import SelectOfScalar, SelectRows
+from .ReadQueryTiming import measure_read_phase
 
 
 _TRow = TypeVar("_TRow", bound=tuple[Any, ...])
@@ -100,10 +117,37 @@ class DbSession:
     def __init__(self, session: Session, readonly: bool):
         self.__session = session
         self.__readonly = readonly
+        self.__after_commit: list[Callable[[], None]] = []
+        self.__after_rollback: list[Callable[[], None]] = []
+
+    _atomic_session: ClassVar[ContextVar["DbSession | None"]] = ContextVar("atomic_db_session", default=None)
+
+    @staticmethod
+    def has_active_transaction() -> bool:
+        """Whether this context already owns a host atomic unit."""
+        return DbSession._atomic_session.get() is not None
 
     @staticmethod
     @contextmanager
-    def use(readonly: bool):
+    def atomic(*, sensitive: bool = False):
+        """Share one write transaction across nested repository operations."""
+        if DbSession._atomic_session.get() is not None:
+            yield DbSession._atomic_session.get()
+            return
+        with DbSession.use(readonly=False, sensitive=sensitive) as db:
+            token = DbSession._atomic_session.set(db)
+            try:
+                yield db
+            finally:
+                DbSession._atomic_session.reset(token)
+
+    @staticmethod
+    @contextmanager
+    def use(readonly: bool, *, sensitive: bool = False):
+        active = DbSession._atomic_session.get()
+        if active is not None:
+            yield active
+            return
         session = None
         db = None
         try:
@@ -116,8 +160,21 @@ class DbSession:
                 else:
                     with db_session.begin():
                         yield db
+                    for callback in db.__after_commit:
+                        try:
+                            callback()
+                        except Exception as error:
+                            if sensitive:
+                                _logger.error("Sensitive after-commit callback failed")
+                            else:
+                                _logger.exception("After-commit callback failed: %s", type(error).__name__)
         except Exception as e:
-            _logger.exception(e)
+            if db:
+                db._run_rollback_callbacks()
+            if sensitive:
+                _logger.error("Sensitive database transaction failed")
+            else:
+                _logger.exception(e)
             raise
         finally:
             if db:
@@ -131,6 +188,47 @@ class DbSession:
         self.__session = cast(Session, None)
         self.__readonly = True
 
+    def after_commit(self, callback: Callable[[], None]) -> None:
+        """Run best-effort dispatch only after a successful write commit."""
+        if self.__readonly:
+            raise RuntimeError("Cannot register after-commit callback on a readonly session")
+        self.__after_commit.append(callback)
+
+    def after_rollback(self, callback: Callable[[], None]) -> None:
+        """Compensate external resources if this unit or its savepoint rolls back."""
+        if self.__readonly:
+            raise RuntimeError("Cannot register rollback callback on a readonly session")
+        self.__after_rollback.append(callback)
+
+    def _run_rollback_callbacks(self, start: int = 0) -> None:
+        callbacks = self.__after_rollback[start:]
+        del self.__after_rollback[start:]
+        for callback in reversed(callbacks):
+            try:
+                callback()
+            except Exception as error:
+                _logger.error("Rollback compensation failed: %s", type(error).__name__)
+
+    @contextmanager
+    def savepoint(self):
+        """Rollback optional writes and their deferred effects without poisoning the host unit."""
+        if self.__readonly or DbSession._atomic_session.get() is not self:
+            raise RuntimeError("Savepoint requires the active write transaction")
+        callback_count = len(self.__after_commit)
+        rollback_count = len(self.__after_rollback)
+        try:
+            connection = self.__session.connection()
+            if connection.dialect.name == "sqlite" and not connection.connection.driver_connection.in_transaction:
+                # sqlite3 legacy mode does not BEGIN for SELECT or SAVEPOINT.
+                # Start the real outer transaction before releasing a savepoint.
+                connection.exec_driver_sql("BEGIN")
+            with self.__session.begin_nested():
+                yield self
+        except Exception:
+            del self.__after_commit[callback_count:]
+            self._run_rollback_callbacks(rollback_count)
+            raise
+
     def insert(self, obj: BaseDbModel):
         """Inserts a new object into the database if it is new.
 
@@ -142,9 +240,29 @@ class DbSession:
         if not obj.is_new():
             return
 
-        obj.id = SnowflakeID()
         obj.updated_at = obj.created_at
-        self.__session.execute(insert(obj.__table__).values(self.__get_model_column_values(obj)))  # type: ignore[attr-defined]
+        dialect = self.__session.get_bind().dialect.name
+        if dialect == "postgresql":
+            from sqlalchemy.dialects.postgresql import insert as insert_with_conflict
+        elif dialect == "sqlite":
+            from sqlalchemy.dialects.sqlite import insert as insert_with_conflict
+        else:
+            obj.id = SnowflakeID()
+            self.__session.execute(insert(obj.__table__).values(self.__get_model_column_values(obj)))
+            return
+        # A hash cannot uniquely assign all processes/replicas. Arbitrate only ID
+        # conflicts in the DB; every other constraint error must propagate.
+        for _ in range(32):
+            obj.id = SnowflakeID()
+            statement = insert_with_conflict(obj.__table__).values(self.__get_model_column_values(obj))
+            result = self.__session.execute(
+                statement.on_conflict_do_nothing(index_elements=[obj.__table__.c.id]).returning(obj.__table__.c.id)
+            )
+            if result.scalar_one_or_none() is not None:
+                return
+            SnowflakeAllocator.advance_after_collision(obj.id)
+        obj.id = SnowflakeID(0)
+        raise RuntimeError("Snowflake ID allocation exhausted; no row inserted")
 
     def insert_all(self, objs: Iterable[BaseDbModel]):
         """Inserts new objects into the database if they are new.
@@ -168,8 +286,13 @@ class DbSession:
         if obj.is_new() or not obj.has_changes():
             return
 
+        changed_columns = set(obj.changes) - {"id", "created_at"}
         obj.updated_at = SafeDateTime.now()
-        values = self.__get_model_column_values(obj, exclude={"id", "created_at"})
+        values = {
+            column.name: self.__get_column_value(getattr(obj, column.name))
+            for column in obj.__table__.columns  # type: ignore[attr-defined]
+            if column.name in changed_columns or column.name == "updated_at"
+        }
         self.__session.execute(
             update(obj.__table__).where(obj.__table__.c.id == obj.id).values(values)  # type: ignore[attr-defined]
         )
@@ -366,6 +489,8 @@ class DbSession:
                     return self.__fetch_select_records(statement, self.__session, args, self.__readonly)
                 return self.__exec_select_with_new_session(statement, args, self.__readonly)
             except (SQLAlchemyError, IndexError, ValidationError) as e:
+                if DbSession._atomic_session.get() is not None:
+                    raise
                 last_error = e
                 if attempt < retry_attempts - 1:
                     _logger.warning(
@@ -433,16 +558,20 @@ class DbSession:
         args: dict[str, Any],
         readonly: bool,
     ) -> Result[_TSelectParam] | Result[_TRow]:
-        result = session.execute(**args)
+        with measure_read_phase("sql_select_ms"):
+            result = session.execute(**args)
         if not isinstance(result, SQLAlchemyResult):
             raise TypeError(f"Unexpected result type: {type(result)}")
-        if self.__should_return_scalars(statement):
-            records = result.scalars().all()
-        else:
-            records = result.all()
+        with measure_read_phase("sql_fetch_ms"):
+            if self.__should_return_scalars(statement):
+                records = result.scalars().all()
+            else:
+                records = result.all()
         if readonly and session.in_transaction():
-            session.commit()
-        return Result(records)
+            with measure_read_phase("sql_commit_ms"):
+                session.commit()
+        with measure_read_phase("sql_prepare_ms"):
+            return Result(records)
 
     def __get_model_column_values(self, obj: BaseDbModel, exclude: set[str] | None = None) -> dict[str, Any]:
         excluded = exclude or set()

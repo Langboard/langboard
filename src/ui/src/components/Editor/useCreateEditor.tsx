@@ -3,14 +3,18 @@ import { useSocket } from "@/core/providers/SocketProvider";
 import { useEditorData } from "@/core/providers/EditorDataProvider";
 import { IEditorContent } from "@/core/models/Base";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { createCopilotKit } from "@/components/Editor/plugins/copilot-kit";
 import { createAiKit } from "@/components/Editor/plugins/ai-kit";
-import { PlateEditor, PlatePlugin, usePlateEditor } from "platejs/react";
-import { type Value } from "platejs";
+import { BlockPlaceholderPlugin, PlateEditor, PlatePlugin, usePlateEditor } from "platejs/react";
+import { KEYS, type Value } from "platejs";
 import { MarkdownPlugin } from "@platejs/markdown";
 import { EditorKit } from "@/components/Editor/editor-kit";
 import { DndKit } from "@/components/Editor/plugins/dnd-kit";
 import { createYjsKit } from "@/components/Editor/plugins/yjs-kit";
+import { resumeEditorRunCancellations } from "@/controllers/socket/shared/EditorAIRunCancellation";
+import { clearStoredEditorRun } from "@/components/Editor/useChat";
+import { Utils } from "@langboard/core/utils";
 
 const EMPTY_PLUGINS: PlatePlugin<any>[] = [];
 const EMPTY_EDITOR_VALUE: Value = [{ type: "p", children: [{ text: "" }] }];
@@ -36,6 +40,7 @@ export interface IUseEditor extends IBaseUseCreateEditor {
 export type TUseCreateEditor = IUseReadonlyEditor | IUseEditor;
 
 export const useCreateEditor = (props: TUseCreateEditor) => {
+    const [t] = useTranslation();
     const socket = useSocket();
     const { value, readOnly = false, plugins: customPlugins, deserializedValue, onCollaborativeSyncChange } = props;
     const { currentUser, socketEvents, chatEventKey, copilotEventKey, form, documentID } = useEditorData();
@@ -48,6 +53,32 @@ export const useCreateEditor = (props: TUseCreateEditor) => {
     valueRef.current = value;
     deserializedValueRef.current = deserializedValue;
     formRef.current = form;
+
+    useEffect(() => {
+        if (readOnly || !socketEvents || !chatEventKey || !copilotEventKey || !Utils.Type.isString(form?.project_uid)) {
+            return;
+        }
+        const resumeChat = resumeEditorRunCancellations({
+            socket,
+            eventKey: chatEventKey,
+            events: socketEvents.chatEvents,
+            projectUID: form.project_uid,
+            kind: "editor_chat",
+            onConfirmed: (taskID) => clearStoredEditorRun(chatEventKey, taskID),
+        });
+        const resumeCopilot = resumeEditorRunCancellations({
+            socket,
+            eventKey: copilotEventKey,
+            events: socketEvents.copilotEvents,
+            projectUID: form.project_uid,
+            kind: "editor_copilot",
+            onConfirmed: (taskID) => clearStoredEditorRun(copilotEventKey, taskID),
+        });
+        return () => {
+            resumeChat();
+            resumeCopilot();
+        };
+    }, [readOnly, socket, socketEvents, chatEventKey, copilotEventKey, form]);
 
     const plugins = useMemo(() => {
         const pluginList = [...EditorKit, ...(customPlugins ?? EMPTY_PLUGINS)];
@@ -88,7 +119,7 @@ export const useCreateEditor = (props: TUseCreateEditor) => {
             }
 
             if (valueRef.current) {
-                return normalizeEditorValue(editor.getApi(MarkdownPlugin).markdown.deserialize(valueRef.current.content));
+                return normalizeEditorValue(editor.getApi(MarkdownPlugin).markdown.deserialize(valueRef.current.content ?? ""));
             } else {
                 return EMPTY_EDITOR_VALUE;
             }
@@ -103,6 +134,13 @@ export const useCreateEditor = (props: TUseCreateEditor) => {
         },
         [readOnly, plugins]
     );
+
+    useEffect(() => {
+        editor.setOption(BlockPlaceholderPlugin, "placeholders", {
+            ...editor.getOption(BlockPlaceholderPlugin, "placeholders"),
+            [KEYS.p]: t("editor.Type something..."),
+        });
+    }, [editor, t]);
 
     useEffect(() => {
         if (!readOnly) {

@@ -6,7 +6,7 @@ import Table from "@/components/base/Table";
 import Toast from "@/components/base/Toast";
 import Collaborative from "@/components/Collaborative";
 import useUpdateWebhook from "@/controllers/api/settings/webhooks/useUpdateWebhook";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import useChangeEditMode from "@/core/hooks/useChangeEditMode";
 import useRoleActionFilter from "@/core/hooks/useRoleActionFilter";
 import { useAppSetting } from "@/core/providers/AppSettingProvider";
@@ -27,7 +27,8 @@ function WebhookName() {
     const { currentUser } = useAppSetting();
     const settingRoleActions = currentUser.useField("setting_role_actions");
     const { hasRoleAction } = useRoleActionFilter(settingRoleActions);
-    const canUpdateWebhook = hasRoleAction(SettingRole.EAction.WebhookUpdate);
+    const ownerApps = webhook.useField("owner_apps") ?? [];
+    const canUpdateWebhook = !ownerApps.length && hasRoleAction(SettingRole.EAction.WebhookUpdate);
     const name = webhook.useField("name");
     const [draftName, setDraftName] = useState(name);
     const editorName = `${webhook.uid}-webhook-name`;
@@ -60,20 +61,7 @@ function WebhookName() {
 
         Toast.Add.promise(promise, {
             loading: t("common.Changing..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler(
-                    {
-                        [EHttpStatus.HTTP_403_FORBIDDEN]: {
-                            after: () => navigate(ROUTES.ERROR(EHttpStatus.HTTP_403_FORBIDDEN), { replace: true }),
-                        },
-                    },
-                    messageRef
-                );
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(() => navigate(ROUTES.ERROR(EHttpStatus.HTTP_403_FORBIDDEN), { replace: true })),
             success: () => {
                 return t("successes.Webhook name changed successfully.");
             },
@@ -147,6 +135,12 @@ function WebhookName() {
                         <IconComponent icon="x" size="4" />
                     </Button>
                 </Flex>
+            )}
+            {!!ownerApps.length && (
+                <Button type="button" variant="link" size="sm" className="max-w-full truncate"
+                    onClick={() => navigate(ROUTES.SETTINGS.APPS)}>
+                    {t("settings.Managed by app")}: {ownerApps.map((app) => app.name).join(", ")}
+                </Button>
             )}
         </Table.FlexCell>
     );

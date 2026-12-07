@@ -1,7 +1,8 @@
 from typing import Callable
-from fastapi import HTTPException, Request, Response, status
+from fastapi import Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
+from starlette.exceptions import HTTPException
 from ..logger import Logger
 from .ApiErrorCode import ApiErrorCode
 from .ApiException import ApiErrorCodeException
@@ -51,6 +52,7 @@ class AppExceptionHandlingRoute(APIRoute):
         return JsonResponse(
             content=exc.detail,
             status_code=exc.status_code,
+            headers=exc.headers,
         )
 
     def handle_generic_exception(self, exc: Exception) -> Response:

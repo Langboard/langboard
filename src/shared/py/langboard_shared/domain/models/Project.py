@@ -1,20 +1,49 @@
-from typing import Any
+from typing import Annotated, Any, Literal
+from pydantic import BaseModel, StringConstraints
 from sqlalchemy import TEXT
-from ...core.db import ApiField, Field, SnowflakeIDField
+from ...core.db import ApiField, Field, ModelColumnType, SnowflakeIDField
+from ...core.storage import FileModel
 from ...core.types import SnowflakeID
 from .BaseNotificationScheduleModel import BaseNotificationScheduleModel
+from .Organization import Organization
 from .User import User
 
 
+class ProjectIdentity(BaseModel):
+    style: Literal["auto", "logo", "icon", "abbreviation"] = "auto"
+    color: Literal["plum", "mauve", "denim", "sage", "clay", "slate"] | None = None
+    icon: Literal["folder-kanban", "briefcase", "code", "globe", "layers"] | None = None
+    abbreviation: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4)] | None = None
+
+
 class Project(BaseNotificationScheduleModel, table=True):
+    identity: ProjectIdentity | None = Field(
+        default=None, sa_type=ModelColumnType(ProjectIdentity), api_field=ApiField()
+    )
     owner_id: SnowflakeID = SnowflakeIDField(
         foreign_key=User, nullable=False, index=True, api_field=ApiField(name="owner_uid")
+    )
+    organization_id: SnowflakeID | None = SnowflakeIDField(
+        foreign_key=Organization.expr("id"), nullable=True, index=True, api_field=ApiField(name="organization_uid")
+    )
+    avatar: FileModel | None = Field(
+        default=None, sa_type=ModelColumnType(FileModel), api_field=ApiField(field_base_model="path")
+    )
+    previous_avatar: FileModel | None = Field(default=None, sa_type=ModelColumnType(FileModel))
+    avatar_revision: int = Field(
+        default=0, nullable=False, sa_column_kwargs={"server_default": "0"}, api_field=ApiField()
     )
     title: str = Field(nullable=False, api_field=ApiField())
     description: str | None = Field(default=None, sa_type=TEXT, api_field=ApiField())
     ai_description: str | None = Field(default=None, sa_type=TEXT, api_field=ApiField())
     project_type: str = Field(default="Other", nullable=False, api_field=ApiField())
     archive_visible_days: int = Field(default=3, nullable=False, api_field=ApiField())
+    dock_revision: int = Field(
+        default=0,
+        nullable=False,
+        sa_column_kwargs={"server_default": "0"},
+        api_field=ApiField(),
+    )
 
     def notification_data(self) -> dict[str, Any]:
         return {
@@ -34,4 +63,4 @@ class Project(BaseNotificationScheduleModel, table=True):
         return [cls.RECIPIENT_PROJECT_OWNER, cls.RECIPIENT_PROJECT_MEMBERS]
 
     def _get_repr_keys(self) -> list[str | tuple[str, str]]:
-        return ["owner_id", "title", "project_type", "archive_visible_days"]
+        return ["owner_id", "organization_id", "title", "project_type", "archive_visible_days"]

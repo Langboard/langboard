@@ -3,6 +3,7 @@ import hmac
 import importlib
 import json
 import os
+from contextlib import nullcontext
 from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
@@ -16,6 +17,7 @@ from langboard_shared.tasks.bots.utils.BotTaskDataHelper import BotTaskDataHelpe
 from langboard_shared.tasks.webhooks import WebhookTask  # noqa: E402
 from langboard_shared.tasks.webhooks.utils import (  # noqa: E402
     WEBHOOK_EVENT_NAMES,
+    ResolvedWebhookTarget,
     WebhookModel,
     validate_webhook_url,
 )
@@ -23,9 +25,7 @@ from langboard_shared.tasks.webhooks.utils import (  # noqa: E402
 
 app_setting_module = importlib.import_module("langboard_shared.domain.services.factory.AppSettingService")
 webhook_schema_module = importlib.import_module("langboard.routes.schemas.WebhookSchemaApi")
-webhook_url_policy_module = importlib.import_module(
-    "langboard_shared.tasks.webhooks.utils.WebhookUrlPolicy"
-)
+webhook_url_policy_module = importlib.import_module("langboard_shared.tasks.webhooks.utils.WebhookUrlPolicy")
 settings_form_module = importlib.import_module("langboard.routes.settings.Form")
 
 
@@ -343,7 +343,7 @@ def test_create_webhook_returns_vault_secret_and_cleans_up_on_insert_failure(
 
     setting, secret = app_setting_module.AppSettingService.create_webhook_setting(
         service,
-        "Hermes",
+        "Example Workspace",
         " https://example.invalid/hook ",
     )
 
@@ -359,7 +359,7 @@ def test_create_webhook_returns_vault_secret_and_cleans_up_on_insert_failure(
     with pytest.raises(RuntimeError, match="db"):
         app_setting_module.AppSettingService.create_webhook_setting(
             service,
-            "Hermes",
+            "Example Workspace",
             "https://example.invalid/hook",
         )
     assert deleted == [created[1]]
@@ -371,6 +371,7 @@ def test_update_webhook_distinguishes_omitted_events_from_explicit_null(
     """An omitted field preserves the allowlist while null restores all events."""
 
     setting = SimpleNamespace(
+        id=1,
         name="Hook",
         url="https://example.invalid/hook",
         events=["card_created"],
@@ -380,6 +381,16 @@ def test_update_webhook_distinguishes_omitted_events_from_explicit_null(
     updates: list[object] = []
     publications: list[dict[str, object]] = []
     service = SimpleNamespace(repo=SimpleNamespace(webhook_setting=SimpleNamespace(update=updates.append)))
+    # This isolated allowlist unit test stubs persistence. Native app-owned
+    # endpoint tests exercise the real policy lock and ownership query.
+    from langboard_shared.domain.services import AppGovernance, AppManagedWebhook
+    monkeypatch.setattr(AppGovernance, "lock_policy_mutation", lambda *args, **kwargs: None)
+    monkeypatch.setattr(AppManagedWebhook, "require_unmanaged_webhooks", lambda *args: None)
+    watched: list[int] = []
+    monkeypatch.setattr(
+        app_setting_module, "execution_readiness_uow",
+        lambda: nullcontext(SimpleNamespace(db=object(), watch_webhook=watched.append)),
+    )
     monkeypatch.setattr(app_setting_module.InfraHelper, "get_by_id_like", lambda *args: setting)
     monkeypatch.setattr(
         app_setting_module.AppSettingPublisher,
@@ -399,6 +410,14 @@ def test_update_webhook_distinguishes_omitted_events_from_explicit_null(
     assert setting.events is None
     assert publications[-1] == {"events": None}
     assert updates == [setting, setting]
+    assert watched == [setting.id]
+    app_setting_module.AppSettingService.update_webhook_setting(
+        service, "webhook-1", is_enabled=False,
+    )
+    assert setting.is_enabled is False and setting.events is None
+    assert publications[-1] == {"is_enabled": False}
+    assert watched == [setting.id, setting.id]
+
 
 
 @pytest.mark.asyncio
@@ -484,7 +503,8 @@ async def test_filter_is_rechecked_before_post(monkeypatch: pytest.MonkeyPatch, 
 
 
 @pytest.mark.asyncio
-async def test_endpoint_delivery_failure_is_bounded_and_retryable(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("event", ["card_created", "io.langboard.work.ready.v1"])
+async def test_endpoint_delivery_failure_is_bounded_and_retryable(monkeypatch: pytest.MonkeyPatch, event: str) -> None:
     """One endpoint transport failure surfaces only from its child task."""
 
     setting = SimpleNamespace(
@@ -494,8 +514,12 @@ async def test_endpoint_delivery_failure_is_bounded_and_retryable(monkeypatch: p
     )
     observed_timeout: list[object] = []
 
-    async def allow_public_url(url: str) -> str:
-        return url
+    async def allow_public_url(url: str) -> ResolvedWebhookTarget:
+        return ResolvedWebhookTarget(
+            url=url,
+            host_header="example.invalid",
+            sni_hostname="example.invalid",
+        )
 
     class FakeClient:
         def __init__(self, *, timeout: object, follow_redirects: bool) -> None:
@@ -515,11 +539,16 @@ async def test_endpoint_delivery_failure_is_bounded_and_retryable(monkeypatch: p
     monkeypatch.setattr(WebhookTask, "ensure_public_webhook_url", allow_public_url)
     monkeypatch.setattr(WebhookTask, "AsyncClient", FakeClient)
     monkeypatch.setattr(WebhookTask.KeyVault, "get_key", lambda key: "secret")
+    monkeypatch.setattr(WebhookTask, "signed_request", lambda model, secret: (b"{}", {}))
 
     with pytest.raises(WebhookTask.WebhookDeliveryError, match="endpoint=webhook-1"):
-        await WebhookTask.deliver_webhook(WebhookModel(event="card_created", data={}), "webhook-1")
+        await WebhookTask.post_signed_webhook(WebhookModel(event=event, data={}), "webhook-1", setting)
 
-    assert observed_timeout == [WebhookTask.WEBHOOK_TIMEOUT]
+    expected = WebhookTask.EXECUTION_WEBHOOK_TIMEOUT if event.startswith("io.langboard.work.") else WebhookTask.WEBHOOK_TIMEOUT
+    assert observed_timeout == [expected]
+    assert expected.connect == 2.0
+    assert expected.write == expected.pool == 5.0
+    assert expected.read == (60.0 if event.startswith("io.langboard.work.") else 5.0)
     assert WebhookTask.WEBHOOK_DELIVERY_RETRY_OPTIONS == {
         "autoretry_for": (WebhookTask.WebhookDeliveryError,),
         "retry_backoff": True,
@@ -528,3 +557,33 @@ async def test_endpoint_delivery_failure_is_bounded_and_retryable(monkeypatch: p
         "retry_kwargs": {"max_retries": 3},
     }
     assert WebhookTask.WebhookDeliveryError not in WebhookTask.WEBHOOK_FANOUT_RETRY_OPTIONS["autoretry_for"]
+
+
+def test_portable_sdk_authenticates_native_signed_wire_bytes():
+    from langboard_sdk import InvalidWebhook, verify_webhook
+    model = WebhookModel(event="card_moved", data={"card_title": "한글 업무", "card_uid": "example"})
+    body, headers = WebhookTask.signed_request(model, "external-app-secret", timestamp=1700000000)
+    verify_webhook(body, headers, "external-app-secret", now=1700000000)
+    with pytest.raises(InvalidWebhook):
+        verify_webhook(body + b" ", headers, "external-app-secret", now=1700000000)
+    # A retry is freshly signed but preserves native event identity; consumers
+    # still need durable business-level duplicate detection.
+    retry_body, retry_headers = WebhookTask.signed_request(model, "external-app-secret", timestamp=1700000200)
+    verify_webhook(retry_body, retry_headers, "external-app-secret", now=1700000200)
+    assert retry_body == body and retry_headers["X-Langboard-Webhook-Id"] == headers["X-Langboard-Webhook-Id"]
+
+
+def test_common_event_catalog_retires_bot_owned_trigger_catalog() -> None:
+    """Public event discovery has one neutral catalog and no legacy route."""
+    from langboard_shared.core.routing import AppRouter
+    from langboard_shared.domain.constants.DomainEventType import DomainEventType
+
+    response = webhook_schema_module.get_domain_events()
+    events = json.loads(response.body)["events"]
+    assert set(events) == {event.value for event in DomainEventType}
+    assert {"bot_created", "bot_mentioned", "bot_cron_scheduled", "card_moved"} <= set(events)
+    paths = {route.path for route in AppRouter.api.routes}
+    assert "/schema/events" in paths
+    assert "/schema/bot/trigger-conditions" not in paths
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module("langboard_shared.ai.BotDefaultTrigger")

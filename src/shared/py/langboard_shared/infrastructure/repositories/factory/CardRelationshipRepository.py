@@ -1,9 +1,13 @@
 from typing import Literal, Mapping, Sequence
+from sqlalchemy import case
 from ....core.db import DbSession, SqlBuilder
 from ....core.domain import BaseRepository
+from ....core.types import SafeDateTime
 from ....core.types.ParamTypes import TCardParam, TGlobalCardRelationshipTypeParam, TProjectParam
 from ....domain.models import Card, CardRelationship, GlobalCardRelationshipType, Project
+from ....domain.services.CardVisibilityPolicy import CardVisibilityContext, card_visibility_scope_by_project
 from ....helpers import InfraHelper
+from .CardRepository import card_visibility_scope
 
 
 class CardRelationshipRepository(BaseRepository[CardRelationship]):
@@ -15,8 +19,46 @@ class CardRelationshipRepository(BaseRepository[CardRelationship]):
     def name() -> str:
         return "card_relationship"
 
+    def get_summary_page(
+        self, card: Card, contexts: dict[int, CardVisibilityContext], *, limit: int, after_id: int = 0
+    ):
+        """Filter native endpoint visibility before the bounded, one-hop projection."""
+        target_id = case(
+            (CardRelationship.card_id_parent == card.id, CardRelationship.card_id_child),
+            else_=CardRelationship.card_id_parent,
+        )
+        query = (
+            SqlBuilder.select.tables(
+                CardRelationship,
+                GlobalCardRelationshipType,
+                Card.id,
+                Card.title,
+                Project.id,
+                Project.title,
+            )
+            .join(GlobalCardRelationshipType, CardRelationship.relationship_type_id == GlobalCardRelationshipType.id)
+            .join(Card, Card.id == target_id)
+            .join(Project, Project.id == Card.project_id)
+            .where(
+                (CardRelationship.card_id_parent == card.id) | (CardRelationship.card_id_child == card.id),
+                CardRelationship.id > after_id,
+                Card.deleted_at.is_(None),
+                Project.deleted_at.is_(None),
+                card_visibility_scope_by_project(contexts),
+            )
+            .order_by(CardRelationship.id)
+            .limit(limit)
+        )
+        # Preserve native PRIVATE same-owner isolation, including cross-board edges.
+        if card.visibility == "PRIVATE":
+            query = query.where(Card.visibility == "PRIVATE", Card.owner_user_id == card.owner_user_id)
+        else:
+            query = query.where(Card.visibility != "PRIVATE")
+        with DbSession.use(readonly=False) as db:
+            return db.exec(query).all()
+
     def get_all_by_card(
-        self, card: TCardParam, limit: int | None = None
+        self, card: TCardParam, limit: int | None = None, *, context: CardVisibilityContext | None = None
     ) -> list[tuple[CardRelationship, GlobalCardRelationshipType]]:
         """Return card relationships, optionally enforcing a database row limit."""
 
@@ -35,19 +77,66 @@ class CardRelationshipRepository(BaseRepository[CardRelationship]):
             )
             .order_by(CardRelationship.column("id").asc())
         )
+        if context is not None:
+            with DbSession.use(readonly=False) as db:
+                source = db.exec(SqlBuilder.select.table(Card).where(Card.id == card_id)).first()
+            if source is None or source.deleted_at is not None:
+                return []
+            visible = (SqlBuilder.select.column(Card.id)
+                .where(Card.project_id == source.project_id, Card.deleted_at.is_(None), card_visibility_scope(context)))
+            if source.visibility == "PRIVATE":
+                visible = visible.where(Card.visibility == "PRIVATE", Card.owner_user_id == source.owner_user_id)
+            else:
+                visible = visible.where(Card.visibility != "PRIVATE")
+            query = query.where(CardRelationship.card_id_parent.in_(visible), CardRelationship.card_id_child.in_(visible))
         if limit is not None:
             query = query.limit(limit)
-        with DbSession.use(readonly=True) as db:
+        with DbSession.use(readonly=context is None) as db:
             result = db.exec(query)
             relationships = result.all()
         return relationships
 
-    def get_all_by_project(self, project: TProjectParam) -> list[tuple[CardRelationship, GlobalCardRelationshipType]]:
+    def get_incident_by_cards(self, cards: Sequence[TCardParam], *, limit: int | None = None, after_id: int = 0):
+        """Read only edges incident to the requested cards, using the primary."""
+        ids = [InfraHelper.convert_id(card) for card in cards]
+        if not ids:
+            return []
+        with DbSession.use(readonly=False) as db:
+            statement = (SqlBuilder.select.tables(CardRelationship, GlobalCardRelationshipType)
+                .join(GlobalCardRelationshipType, CardRelationship.relationship_type_id == GlobalCardRelationshipType.id)
+                .where(CardRelationship.card_id_parent.in_(ids) | CardRelationship.card_id_child.in_(ids))
+                .where(CardRelationship.id > after_id)
+                .order_by(CardRelationship.id))
+            if limit is not None:
+                statement = statement.limit(limit)
+            return db.exec(statement).all()
+
+    def get_all_by_project(
+        self,
+        project: TProjectParam,
+        archive_visible_since: SafeDateTime | None = None,
+        *,
+        context: CardVisibilityContext | None = None,
+    ) -> list[tuple[CardRelationship, GlobalCardRelationshipType]]:
         project_id = InfraHelper.convert_id(project)
+
+        visible_card_ids = None
+        if archive_visible_since is not None or context is not None:
+            visible_card_ids = (
+                SqlBuilder.select.column(Card.id)
+                .where(Card.column("project_id") == project_id)
+            )
+            if archive_visible_since is not None:
+                visible_card_ids = visible_card_ids.where(
+                    (Card.column("archived_at") == None)  # noqa: E711
+                    | (Card.column("archived_at") >= archive_visible_since)
+                )
+            if context is not None:
+                visible_card_ids = visible_card_ids.where(Card.deleted_at.is_(None), card_visibility_scope(context))
 
         relationships = []
         with DbSession.use(readonly=True) as db:
-            result = db.exec(
+            query = (
                 SqlBuilder.select.tables(CardRelationship, GlobalCardRelationshipType)
                 .join(
                     GlobalCardRelationshipType,
@@ -60,11 +149,19 @@ class CardRelationshipRepository(BaseRepository[CardRelationship]):
                 .join(Project, (Card.column("project_id") == Project.column("id")))
                 .where(Project.column("id") == project_id)
             )
+            if visible_card_ids is not None:
+                query = query.where(
+                    CardRelationship.column("card_id_parent").in_(visible_card_ids)
+                    & CardRelationship.column("card_id_child").in_(visible_card_ids)
+                )
+            result = db.exec(query)
             relationships = result.all()
         return relationships
 
-    def get_graph_snapshot(self, project: TProjectParam) -> list[tuple[int, int, int]]:
-        """Return only relationship and endpoint IDs needed for graph validation."""
+    def get_graph_snapshot(
+        self, project: TProjectParam, *, relationship_ids: Sequence[int] | None = None
+    ) -> list[tuple[int, int, int, int]]:
+        """Return relationship, endpoint and type IDs from the current transaction."""
 
         project_id = InfraHelper.convert_id(project)
         query = (
@@ -72,10 +169,15 @@ class CardRelationshipRepository(BaseRepository[CardRelationship]):
                 CardRelationship.column("id"),
                 CardRelationship.column("card_id_parent"),
                 CardRelationship.column("card_id_child"),
+                CardRelationship.column("relationship_type_id"),
             )
             .join(Card, CardRelationship.column("card_id_parent") == Card.column("id"))
             .where(Card.column("project_id") == project_id)
         )
+        if relationship_ids is not None:
+            if not relationship_ids:
+                return []
+            query = query.where(CardRelationship.column("id").in_(relationship_ids))
         with DbSession.use(readonly=True) as db:
             return db.exec(query).all()
 

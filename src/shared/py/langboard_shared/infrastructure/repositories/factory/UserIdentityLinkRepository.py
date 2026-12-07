@@ -30,14 +30,24 @@ class UserIdentityLinkRepository(BaseRepository[UserIdentityLink]):
             result = db.exec(SqlBuilder.select.table(UserIdentityLink).where(condition).limit(1))
             return result.first()
 
-    def get_by_user_provider(self, user: TUserParam, provider: IdentityProvider) -> UserIdentityLink | None:
+    def get_by_user_provider(
+        self,
+        user: TUserParam,
+        provider: IdentityProvider,
+        issuer: str | None = None,
+        *,
+        consistent: bool = False,
+    ) -> UserIdentityLink | None:
         user_id = InfraHelper.convert_id(user)
-        with DbSession.use(readonly=True) as db:
+        condition = (UserIdentityLink.column("user_id") == user_id) & (
+            UserIdentityLink.column("provider") == provider
+        )
+        if issuer is not None:
+            condition &= UserIdentityLink.column("issuer") == issuer.strip().rstrip("/")
+        with DbSession.use(readonly=not consistent) as db:
             result = db.exec(
                 SqlBuilder.select.table(UserIdentityLink)
-                .where(
-                    (UserIdentityLink.column("user_id") == user_id) & (UserIdentityLink.column("provider") == provider)
-                )
+                .where(condition)
                 .limit(1)
             )
             return result.first()

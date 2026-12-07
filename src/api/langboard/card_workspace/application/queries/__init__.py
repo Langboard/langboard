@@ -1,15 +1,25 @@
 """Side-effect-free read use cases for the card workspace feature."""
 
+from collections.abc import Callable
 from typing import Any
 from ...domain import (
     CardBundleInclude,
     CardBundleSection,
+    CardQueryCursorRejected,
+    CardUnavailableError,
     CommentCursor,
     CommentPage,
     ProjectCardCursor,
     SectionCursor,
     SectionPage,
     require_public_metadata_key,
+)
+from ..context_profiles import (
+    ContextProfile,
+    profile_context,
+    profile_continuations,
+    profile_source,
+    select_profile_sections,
 )
 from ..dtos import (
     AutomationDto,
@@ -18,6 +28,8 @@ from ..dtos import (
     CardBundleDto,
     CardBundleResponse,
     ClassificationDto,
+    PeopleDto,
+    ProjectCardIndexResponse,
     ProjectCardListResponse,
     ProjectIdentityResponse,
 )
@@ -27,10 +39,12 @@ from ..projections import (
     bounded_items,
     bounded_text,
     pick,
+    public_actor,
     public_attachment,
     public_bot_schedule,
     public_bot_scope,
     public_card_summary,
+    public_card_timeline_entry,
     public_checklist,
     public_comment,
     public_label,
@@ -46,15 +60,25 @@ def get_card_bundle(
     comment_page: CommentPage,
     section_page: SectionPage,
     include: list[CardBundleInclude] | None = None,
+    profile: ContextProfile | None = None,
+    *,
+    include_linked_wikis: bool = False,
 ) -> CardBundleResponse:
     """Return one bounded and sanitized card aggregate or one continuation page."""
 
+    include = select_profile_sections(profile, include)
     section_cursor = SectionCursor.decode(section_page.cursor) if section_page.cursor else None
     requested_sections = _requested_source_sections(include, section_cursor, comment_page.cursor is not None)
+    if include_linked_wikis and section_cursor is None and comment_page.cursor is None:
+        requested_sections |= frozenset({"linked_wikis"})
+    if profile == "execute":
+        requested_sections |= frozenset({"open_checkitems"})
     source = port.get_card_bundle_source(project_uid, card_uid, requested_sections)
     if source is None:
-        raise ValueError("Card not found in project")
+        raise CardUnavailableError("Card not found in project")
 
+    original_source = source
+    source = profile_source(source, profile)
     if section_cursor:
         return _section_continuation(card_uid, source, section_cursor, section_page.limit)
 
@@ -80,20 +104,63 @@ def get_card_bundle(
         )
 
     details = source.details
-    core = pick(details, ("uid", "title", "created_at", "updated_at"))
+    core = pick(
+        details,
+        (
+            "uid",
+            "title",
+            "priority",
+            "next_action",
+            "created_at",
+            "updated_at",
+            "can_delete",
+            "visibility",
+            "is_check_card",
+            "completed",
+            "last_change_seq",
+            "last_change_target_type",
+            "last_change_at",
+            "linked_wikis",
+        ),
+    )
+    if isinstance(details.get("creator"), dict):
+        core["creator"] = public_actor(details["creator"])
     if CardBundleInclude.Description in requested:
         core["description"] = bounded_text(details.get("description"), CardBundleSection.CoreDescription).model_dump(
             mode="json"
         )
+    if profile is not None:
+        core["context"] = profile_context(profile, original_source, include or [])
     bundle = CardBundleDto(
         core=core,
-        workflow=pick(
-            details,
-            ("project_column_uid", "project_column_name", "order", "deadline_at", "archived_at"),
-        ),
+        workflow={
+            **pick(
+                details,
+                ("project_column_uid", "project_column_name", "workflow_stage", "order", "deadline_at", "archived_at"),
+            ),
+            **pick(
+                details,
+                ("workflow_stage_description", "column_description", "workflow_guidance", "workflow_stage_status"),
+                8192,
+            ),
+        },
+        work_state=details.get("work_state"),
     )
+    if profile in {"execute", "review", "triage"} and bundle.work_state is not None:
+        bundle.work_state = dict(bundle.work_state)
+        if bundle.work_state.get("verification_state") == "stale":
+            bundle.work_state["verification"] = None
+            core["context"]["omitted_sections"].append(
+                {"section": "stale_verification", "reason": "not_current_revision"}
+            )
     if CardBundleInclude.People in requested:
-        bundle.people = bounded_items(assigned_people(details), CardBundleSection.People, section_page.limit)
+        assignees = bounded_items(assigned_people(details), CardBundleSection.People, section_page.limit)
+        workers = [
+            {**worker, "checkitems": worker.get("checkitems", [])[:25]}
+            for worker in details.get("active_workers", [])[:25]
+            if isinstance(worker, dict)
+        ]
+        bundle.people = PeopleDto(**assignees.model_dump(), active_workers=workers)
     if CardBundleInclude.Classification in requested:
         labels = [public_label(item) for item in details.get("labels", []) if isinstance(item, dict)]
         relationships = [
@@ -106,6 +173,10 @@ def get_card_bundle(
     if CardBundleInclude.Checklists in requested:
         checklists = [public_checklist(item) for item in source.checklists if isinstance(item, dict)]
         bundle.checklists = bounded_items(checklists, CardBundleSection.Checklists, section_page.limit)
+    if CardBundleInclude.ContentBlocks in requested:
+        bundle.content_blocks = bounded_items(
+            source.content_blocks, CardBundleSection.ContentBlocks, section_page.limit
+        )
     if comment_projection is not None:
         bundle.comments = comment_projection
     if CardBundleInclude.Attachments in requested:
@@ -133,6 +204,16 @@ def get_card_bundle(
                 section_page.limit,
             ),
         )
+    if profile is not None:
+        # Workflow guidance may contain mandatory constraints; retain it without clipping.
+        for field in ("workflow_stage_description", "column_description", "workflow_guidance"):
+            if field in details:
+                bundle.workflow[field] = details[field]
+        context = core["context"]
+        context["continuation_profile"] = profile
+        context["continuations"] = profile_continuations(bundle.model_dump())
+        context["truncated"] = bool(context["continuations"])
+        context["required_action"] = "read_continuations" if context["truncated"] else "resolve_unavailable_fields"
     return CardBundleResponse(card_uid=card_uid, card=bundle)
 
 
@@ -150,23 +231,88 @@ def list_project_cards(
     project_uid: str,
     limit: int = 20,
     cursor: str | None = None,
+    *,
+    include_closed: bool = False,
+    workflow_stages: list[str] | None = None,
+    format: str = "normal",
+    visibility: list[str] | None = None,
+    created_by: list[str] | None = None,
+    assigned_to: list[str] | None = None,
+    priorities: list[str] | None = None,
+    priority_order: bool = False,
 ) -> ProjectCardListResponse:
     """List a bounded, newest-updated-first project card page."""
 
+    if format not in {"tree", "normal"}:
+        raise ValueError("format must be tree or normal")
     if isinstance(limit, bool) or not 1 <= limit <= 25:
         raise ValueError("limit must be between 1 and 25")
+    from ...domain import CardQueryFilters
+
+    filters = CardQueryFilters.normalize(
+        include_closed=include_closed,
+        workflow_stages=workflow_stages,
+        visibility=visibility,
+        created_by=created_by,
+        assigned_to=assigned_to,
+    )
+    from langboard_shared.domain.contracts.CardPriority import validate_card_priority
+
+    if type(priority_order) is not bool:
+        raise ValueError("priority_order must be boolean")
+    if priorities is not None:
+        if not isinstance(priorities, list) or len(priorities) > 4:
+            raise ValueError("priorities must contain at most four priority values")
+        priorities = sorted({validate_card_priority(value) for value in priorities})
+    extra = {"priorities": priorities, "priority_order": priority_order} if priorities is not None or priority_order else {}
+    context = filters.binding(port.card_query_actor(), project_uid, **extra)
     decoded = ProjectCardCursor.decode(cursor) if cursor else None
+    if decoded and decoded.context != context:
+        raise CardQueryCursorRejected("Card cursor context changed or legacy cursor is unbound; restart without cursor")
     page = port.get_project_card_page(
         project_uid,
         limit,
         decoded.updated_at if decoded else None,
         decoded.card_uid if decoded else None,
+        **({**extra, "before_priority": decoded.priority if decoded else None} if extra else {}),
+        include_closed=include_closed,
+        workflow_stages=workflow_stages,
+        **(
+            {"visibility": visibility, "created_by": created_by, "assigned_to": assigned_to}
+            if any(value is not None for value in (visibility, created_by, assigned_to))
+            else {}
+        ),
     )
-    next_cursor = ProjectCardCursor(*page.next_cursor_fields).encode() if page.next_cursor_fields else None
-    return ProjectCardListResponse(
+    next_cursor = (
+        ProjectCardCursor(
+            *page.next_cursor_fields,
+            context=context,
+            priority=page.items[-1]["priority"] if priority_order else None,
+        ).encode()
+        if page.next_cursor_fields else None
+    )
+    # List responses are indexes. Fetch the full card bundle only when the
+    # caller needs description, history, or another bounded section.
+    items = [public_card_summary(item, compact_workflow=True, omit_empty=True) for item in page.items]
+    presentation = {}
+    if format == "tree":
+        from ..card_tree import card_tree
+
+        relationships = port.get_project_card_relationships(project_uid, [item["uid"] for item in items])
+        items, edges = card_tree(items, relationships[:625])
+        presentation = {
+            "format": "tree",
+            "relationships": edges,
+            "relationship_scope": "current_page",
+            "relationships_truncated": len(relationships) > 625,
+        }
+    return ProjectCardIndexResponse(
+        **presentation,
         project_uid=project_uid,
+        workflow_stages=page.workflow_stages,
+        columns=page.columns,
         cards=BoundedItemsDto(
-            items=[public_card_summary(item) for item in page.items],
+            items=items,
             total_count=page.total_count,
             next_cursor=next_cursor,
             limit=limit,
@@ -223,7 +369,7 @@ def _comment_page(
 ) -> BoundedItemsDto:
     next_cursor = CommentCursor(*next_fields).encode() if next_fields else None
     return BoundedItemsDto(
-        items=[public_comment(item) for item in items[:limit]],
+        items=[public_card_timeline_entry(item, inline_comment=True) if "kind" in item else public_comment(item) for item in items[:limit]],
         total_count=total_count,
         next_cursor=next_cursor,
         limit=limit,
@@ -239,25 +385,26 @@ def _section_continuation(
         text = bounded_text(details.get("description"), section, cursor.offset, cursor.revision)
         continuation = CardBundleContinuationDto(section=section, text=text)
     else:
-        collections: dict[str, list[dict[str, Any]]] = {
-            CardBundleSection.People: assigned_people(details),
-            CardBundleSection.Labels: [
+        collections: dict[str, Callable[[], list[dict[str, Any]]]] = {
+            CardBundleSection.People: lambda: assigned_people(details),
+            CardBundleSection.Labels: lambda: [
                 public_label(item) for item in details.get("labels", []) if isinstance(item, dict)
             ],
-            CardBundleSection.Relationships: [
+            CardBundleSection.Relationships: lambda: [
                 public_relationship(item) for item in details.get("relationships", []) if isinstance(item, dict)
             ],
-            CardBundleSection.Checklists: [
+            CardBundleSection.Checklists: lambda: [
                 public_checklist(item) for item in source.checklists if isinstance(item, dict)
             ],
-            CardBundleSection.Attachments: [
+            CardBundleSection.ContentBlocks: lambda: source.content_blocks,
+            CardBundleSection.Attachments: lambda: [
                 public_attachment(item) for item in source.attachments if isinstance(item, dict)
             ],
-            CardBundleSection.Metadata: public_metadata(source.metadata),
-            CardBundleSection.BotScopes: [
+            CardBundleSection.Metadata: lambda: public_metadata(source.metadata),
+            CardBundleSection.BotScopes: lambda: [
                 public_bot_scope(item) for item in source.bot_scopes if isinstance(item, dict)
             ],
-            CardBundleSection.BotSchedules: [
+            CardBundleSection.BotSchedules: lambda: [
                 public_bot_schedule(item) for item in source.bot_schedules if isinstance(item, dict)
             ],
         }
@@ -277,9 +424,10 @@ def _section_continuation(
 
             items = [public_checkitem(item) for item in raw if isinstance(item, dict)]
         else:
-            items = collections.get(section)
-            if items is None:
+            project_section = collections.get(section)
+            if project_section is None:
                 raise ValueError("Unsupported section cursor")
+            items = project_section()
         page = bounded_items(items, section, limit, cursor.offset, cursor.revision)
         continuation = CardBundleContinuationDto(section=section, page=page)
     return CardBundleResponse(card_uid=card_uid, continuation=continuation)
@@ -304,6 +452,8 @@ def _requested_source_sections(
         sections.update({CardBundleSection.Labels.value, CardBundleSection.Relationships.value})
     if CardBundleInclude.Checklists in requested:
         sections.add(CardBundleSection.Checklists.value)
+    if CardBundleInclude.ContentBlocks in requested:
+        sections.add(CardBundleSection.ContentBlocks.value)
     if CardBundleInclude.Attachments in requested:
         sections.add(CardBundleSection.Attachments.value)
     if CardBundleInclude.Metadata in requested:

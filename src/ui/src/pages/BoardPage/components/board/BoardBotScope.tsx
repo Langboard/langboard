@@ -1,3 +1,5 @@
+import useGetBoardAutomation from "@/controllers/api/board/useGetBoardAutomation";
+import { formatNumber } from "@/core/utils/LocaleFormat";
 import Badge from "@/components/base/Badge";
 import Box from "@/components/base/Box";
 import Button from "@/components/base/Button";
@@ -41,7 +43,7 @@ import {
 } from "@/core/models";
 import { EGraphApprovalOriginType, EGraphApprovalStatus } from "@/core/models/GraphApprovalRequestModel";
 import * as BaseBotScopeModel from "@/core/models/botScopes/BaseBotScopeModel";
-import { EBotTriggerCondition } from "@/core/models/botScopes/EBotTriggerCondition";
+import { DomainEventType } from "@/core/events/DomainEventType";
 import { TBotScopeModel, TBotScopeModelName } from "@/core/models/ModelRegistry";
 import { ProjectRole } from "@/core/models/roles";
 import { TBotRelatedTargetTable } from "@/core/models/types/bot.related.type";
@@ -118,7 +120,25 @@ function BoardBotScopeDisplay({ project, isOpened, setIsOpened }: IBoardBotScope
 }
 BoardBotScopeDisplay.displayName = "Board.BotScopeDisplay";
 
-export function BoardBotScopeList({ target, className }: IBoardBotScopeListProps) {
+export function BoardBotScopeList(props: IBoardBotScopeListProps) {
+    const [t] = useTranslation();
+    const automation = useGetBoardAutomation(getBoardBotScopeTargetProjectUID(props.target));
+    if (!automation.isSuccess || automation.isFetching) {
+        return (
+            <Box className="p-3" role={automation.isError ? "alert" : "status"}>
+                {t(automation.isError ? "board.Could not load board" : "common.Loading...")}
+                {automation.isError && (
+                    <Button variant="outline" onClick={() => void automation.refetch()}>
+                        {t("common.Retry")}
+                    </Button>
+                )}
+            </Box>
+        );
+    }
+    return <BoardBotScopeLoadedList {...props} />;
+}
+
+function BoardBotScopeLoadedList({ target, className }: IBoardBotScopeListProps) {
     const [t] = useTranslation();
     const socket = useSocket();
     const bots = BotModel.Model.useModels(() => true);
@@ -290,7 +310,7 @@ interface IBoardGraphApprovalListProps {
 }
 
 function BoardGraphApprovalList({ approvals, projectUID }: IBoardGraphApprovalListProps): React.JSX.Element | null {
-    const [t] = useTranslation();
+    const [t, i18n] = useTranslation();
     const runningApprovalUIDRef = useRef<string | null>(null);
     const [hiddenApprovalUIDs, setHiddenApprovalUIDs] = useState<Set<string>>(() => new Set());
     const approveMutation = useApproveGraphApproval({ interceptToast: true });
@@ -343,7 +363,7 @@ function BoardGraphApprovalList({ approvals, projectUID }: IBoardGraphApprovalLi
                     {t("bot.Human input required")}
                 </Box>
                 <Badge variant="secondary" className="ml-auto px-2 py-0 text-[11px]">
-                    {visibleApprovals.length}
+                    {formatNumber(visibleApprovals.length, i18n.language)}
                 </Badge>
             </Flex>
             {visibleApprovals.map((approval) => (
@@ -752,7 +772,7 @@ function getEffectiveBotScopeConditions(
     botScope: BaseBotScopeModel.TModel | undefined,
     targetTable: TBotRelatedTargetTable,
     defaultScopeBranches: BotDefaultScopeBranchModel.TModel[]
-): EBotTriggerCondition[] {
+): DomainEventType[] {
     if (!botScope) {
         return [];
     }

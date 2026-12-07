@@ -1,3 +1,4 @@
+import { OPENAI_COMPATIBLE_PROVIDERS } from "@langboard/core/ai";
 import Button from "@/components/base/Button";
 import Checkbox from "@/components/base/Checkbox";
 import Flex from "@/components/base/Flex";
@@ -13,7 +14,7 @@ import { API_URL } from "@/constants";
 import { api } from "@/core/helpers/Api";
 import { TAgentFormInput, IStringAgentFormInput, ISelectAgentFormInput, IIntegerAgentFormInput } from "@langboard/core/ai";
 import { Utils } from "@langboard/core/utils";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 interface ISelectInputMeta {
@@ -53,6 +54,35 @@ function DefaultStringInput({ input, disabled }: { input: IStringAgentFormInput;
     const collaborationField = `${selectedProvider}:${input.name}`;
     const [isDefault, setIsDefault] = useState(!!input.checkDefault && valuesRef.current[input.name] === input.checkDefault);
     const defaultValue = valuesRef.current[input.name] ?? input.defaultValue ?? "";
+    const canDiscoverModels = input.name === "model_name" && selectedProvider in OPENAI_COMPATIBLE_PROVIDERS;
+    const [models, setModels] = useState<string[]>([]);
+    const [isLoadingModels, setIsLoadingModels] = useState(false);
+    const [modelError, setModelError] = useState(false);
+    const [catalogValue, setCatalogValue] = useState("");
+    const { updateValue: updateModelValue } = useCollaborativeText({
+        collaborationType,
+        uid,
+        section,
+        field: collaborationField,
+        defaultValue,
+        disabled: disabled || !canDiscoverModels,
+        onValueChange: canDiscoverModels ? setValue(input.name) : undefined,
+    });
+    const refreshModels = async () => {
+        setIsLoadingModels(true);
+        setModelError(false);
+        try {
+            const form = new FormData();
+            form.append("base_url", valuesRef.current.base_url ?? "");
+            form.append("api_key", valuesRef.current.api_key ?? "");
+            const response = await api.post("/settings/model-providers/models", form);
+            setModels(response.data.models);
+        } catch {
+            setModelError(true);
+        } finally {
+            setIsLoadingModels(false);
+        }
+    };
 
     useEffect(() => {
         if (Utils.Type.isNullOrUndefined(valuesRef.current[input.name]) && !Utils.Type.isNullOrUndefined(input.defaultValue)) {
@@ -79,11 +109,48 @@ function DefaultStringInput({ input, disabled }: { input: IStringAgentFormInput;
             ref={setInputRef(input.name)}
         >
             <Floating.Label className="select-none" htmlFor={inputID} required={required && !input.nullable}>
-                {input.label}
+                {t(`bot.agent.${input.label}`, { defaultValue: input.label })}
             </Floating.Label>
         </Collaborative.Input>
     );
 
+    if (canDiscoverModels) {
+        return (
+            <div className="space-y-2">
+                {inputComp}
+                {!!models.length && (
+                    <select
+                        aria-label={t("bot.agent.Choose a model")}
+                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                        value={catalogValue}
+                        disabled={disabled || isValidating}
+                        onChange={(event) => {
+                            const value = event.target.value;
+                            setCatalogValue(value);
+                            setValue(input.name)(value);
+                            updateModelValue(value);
+                        }}
+                    >
+                        <option value="">{t("bot.agent.Choose a model")}</option>
+                        {models.map((model) => (
+                            <option key={model} value={model}>
+                                {model}
+                            </option>
+                        ))}
+                    </select>
+                )}
+                <Button type="button" variant="outline" size="sm" disabled={disabled || isValidating || isLoadingModels} onClick={refreshModels}>
+                    <IconComponent icon={isLoadingModels ? "loader-circle" : "refresh-cw"} size="3" />
+                    {t("bot.agent.Refresh models", { defaultValue: "Refresh models" })}
+                </Button>
+                {modelError && (
+                    <p role="status" className="text-sm text-muted-foreground">
+                        {t("bot.agent.Model list unavailable", { defaultValue: "Model list unavailable. You can enter a model ID manually." })}
+                    </p>
+                )}
+            </div>
+        );
+    }
     if (!Utils.Type.isString(input.checkDefault)) {
         return inputComp;
     }
@@ -116,6 +183,7 @@ function DefaultSelectInput({ input, disabled }: { input: ISelectAgentFormInput;
     const collaborationField = `${selectedProvider}:${input.name}`;
     const [currentValue, setCurrentValue] = useState(getInitialValue);
     const [options, setOptions] = useState<string[]>(input.options);
+    const optionsRequestRef = useRef(0);
     const { remoteMeta, updateMeta, updateValue } = useCollaborativeText({
         collaborationType,
         uid,
@@ -178,33 +246,25 @@ function DefaultSelectInput({ input, disabled }: { input: ISelectAgentFormInput;
             return;
         }
 
+        const request = ++optionsRequestRef.current;
         const newOptions = await input.getOptions({ values: valuesRef.current, envs: { API_URL }, api });
-        setOptions(() => newOptions);
-        input.options = newOptions;
-        if (!newOptions.includes(currentValue)) {
+        if (request !== optionsRequestRef.current) return;
+        setOptions(newOptions);
+        if (newOptions.length && !newOptions.includes(valuesRef.current[input.name])) {
             changeCurrentValue(newOptions[0]);
         }
-    }, [changeCurrentValue, currentValue, input]);
+    }, [changeCurrentValue, input, valuesRef]);
 
     useEffect(() => {
-        if (!input.options.length) {
-            fetchOptions();
-        } else {
-            setOptions(input.options);
-        }
-        setValue(input.name)(currentValue);
-    }, [currentValue, fetchOptions, input.options, input.name, setValue]);
-
-    useEffect(() => {
-        if (!input.options.length) {
-            fetchOptions();
-        } else {
-            setOptions(input.options);
-        }
         const newValue = getInitialValue();
         setValue(input.name)(newValue);
         setCurrentValue(newValue);
-    }, [getInitialValue, input.options, selectedProvider, setValue, fetchOptions]);
+        setOptions(input.options);
+        if (!input.options.length) void fetchOptions();
+        return () => {
+            ++optionsRequestRef.current;
+        };
+    }, [getInitialValue, input.options, input.name, selectedProvider, setValue, fetchOptions]);
 
     const inputComp = (
         <div className="relative">
@@ -217,7 +277,7 @@ function DefaultSelectInput({ input, disabled }: { input: ISelectAgentFormInput;
                 />
             ) : null}
             <Floating.LabelSelect
-                label={input.label}
+                label={t(`bot.agent.${input.label}`, { defaultValue: input.label })}
                 value={currentValue}
                 onValueChange={changeCurrentValue}
                 required={required && !input.nullable}
@@ -255,6 +315,7 @@ function DefaultSelectInput({ input, disabled }: { input: ISelectAgentFormInput;
 }
 
 function DefaultIntegerInput({ input, disabled }: { input: IIntegerAgentFormInput; disabled?: bool }) {
+    const [t] = useTranslation();
     const { selectedProvider, valuesRef, setValue, required, isValidating, setInputRef, collaborationType, uid, section } = useBotValueDefaultInput();
     const inputID = useId();
     const collaborationField = `${selectedProvider}:${input.name}`;
@@ -287,7 +348,7 @@ function DefaultIntegerInput({ input, disabled }: { input: IIntegerAgentFormInpu
             ref={setInputRef(input.name)}
         >
             <Floating.Label className="select-none" htmlFor={inputID} required={required && !input.nullable}>
-                {input.label}
+                {t(`bot.agent.${input.label}`, { defaultValue: input.label })}
             </Floating.Label>
         </Collaborative.Input>
     );

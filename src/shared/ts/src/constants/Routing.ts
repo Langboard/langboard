@@ -22,6 +22,11 @@ const API = {
             EXISTS_EMAIL: "/auth/signup/exist/email",
             RESEND_LINK: "/auth/signup/resend",
         },
+        SOCKET: {
+            EDITOR_AI: {
+                STATUS: "/auth/socket/editor-ai/status",
+            },
+        },
     },
     ACCOUNT: {
         GET_SUBEMAILS: "/account/subemails",
@@ -42,6 +47,10 @@ const API = {
     BATCH: "/batch",
     NOTIFICATION: {
         GET_LIST: "/notifications",
+        READ: "/notifications/{notification_uid}/read",
+        READ_ALL: "/notifications/read-all",
+        DELETE: "/notifications/{notification_uid}",
+        DELETE_ALL: "/notifications",
         SETTINGS: {
             ALL: "/notification/settings/all",
             TYPE: "/notification/settings/type",
@@ -60,6 +69,7 @@ const API = {
         PROJECT: "/activity/project/{uid}",
         PROJECT_COLUMN: "/activity/project/{uid}/column/{project_column_uid}",
         CARD: "/activity/project/{uid}/card/{card_uid}",
+        CARD_COLUMN_HISTORY: "/activity/project/{uid}/card/{card_uid}/column-history",
         PROJECT_WIKI: "/activity/project/{uid}/wiki/{wiki_uid}",
     },
     DASHBOARD: {
@@ -69,6 +79,8 @@ const API = {
         CREATE_PROJECT: "/dashboard/projects/new",
         CARDS: "/dashboard/cards",
         TRACKING: "/dashboard/tracking",
+        ACTIVE_WORK: "/dashboard/work/active",
+        MY_WORK: "/dashboard/work/my",
     },
     BOARD: {
         GET: "/board/{uid}",
@@ -84,6 +96,7 @@ const API = {
         DECLINE_INVITATION: "/project/invite/decline",
         CHAT: {
             GET_SESSIONS: "/board/{uid}/chat/sessions",
+            GET_RUN: "/board/{uid}/chat/run/{task_id}",
             GET_MESSAGES: "/board/{uid}/chat/session/{session_uid}",
             UPDATE_SESSION: "/board/{uid}/chat/session/{session_uid}",
             DELETE_SESSION: "/board/{uid}/chat/session/{session_uid}",
@@ -112,9 +125,12 @@ const API = {
         },
         COPY_AS_TEMPLATE: "/board/{uid}/settings/copy-as-template",
         COLUMN: {
+            GET_LIST: "/board/{uid}/columns",
+            REPLACE_DOCK: "/board/{uid}/column/dock",
             CREATE: "/board/{uid}/column",
             CHANGE_NAME: "/board/{uid}/column/{project_column_uid}/name",
             CHANGE_DESCRIPTION: "/board/{uid}/column/{project_column_uid}/description",
+            CHANGE_WORKFLOW_STAGE: "/board/{uid}/column/{project_column_uid}/workflow-stage",
             CHANGE_ORDER: "/board/{uid}/column/{project_column_uid}/order",
             DELETE: "/board/{uid}/column/{project_column_uid}",
         },
@@ -123,13 +139,19 @@ const API = {
             CHANGE_ORDER: "/board/{uid}/card/{card_uid}/order",
             GET_DETAILS: "/board/{uid}/card/{card_uid}",
             GET_CONTEXT: "/board/{uid}/card/{card_uid}/context",
+            CONTENT_BLOCKS: "/board/{uid}/card/{card_uid}/content-blocks",
             CHANGE_DETAILS: "/board/{uid}/card/{card_uid}/details",
             UPDATE_ASSIGNED_USERS: "/board/{uid}/card/{card_uid}/assigned-users",
+            ADD_ASSIGNED_USER: "/board/{uid}/card/{card_uid}/assigned-users/{assignee_uid}",
             UPDATE_LABELS: "/board/{uid}/card/{card_uid}/labels",
             UPDATE_RELATIONSHIPS: "/board/{uid}/card/{card_uid}/relationships",
+            PATCH_RELATIONSHIPS: "/board/{uid}/card/{card_uid}/relationships/patch",
+            MARK_SEEN: "/board/{uid}/card/{card_uid}/seen",
             ARCHIVE: "/board/{uid}/card/{card_uid}/archive",
+            SET_COMPLETED: "/board/{uid}/card/{card_uid}/completion",
             DELETE: "/board/{uid}/card/{card_uid}",
             ATTACHMENT: {
+                PROCESS_DOCUMENT: "/board/{uid}/card/{card_uid}/attachment/{attachment_uid}/document-processing",
                 UPLOAD: "/board/{uid}/card/{card_uid}/attachment",
                 CHANGE_NAME: "/board/{uid}/card/{card_uid}/attachment/{attachment_uid}/name",
                 CHANGE_ORDER: "/board/{uid}/card/{card_uid}/attachment/{attachment_uid}/order",
@@ -170,6 +192,7 @@ const API = {
             GET_DETAILS: "/board/{uid}/wiki/{wiki_uid}",
             CREATE: "/board/{uid}/wiki",
             CREATE_LINKED_CARD: "/board/{uid}/wiki/{wiki_uid}/linked-card",
+            CONVERT_SELECTION_TO_SECRET: "/board/{uid}/wiki/{wiki_uid}/secret-selection",
             UPLOAD: "/board/{uid}/wiki/{wiki_uid}/attachment",
             CHANGE_DETAILS: "/board/{uid}/wiki/{wiki_uid}/details",
             CHANGE_ORDER: "/board/{uid}/wiki/{wiki_uid}/order",
@@ -282,6 +305,9 @@ const API = {
         OLLAMA: {
             HEALTH: "/settings/ollama/health",
             GET_LIST: "/settings/ollama/models",
+            COPY_MODEL: "/settings/ollama/models/copy",
+            DELETE_MODEL: "/settings/ollama/models",
+            PULL_MODEL: "/settings/ollama/models/pull",
             GET_DETAILS: "/settings/ollama/model/details",
             GET_RUNNING_LIST: "/settings/ollama/models/running",
         },

@@ -9,14 +9,68 @@ cd "$ROOT_DIR"
 
 source .env
 
-# Validate external postgres URLs if they are set
-if [ -n "$POSTGRES_EXTERNAL_MAIN_URL" ]; then
-    validate_postgres_url "$POSTGRES_EXTERNAL_MAIN_URL" "POSTGRES_EXTERNAL_MAIN_URL"
-
-    if [ -n "$POSTGRES_EXTERNAL_REPLICA_URL" ]; then
-        validate_postgres_url "$POSTGRES_EXTERNAL_REPLICA_URL" "POSTGRES_EXTERNAL_REPLICA_URL"
+for signing_key in COMMON_SECRET_KEY JWT_SECRET_KEY; do
+    if [[ -z "${!signing_key:-}" || "${!signing_key}" == "langboard-secret-key" ]]; then
+        echo "${signing_key} must be set to a private random secret; replace the example in .env before running Quick Start. Never commit .env or generated credentials." >&2
+        exit 1
     fi
+done
+
+SOCKET_PHOENIX_KAFKA_ENABLED="${SOCKET_PHOENIX_KAFKA_ENABLED-true}"
+SOCKET_PHOENIX_BOARD_CHAT_SEND_ENABLED="${SOCKET_PHOENIX_BOARD_CHAT_SEND_ENABLED-true}"
+SOCKET_PHOENIX_BOARD_CHAT_RESUME_ENABLED="${SOCKET_PHOENIX_BOARD_CHAT_RESUME_ENABLED-true}"
+SOCKET_PHOENIX_BOARD_CHAT_RECOVERY_ENABLED="${SOCKET_PHOENIX_BOARD_CHAT_RECOVERY_ENABLED-true}"
+SOCKET_PHOENIX_EDITOR_AI_ENABLED="${SOCKET_PHOENIX_EDITOR_AI_ENABLED-true}"
+SOCKET_PHOENIX_EDITOR_SYNC_ENABLED="${SOCKET_PHOENIX_EDITOR_SYNC_ENABLED-true}"
+SOCKET_PHOENIX_EDITOR_SYNC_EXPECTED_NODES="${SOCKET_PHOENIX_EDITOR_SYNC_EXPECTED_NODES-1}"
+NOTIFICATION_EMAIL_OUTBOX_ENABLED="${NOTIFICATION_EMAIL_OUTBOX_ENABLED-true}"
+
+if [[ ! "${MAX_FILE_SIZE_MB:-}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "MAX_FILE_SIZE_MB must be a positive integer." >&2
+    exit 1
 fi
+
+# Leave room for multipart fields while preserving the configured per-file limit.
+MAX_REQUEST_BODY_SIZE_BYTES=$(((MAX_FILE_SIZE_MB + 1) * 1024 * 1024))
+export MAX_REQUEST_BODY_SIZE_BYTES
+
+if [[ -z "${SOCKET_PHOENIX_INTERNAL_SECRET:-}" || ${#SOCKET_PHOENIX_INTERNAL_SECRET} -lt 32 ]]; then
+    echo "SOCKET_PHOENIX_INTERNAL_SECRET must contain at least 32 characters." >&2
+    exit 1
+fi
+if [[ "${SOCKET_PHOENIX_KAFKA_ENABLED}" != "true" || "${NOTIFICATION_EMAIL_OUTBOX_ENABLED}" != "true" ]]; then
+    echo "Phoenix Kafka and notification email outbox must be enabled." >&2
+    exit 1
+fi
+for required_mail_setting in MAIL_SERVER MAIL_FROM; do
+    if [[ -z "${!required_mail_setting:-}" ]]; then
+        echo "${required_mail_setting} is required." >&2
+        exit 1
+    fi
+done
+if [[ ! "${MAIL_PORT:-}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "MAIL_PORT must be a positive integer." >&2
+    exit 1
+fi
+if [[ -z "${BROADCAST_PHOENIX_FANOUT_CONSUMER_GROUP:-}" ]]; then
+    echo "BROADCAST_PHOENIX_FANOUT_CONSUMER_GROUP is required." >&2
+    exit 1
+fi
+for required_flag in SOCKET_PHOENIX_BOARD_CHAT_SEND_ENABLED SOCKET_PHOENIX_BOARD_CHAT_RESUME_ENABLED \
+    SOCKET_PHOENIX_BOARD_CHAT_RECOVERY_ENABLED SOCKET_PHOENIX_EDITOR_AI_ENABLED SOCKET_PHOENIX_EDITOR_SYNC_ENABLED; do
+    if [[ "${!required_flag:-false}" != "true" ]]; then
+        echo "${required_flag} must be true." >&2
+        exit 1
+    fi
+done
+if [[ ! "${SOCKET_PHOENIX_EDITOR_SYNC_EXPECTED_NODES:-}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "SOCKET_PHOENIX_EDITOR_SYNC_EXPECTED_NODES must be a positive integer." >&2
+    exit 1
+fi
+SOCKET_HOST="${PROJECT_NAME}_socket_phoenix"
+SOCKET_PORT="5690"
+
+validate_external_postgres_urls
 
 # Set OpenBao URL if using openbao-local
 if [[ "$KEY_PROVIDER_TYPE" == "openbao-local" ]]; then
@@ -24,24 +78,19 @@ if [[ "$KEY_PROVIDER_TYPE" == "openbao-local" ]]; then
     echo "OpenBao URL set to: $KEY_PROVIDER_OPENBAO_URL"
 fi
 
-declare -A service_envs=(
-  [nginx]="server-common"
-  [api]="server-common server"
-  [ui]="server-common"
-  [socket]="server-common server"
-  [graph]="server-common server"
-  [db_backup]="db-backup"
-)
-
-echo ${service_envs[@]}
-
-for service in "${!service_envs[@]}"; do
+# Keep service-to-template mappings compatible with macOS Bash 3.2.
+for service in nginx api ui socket graph db_backup; do
+  case "$service" in
+    nginx|ui) service_templates="server-common" ;;
+    api|socket|graph) service_templates="server-common server" ;;
+    db_backup) service_templates="db-backup" ;;
+  esac
   output_file="docker/envs/.${service}.env"
-  echo "Generating $output_file from templates: ${service_envs[$service]}"
+  echo "Generating $output_file from templates: $service_templates"
 
   : > "$output_file"
 
-  for template in ${service_envs[$service]}; do
+  for template in $service_templates; do
     template_path="docker/envs/${template}.env.template"
 
     if [[ -f "$template_path" ]]; then

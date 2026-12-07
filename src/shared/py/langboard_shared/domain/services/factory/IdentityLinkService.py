@@ -1,3 +1,4 @@
+from ....core.db import DbSession
 from ....core.domain import BaseDomainService
 from ....core.types.ParamTypes import TUserParam
 from ....domain.models import IdentityProvider, User, UserIdentityLink
@@ -41,7 +42,13 @@ class IdentityLinkService(BaseDomainService):
         provider: IdentityProvider | str,
         external_id: str,
         issuer: str | None = None,
+        *,
+        consistent: bool = False,
     ) -> User | None:
+        if consistent:
+            # Both identity and account status must bypass lagging read replicas.
+            with DbSession.atomic():
+                return self.get_user_by_provider_external_id(provider, external_id, issuer)
         link = self.get_by_provider_external_id(provider, external_id, issuer)
         if not link:
             return None
@@ -63,6 +70,14 @@ class IdentityLinkService(BaseDomainService):
         current_link = self.get_by_user_provider(user_id, provider_enum)
         normalized_issuer = issuer.strip().rstrip("/") if issuer else ""
         external_link = self.get_by_provider_external_id(provider_enum, external_id, normalized_issuer)
+
+        if provider_enum == IdentityProvider.Oidc:
+            if external_link and external_link.user_id != user_id:
+                raise ValueError("OIDC identity is already linked to another user")
+            if current_link and (
+                current_link.external_id != external_id or current_link.issuer != normalized_issuer
+            ):
+                raise ValueError("User is already linked to another OIDC identity")
 
         if external_link and current_link and external_link.id != current_link.id:
             # Keep a single record per user/provider pair.
