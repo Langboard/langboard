@@ -1129,10 +1129,20 @@
   resolved "https://registry.npmjs.org/@juggle/resize-observer/-/resize-observer-3.4.0.tgz"
   integrity sha512-dfLbk+PwWvFzSxwk3n5ySL0hfBog779o8h68wK/7/APo/7cgyWp5jcXockbxdk5kFRkbeXWm4Fbi9FrdN381sA==
 
+"@langboard/app-protocol@0.1.0-rc.3", "@langboard/app-protocol@file:../sdk/vendor/langboard-app-protocol-0.1.0-rc.3.tgz":
+  version "0.1.0-rc.3"
+  resolved "file:../sdk/vendor/langboard-app-protocol-0.1.0-rc.3.tgz#4481cc3dddcc2079335d4829e19fbd35223b370d"
+
 "@langboard/core@file:../shared/ts":
   version "0.2.0"
   dependencies:
     axios "^1.20.0"
+
+"@langboard/host-runtime@file:../sdk/vendor/langboard-host-runtime-0.1.0-rc.3.tgz":
+  version "0.1.0-rc.3"
+  resolved "file:../sdk/vendor/langboard-host-runtime-0.1.0-rc.3.tgz#94a5cd3595ad24e268c8356a80bb3666f5e4d906"
+  dependencies:
+    "@langboard/app-protocol" "0.1.0-rc.3"
 
 "@lezer/common@^1.0.0", "@lezer/common@^1.1.0", "@lezer/common@^1.2.0", "@lezer/common@^1.3.0", "@lezer/common@^1.5.0":
   version "1.5.1"
