@@ -3,6 +3,7 @@
 import {
     createSlatePlugin,
 } from "platejs";
+import { AutoformatPlugin } from "@platejs/autoformat";
 
 // Preserve the existing symbol substitutions using Plate's native input-rule runtime.
 const patterns = [
@@ -234,7 +235,7 @@ const patterns = [
 ];
 
 export const AutoformatKit = [
-    createSlatePlugin({
-        key: "editorShortcuts",
+    AutoformatPlugin.configure({
+        options: { rules: patterns.map(({ match, format }) => ({ match, mode: "text" as const, format })) },
     }),
 ];
