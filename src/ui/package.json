@@ -36,6 +36,7 @@
     "@hocuspocus/provider": "^3.4.4",
     "@langboard/core": "file:../shared/ts",
     "@langboard/app-protocol": "file:../sdk/vendor/langboard-app-protocol-0.1.0-rc.3.tgz",
+    "@langboard/app-panel": "file:../sdk/vendor/langboard-app-panel-0.2.8-rc.3.tgz",
     "@langboard/host-runtime": "file:../sdk/vendor/langboard-host-runtime-0.1.0-rc.3.tgz",
     "@platejs/ai": "^52.3.1",
     "@platejs/autoformat": "^52.0.11",
