@@ -1,19 +1,11 @@
 "use client";
 
-import { CODE_DRAWING_TYPE_ARRAY, type CodeDrawingType, VIEW_MODE } from "@platejs/code-drawing";
 import {
-    createBlockStartInputRule,
     createSlatePlugin,
-    createTextSubstitutionInputRule,
-    KEYS,
-    type SlateEditor,
-    type TextSubstitutionPattern,
 } from "platejs";
 
-const enabled = ({ editor }: { editor: SlateEditor }) => !editor.api.some({ match: { type: editor.getType(KEYS.codeBlock) } });
-
 // Preserve the existing symbol substitutions using Plate's native input-rule runtime.
-const patterns: TextSubstitutionPattern[] = [
+const patterns = [
     {
         match: String.fromCharCode(34),
         format: ["“", "”"],
@@ -244,37 +236,5 @@ const patterns: TextSubstitutionPattern[] = [
 export const AutoformatKit = [
     createSlatePlugin({
         key: "editorShortcuts",
-        inputRules: [
-            createTextSubstitutionInputRule({ enabled, patterns }),
-            createTextSubstitutionInputRule({ enabled, patterns: [{ match: "[[", format: "{{" }] }),
-            createBlockStartInputRule({
-                enabled,
-                match: "$$e",
-                trigger: "q",
-                node: KEYS.equation,
-                apply: ({ editor }, match) => {
-                    editor.tf.delete({ at: match.range });
-                    editor.tf.setNodes({ type: KEYS.equation });
-                    editor.tf.insertNodes({ type: KEYS.p, children: [{ text: "" }] });
-                    return true;
-                },
-            }),
-            ...CODE_DRAWING_TYPE_ARRAY.map(({ value: drawingType }) =>
-                createBlockStartInputRule({
-                    enabled,
-                    match: `$$${drawingType.slice(0, -1)}`,
-                    trigger: drawingType.slice(-1),
-                    node: KEYS.codeDrawing,
-                    apply: ({ editor }, match) => {
-                        editor.tf.delete({ at: match.range });
-                        editor.tf.setNodes({
-                            type: KEYS.codeDrawing,
-                            data: { drawingType: drawingType as unknown as CodeDrawingType, drawingMode: VIEW_MODE.Both, code: "" },
-                        });
-                        return true;
-                    },
-                })
-            ),
-        ],
     }),
 ];
