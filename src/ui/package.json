@@ -34,6 +34,7 @@
     "@emoji-mart/data": "^1.2.1",
     "@hocuspocus/provider": "^3.4.4",
     "@langboard/core": "file:../shared/ts",
+    "@langboard/host-runtime": "file:../sdk/vendor/langboard-host-runtime-0.1.0-rc.3.tgz",
     "@platejs/ai": "^52.3.1",
     "@platejs/autoformat": "^52.0.11",
     "@platejs/basic-nodes": "^52.0.11",
