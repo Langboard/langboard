@@ -29,6 +29,7 @@ from .Providers import (
     create_compatibility_provider,
     create_native_agent_provider,
     create_native_domain_provider,
+    create_native_skill_provider,
     create_raw_primitive_provider,
 )
 from .Receipts import MutationReceiptMiddleware
@@ -86,6 +87,7 @@ class McpServer:
         if profile not in providers:
             raise ValueError(f"Unknown MCP profile: {profile}")
         app.add_provider(providers[profile](self._wrap_tool))
+        app.add_provider(create_native_skill_provider())
         if profile == "raw":
             app.add_transform(
                 RegexSearchTransform(max_results=5, search_tool_name="search_raw_tools", call_tool_name="call_raw_tool")
@@ -134,6 +136,7 @@ class McpServer:
             ],
         )
         app.add_provider(create_native_agent_provider(self._wrap_tool))
+        app.add_provider(create_native_skill_provider())
 
         @app.custom_route("/readyz", methods=["GET"])
         async def oauth_readiness(request):

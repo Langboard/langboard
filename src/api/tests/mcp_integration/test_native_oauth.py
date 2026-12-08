@@ -305,3 +305,21 @@ async def test_request_resets_context_and_closes_service_on_handler_failure(monk
         await OAuth.NativeOAuthMiddleware().on_request(None, handler)
     assert mcp_auth_context.get() is previous
     service.close.assert_called_once()
+
+
+async def test_native_skill_provider_exposes_bundled_skill_resources():
+    from langboard.mcp_integration.Providers import create_native_skill_provider
+
+    server = FastMCP("Skill fixture")
+    server.add_provider(create_native_skill_provider())
+    async with Client(server) as client:
+        resources = await client.list_resources()
+        uris = {str(resource.uri) for resource in resources}
+        assert "skill://langboard/SKILL.md" in uris
+        assert "skill://langboard/_manifest" in uris
+        assert "skill://langboard/references/breakdown.md" in uris
+        assert "skill://langboard/references/knowledge.md" in uris
+        skill_body = str(await client.read_resource("skill://langboard/SKILL.md"))
+        assert "change_card_comment" in skill_body
+        assert "change_card_checklist" in skill_body
+        assert "skill://langboard/SKILL.md" in AGENT_POLICY

@@ -4,11 +4,13 @@ import json
 from collections.abc import Callable
 from functools import wraps
 from inspect import signature
+from pathlib import Path
 from typing import Annotated, Any
 from fastmcp.exceptions import AuthorizationError
 from fastmcp.prompts import Prompt
 from fastmcp.resources import Resource, ResourceTemplate
 from fastmcp.server.providers.local_provider import LocalProvider
+from fastmcp.server.providers.skills import SkillProvider
 from fastmcp.server.transforms import Visibility
 from fastmcp.server.transforms.search import RegexSearchTransform
 from fastmcp.tools import Tool
@@ -202,6 +204,14 @@ def create_native_domain_provider(
 
         provider.add_prompt(Prompt.from_function(apply_card_workflow, name="apply_card_workflow"))
     return provider
+
+
+NATIVE_SKILL_DIR = Path(__file__).resolve().parent / "skills" / "langboard"
+
+
+def create_native_skill_provider() -> SkillProvider:
+    """Expose the bundled Langboard workflow skill via FastMCP's standard SkillProvider."""
+    return SkillProvider(NATIVE_SKILL_DIR, supporting_files="resources")
 
 
 def create_compatibility_provider(wrap_tool: Callable[[str, Callable[..., Any]], Callable[..., Any]]) -> LocalProvider:
