@@ -643,3 +643,28 @@ package instead. App disablement fences directed delivery; removing the webhook
 declaration additionally disables its endpoint and template while retaining keys
 and ownership for explicit recovery. Existing owner-reviewed connection and
 board consent fences continue to apply independently.
+
+## App Icon Specification & Style Guide
+
+Every Langboard App MUST ship a distinct icon matching Langboard's Activity Rail visual language (`24×24` viewBox, `1.75` stroke weight, `currentColor` monochrome-first for rail icons, with optional `store.icon_dark` for dark mode). Generic puzzle icons are not permitted. See [App Icon Style Guide](./app-icon-style-guide.md) for the full manifest and visual specification.
+
+## Panel-to-Board Drag & Drop (App-Owned Card Creation)
+
+App panels rendered alongside a Kanban board can allow users to drag card items directly from the panel `<iframe>` onto any non-archive Kanban column to create an **App-owned card** (`CardAppOwnership`).
+
+Set `draggable="true"` on the panel item and attach the standard MIME payload in `dragstart`:
+
+```js
+event.dataTransfer.effectAllowed = "copy";
+event.dataTransfer.setData(
+  "application/x-langboard-app-card",
+  JSON.stringify({
+    app_key: session.context.app_key,
+    title: "Deploy api-service failed",
+    description: "Optional Markdown or A2UI v1.0 details",
+  })
+);
+event.dataTransfer.setData("text/plain", "Deploy api-service failed");
+```
+
+When dropped onto a column, the Langboard host verifies the active board app binding (`app_revision` / `binding_revision`) and calls `POST /board/{project_uid}/apps/{app_key}/panel/cards`, atomically creating the card in that column with `CardAppOwnership(app_key=app_key)` and focusing the new card.

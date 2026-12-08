@@ -40,6 +40,10 @@ const routes: RouteObject[] = [
                 element: <></>,
             },
             {
+                path: ROUTES.DASHBOARD.ACTIVITY,
+                element: <></>,
+            },
+            {
                 path: ROUTES.DASHBOARD.PROJECTS.TAB(":tabType"),
                 element: <></>,
             },
@@ -48,6 +52,7 @@ const routes: RouteObject[] = [
             ...createModalRoutes("cards"),
             ...createModalRoutes("my-work"),
             ...createModalRoutes("tracking"),
+            ...createModalRoutes("activity"),
             ...createModalRoutes("projects", ":tabType"),
         ],
     },

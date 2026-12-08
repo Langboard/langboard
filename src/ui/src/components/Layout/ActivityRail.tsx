@@ -11,6 +11,7 @@ export interface IActivityRailItem {
     id?: string;
     transfer?: TransferApp;
     icon: string;
+    iconNode?: React.ReactNode;
     label: string;
     onClick: () => void;
     active?: boolean;
@@ -61,7 +62,7 @@ export default function ActivityRail({
                 item.active && "bg-muted text-primary"
             )}
         >
-            <IconComponent icon={item.icon} size="5" />
+            {item.iconNode ?? <IconComponent icon={item.icon} size="5" />}
             <span className="max-w-full truncate text-[10px]">{item.label}</span>
             {item.badge && (
                 <span className="absolute right-1 top-0 rounded-full bg-primary px-1 text-[9px] text-primary-foreground">{item.badge}</span>
@@ -125,7 +126,7 @@ export default function ActivityRail({
                                         if (moreTrigger.current) activate(item, moreTrigger.current);
                                     }}
                                 >
-                                    <IconComponent icon={item.icon} size="5" />
+                                    {item.iconNode ?? <IconComponent icon={item.icon} size="5" />}
                                     <span className="truncate">{item.label}</span>
                                     {item.badge}
                                 </DropdownMenu.Item>
@@ -184,7 +185,7 @@ export default function ActivityRail({
                                                 item.active && "before:rounded-full before:bg-primary"
                                             )}
                                         >
-                                            <IconComponent icon={item.icon} size="5" />
+                                            {item.iconNode ?? <IconComponent icon={item.icon} size="5" />}
                                             {item.badge ? (
                                                 <span
                                                     className={cn(

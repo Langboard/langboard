@@ -1,5 +1,6 @@
 "use client";
 
+import AppCardDrop from "./AppCardDrop";
 import WikiCardDrop from "./WikiCardDrop";
 import CrossBoardDrop from "./crossBoard/CrossBoardDrop";
 import { useTranslation } from "react-i18next";
@@ -143,8 +144,9 @@ function BoardColumn({ column, updateBoard, isDefaultCardColumn }: IBoardColumnP
 
     return (
         <BoardAddCardProvider column={column} viewportRef={scrollableRef} toLastPage={() => {}} isDefaultCardColumn={isDefaultCardColumn}>
-            <WikiCardDrop column={column}>
-                <CrossBoardDrop column={column}>
+            <AppCardDrop column={column}>
+                <WikiCardDrop column={column}>
+                    <CrossBoardDrop column={column}>
                     <Card.Root
                         ref={outerFullHeightRef}
                         data-board-column-sort={mode}
@@ -165,7 +167,7 @@ function BoardColumn({ column, updateBoard, isDefaultCardColumn }: IBoardColumnP
                             mutable={`${state.type}:${cardCount}`}
                         >
                             <Card.Content
-                                className="flex min-h-0 touch-pan-y flex-col gap-2 p-3"
+                                className="flex min-h-0 touch-pan-y flex-col gap-2 px-4 py-3"
                                 {...{ [BLOCK_BOARD_PANNING_ATTR]: true }}
                                 ref={innerRef}
                             >
@@ -183,8 +185,9 @@ function BoardColumn({ column, updateBoard, isDefaultCardColumn }: IBoardColumnP
                             <BoardColumnAddCardButton />
                         </Card.Footer>
                     </Card.Root>
-                </CrossBoardDrop>
-            </WikiCardDrop>
+                    </CrossBoardDrop>
+                </WikiCardDrop>
+            </AppCardDrop>
         </BoardAddCardProvider>
     );
 }

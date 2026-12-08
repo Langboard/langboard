@@ -63,6 +63,7 @@ export const ROUTES = {
         MY_WORK: "/dashboard/my-work",
         INBOX: "/dashboard/inbox",
         TRACKING: "/dashboard/tracking",
+        ACTIVITY: "/dashboard/activity",
     },
     APPS: { ROUTE: "/apps", DETAIL: (key: string) => `/apps/${encodeURIComponent(key)}` },
     SETTINGS: {

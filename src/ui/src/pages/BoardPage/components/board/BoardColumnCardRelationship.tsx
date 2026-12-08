@@ -79,9 +79,9 @@ const BoardColumnCardRelationship = memo(({ attributes, compact = false }: IBoar
                         data-relationship-navigation-side={side}
                         title={`${t("project.Parents")} / ${t("project.Children")}`}
                         className={cn(
-                            "absolute top-1/2 z-50 -translate-y-1/2 rounded-full text-xs",
-                            side === "left" ? "-left-3" : "-right-3",
-                            compact && "size-5 p-0 text-[9px]"
+                            "absolute top-1/2 z-[60] size-6 -translate-y-1/2 rounded-full p-0 text-[11px] font-semibold shadow-md ring-2 ring-background",
+                            side === "left" ? "-left-2.5" : "-right-2.5",
+                            compact && "size-5 text-[9px]"
                         )}
                         onClick={(event) => {
                             event.stopPropagation();
@@ -354,14 +354,14 @@ const BoardColumnCardRelationshipButton = memo(({ type, attributes, compact, has
                 ref={buttonRef}
                 size="icon-sm"
                 className={cn(
-                    "pointer-events-none absolute z-50 -translate-y-1/2 transform rounded-full text-xs",
+                    "pointer-events-none absolute z-[60] size-6 -translate-y-1/2 transform rounded-full p-0 text-[11px] shadow-md ring-2 ring-background",
                     hasNavigation ? "top-3" : "top-1/2",
                     "opacity-0 transition-opacity hover:bg-primary/70",
                     "group-hover/relationship-card:pointer-events-auto group-hover/relationship-card:opacity-100",
                     "group-focus-within/relationship-card:pointer-events-auto group-focus-within/relationship-card:opacity-100",
                     hiddenSameColumnCount > 0 && "pointer-events-auto opacity-100",
                     compact && "size-5 p-0 text-[9px] opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100",
-                    isParent ? (compact ? "-left-2" : "-left-3") : compact ? "-right-2" : "-right-3"
+                    isParent ? (compact ? "-left-2" : "-left-2.5") : compact ? "-right-2" : "-right-2.5"
                 )}
                 title={title}
                 titleSide={isParent ? "right" : "left"}
