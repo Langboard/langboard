@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { extractA2uiFenceSource, isA2uiLanguage, MAX_A2UI_BYTES, parseA2uiPayload } from "./a2ui-parser.ts";
+import {
+    extractA2uiFenceSource,
+    isA2uiLanguage,
+    MAX_A2UI_BYTES,
+    parseA2uiPayload,
+    splitMarkdownAndA2uiSegments,
+} from "./a2ui-parser.ts";
 
 test("isA2uiLanguage recognizes plain and annotated a2ui tags", () => {
     assert.equal(isA2uiLanguage("a2ui"), true);
@@ -30,4 +36,19 @@ test("parseA2uiPayload parses JSON and JSONL and enforces 64 KiB limit", () => {
 
     assert.throws(() => parseA2uiPayload("{invalid"), /Invalid A2UI payload/);
     assert.throws(() => parseA2uiPayload("a".repeat(MAX_A2UI_BYTES + 1)), /64 KiB/);
+});
+
+test("splitMarkdownAndA2uiSegments splits mixed markdown and multiple a2ui blocks", () => {
+    const p1 = '{"createSurface":{"surfaceId":"s1"}}';
+    const p2 = '{"createSurface":{"surfaceId":"s2"}}';
+    const mixed = `Intro text\n\n\`\`\`a2ui\n${p1}\n\`\`\`\n\nMiddle note\n\n~~~A2UI\n${p2}\n~~~\n\nOutro`;
+    const segments = splitMarkdownAndA2uiSegments(mixed);
+    assert.deepEqual(segments, [
+        { type: "markdown", content: "Intro text" },
+        { type: "a2ui", content: p1 },
+        { type: "markdown", content: "Middle note" },
+        { type: "a2ui", content: p2 },
+        { type: "markdown", content: "Outro" },
+    ]);
+    assert.deepEqual(splitMarkdownAndA2uiSegments("plain markdown"), [{ type: "markdown", content: "plain markdown" }]);
 });
