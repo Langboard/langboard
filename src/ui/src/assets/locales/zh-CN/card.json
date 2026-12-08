@@ -840,5 +840,6 @@
     "moveNextTime": "本次的新时间",
     "nextRegularAt": "下次常规提醒 {{time}}",
     "save": "保存"
-  }
+  },
+  "descriptionProgressHint": "请在此保留原始需求，并在评论中记录后续进展。"
 }

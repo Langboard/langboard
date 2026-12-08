@@ -1,16 +1,22 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Avatar from "@/components/base/Avatar";
+import Badge from "@/components/base/Badge";
 import Box from "@/components/base/Box";
+import Button from "@/components/base/Button";
 import Flex from "@/components/base/Flex";
 import IconComponent from "@/components/base/IconComponent";
 import Skeleton from "@/components/base/Skeleton";
+import Toast from "@/components/base/Toast";
 import Tooltip from "@/components/base/Tooltip";
 import DateDistance from "@/components/DateDistance";
 import UserAvatar from "@/components/UserAvatar";
+import useChangeCardDetails from "@/controllers/api/card/useChangeCardDetails";
+import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import SourceCardLink from "@/core/hooks/activity/cardProvenance/SourceCardLink";
+import { resolveActivityChannelKey, resolveDescriptionRestoreTarget } from "@/core/hooks/activity/descriptionActivityPolicy";
 import { EProjectActivityType } from "@/core/models/activities/enum.type";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
-import { ActivityModel, AuthUser, ProjectCard } from "@/core/models";
+import { ActivityModel, AuthUser, Project, ProjectCard } from "@/core/models";
 import { IBotInActivityHistory, IChangesInActivityHistory, IUserInActivityHistory } from "@/core/models/activities/base.type";
 import { IProjectActivityHistory } from "@/core/models/activities/project.activity.type";
 import { IProjectCardActivityHistory } from "@/core/models/activities/project.card.activity.type";
@@ -22,7 +28,9 @@ import { IProjectLabelActivityHistory } from "@/core/models/activities/project.l
 import { IProjectWikiActivityHistory } from "@/core/models/activities/project.wiki.activity.type";
 import { ROUTES } from "@/core/routing/constants";
 import { cn } from "@/core/utils/ComponentUtils";
+import { EHttpStatus } from "@langboard/core/enums";
 import { Utils } from "@langboard/core/utils";
+import { isAxiosError } from "axios";
 import { cloneDeep } from "lodash";
 import React from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -85,6 +93,8 @@ const useCreateActivityTimeline = (currentUser: AuthUser.TModel, viewType: TActi
             activityReferences[key].uid = value;
         });
 
+        const channelKey = resolveActivityChannelKey("channel" in activityHistory ? activityHistory.channel : undefined);
+
         return (
             <Flex direction="col" gap="1" rounded="md" border p="2">
                 <Flex items="start" gap="1">
@@ -112,9 +122,18 @@ const useCreateActivityTimeline = (currentUser: AuthUser.TModel, viewType: TActi
                                     : createComponents(activityHistory, activityReferences)
                             }
                         />
+                        {channelKey && (
+                            <Badge
+                                variant="outline"
+                                data-activity-channel={activityHistory.channel}
+                                className="ml-1.5 align-middle text-[11px]"
+                            >
+                                {t(channelKey)}
+                            </Badge>
+                        )}
                     </Box>
                 </Flex>
-                {!isProvenance && <DiffView history={activityHistory} />}
+                {!isProvenance && <DiffView history={activityHistory} references={activityReferences} />}
                 <Box textSize="sm" className="text-right text-muted-foreground">
                     <DateDistance date={activity.created_at} />
                 </Box>
@@ -257,7 +276,177 @@ const useCreateActivityTimeline = (currentUser: AuthUser.TModel, viewType: TActi
         );
     };
 
-    const DiffView = ({ history }: { history: any }) => {
+    const DescriptionRestoreForCard = ({
+        projectUID,
+        cardUID,
+        cardModel,
+        projectModel,
+        isProjectDeleted,
+        isCardDeleted,
+        beforeValue,
+    }: {
+        projectUID: string;
+        cardUID: string;
+        cardModel: ProjectCard.TModel;
+        projectModel?: Project.TModel;
+        isProjectDeleted?: boolean;
+        isCardDeleted?: boolean;
+        beforeValue: unknown;
+    }) => {
+        const description = cardModel.useField("description");
+        const archivedAt = cardModel.useField("archived_at");
+        const sourceType = cardModel.useField("source_type");
+        const linkedResource = cardModel.useField("linked_resource");
+        const cardActions = cardModel.useField("current_auth_role_actions");
+        const [projectActions, setProjectActions] = React.useState(() => projectModel?.current_auth_role_actions);
+        const [isConfirming, setIsConfirming] = React.useState(false);
+        const [isRestoring, setIsRestoring] = React.useState(false);
+        const { mutateAsync: changeCardDetailsMutateAsync } = useChangeCardDetails({ interceptToast: true });
+
+        React.useEffect(() => {
+            setProjectActions(projectModel?.current_auth_role_actions);
+            return projectModel?.subscribeFields(["current_auth_role_actions"], () => {
+                setProjectActions(projectModel.current_auth_role_actions);
+            });
+        }, [projectModel]);
+
+        const target = resolveDescriptionRestoreTarget({
+            projectUID,
+            cardUID,
+            isProjectDeleted,
+            isCardDeleted,
+            beforeValue,
+            cardModel: {
+                archived_at: archivedAt,
+                source_type: sourceType,
+                linked_resource: linkedResource,
+                description,
+                current_auth_role_actions: cardActions,
+            },
+            projectRoleActions: projectActions,
+        });
+
+        if (!target) {
+            return null;
+        }
+
+        const handleConfirmRestore = async () => {
+            if (isRestoring) {
+                return;
+            }
+            setIsRestoring(true);
+            try {
+                const committed = await changeCardDetailsMutateAsync({
+                    project_uid: target.projectUID,
+                    card_uid: target.cardUID,
+                    description: {
+                        ...(description ?? {}),
+                        content: target.beforeContent,
+                    },
+                    expected_description: target.currentDescription,
+                });
+                cardModel.applyDescriptionSnapshot(committed);
+                Toast.Add.success(t("activity.descriptionRestore.success"));
+                setIsConfirming(false);
+            } catch (error) {
+                if (isAxiosError(error) && error.response?.status === EHttpStatus.HTTP_409_CONFLICT) {
+                    Toast.Add.error(t("activity.descriptionRestore.conflict"));
+                } else {
+                    const messageRef = { message: "" };
+                    const { handle } = setupApiErrorHandler({}, messageRef);
+                    handle(error);
+                    Toast.Add.error(messageRef.message || t("errors.Internal server error"));
+                }
+                setIsConfirming(false);
+            } finally {
+                setIsRestoring(false);
+            }
+        };
+
+        if (isConfirming) {
+            return (
+                <Flex items="center" justify="end" gap="2" data-restore-description-confirm className="pt-1 text-xs">
+                    <span className="text-muted-foreground">{t("activity.descriptionRestore.confirm")}</span>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2 text-xs"
+                        disabled={isRestoring}
+                        onClick={() => setIsConfirming(false)}
+                    >
+                        {t("common.Cancel")}
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="default"
+                        size="sm"
+                        className="h-7 px-2 text-xs"
+                        disabled={isRestoring}
+                        onClick={handleConfirmRestore}
+                    >
+                        {t("activity.descriptionRestore.confirmAction")}
+                    </Button>
+                </Flex>
+            );
+        }
+
+        return (
+            <Flex justify="end" className="pt-1">
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    data-restore-description-trigger
+                    className="h-7 gap-1 px-2 text-xs"
+                    onClick={() => setIsConfirming(true)}
+                >
+                    <IconComponent icon="rotate-ccw" size="3.5" />
+                    {t("activity.descriptionRestore.restore")}
+                </Button>
+            </Flex>
+        );
+    };
+
+    const DescriptionRestoreControl = ({
+        projectUID,
+        cardUID,
+        isProjectDeleted,
+        isCardDeleted,
+        beforeValue,
+    }: {
+        projectUID?: string;
+        cardUID?: string;
+        isProjectDeleted?: boolean;
+        isCardDeleted?: boolean;
+        beforeValue: unknown;
+    }) => {
+        const cardModel = ProjectCard.Model.useModel(cardUID ?? "", [cardUID]);
+        const projectModel = Project.Model.useModel(projectUID ?? "", [projectUID]);
+
+        if (!projectUID || !cardUID || !cardModel || isProjectDeleted || isCardDeleted) {
+            return null;
+        }
+
+        return (
+            <DescriptionRestoreForCard
+                projectUID={projectUID}
+                cardUID={cardUID}
+                cardModel={cardModel}
+                projectModel={projectModel}
+                isProjectDeleted={isProjectDeleted}
+                isCardDeleted={isCardDeleted}
+                beforeValue={beforeValue}
+            />
+        );
+    };
+
+    const DiffView = ({ history, references }: { history: any; references?: IActivityTimelineProps["references"] }) => {
+        const projectUID = history?.project?.uid ?? references?.project?.uid;
+        const cardUID = history?.card?.uid ?? references?.card?.uid;
+        const isProjectDeleted = Boolean(references?.project?.is_deleted);
+        const isCardDeleted = Boolean(references?.card?.is_deleted);
+
         const elements = React.useMemo(() => {
             if (!history.changes) {
                 return [];
@@ -280,17 +469,28 @@ const useCreateActivityTimeline = (currentUser: AuthUser.TModel, viewType: TActi
                     const mentionables = [...(before?.mentionables ?? []), ...(after?.mentionables ?? [])];
 
                     newElements.push(
-                        <React.Suspense fallback={<Skeleton h="20" className="w-full" />} key={Utils.String.Token.shortUUID()}>
-                            <CollapsibleVersionHistoryPlate
-                                mentionables={mentionables}
-                                currentUser={currentUser}
-                                form={{
-                                    project_uid: history?.project?.uid,
-                                }}
-                                oldValue={before}
-                                newValue={after}
-                            />
-                        </React.Suspense>
+                        <Flex direction="col" gap="1" key={Utils.String.Token.shortUUID()}>
+                            <React.Suspense fallback={<Skeleton h="20" className="w-full" />}>
+                                <CollapsibleVersionHistoryPlate
+                                    mentionables={mentionables}
+                                    currentUser={currentUser}
+                                    form={{
+                                        project_uid: projectUID,
+                                    }}
+                                    oldValue={before}
+                                    newValue={after}
+                                />
+                            </React.Suspense>
+                            {key === "description" && (
+                                <DescriptionRestoreControl
+                                    projectUID={projectUID}
+                                    cardUID={cardUID}
+                                    isProjectDeleted={isProjectDeleted}
+                                    isCardDeleted={isCardDeleted}
+                                    beforeValue={before}
+                                />
+                            )}
+                        </Flex>
                     );
                     return;
                 }
@@ -343,18 +543,29 @@ const useCreateActivityTimeline = (currentUser: AuthUser.TModel, viewType: TActi
                 }
 
                 newElements.push(
-                    <Flex items="center" gap="3" key={Utils.String.Token.shortUUID()}>
-                        <Box weight="semibold">{t(i18nKey)}</Box>
-                        <Flex items="center" gap="2" maxW="full">
-                            <span className="max-w-[calc(50%_-_theme(spacing.5))]">{beforeElement}</span>
-                            <IconComponent icon="arrow-right" size="6" />
-                            <span className="max-w-[calc(50%_-_theme(spacing.5))]">{afterElement}</span>
+                    <Flex direction="col" gap="1" key={Utils.String.Token.shortUUID()}>
+                        <Flex items="center" gap="3">
+                            <Box weight="semibold">{t(i18nKey)}</Box>
+                            <Flex items="center" gap="2" maxW="full">
+                                <span className="max-w-[calc(50%_-_theme(spacing.5))]">{beforeElement}</span>
+                                <IconComponent icon="arrow-right" size="6" />
+                                <span className="max-w-[calc(50%_-_theme(spacing.5))]">{afterElement}</span>
+                            </Flex>
                         </Flex>
+                        {key === "description" && (
+                            <DescriptionRestoreControl
+                                projectUID={projectUID}
+                                cardUID={cardUID}
+                                isProjectDeleted={isProjectDeleted}
+                                isCardDeleted={isCardDeleted}
+                                beforeValue={before}
+                            />
+                        )}
                     </Flex>
                 );
             });
             return newElements;
-        }, []);
+        }, [history, projectUID, cardUID, isProjectDeleted, isCardDeleted]);
 
         if (!history.changes || !elements.length) {
             return null;

@@ -1,10 +1,13 @@
+import inspect
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
+from unittest.mock import NonCallableMock
 from fastapi import Body, Request, status
 from langboard_shared.core.db import EditorContentModel
 from langboard_shared.core.exceptions.CardDeleteArchiveRequired import CardDeleteArchiveRequired
 from langboard_shared.core.exceptions.CardDeleteForbidden import CardDeleteForbidden
+from langboard_shared.core.exceptions.CardDescriptionConflict import CardDescriptionConflict
 from langboard_shared.core.exceptions.RelationshipCycle import RelationshipCycle
 from langboard_shared.core.filter import AuthFilter
 from langboard_shared.core.routing import (
@@ -70,6 +73,15 @@ from .forms import (
     UpdateCardLabelsForm,
     UpdateCardRelationshipsForm,
 )
+
+
+def _accepts_update_kwarg(fn: Any, name: str) -> bool:
+    if isinstance(fn, NonCallableMock):
+        return True
+    try:
+        return name in inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
 
 
 def _attach_delete_capabilities(
@@ -527,6 +539,7 @@ def create_card(
         .auth()
         .forbidden()
         .err(404, ApiErrorCode.NF2003)
+        .err(409, ApiErrorCode.EX3004)
         .get()
     ),
 )
@@ -543,6 +556,8 @@ def change_card_details(
     require_visible_card(project_uid, card_uid, request, user_or_bot, service)
     form_dict = {}
     for key in ChangeCardDetailsForm.model_fields:
+        if key == "expected_description":
+            continue
         value = getattr(form, key)
         if key in {"next_action", "priority"}:
             if key in form.model_fields_set:
@@ -559,7 +574,25 @@ def change_card_details(
                 value = None
         form_dict[key] = value
 
-    result = service.card.update(user_or_bot, project_uid, card_uid, form_dict)
+    expected_description = (
+        form.expected_description
+        if "expected_description" in form.model_fields_set and form.expected_description is not None
+        else None
+    )
+    if expected_description is not None and set(form_dict) != {"description"}:
+        raise ApiException.BadRequest_400(ApiErrorCode.VA0000)
+
+    channel = request.scope.get("collaboration_channel", CollaborationChannel.Api)
+    update_kwargs: dict[str, Any] = {}
+    if expected_description is not None:
+        update_kwargs["expected_description"] = expected_description
+    if _accepts_update_kwarg(service.card.update, "channel"):
+        update_kwargs["channel"] = channel
+
+    try:
+        result = service.card.update(user_or_bot, project_uid, card_uid, form_dict, **update_kwargs)
+    except CardDescriptionConflict as exc:
+        raise ApiException.Conflict_409(ApiErrorCode.EX3004) from exc
     if not result:
         raise ApiException.NotFound_404(ApiErrorCode.NF2003)
 

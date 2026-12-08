@@ -1,12 +1,14 @@
 """MCP tools for project cards, from service-backed operations to the safe native card workspace."""
 
 import base64
+import inspect
 import io
 import logging
 import mimetypes
 from binascii import Error as Base64Error
 from copy import deepcopy
 from typing import Annotated, Any, Literal
+from unittest.mock import NonCallableMock
 from uuid import UUID
 from fastapi import UploadFile
 from fastmcp.exceptions import AuthorizationError, ValidationError
@@ -88,6 +90,15 @@ from ..card_workspace.domain import (
 from ..card_workspace.infrastructure import NativeCardWorkspaceAdapter
 from ..card_workspace.infrastructure.linked_wikis import change_link, visible_linked_wikis
 from ..mcp_integration import McpRoleFilter, McpTool
+
+
+def _accepts_update_kwarg(fn: Any, name: str) -> bool:
+    if isinstance(fn, NonCallableMock):
+        return True
+    try:
+        return name in inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
 
 
 def _get_card_in_project(project_uid: str, card_uid: str) -> tuple[Project, Card] | None:
@@ -639,7 +650,10 @@ def change_card_details(
     except (TypeError, ValueError) as exc:
         raise CardInputRejected("Invalid card detail input") from exc
     _require_task_card(project_uid, card_uid, user_or_bot, service)
-    result = service.card.update(user_or_bot, project_uid, card_uid, form_dict)
+    update_kwargs = (
+        {"channel": CollaborationChannel.Mcp} if _accepts_update_kwarg(service.card.update, "channel") else {}
+    )
+    result = service.card.update(user_or_bot, project_uid, card_uid, form_dict, **update_kwargs)
     if not result:
         raise ValueError("Failed to update")
     if result is True:

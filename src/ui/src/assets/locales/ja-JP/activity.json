@@ -222,5 +222,18 @@
       "user": "<SourceCard/> からこのカードを複製しました。"
     }
   },
+  "channel": {
+    "human_ui": "UI",
+    "mcp": "MCP",
+    "api": "API",
+    "bot": "ボット"
+  },
+  "descriptionRestore": {
+    "restore": "このバージョンに戻す",
+    "confirm": "この過去の説明を復元しますか？",
+    "confirmAction": "復元",
+    "success": "説明を復元しました。",
+    "conflict": "他の場所で説明が変更されました。更新してから復元してください。"
+  },
   "Source card": "元のカード"
 }

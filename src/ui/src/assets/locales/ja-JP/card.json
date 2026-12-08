@@ -840,5 +840,6 @@
     "moveNextTime": "次回の新しい時刻",
     "nextRegularAt": "次の定期通知 {{time}}",
     "save": "保存"
-  }
+  },
+  "descriptionProgressHint": "本文には当初の要件を残し、その後の進捗はコメントに記録してください。"
 }

@@ -222,5 +222,18 @@
       "user": "您从 <SourceCard/> 克隆了此卡片。"
     }
   },
+  "channel": {
+    "human_ui": "UI",
+    "mcp": "MCP",
+    "api": "API",
+    "bot": "机器人"
+  },
+  "descriptionRestore": {
+    "restore": "恢复此版本",
+    "confirm": "恢复到此前的说明内容？",
+    "confirmAction": "恢复",
+    "success": "已恢复说明。",
+    "conflict": "说明已在其他位置更改，请刷新后再恢复。"
+  },
   "Source card": "源卡片"
 }

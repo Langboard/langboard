@@ -435,6 +435,15 @@ const BoardCardDescription = memo(({ scrollParentRef }: IBoardCardDescriptionPro
                     </Button>
                 </Box>
             )}
+            {isEditing && (
+                <Box
+                    data-card-description-hint
+                    className="mb-2 flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground"
+                >
+                    <IconComponent icon="message-square" size="3.5" className="shrink-0" />
+                    <span>{t("card.descriptionProgressHint")}</span>
+                </Box>
+            )}
             <Box
                 ref={descriptionRef}
                 data-card-description
