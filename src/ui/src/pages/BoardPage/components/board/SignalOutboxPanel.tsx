@@ -1,10 +1,11 @@
-import SignalPersonalInbox from "./SignalPersonalInbox";
+import { Link } from "react-router";
 import useAuthStore from "@/core/stores/AuthStore";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Button from "@/components/base/Button";
 import { api } from "@/core/helpers/Api";
 import { formatDateTime } from "@/core/utils/LocaleFormat";
+import { ROUTES } from "@/core/routing/constants";
 
 interface Receipt {
     dispatch_uid: string;
@@ -36,7 +37,6 @@ export default function SignalOutboxPanel({ projectUID, onPermissionDenied }: { 
     const userUID = useAuthStore((state) => state.currentUser?.uid);
     const [t, i18n] = useTranslation();
     const text = (key: string) => t(`card.outbox.${key}`);
-    const [showSetup, setShowSetup] = useState(true);
     const [items, setItems] = useState<Receipt[]>([]);
     const [cursor, setCursor] = useState<string | null>(null);
     const [detail, setDetail] = useState<Detail | null>(null);
@@ -111,14 +111,14 @@ export default function SignalOutboxPanel({ projectUID, onPermissionDenied }: { 
     return (
         <section className="h-full overflow-y-auto p-3" aria-label={text("title")}>
             {userUID && (
-                <div className="mb-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">외부 알림 연동</span>
-                        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" aria-expanded={showSetup} onClick={() => setShowSetup((value) => !value)}>
-                            {showSetup ? "접기" : "연동 설정 열기"}
-                        </Button>
-                    </div>
-                    {showSetup && <SignalPersonalInbox projectUID={projectUID} userUID={userUID} onTestReceipt={() => load()} />}
+                <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/25 px-3 py-2.5 text-xs">
+                    <span className="text-muted-foreground">Teams · 예르메스 알림은 계정 설정에서 전역으로 연동합니다.</span>
+                    <Link
+                        to={ROUTES.ACCOUNT.PREFERENCES}
+                        className="shrink-0 font-medium text-primary hover:underline"
+                    >
+                        알림 설정 →
+                    </Link>
                 </div>
             )}
             <h2 className="mb-3 flex items-center justify-between gap-2 text-sm font-semibold">

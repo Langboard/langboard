@@ -12,13 +12,16 @@ import Button from "@/components/base/Button";
 import { api } from "@/core/helpers/Api";
 import useAuthStore from "@/core/stores/AuthStore";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import SignalPersonalInbox from "@/pages/BoardPage/components/board/SignalPersonalInbox";
 
 function PreferenceNotification() {
     const [t] = useTranslation();
+    const { currentUser } = useAccountSetting();
 
     return (
-        <Box pb="3" className="max-w-screen-sm">
+        <Box pb="3" className="max-w-screen-sm space-y-4">
             <h4 className="mb-2 text-lg font-semibold tracking-tight">{t("notification.settings.Notification settings")}</h4>
+            <SignalPersonalInbox userUID={currentUser.uid} />
             <AutomaticDeadlineReminder />
             <Box px="4" py="3" rounded="md" border>
                 <PreferenceNotificationRecursive typeMap={DEEP_NOTIFICATION_TYPE_MAP as any} deep={0} />

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import Button from "@/components/base/Button";
 import IconComponent from "@/components/base/IconComponent";
@@ -6,7 +7,7 @@ import AppPackageIcon from "@/components/AppPackageIcon";
 import SignalTestNotification from "./SignalTestNotification";
 import { cn } from "@/core/utils/ComponentUtils";
 import { api } from "@/core/helpers/Api";
-import useBoardAppCatalog from "@/controllers/api/board/useBoardAppCatalog";
+import useBoardAppCatalog, { type CatalogApp } from "@/controllers/api/board/useBoardAppCatalog";
 import BoardSettingsCredentialCustody from "../settings/BoardSettingsCredentialCustody";
 import { canHandoffCustody, type CustodyMetadata } from "../settings/appCredentialCustodyState";
 import { NOTIFICATION_CONNECT_READY, notificationContextForReady, type NotificationOnboardingContext } from "./notificationOnboarding";
@@ -52,14 +53,35 @@ const config = { env: { interceptToast: true } as never };
 const oneShot = { env: { secretInput: true, interceptToast: true } as never };
 const connectionPath = (uid: string) => `/settings/apps/connections/${encodeURIComponent(uid)}`;
 
-export default function SignalPersonalInbox(props: { projectUID: string; userUID: string; onTestReceipt?: () => void }) {
-    return <SignalPersonalInboxContent key={`${props.projectUID}:${props.userUID}`} {...props} />;
+export default function SignalPersonalInbox(props: { projectUID?: string; userUID: string; onTestReceipt?: () => void }) {
+    return <SignalPersonalInboxContent key={`${props.projectUID ?? "global"}:${props.userUID}`} {...props} />;
 }
 
-function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { projectUID: string; userUID: string; onTestReceipt?: () => void }) {
+function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { projectUID?: string; userUID: string; onTestReceipt?: () => void }) {
     const [t] = useTranslation();
     const text = (key: string) => t(`card.personalInbox.${key}`);
-    const catalog = useBoardAppCatalog(projectUID, userUID);
+    const isGlobal = !projectUID;
+    const boardCatalog = useBoardAppCatalog(projectUID ?? "", userUID, Boolean(projectUID));
+    const globalCatalog = useQuery({
+        queryKey: ["global-notification-app-catalog", userUID],
+        enabled: isGlobal && Boolean(userUID),
+        retry: 0,
+        staleTime: 30_000,
+        refetchOnWindowFocus: false,
+        queryFn: async ({ signal }) => {
+            const res = await api.get<{ items?: Array<CatalogApp & { revision?: string; is_enabled?: boolean }> }>("/apps/catalog", {
+                signal,
+                env: { interceptToast: true } as never,
+            });
+            return (res.data.items ?? []).map((item) => ({
+                ...item,
+                app_revision: item.app_revision ?? item.revision ?? null,
+                is_available: item.is_available ?? item.is_enabled !== false,
+                capabilities: item.capabilities ?? [],
+            })) as CatalogApp[];
+        },
+    });
+    const catalog = isGlobal ? globalCatalog : boardCatalog;
     const [mode, setMode] = useState<Mode>("personal");
     const [confirmRevoke, setConfirmRevoke] = useState<"destination" | "subscription" | null>(null);
     const [app, setApp] = useState("");
@@ -537,9 +559,9 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
     const chooseSubscription = (selected?: Subscription) => {
         setSubscription(selected?.subscription_uid ?? "");
         setRecoverySummary(undefined);
-        setDeadline(!!selected?.event_kinds.includes("card_deadline") && selected.project_uids.includes(projectUID));
-        setReminders(mode === "personal" && !!selected?.reminder_project_uids?.includes(projectUID));
-        setPrivateDeadline(mode === "personal" && !!selected?.private_deadline_project_uids?.includes(projectUID));
+        setDeadline(!!projectUID && !!selected?.event_kinds.includes("card_deadline") && selected.project_uids.includes(projectUID));
+        setReminders(mode === "personal" && !!projectUID && !!selected?.reminder_project_uids?.includes(projectUID));
+        setPrivateDeadline(mode === "personal" && !!projectUID && !!selected?.private_deadline_project_uids?.includes(projectUID));
         setConfirmRevoke(null);
     };
     const chooseDestination = (uid: string) => {
@@ -551,13 +573,15 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
     };
     const configure = async (selected: Subscription, includeDeadline: boolean, signal: AbortSignal) => {
         const hasDeadlines = selected.event_kinds.includes("card_deadline");
-        const projects = selected.project_uids.filter((uid) => uid !== projectUID);
+        const projects = projectUID ? selected.project_uids.filter((uid) => uid !== projectUID) : [...selected.project_uids];
         // Personal activity can already be limited to this board without any deadline consent.
-        if (includeDeadline || (mode === "personal" && !hasDeadlines && selected.project_uids.includes(projectUID))) projects.push(projectUID);
-        const reminderProjects = (selected.reminder_project_uids ?? []).filter((uid) => uid !== projectUID);
-        if (mode === "personal" && reminders) reminderProjects.push(projectUID);
-        const privateProjects = (selected.private_deadline_project_uids ?? []).filter((uid) => uid !== projectUID);
-        if (mode === "personal" && includeDeadline && privateDeadline) privateProjects.push(projectUID);
+        if (projectUID && (includeDeadline || (mode === "personal" && !hasDeadlines && selected.project_uids.includes(projectUID)))) {
+            projects.push(projectUID);
+        }
+        const reminderProjects = projectUID ? (selected.reminder_project_uids ?? []).filter((uid) => uid !== projectUID) : [...(selected.reminder_project_uids ?? [])];
+        if (projectUID && mode === "personal" && reminders) reminderProjects.push(projectUID);
+        const privateProjects = projectUID ? (selected.private_deadline_project_uids ?? []).filter((uid) => uid !== projectUID) : [...(selected.private_deadline_project_uids ?? [])];
+        if (projectUID && mode === "personal" && includeDeadline && privateDeadline) privateProjects.push(projectUID);
         const kinds =
             mode === "shared"
                 ? ["test"]
@@ -730,6 +754,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
     const connectedConnections = connections.filter((item) => item.state === "connected");
     const verifiedDestinations = destinations.filter((item) => item.state === "verified" && item.kind === mode);
     const activeDestination = verifiedDestinations.find((item) => item.destination_uid === destination);
+    const custodyApproved = custody?.custody?.state === "enabled";
     const custodyReady = canHandoffCustody(custody ?? undefined);
 
     // Auto-select the sole notification app to eliminate redundant dropdown selection.
@@ -843,27 +868,31 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                 )}
             </header>
 
-            {/* Compact Mode Segmented Control */}
-            <div className="grid grid-cols-2 gap-1 rounded-lg border border-border/60 bg-muted/35 p-1">
-                {(["personal", "shared"] as const).map((item) => (
-                    <button
-                        key={item}
-                        type="button"
-                        disabled={busy || custodyBusy}
-                        onClick={() => chooseMode(item)}
-                        className={cn(
-                            "flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-                            mode === item
-                                ? "bg-background text-foreground shadow-sm"
-                                : "text-muted-foreground hover:text-foreground"
-                        )}
-                    >
-                        <IconComponent icon={item === "personal" ? "user" : "users"} size="3.5" />
-                        <span>{item === "personal" ? text("personalMode") : text("sharedMode")}</span>
-                    </button>
-                ))}
-            </div>
-            {mode === "shared" && <p className="text-xs text-muted-foreground">{text("sharedHelp")}</p>}
+            {/* Compact Mode Segmented Control (only shown when board context exists for shared rooms) */}
+            {!isGlobal && (
+                <>
+                    <div className="grid grid-cols-2 gap-1 rounded-lg border border-border/60 bg-muted/35 p-1">
+                        {(["personal", "shared"] as const).map((item) => (
+                            <button
+                                key={item}
+                                type="button"
+                                disabled={busy || custodyBusy}
+                                onClick={() => chooseMode(item)}
+                                className={cn(
+                                    "flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                                    mode === item
+                                        ? "bg-background text-foreground shadow-sm"
+                                        : "text-muted-foreground hover:text-foreground"
+                                )}
+                            >
+                                <IconComponent icon={item === "personal" ? "user" : "users"} size="3.5" />
+                                <span>{item === "personal" ? text("personalMode") : text("sharedMode")}</span>
+                            </button>
+                        ))}
+                    </div>
+                    {mode === "shared" && <p className="text-xs text-muted-foreground">{text("sharedHelp")}</p>}
+                </>
+            )}
 
             {/* Multi-app selector only if more than 1 notification app exists */}
             {availableApps.length > 1 && (
@@ -931,7 +960,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
             {connection && (
                 <div className="space-y-3">
                     {/* Custody setup surfaced inline ONLY when not yet approved */}
-                    {!custodyReady && (
+                    {!custodyApproved && !custodyReady && (
                         <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3">
                             <p className="mb-2 text-xs font-medium text-amber-200">{text("custodyHelp")}</p>
                             <BoardSettingsCredentialCustody
@@ -1076,19 +1105,21 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                             {destination && (
                                 <div className="space-y-2.5 border-t border-border/50 pt-3">
                                     <div className="space-y-1.5 text-xs">
-                                        <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/60">
-                                            <input
-                                                type="checkbox"
-                                                className="accent-primary"
-                                                checked={deadline}
-                                                onChange={(event) => {
-                                                    setDeadline(event.target.checked);
-                                                    if (!event.target.checked) setPrivateDeadline(false);
-                                                }}
-                                            />
-                                            <span>{text("deadline")}</span>
-                                        </label>
-                                        {mode === "personal" && (
+                                        {!isGlobal && (
+                                            <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/60">
+                                                <input
+                                                    type="checkbox"
+                                                    className="accent-primary"
+                                                    checked={deadline}
+                                                    onChange={(event) => {
+                                                        setDeadline(event.target.checked);
+                                                        if (!event.target.checked) setPrivateDeadline(false);
+                                                    }}
+                                                />
+                                                <span>{text("deadline")}</span>
+                                            </label>
+                                        )}
+                                        {!isGlobal && mode === "personal" && (
                                             <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/60">
                                                 <input
                                                     type="checkbox"
@@ -1099,7 +1130,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                                                 <span>{text("cardReminders")}</span>
                                             </label>
                                         )}
-                                        {mode === "personal" && deadline && (
+                                        {!isGlobal && mode === "personal" && deadline && (
                                             <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/60">
                                                 <input
                                                     type="checkbox"
@@ -1192,7 +1223,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                     )}
 
                     {/* Collapsible Advanced Controls (Connection UIDs & Credential Custody) */}
-                    {custodyReady && (
+                    {(custodyApproved || custodyReady) && (
                         <details className="rounded-xl border border-border/50 bg-muted/15 px-3 py-2 text-xs">
                             <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
                                 고급 설정 (연결·자격증명 관리)
@@ -1258,7 +1289,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
             )}
 
             <SignalTestNotification
-                context={`${projectUID}:${userUID}`}
+                context={`${projectUID ?? "global"}:${userUID}`}
                 connectionUID={connection}
                 destination={activeDestination}
                 subscription={selectedSubscription}
