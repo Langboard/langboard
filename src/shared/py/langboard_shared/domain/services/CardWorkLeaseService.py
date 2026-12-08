@@ -177,8 +177,7 @@ def claim_card_slot(
             state="active",
             expires_at=current_time + timedelta(seconds=ttl),
         )
-        db.add(lease)
-        db.flush()
+        db.insert(lease)
         payload = _serialize_lease(lease)
         payload["lease_token"] = raw_token
         payload["max_slots"] = max_slots

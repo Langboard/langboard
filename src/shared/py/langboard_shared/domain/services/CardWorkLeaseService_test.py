@@ -30,11 +30,10 @@ class _CompatSession:
         result = self._session.execute(stmt, *args, **kwargs)
         return result.scalars() if getattr(result, "returns_rows", True) else result
 
-    def add(self, obj):
-        return self._session.add(obj)
-
-    def flush(self):
-        return self._session.flush()
+    def insert(self, obj):
+        self._session.add(obj)
+        self._session.flush()
+        return obj
 
 
 @pytest.fixture()
