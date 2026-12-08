@@ -242,7 +242,11 @@ function CollectionTree({ collections, projects, busy, save, navigate, visibleCo
                             {node.data.project ? (
                                 <ProjectAvatar project={node.data.project} className="size-5 rounded text-xs" />
                             ) : (
-                                <IconComponent icon={node.isLeaf ? "folder-kanban" : node.isOpen ? "chevron-down" : "chevron-right"} size="3" />
+                                <IconComponent
+                                    icon={node.isOpen ? "folder-open" : "folder"}
+                                    size="4"
+                                    className="shrink-0 text-muted-foreground"
+                                />
                             )}
                             <span className="truncate">{node.data.name}</span>
                         </Button>
