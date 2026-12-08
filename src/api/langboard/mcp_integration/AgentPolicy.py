@@ -10,5 +10,5 @@ AGENT_POLICY = (
     "Pass exact revisions for body/wiki edits; reread on conflict; inspect state before retrying after timeout/5xx. "
     "Resolve people via board directory, not email. Mark notifications read only when requested. "
     "Use search_raw_tools to discover specialized tools (work plans, wikis, attachments, verification, timers, apps). "
-    "Read skill://langboard/SKILL.md and skill://langboard/references/ for detailed rules."
+    "Read langboard://skills/catalog or skill://langboard/SKILL.md (and skill://langboard/_manifest) for detailed rules."
 )
