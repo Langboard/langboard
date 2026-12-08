@@ -30,6 +30,9 @@ from PIL import Image
 from src.api.tests.card_cross_board.test_card_mirrors import mirror_board as mirror_board
 
 
+pytestmark = pytest.mark.parametrize("mirror_board", ["sqlite", "postgresql-test"], indirect=True)
+
+
 @pytest.fixture
 def image_board(mirror_board, monkeypatch):  # noqa: F811 - imported native fixture
     b = mirror_board
@@ -178,8 +181,16 @@ async def test_strict_native_create_retry_and_safe_projection(image_board, monke
 async def test_real_native_foreign_body_provenance_never_downloads(image_board, monkeypatch):
     b = image_board
     with DbSession.use(readonly=False) as db:
+        foreign = Card(
+            project_id=b.destination.id,
+            project_column_id=b.column.id,
+            title="Foreign image owner",
+            visibility="SHARED",
+            created_by_user_id=b.actor.id,
+        )
+        db.insert(foreign)
         attachment = db.exec(SqlBuilder.select.table(CardAttachment)).first()
-        attachment.card_id = b.source.id + 100
+        attachment.card_id = foreign.id
         db.update(attachment)
     with DbSession.use(readonly=False) as db:
         card = db.exec(SqlBuilder.select.table(Card).where(Card.id == b.source.id)).first()

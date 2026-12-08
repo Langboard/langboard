@@ -98,7 +98,10 @@ def _service(people: list[dict[str, Any]] | None = None) -> tuple[Any, list[tupl
         return {}
 
     service = SimpleNamespace(
-        project=SimpleNamespace(get_by_id_like=lambda uid: project),
+        project=SimpleNamespace(
+            get_by_id_like=lambda uid: project,
+            get_details=lambda *_args, **_kwargs: (None, {"all_members": people or []}),
+        ),
         project_column=SimpleNamespace(get_by_id_like=lambda uid: column, get_workflow_guidance=lambda _: {2: {}}),
         card=SimpleNamespace(
             get_by_id_like=lambda uid: card,
@@ -164,7 +167,9 @@ def test_mcp_bundle_projects_wiki_links_from_the_authorized_card(monkeypatch) ->
 
     assert bundle.card is not None and bundle.card.core["linked_wikis"] == links
     resolve.assert_called_once()
-    visible.assert_called_once_with(service.project.get_by_id_like("p1"), service.card.get_by_id_like("c1"), actor, service)
+    visible.assert_called_once_with(
+        service.project.get_by_id_like("p1"), service.card.get_by_id_like("c1"), actor, service
+    )
 
 
 @pytest.mark.parametrize("visibility", ["INTERNAL", "SHARED", "PRIVATE"])
@@ -214,7 +219,11 @@ def test_bundle_retains_card_checkbox_state_without_exposing_system_checklists(c
     assert source is not None
     result = get_card_bundle(
         SimpleNamespace(get_card_bundle_source=lambda *_: source),
-        "p1", "c1", CommentPage(), SectionPage(), include=[],
+        "p1",
+        "c1",
+        CommentPage(),
+        SectionPage(),
+        include=[],
     ).model_dump()
     assert result["card"]["core"]["is_check_card"] is True
     assert result["card"]["core"]["completed"] is checked
@@ -302,7 +311,11 @@ def test_native_source_projects_linked_wiki_content_without_task_sections() -> N
     service = SimpleNamespace(
         project=SimpleNamespace(get_by_id_like=lambda _uid: project),
         project_column=SimpleNamespace(get_by_id_like=lambda _uid: column, get_workflow_guidance=lambda _: {2: {}}),
-        card=SimpleNamespace(get_by_id_like=lambda _uid: card, get_details=get_details, resolve_readable_card=lambda *args: (project, card, object())),
+        card=SimpleNamespace(
+            get_by_id_like=lambda _uid: card,
+            get_details=get_details,
+            resolve_readable_card=lambda *args: (project, card, object()),
+        ),
     )
 
     source = NativeCardWorkspaceAdapter(actor, service).get_card_bundle_source(
@@ -324,7 +337,9 @@ def test_native_source_projects_linked_wiki_content_without_task_sections() -> N
 
 def test_native_checkitem_continuation_reads_only_the_requested_checklist() -> None:
     project = SimpleNamespace(id=1)
-    card = SimpleNamespace(id=2, project_id=1, project_column_id=3, visibility="INTERNAL", api_response=lambda: {"uid": "c1"})
+    card = SimpleNamespace(
+        id=2, project_id=1, project_column_id=3, visibility="INTERNAL", api_response=lambda: {"uid": "c1"}
+    )
     column = SimpleNamespace(id=3, project_id=1, name="Backlog")
     checklist = SimpleNamespace(id=4, card_id=2, api_response=lambda: {"uid": "cl1", "title": "Checklist"})
     calls: list[tuple[Any, Any, int]] = []
@@ -548,6 +563,18 @@ def test_card_mcp_people_and_labels_validate_before_mutation(monkeypatch: pytest
             update_labels=lambda _actor, _project, _card, uids: mutations.append(("labels", uids)) or True,
         ),
     )
+
+    from langboard_shared.domain.services.factory.CardService import CardService
+    from langboard_shared.domain.services.factory.ProjectService import ProjectService
+
+    legacy = service.card
+    service.card = CardService(
+        lambda cls: service.project if cls is ProjectService else service.project_label,
+        lambda _: None,
+        SimpleNamespace(),
+    )
+    service.card.update_assigned_users = legacy.update_assigned_users
+    service.card.update_labels = legacy.update_labels
 
     for people, labels, error in (
         (["member", "member"], ["label"], "duplicates"),
@@ -1122,7 +1149,9 @@ def test_created_card_projects_authenticated_creator_before_publish(
         project_label=SimpleNamespace(get_all_by_card=lambda _: []),
     )
     notification_writer = Mock(spec=UserNotificationSettingService)
-    service = CardService(lambda cls: notification_writer if cls is UserNotificationSettingService else None, lambda _: None, repository)
+    service = CardService(
+        lambda cls: notification_writer if cls is UserNotificationSettingService else None, lambda _: None, repository
+    )
     service.next_change_seq = Mock(return_value=1)
     # This unit checks creator projection, not primary membership persistence.
     # Use an explicit verified context; creation visibility has its own native tests.
@@ -1359,7 +1388,9 @@ def test_task_card_guard_uses_current_resolution_without_replica_lookup(monkeypa
 
 @pytest.mark.parametrize("organization_id", [None, 77])
 def test_project_identity_preserves_native_organization_without_reading_organization_details(organization_id):
-    project = SimpleNamespace(get_uid=lambda: "p1", title="Workflow", project_type="Other", organization_id=organization_id)
+    project = SimpleNamespace(
+        get_uid=lambda: "p1", title="Workflow", project_type="Other", organization_id=organization_id
+    )
     service = SimpleNamespace(
         project=SimpleNamespace(get_by_id_like=Mock(return_value=project)),
         project_column=SimpleNamespace(get_api_list_by_project=Mock(return_value=[])),
