@@ -670,6 +670,16 @@ class Env:
         return self.__get_from_cache("KEY_PROVIDER_TYPE", "openbao-local").lower()
 
     @property
+    def KEY_PROVIDER_POSTGRES_ENCRYPTION_KEY(self) -> str:
+        return self.__get_from_cache("KEY_PROVIDER_POSTGRES_ENCRYPTION_KEY", self.COMMON_SECRET_KEY)
+
+    @property
+    def KEY_PROVIDER_POSTGRES_ENCRYPTION_KEYS(self) -> tuple[str, ...]:
+        configured = self.__get_from_cache("KEY_PROVIDER_POSTGRES_ENCRYPTION_KEYS", "")
+        values = tuple(value.strip() for value in configured.split(",") if value.strip())
+        return values or (self.KEY_PROVIDER_POSTGRES_ENCRYPTION_KEY,)
+
+    @property
     def KEY_PROVIDER_OPENBAO_URL(self) -> str:
         return self.__get_from_cache("KEY_PROVIDER_OPENBAO_URL", "http://127.0.0.1:8200")
 
