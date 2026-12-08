@@ -525,10 +525,14 @@ def get_user_effective_permissions_in_settings(
     action_role = {"card_update": ProjectRoleAction.CardUpdate, "comment_create": ProjectRoleAction.Read}.get(action)
     admin_override = action_role is not None and RoleSecurity.allows_admin_override(target)
     if action_role is not None:
-        allowed = allowed and not readable_card[1].is_linked_resource and (
-            admin_override
-            or RoleSecurity(ProjectRole).is_authorized(
-                target.id, {"project_uid": project_uid}, [action_role.value], RoleFinder.project
+        allowed = (
+            allowed
+            and not readable_card[1].is_linked_resource
+            and (
+                admin_override
+                or RoleSecurity(ProjectRole).is_authorized(
+                    target.id, {"project_uid": project_uid}, [action_role.value], RoleFinder.project
+                )
             )
         )
     sources = []
@@ -537,8 +541,11 @@ def get_user_effective_permissions_in_settings(
             sources.append({"type": "project_owner"})
         if member and target.is_admin:
             sources.append({"type": "administrator_project_membership"})
-        if member and role and role.is_granted(ProjectRoleAction.Read) and (
-            action_role is None or role.is_granted(action_role)
+        if (
+            member
+            and role
+            and role.is_granted(ProjectRoleAction.Read)
+            and (action_role is None or role.is_granted(action_role))
         ):
             sources.append({"type": "direct_project_role", "uid": role.get_uid()})
         if admin_override:
@@ -552,14 +559,19 @@ def get_user_effective_permissions_in_settings(
                 "resource": {"type": "card", "uid": readable_card[1].get_uid()}
                 if readable_card
                 else {"type": "project", "uid": project.get_uid()},
-                "action": {"card_update": "card.update", "comment_create": "comment.create"}.get(action, "card.read" if card_uid else "read"),
+                "action": {"card_update": "card.update", "comment_create": "comment.create"}.get(
+                    action, "card.read" if card_uid else "read"
+                ),
                 "allowed": allowed,
                 "sources": sources,
                 "reason": None
                 if allowed
                 else (
-                    f"native_{action}_scope_denied" if action_role is not None
-                    else "native_card_read_scope_denied" if card_uid else "native_project_read_scope_denied"
+                    f"native_{action}_scope_denied"
+                    if action_role is not None
+                    else "native_card_read_scope_denied"
+                    if card_uid
+                    else "native_project_read_scope_denied"
                 ),
                 "channel": channel.value,
             }
