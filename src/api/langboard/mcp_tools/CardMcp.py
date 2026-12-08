@@ -11,6 +11,7 @@ from uuid import UUID
 from fastapi import UploadFile
 from fastmcp.exceptions import AuthorizationError, ValidationError
 from langboard_shared.core.db import DbSession, EditorContentModel
+from langboard_shared.core.exceptions.CardDeleteArchiveRequired import CardDeleteArchiveRequired
 from langboard_shared.core.exceptions.CardDeleteForbidden import CardDeleteForbidden
 from langboard_shared.core.exceptions.RelationshipCycle import RelationshipCycle
 from langboard_shared.core.routing import SocketTopic
@@ -676,7 +677,15 @@ def archive_card(project_uid: str, card_uid: str, user_or_bot: User | Bot, servi
     return {"message": "Removed from board" if card.is_linked_resource else "Archived"}
 
 
-@McpTool.add(description="Delete an archived card when the signed-in actor is its original author or an administrator.")
+@McpTool.add(
+    description=(
+        "Delete an archived card or an unarchived disposable card (INTERNAL/PRIVATE visibility with no comments, "
+        "checklists, attachments, relationships, bot scopes/schedules, reminders, app ownership/resources/signals/"
+        "interactions, execution records, approvals, decisions, whispers, verification, work timers, or other "
+        "assignees) when the signed-in actor is its original author or an administrator. Cards with work history or "
+        "SHARED visibility must be archived before deletion."
+    )
+)
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.CardDelete], RoleFinder.project)
 def delete_card(project_uid: str, card_uid: str, user_or_bot: User | Bot, service: DomainService) -> dict:
     _require_readable_card(project_uid, card_uid, user_or_bot, service)
@@ -684,6 +693,11 @@ def delete_card(project_uid: str, card_uid: str, user_or_bot: User | Bot, servic
         result = service.card.delete(user_or_bot, project_uid, card_uid)
     except CardDeleteForbidden as exc:
         raise ValidationError(f"{exc.code}: {exc}") from exc
+    except CardDeleteArchiveRequired as exc:
+        raise ValidationError(
+            f"CARD_DELETE_PRECONDITION_FAILED: {exc} (reason={exc.reason}). "
+            "Cards with work history must be archived before deletion. No deletion was performed."
+        ) from exc
     return _card_delete_result(result)
 
 

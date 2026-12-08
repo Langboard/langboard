@@ -120,6 +120,8 @@
   "Archive": "アーカイブ",
   "Delete card": "カードを削除",
   "Delete this card": "このカードを削除",
+  "Immediate delete description": "作業履歴のない未アーカイブのカードです。アーカイブせずに即座に完全に削除されます。",
+  "Archive required before delete": "このカードには作業履歴があるか共有公開範囲のため、削除する前にアーカイブする必要があります。",
   "Assign members": "メンバーを割り当て",
   "Select members...": "メンバーを選択...",
   "Members": "メンバー",

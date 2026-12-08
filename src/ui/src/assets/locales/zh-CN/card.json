@@ -120,6 +120,8 @@
   "Archive": "归档",
   "Delete card": "删除卡片",
   "Delete this card": "删除此卡片",
+  "Immediate delete description": "此未归档卡片没有工作记录，将跳过归档直接永久删除。",
+  "Archive required before delete": "此卡片已有工作记录或为共享可见范围，必须先归档再删除。",
   "Assign members": "分配成员",
   "Select members...": "选择成员...",
   "Members": "成员",

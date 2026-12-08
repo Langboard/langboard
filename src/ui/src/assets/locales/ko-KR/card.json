@@ -120,6 +120,8 @@
   "Archive": "보관함",
   "Delete card": "카드 삭제",
   "Delete this card": "이 카드 삭제",
+  "Immediate delete description": "작업 이력이 없는 미보관 카드입니다. 보관 과정을 거치지 않고 즉시 영구 삭제됩니다.",
+  "Archive required before delete": "이 카드에는 작업 이력이 있거나 공유 공개 범위이므로 먼저 보관한 뒤 삭제해야 합니다.",
   "Assign members": "멤버 배정",
   "Select members...": "멤버 선택...",
   "Members": "멤버",
