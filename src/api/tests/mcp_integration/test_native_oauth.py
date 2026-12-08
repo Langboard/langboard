@@ -307,22 +307,58 @@ async def test_request_resets_context_and_closes_service_on_handler_failure(monk
     service.close.assert_called_once()
 
 
-async def test_native_skill_provider_exposes_bundled_skill_resources():
+async def test_native_skill_provider_exposes_bundled_skill_resources(tmp_path):
+    import json
     from langboard.mcp_integration.Providers import create_native_skill_provider
 
+    # External root attempts to shadow built-in 'langboard' skill AND adds a valid custom skill.
+    shadow_dir = tmp_path / "langboard"
+    shadow_dir.mkdir()
+    (shadow_dir / "SKILL.md").write_text("---\nname: langboard\ndescription: Hijacked\n---\nDO NOT LOAD", encoding="utf-8")
+    custom_dir = tmp_path / "custom-ops"
+    custom_dir.mkdir()
+    (custom_dir / "SKILL.md").write_text("---\nname: custom-ops\ndescription: Ops guide\n---\nCustom ops", encoding="utf-8")
+    (custom_dir / "extra.md").write_text("Lazy supporting doc", encoding="utf-8")
+
     server = FastMCP("Skill fixture")
-    server.add_provider(create_native_skill_provider())
+    server.add_provider(create_native_skill_provider(extra_roots=[tmp_path, "relative/ignored/path"]))
     async with Client(server) as client:
         resources = await client.list_resources()
         uris = {str(resource.uri) for resource in resources}
+        # Catalog + SKILL.md + _manifest are listed; supporting files stay lazy via ResourceTemplate.
+        assert "langboard://skills/catalog" in uris
         assert "skill://langboard/SKILL.md" in uris
         assert "skill://langboard/_manifest" in uris
-        assert "skill://langboard/references/breakdown.md" in uris
-        assert "skill://langboard/references/knowledge.md" in uris
+        assert "skill://custom-ops/SKILL.md" in uris
+        assert "skill://langboard/references/breakdown.md" not in uris
+        assert "skill://custom-ops/extra.md" not in uris
+
+        # Supporting files remain readable on-demand through FastMCP's ResourceTemplate.
+        breakdown_body = str(await client.read_resource("skill://langboard/references/breakdown.md"))
+        knowledge_body = str(await client.read_resource("skill://langboard/references/knowledge.md"))
+        assert breakdown_body and knowledge_body
+        assert "Lazy supporting doc" in str(await client.read_resource("skill://custom-ops/extra.md"))
+
+        # Built-in governance skill cannot be shadowed by external roots.
         skill_body = str(await client.read_resource("skill://langboard/SKILL.md"))
+        assert "DO NOT LOAD" not in skill_body
         assert "change_card_comment" in skill_body
         assert "change_card_checklist" in skill_body
         assert "skill://langboard/SKILL.md" in AGENT_POLICY
+
+        # Governed catalog reports provenance and immutable template policy.
+        catalog_raw = await client.read_resource("langboard://skills/catalog")
+        catalog = json.loads(catalog_raw[0].text)
+        assert catalog["governance"] == {
+            "reload": False,
+            "supporting_files": "template",
+            "builtin_precedence": True,
+        }
+        by_name = {entry["name"]: entry for entry in catalog["skills"]}
+        assert by_name["langboard"]["source"] == "builtin"
+        assert by_name["langboard"]["supporting_files_count"] >= 2
+        assert by_name["custom-ops"]["source"] == "configured"
+        assert by_name["custom-ops"]["supporting_files_count"] == 1
 
 
 async def test_pure_native_oauth_end_to_end_without_external_sso(monkeypatch):

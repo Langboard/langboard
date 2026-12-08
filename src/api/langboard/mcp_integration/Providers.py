@@ -4,13 +4,12 @@ import json
 from collections.abc import Callable
 from functools import wraps
 from inspect import signature
-from pathlib import Path
 from typing import Annotated, Any
 from fastmcp.exceptions import AuthorizationError
 from fastmcp.prompts import Prompt
 from fastmcp.resources import Resource, ResourceTemplate
+from fastmcp.server.providers import AggregateProvider
 from fastmcp.server.providers.local_provider import LocalProvider
-from fastmcp.server.providers.skills import SkillProvider
 from fastmcp.server.transforms import Visibility
 from fastmcp.server.transforms.search import RegexSearchTransform
 from fastmcp.tools import Tool
@@ -35,6 +34,7 @@ from .Outputs import with_typed_output
 from .ProjectDiscovery import with_project_discovery
 from .ProjectOutputs import PROJECT_OUTPUTS
 from .ResourceOutputs import RESOURCE_OUTPUTS
+from .Skills import NATIVE_SKILLS_ROOT, create_governed_skill_provider
 from .Tool import McpTool, compact_optional_schema
 from .ToolGroupMiddleware import ToolGroupMiddleware
 from .WorkOutputs import WORK_OUTPUTS
@@ -227,12 +227,12 @@ def create_native_domain_provider(
     return provider
 
 
-NATIVE_SKILL_DIR = Path(__file__).resolve().parent / "skills" / "langboard"
+NATIVE_SKILL_DIR = NATIVE_SKILLS_ROOT / "langboard"
 
 
-def create_native_skill_provider() -> SkillProvider:
-    """Expose the bundled Langboard workflow skill via FastMCP's standard SkillProvider."""
-    return SkillProvider(NATIVE_SKILL_DIR, supporting_files="resources")
+def create_native_skill_provider(extra_roots=None) -> AggregateProvider:
+    """Expose governed skills via FastMCP SkillsDirectoryProvider and skill catalog."""
+    return create_governed_skill_provider(extra_roots=extra_roots)
 
 
 def create_compatibility_provider(wrap_tool: Callable[[str, Callable[..., Any]], Callable[..., Any]]) -> LocalProvider:
