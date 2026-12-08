@@ -52,3 +52,8 @@ test("splitMarkdownAndA2uiSegments splits mixed markdown and multiple a2ui block
     ]);
     assert.deepEqual(splitMarkdownAndA2uiSegments("plain markdown"), [{ type: "markdown", content: "plain markdown" }]);
 });
+
+test("splitMarkdownAndA2uiSegments ignores a2ui fences nested inside outer markdown fences", () => {
+    const nested = "````markdown\n```a2ui\n<a2ui>example</a2ui>\n```\n````";
+    assert.deepEqual(splitMarkdownAndA2uiSegments(nested), [{ type: "markdown", content: nested }]);
+});
