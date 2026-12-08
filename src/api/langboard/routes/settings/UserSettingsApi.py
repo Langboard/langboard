@@ -160,6 +160,36 @@ def _sign_in_bound(value: str | None) -> datetime | None:
         raise ApiException.BadRequest_400(ApiErrorCode.VA0000) from None
 
 
+def _membership_result(operation):
+    from langboard_shared.domain.services.factory.GroupDirectoryService import (
+        GroupDirectoryDenied,
+        GroupDirectoryMissing,
+    )
+
+    try:
+        return operation()
+    except GroupDirectoryDenied as exc:
+        raise ApiException.Forbidden_403() from exc
+    except GroupDirectoryMissing as exc:
+        raise ApiException.NotFound_404() from exc
+
+
+@AppRouter.api.get("/settings/users/filter-projects", tags=["AppSettings.User"])
+@RoleFilter.add(SettingRole, [SettingRoleAction.UserRead], RoleFinder.setting, allowed_all_admin=False)
+@AuthFilter.add("admin")
+def membership_filter_projects(
+    page: Annotated[int, Query(ge=1, le=1000000)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 15,
+    query: Annotated[str, Query(max_length=200)] = "",
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+):
+    return JsonResponse(
+        content=_membership_result(lambda: service.user.membership_filter_projects(user, page, limit, query)),
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @AppRouter.api.get(
     "/settings/users/page",
     tags=["AppSettings.User"],
@@ -195,6 +225,8 @@ def get_users_page_in_settings(
     email: Annotated[str, Query(max_length=200)] = "",
     firstname: Annotated[str, Query(max_length=200)] = "",
     lastname: Annotated[str, Query(max_length=200)] = "",
+    group_uid: Annotated[str | None, Query(pattern=r"^[0-9A-Za-z]{11}$")] = None,
+    project_uid: Annotated[str | None, Query(pattern=r"^[0-9A-Za-z]{11}$")] = None,
     exclude_user_uid: Annotated[str | None, Query(pattern=r"^[0-9A-Za-z]{11}$")] = None,
     last_signed_in_from: Annotated[
         str | None,
@@ -212,10 +244,15 @@ def get_users_page_in_settings(
         str | None,
         Query(max_length=40, description="Latest business mutation, exclusive ISO 8601 timezone-aware upper bound"),
     ] = None,
-    sort_by: Literal["email", "firstname", "lastname", "created_at", "last_signed_in_at", "latest_business_activity_at"] = "created_at",
+    sort_by: Literal[
+        "email", "firstname", "lastname", "created_at", "last_signed_in_at", "latest_business_activity_at"
+    ] = "created_at",
     sort_direction: Literal["asc", "desc"] = "desc",
     service: DomainService = DomainService.scope(),
+    user: User = Auth.scope("user"),
 ) -> JsonResponse:
+    if group_uid or project_uid:
+        _membership_result(lambda: service.user.validate_membership_filters(user, group_uid, project_uid))
     signed_in_from = _sign_in_bound(last_signed_in_from)
     signed_in_before = _sign_in_bound(last_signed_in_before)
     if signed_in_from is not None and signed_in_before is not None and signed_in_from >= signed_in_before:
@@ -226,6 +263,8 @@ def get_users_page_in_settings(
         raise ApiException.BadRequest_400(ApiErrorCode.VA0000)
     filters = {
         "query": query,
+        "group_uid": group_uid,
+        "project_uid": project_uid,
         "identity_provider": identity_provider,
         "admin_role": admin_role,
         "column_filters": {"email": email, "firstname": firstname, "lastname": lastname},
@@ -486,10 +525,14 @@ def get_user_effective_permissions_in_settings(
     action_role = {"card_update": ProjectRoleAction.CardUpdate, "comment_create": ProjectRoleAction.Read}.get(action)
     admin_override = action_role is not None and RoleSecurity.allows_admin_override(target)
     if action_role is not None:
-        allowed = allowed and not readable_card[1].is_linked_resource and (
-            admin_override
-            or RoleSecurity(ProjectRole).is_authorized(
-                target.id, {"project_uid": project_uid}, [action_role.value], RoleFinder.project
+        allowed = (
+            allowed
+            and not readable_card[1].is_linked_resource
+            and (
+                admin_override
+                or RoleSecurity(ProjectRole).is_authorized(
+                    target.id, {"project_uid": project_uid}, [action_role.value], RoleFinder.project
+                )
             )
         )
     sources = []
@@ -498,8 +541,11 @@ def get_user_effective_permissions_in_settings(
             sources.append({"type": "project_owner"})
         if member and target.is_admin:
             sources.append({"type": "administrator_project_membership"})
-        if member and role and role.is_granted(ProjectRoleAction.Read) and (
-            action_role is None or role.is_granted(action_role)
+        if (
+            member
+            and role
+            and role.is_granted(ProjectRoleAction.Read)
+            and (action_role is None or role.is_granted(action_role))
         ):
             sources.append({"type": "direct_project_role", "uid": role.get_uid()})
         if admin_override:
@@ -513,14 +559,19 @@ def get_user_effective_permissions_in_settings(
                 "resource": {"type": "card", "uid": readable_card[1].get_uid()}
                 if readable_card
                 else {"type": "project", "uid": project.get_uid()},
-                "action": {"card_update": "card.update", "comment_create": "comment.create"}.get(action, "card.read" if card_uid else "read"),
+                "action": {"card_update": "card.update", "comment_create": "comment.create"}.get(
+                    action, "card.read" if card_uid else "read"
+                ),
                 "allowed": allowed,
                 "sources": sources,
                 "reason": None
                 if allowed
                 else (
-                    f"native_{action}_scope_denied" if action_role is not None
-                    else "native_card_read_scope_denied" if card_uid else "native_project_read_scope_denied"
+                    f"native_{action}_scope_denied"
+                    if action_role is not None
+                    else "native_card_read_scope_denied"
+                    if card_uid
+                    else "native_project_read_scope_denied"
                 ),
                 "channel": channel.value,
             }
