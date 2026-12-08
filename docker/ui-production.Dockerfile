@@ -1,7 +1,7 @@
 ARG UI_NODE_IMAGE=node:22@sha256:0e5f906573693feaa1e21057ebdcfdb5bd5021f050b2dc7c9deceb629c7da2a8
 FROM ${UI_NODE_IMAGE} AS ui-source
 WORKDIR /work
-ARG LANGBOARD_UI_BUILD_STAMP=20261208-a2ui-content-block
+ARG LANGBOARD_UI_BUILD_STAMP=20261208-a2ui-content-block-2
 RUN printf '%s\n' "$LANGBOARD_UI_BUILD_STAMP" > /work/.langboard-ui-build-stamp
 
 COPY src/shared/ts/package.json src/shared/ts/yarn.lock ./src/shared/ts/
