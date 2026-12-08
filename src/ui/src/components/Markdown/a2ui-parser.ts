@@ -5,20 +5,14 @@ export type TMarkdownA2uiSegment = { type: "markdown"; content: string } | { typ
 export const DEFAULT_A2UI_TEMPLATE = JSON.stringify(
     [
         {
-            version: "v0.9",
+            version: "1.0",
             createSurface: {
                 surfaceId: "comment-card",
-                catalogId: "https://a2ui.org/specification/v0_9/basic_catalog.json",
-            },
-        },
-        {
-            version: "v0.9",
-            updateComponents: {
-                surfaceId: "comment-card",
+                catalogId: "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
                 components: [
                     { id: "root", component: "Column", children: ["title", "body"] },
-                    { id: "title", component: "Text", text: "상태 요약", usageHint: "h3" },
-                    { id: "body", component: "Text", text: "여기에 A2UI 내용을 입력하세요." },
+                    { id: "title", component: "Text", text: "**상태 요약**", variant: "body" },
+                    { id: "body", component: "Text", text: "여기에 A2UI 내용을 입력하세요.", variant: "caption" },
                 ],
             },
         },
@@ -36,31 +30,75 @@ export function extractA2uiFenceSource(content: string): string | null {
     return match?.[2] ?? null;
 }
 
-const A2UI_FENCE_GLOBAL_RE = /(^|\r?\n)(`{3,}|~{3,})a2ui(?:\s+[^\r\n]*)?\r?\n([\s\S]*?)\r?\n\2[ \t]*(?=\r?\n|$)/gi;
+const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/;
 
 export function splitMarkdownAndA2uiSegments(content: string): TMarkdownA2uiSegment[] {
+    const lines = content.split(/\r?\n/);
     const segments: TMarkdownA2uiSegment[] = [];
-    let lastIndex = 0;
-    A2UI_FENCE_GLOBAL_RE.lastIndex = 0;
+    let markdownLines: string[] = [];
+    let activeFenceChar = "";
+    let activeFenceLen = 0;
+    let activeIsA2ui = false;
+    let a2uiLines: string[] = [];
 
-    for (const match of content.matchAll(A2UI_FENCE_GLOBAL_RE)) {
-        const matchStart = (match.index ?? 0) + (match[1]?.length ?? 0);
-        const matchEnd = (match.index ?? 0) + match[0].length;
-        const before = content.slice(lastIndex, matchStart);
-        if (before.trim().length > 0) {
-            segments.push({ type: "markdown", content: before.trim() });
+    const flushMarkdown = () => {
+        const text = markdownLines.join("\n").trim();
+        if (text.length > 0) {
+            segments.push({ type: "markdown", content: text });
         }
-        segments.push({ type: "a2ui", content: match[3] ?? "" });
-        lastIndex = matchEnd;
+        markdownLines = [];
+    };
+
+    for (const line of lines) {
+        if (!activeFenceChar) {
+            const openMatch = line.match(FENCE_OPEN_RE);
+            if (openMatch) {
+                const fence = openMatch[1];
+                const info = openMatch[2].trim();
+                activeFenceChar = fence[0];
+                activeFenceLen = fence.length;
+                if (isA2uiLanguage(info)) {
+                    flushMarkdown();
+                    activeIsA2ui = true;
+                    a2uiLines = [];
+                } else {
+                    activeIsA2ui = false;
+                    markdownLines.push(line);
+                }
+                continue;
+            }
+            markdownLines.push(line);
+            continue;
+        }
+
+        const closeRe = new RegExp(`^ {0,3}${activeFenceChar}{${activeFenceLen},}[ \\t]*$`);
+        if (closeRe.test(line)) {
+            if (activeIsA2ui) {
+                segments.push({ type: "a2ui", content: a2uiLines.join("\n") });
+                a2uiLines = [];
+            } else {
+                markdownLines.push(line);
+            }
+            activeFenceChar = "";
+            activeFenceLen = 0;
+            activeIsA2ui = false;
+            continue;
+        }
+
+        if (activeIsA2ui) {
+            a2uiLines.push(line);
+        } else {
+            markdownLines.push(line);
+        }
     }
+
+    if (activeFenceChar && activeIsA2ui) {
+        markdownLines.push(`${activeFenceChar.repeat(activeFenceLen)}a2ui`, ...a2uiLines);
+    }
+    flushMarkdown();
 
     if (segments.length === 0) {
         return [{ type: "markdown", content }];
-    }
-
-    const tail = content.slice(lastIndex);
-    if (tail.trim().length > 0) {
-        segments.push({ type: "markdown", content: tail.trim() });
     }
     return segments;
 }
