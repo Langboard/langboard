@@ -19,6 +19,10 @@ const CardAppRuntimes = lazy(() => import("../card/CardAppRuntimes"));
 import Dialog from "@/components/base/Dialog";
 const PanelInteractionDialog = lazy(() => import("./PanelInteractionDialog"));
 
+import { BOARD_CARD_FOCUS_EVENT, type IBoardCardFocusEventDetail } from "../board/BoardConstants";
+import Toast from "@/components/base/Toast";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
+
 interface Props {
     app: CatalogApp;
     projectUID: string;
@@ -85,6 +89,7 @@ export function useAppPanel({ app, projectUID, userUID, onClose }: Props) {
         let loadTimer: ReturnType<typeof setTimeout> | undefined;
         let disposeHost: ReturnType<typeof createPanelHost> | undefined;
         let themeObserver: MutationObserver | undefined;
+        let onPanelCardMessage: ((event: MessageEvent) => void) | undefined;
         let stateKey = JSON.stringify([userUID, projectUID, app.key, app.version]);
         const teardown = () => {
             interactionOpen.current = false;
@@ -94,6 +99,7 @@ export function useAppPanel({ app, projectUID, userUID, onClose }: Props) {
             controller.abort();
             clearTimeout(loadTimer);
             themeObserver?.disconnect();
+            if (onPanelCardMessage) window.removeEventListener("message", onPanelCardMessage);
             disposeHost?.();
             frame?.remove();
         };
@@ -287,6 +293,63 @@ export function useAppPanel({ app, projectUID, userUID, onClose }: Props) {
                                 if (!controller.signal.aborted) disposeHost?.updateDesign(readPanelDesign());
                             });
                             themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
+                            onPanelCardMessage = (event: MessageEvent) => {
+                                if (!frame || event.source !== frame.contentWindow || !isCurrent()) return;
+                                const payload = event.data;
+                                if (!payload || typeof payload !== "object" || payload.type !== "langboard:panel:create-card") return;
+                                const requestId = typeof payload.requestId === "string" ? payload.requestId : "";
+                                const title = typeof payload.title === "string" ? payload.title.trim().slice(0, 300) : "";
+                                const description = typeof payload.description === "string" ? payload.description.slice(0, 65536) : "";
+                                if (!title) {
+                                    frame.contentWindow?.postMessage({ type: "langboard:panel:create-card:result", requestId, ok: false, error: "Title required" }, "*");
+                                    return;
+                                }
+                                const promise = api
+                                    .post<{ card: { uid: string; project_column_uid: string; title: string; owner_app_key: string }; created: boolean }>(
+                                        `/board/${projectUID}/apps/${encodeURIComponent(app.key)}/panel/cards`,
+                                        {
+                                            app_revision: data.app_revision,
+                                            binding_revision: data.binding_revision,
+                                            title,
+                                            description,
+                                        },
+                                        { signal: controller.signal, env: { interceptToast: true } as never }
+                                    )
+                                    .then((res) => res.data);
+                                Toast.Add.promise(promise, {
+                                    loading: "카드 생성 중…",
+                                    error: createApiErrorMessageHandler(),
+                                    success: `${app.name} 카드가 생성되었습니다.`,
+                                });
+                                void promise
+                                    .then((created) => {
+                                        frame?.contentWindow?.postMessage(
+                                            { type: "langboard:panel:create-card:result", requestId, ok: true, card: created.card },
+                                            "*"
+                                        );
+                                        requestAnimationFrame(() =>
+                                            requestAnimationFrame(() => {
+                                                document.dispatchEvent(
+                                                    new CustomEvent<IBoardCardFocusEventDetail>(BOARD_CARD_FOCUS_EVENT, {
+                                                        detail: { cardUID: created.card.uid, columnUID: created.card.project_column_uid, focus: true },
+                                                    })
+                                                );
+                                            })
+                                        );
+                                    })
+                                    .catch((err) => {
+                                        frame?.contentWindow?.postMessage(
+                                            {
+                                                type: "langboard:panel:create-card:result",
+                                                requestId,
+                                                ok: false,
+                                                error: err instanceof Error ? err.message : "Failed to create card",
+                                            },
+                                            "*"
+                                        );
+                                    });
+                            };
+                            window.addEventListener("message", onPanelCardMessage);
                         } catch {
                             fail();
                         }

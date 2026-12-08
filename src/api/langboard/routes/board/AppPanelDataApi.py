@@ -52,7 +52,7 @@ class PanelCreateCardForm(BaseModel):
     model_config = ConfigDict(extra="forbid")
     app_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
     binding_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
-    column_uid: str = Field(pattern=r"^[A-Za-z0-9]{1,11}$")
+    column_uid: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,11}$")
     title: str = Field(min_length=1, max_length=300)
     description: str = Field(default="", max_length=65536)
 
@@ -68,7 +68,7 @@ def create_card_from_panel(
     user: User = Auth.scope("user"),
     service: DomainService = DomainService.scope(),
 ):
-    """Create a native board card owned by this app when dropped from an app panel onto a Kanban column."""
+    """Create a native board card owned by this app from an app panel (drag-and-drop or direct action)."""
     with DbSession.atomic() as db:
         panel = get_panel(service.workflow_stage, user, project_uid, app_key, lock=True)
         if panel is None:
@@ -76,15 +76,24 @@ def create_card_from_panel(
         if panel["app_revision"] != form.app_revision or panel["binding_revision"] != form.binding_revision:
             raise ApiException.Conflict_409()
         project_id = SnowflakeID.from_short_code(project_uid)
-        column_id = SnowflakeID.from_short_code(form.column_uid)
         project = db.exec(SqlBuilder.select.table(Project).where(Project.id == project_id)).first()
-        column = db.exec(
-            SqlBuilder.select.table(ProjectColumn).where(
-                ProjectColumn.id == column_id,
-                ProjectColumn.project_id == project_id,
-            )
-        ).first()
-        if project is None or column is None or getattr(column, "is_archive", False):
+        if project is None:
+            raise ApiException.NotFound_404()
+        if form.column_uid:
+            column_id = SnowflakeID.from_short_code(form.column_uid)
+            column = db.exec(
+                SqlBuilder.select.table(ProjectColumn).where(
+                    ProjectColumn.id == column_id,
+                    ProjectColumn.project_id == project_id,
+                )
+            ).first()
+        else:
+            column = db.exec(
+                SqlBuilder.select.table(ProjectColumn)
+                .where(ProjectColumn.project_id == project_id, ProjectColumn.is_archive.is_(False))
+                .order_by(ProjectColumn.order.asc())
+            ).first()
+        if column is None or getattr(column, "is_archive", False):
             raise ApiException.NotFound_404()
         title = form.title.strip()
         if not title:

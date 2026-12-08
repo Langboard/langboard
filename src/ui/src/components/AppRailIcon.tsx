@@ -79,6 +79,15 @@ function BuiltinEcosystemGlyph({ appKey, className }: { appKey: string; classNam
         );
     }
 
+    if (key.includes("twiz") || key.includes("twee")) {
+        return (
+            <svg {...common}>
+                <path d="m4.5 4.5 6.8 15.2 2.4-5.7 5.8-2.4L4.5 4.5Z" />
+                <circle cx="17.5" cy="17.5" r="2.25" />
+            </svg>
+        );
+    }
+
     return null;
 }
 
