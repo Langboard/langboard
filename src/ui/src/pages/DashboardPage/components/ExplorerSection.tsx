@@ -87,7 +87,7 @@ export default function ExplorerSection({
             data-explorer-dragging={isDragging || undefined}
             aria-label={title}
         >
-            <div className="group/section-header mb-0.5 flex items-center justify-between gap-1 px-1">
+            <div className="group/section-header mb-0.5 flex items-center justify-between gap-1 px-0.5">
                 <h2 className="min-w-0 flex-1">
                     <button
                         {...headerProps}
@@ -127,7 +127,7 @@ export default function ExplorerSection({
                     </div>
                 )}
             </div>
-            <div id={contentID} hidden={collapsed}>
+            <div id={contentID} hidden={collapsed} className="pl-3">
                 {!collapsed && children}
                 {!collapsed && count > EXPLORER_SECTION_LIMIT && (
                     <button

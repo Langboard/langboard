@@ -14,6 +14,7 @@ import Sheet from "@/components/base/Sheet";
 import { useAuth } from "@/core/providers/AuthProvider";
 import HeaderUserMenu from "@/components/Header/HeaderUserMenu";
 import HeaderUserNotification from "@/components/Header/HeaderUserNotification";
+import HeaderRecentBoardsBar from "@/components/Header/HeaderRecentBoardsBar";
 import { PROJECT_QUICK_SWITCHER_EVENT } from "@/pages/DashboardPage/components/ProjectDiscovery";
 
 const Header = memo(({ navs, title, compact, navigationReady = true, mobileNavigationTriggerRef, mobileContextRef }: IHeaderProps) => {
@@ -49,11 +50,15 @@ const Header = memo(({ navs, title, compact, navigationReady = true, mobileNavig
             )}
             <Flex
                 items="center"
-                gap={{
-                    initial: "6",
-                    md: "5",
-                    lg: "6",
-                }}
+                gap={
+                    compact
+                        ? { initial: "2", md: "2", lg: "2" }
+                        : {
+                              initial: "6",
+                              md: "5",
+                              lg: "6",
+                          }
+                }
                 textSize={{
                     initial: "lg",
                     md: "sm",
@@ -61,12 +66,15 @@ const Header = memo(({ navs, title, compact, navigationReady = true, mobileNavig
                 weight="medium"
                 className={compact ? "min-w-0 flex-1" : "hidden md:flex"}
             >
-                <BrandLink className={compact ? "hidden md:inline-flex" : "inline-flex"} />
+                <BrandLink className={compact ? "hidden shrink-0 md:inline-flex" : "inline-flex"} />
                 {compact ? (
-                    <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
-                        {!!title && <IconComponent icon="chevron-right" size="3.5" className="hidden shrink-0 text-muted-foreground md:inline" />}
-                        {!!title && <span className="min-w-0 truncate">{title}</span>}
-                    </span>
+                    <>
+                        <span className="flex min-w-0 shrink-0 items-center gap-2 text-sm font-medium lg:max-w-[200px]">
+                            {!!title && <IconComponent icon="chevron-right" size="3.5" className="hidden shrink-0 text-muted-foreground md:inline" />}
+                            {!!title && <span className="min-w-0 truncate">{title}</span>}
+                        </span>
+                        {currentUser && <HeaderRecentBoardsBar />}
+                    </>
                 ) : (
                     !!title && <span className="text-lg font-semibold">{title}</span>
                 )}
