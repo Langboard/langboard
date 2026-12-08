@@ -257,5 +257,11 @@
   "Destination board": "Destination board",
   "Destination column": "Destination column",
   "Column {{position}} · {{name}}": "Column {{position}} · {{name}}",
-  "No columns available": "No columns available"
+  "No columns available": "No columns available",
+  "similarCards": {
+    "heading": "Similar cards already on this board",
+    "count": "{{count, number}} found",
+    "archived": "Archived",
+    "completed": "Completed"
+  }
 }

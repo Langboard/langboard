@@ -257,5 +257,11 @@
   "Destination board": "移動先ボード",
   "Destination column": "移動先の列",
   "Column {{position}} · {{name}}": "{{position}}列目 · {{name}}",
-  "No columns available": "移動できる列がありません"
+  "No columns available": "移動できる列がありません",
+  "similarCards": {
+    "heading": "このボードに類似するカードがすでにあります",
+    "count": "{{count, number}}件",
+    "archived": "アーカイブ済み",
+    "completed": "完了"
+  }
 }

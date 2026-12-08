@@ -257,5 +257,11 @@
   "Destination board": "目标看板",
   "Destination column": "目标列",
   "Column {{position}} · {{name}}": "第 {{position}} 列 · {{name}}",
-  "No columns available": "没有可移动的列"
+  "No columns available": "没有可移动的列",
+  "similarCards": {
+    "heading": "此看板中已存在相似卡片",
+    "count": "找到 {{count, number}} 项",
+    "archived": "已归档",
+    "completed": "已完成"
+  }
 }
