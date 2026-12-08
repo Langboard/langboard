@@ -56,7 +56,7 @@ def _process_rule(service: DomainService, rule_id: int, now: datetime) -> int:
             return 0
         deadline = reminder_utc(card.deadline_at) if card.deadline_at is not None else None
         project = db.exec(SqlBuilder.select.table(Project).where(Project.id == card.project_id)).first()
-        active = bool(project and project.deleted_at is None and card_allows_reminders(db, card))
+        active = bool(project and project.deleted_at is None and project.is_writable and card_allows_reminders(db, card))
         schedule = _schedule.validate_python(rule.schedule)
         if not active:
             reschedule_rule(rule.id, rule.revision, schedule, now, deadline=deadline, is_runnable=False)

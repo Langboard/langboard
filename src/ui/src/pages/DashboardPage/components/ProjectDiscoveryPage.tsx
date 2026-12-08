@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import Box from "@/components/base/Box";
 import Input from "@/components/base/Input";
 import Skeleton from "@/components/base/Skeleton";
-import type { IGetProjectsResponse } from "@/controllers/api/dashboard/useGetProjects";
+import type { IGetProjectsResponse, TProjectLifecycleFilter } from "@/controllers/api/dashboard/useGetProjects";
 import { SkeletonProjectList } from "@/pages/DashboardPage/components/ProjectList";
 import { Project, ProjectColumn } from "@/core/models";
 import Button from "@/components/base/Button";
@@ -50,6 +50,8 @@ interface IProjectDiscoveryPageProps {
     isProjectsLoading: bool;
     hasProjectsError?: bool;
     onRetryProjects?: () => Promise<unknown>;
+    lifecycle?: TProjectLifecycleFilter;
+    onLifecycleChange?: (lifecycle: TProjectLifecycleFilter) => void;
     updateStarredProjects: React.DispatchWithoutAction;
     scrollAreaUpdater: [number, React.DispatchWithoutAction];
 }
@@ -66,6 +68,12 @@ function ProjectDiscoveryObserver({ project, onChange }: { project: Project.TMod
     return null;
 }
 
+const lifecycleKeys = ["active", "archived", "trashed"] as const;
+const lifecycleLabels: Record<TProjectLifecycleFilter, string> = {
+    active: "Active boards",
+    archived: "Archived boards",
+    trashed: "Trashed boards",
+};
 const filterKeys = ["unread", "related", "favorites", "unfinished"] as const;
 const sortKeys = ["default", "activity", "activity-oldest", "viewed", "name", "name-desc", "unread"] as const;
 const filterLabels = { unread: "Unread changes", related: "Related to me", favorites: "Favorites", unfinished: "Unfinished work" };
@@ -102,6 +110,8 @@ function ProjectDiscoverySession({
     isProjectsLoading,
     hasProjectsError = false,
     onRetryProjects,
+    lifecycle = "active",
+    onLifecycleChange,
     updateStarredProjects: updateHeaderStarredProjects,
     scrollAreaUpdater,
 }: IProjectDiscoveryPageProps): React.JSX.Element {
@@ -249,6 +259,23 @@ function ProjectDiscoverySession({
                 role="toolbar"
                 aria-label={t("dashboard.Project filters") as string}
             >
+                {onLifecycleChange && (
+                    <Flex items="center" gap="1" className="shrink-0">
+                        {lifecycleKeys.map((key) => (
+                            <Button
+                                key={key}
+                                type="button"
+                                size="sm"
+                                className="shrink-0"
+                                variant={lifecycle === key ? "default" : "outline"}
+                                aria-pressed={lifecycle === key}
+                                onClick={() => onLifecycleChange(key)}
+                            >
+                                {t(`dashboard.${lifecycleLabels[key]}`)}
+                            </Button>
+                        ))}
+                    </Flex>
+                )}
                 {filterKeys.map((filter) => (
                     <Button
                         key={filter}

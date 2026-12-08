@@ -120,6 +120,8 @@ def _run_notification_rules_with_resources(
         )
 
         for candidate in _get_scheduled_rule_candidates(rule, now):
+            if not candidate["project"].is_writable:
+                continue
             notifier = InfraHelper.get_by_id_like(User, candidate["project"].owner_id)
             if not notifier:
                 continue

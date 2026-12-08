@@ -8,24 +8,31 @@ import { deleteProjectModel } from "@/core/helpers/ModelHelper";
 import { EHttpStatus, ESocketTopic } from "@langboard/core/enums";
 import useAuthStore from "@/core/stores/AuthStore";
 
+export type TProjectLifecycleFilter = "active" | "archived" | "trashed";
+
 export interface IGetProjectsResponse {
     projects: Project.TModel[];
     columns: ProjectColumn.TModel[];
 }
 
-const useGetProjects = (options?: TQueryOptions<unknown, IGetProjectsResponse>) => {
+const useGetProjects = (
+    options?: TQueryOptions<unknown, IGetProjectsResponse>,
+    lifecycle: TProjectLifecycleFilter = "active"
+) => {
     const { query, queryClient } = useQueryMutation();
     const actorUID = useAuthStore((state) => state.currentUser?.uid);
+    const queryKey = lifecycle === "active" ? ["get-dashboard-projects", actorUID] : ["get-dashboard-projects", actorUID, lifecycle];
 
     const getProjects = async ({ signal }: { signal: AbortSignal }): Promise<IGetProjectsResponse | undefined> => {
         const identityVersion = useAuthStore.getState().getIdentityVersion();
         // Membership listings do not revoke a separately authorized direct board read.
         const previousProjectUIDs = new Set(
-            queryClient.getQueryData<IGetProjectsResponse>(["get-dashboard-projects", actorUID])?.projects.map((project) => project.uid) ?? []
+            queryClient.getQueryData<IGetProjectsResponse>(queryKey)?.projects.map((project) => project.uid) ?? []
         );
         try {
             const res = await api.get(Routing.API.DASHBOARD.PROJECTS, {
                 signal,
+                params: lifecycle !== "active" ? { lifecycle } : undefined,
                 env: {
                     interceptToast: options?.interceptToast,
                 } as never,
@@ -66,7 +73,7 @@ const useGetProjects = (options?: TQueryOptions<unknown, IGetProjectsResponse>) 
         }
     };
 
-    const result = query(["get-dashboard-projects", actorUID], getProjects, {
+    const result = query(queryKey, getProjects, {
         ...options,
         // Retain the previous membership projection until AuthStore clears this actor's cache.
         gcTime: Infinity,

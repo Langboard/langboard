@@ -5,6 +5,8 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from langboard.mcp_tools import CardMcp
+from langboard.mcp_tools.RoleChecker import McpRoleChecker
 from langboard.middlewares.ApiAuthMiddleware import ApiAuthMiddleware
 from langboard.middlewares.RoleMiddleware import RoleMiddleware, _project_blocks_write
 from langboard.routes.board import BoardSettingApi  # noqa: F401
@@ -101,6 +103,9 @@ def test_board_archive_restore_trash_and_confirmed_delete(board_lifecycle_env, m
         assert not _project_blocks_write(
             f"/board/{project_uid}/settings/restore", "POST", {"project_uid": project_uid}
         )
+        checker = McpRoleChecker(service)
+        assert not checker.check_permission(CardMcp.create_card, env["owner"], {"project_uid": project_uid})
+        assert checker.check_permission(CardMcp.list_project_cards, env["owner"], {"project_uid": project_uid})
 
         active_after_archive, _ = service.project.get_api_list(env["owner"], lifecycle="active")
         archived_list, _ = service.project.get_api_list(env["owner"], lifecycle="archived")
