@@ -25,6 +25,7 @@ import { getCardCommentDraftStore } from "@/core/stores/CardCommentDraftStore";
 import { getCardDraftStore } from "@/core/stores/CardDraftStore";
 import { TEditor } from "@/components/Editor/editor-kit";
 import { EEditorType } from "@langboard/core/constants";
+import { DEFAULT_A2UI_TEMPLATE } from "@/components/Markdown/a2ui-parser";
 import { getMentionOnSelectItem } from "@platejs/mention";
 import type { ICardCommentAnchor } from "@/core/models/types/card-comment-anchor.type";
 
@@ -207,8 +208,10 @@ const BoardCommentForm = memo(({ variant = "mobile" }: IBoardCommentFormProps): 
         setIsPanelEditorOpen(false);
         getEditorStore().setCurrentEditor(null);
     }, [clearEditor]);
+    const editorRef = useRef<TEditor | null>(null);
     const handleEditorReady = useCallback(
         (editor: TEditor) => {
+            editorRef.current = editor;
             if (!pendingReplyMention) {
                 return;
             }
@@ -565,6 +568,27 @@ const BoardCommentForm = memo(({ variant = "mobile" }: IBoardCommentFormProps): 
                                 onEditorReady={handleEditorReady}
                             />
                             <Flex items="center" gap="2" justify="end" p="2" className="border-t">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    className="mr-auto text-xs text-muted-foreground"
+                                    disabled={isValidating}
+                                    onClick={() => {
+                                        const ed = editorRef.current;
+                                        if (!ed) return;
+                                        ed.tf.insertNodes({
+                                            type: "code_block",
+                                            lang: "a2ui",
+                                            children: DEFAULT_A2UI_TEMPLATE.split("\n").map((line) => ({
+                                                type: "code_line",
+                                                children: [{ text: line }],
+                                            })),
+                                        } as never);
+                                    }}
+                                >
+                                    + A2UI
+                                </Button>
                                 <Button variant="secondary" onClick={closePanelEditor} disabled={isValidating}>
                                     {t("common.Cancel")}
                                 </Button>
@@ -656,6 +680,27 @@ const BoardCommentForm = memo(({ variant = "mobile" }: IBoardCommentFormProps): 
                             />
                         </Box>
                         <Flex items="center" gap="2" justify="start" p="1" className="shrink-0">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="min-h-11 text-xs text-muted-foreground"
+                                disabled={isValidating}
+                                onClick={() => {
+                                    const ed = editorRef.current;
+                                    if (!ed) return;
+                                    ed.tf.insertNodes({
+                                        type: "code_block",
+                                        lang: "a2ui",
+                                        children: DEFAULT_A2UI_TEMPLATE.split("\n").map((line) => ({
+                                            type: "code_line",
+                                            children: [{ text: line }],
+                                        })),
+                                    } as never);
+                                }}
+                            >
+                                + A2UI
+                            </Button>
                             <Button className="min-h-11 min-w-11" variant="secondary" onClick={cancelMobileEditor} disabled={isValidating}>
                                 {t("common.Cancel")}
                             </Button>
