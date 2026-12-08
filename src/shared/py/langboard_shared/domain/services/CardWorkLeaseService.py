@@ -165,7 +165,6 @@ def claim_card_slot(
 
         raw_token = secrets.token_hex(32)
         lease = CardWorkLease(
-            id=SnowflakeID(),
             project_id=int(project_id),
             card_id=int(card_id),
             slot_index=slot_index,

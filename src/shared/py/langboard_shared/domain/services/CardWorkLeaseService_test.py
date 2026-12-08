@@ -31,8 +31,12 @@ class _CompatSession:
         return result.scalars() if getattr(result, "returns_rows", True) else result
 
     def insert(self, obj):
-        self._session.add(obj)
-        self._session.flush()
+        from langboard_shared.core.types import SnowflakeID
+
+        if obj.is_new():
+            obj.id = SnowflakeID()
+            self._session.add(obj)
+            self._session.flush()
         return obj
 
 
