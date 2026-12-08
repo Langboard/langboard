@@ -166,6 +166,7 @@ export default defineConfig(({ mode }) => {
             alias: {
                 "@": path.resolve(__dirname, "./src"),
             },
+            dedupe: ["react", "react-dom", "slate", "slate-dom", "slate-react"],
         },
         define: {
             "process.env.PUBLIC_SENTRY_DSN": JSON.stringify(process.env.PUBLIC_SENTRY_DSN || ""),
