@@ -22,6 +22,7 @@ const connectionForms = new Map<string, ComponentType<{ app: CatalogApp; onStatu
     ["github", BoardSettingsGitHub],
     ["glitchtip", BoardSettingsGlitchTip],
     ["dokploy", BoardSettingsDokploy],
+    ["dokploy-panel", BoardSettingsDokploy],
     ["devtron-panel", BoardSettingsDevtron],
 ]);
 
