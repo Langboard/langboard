@@ -2,18 +2,20 @@
 
 from datetime import datetime
 from fastapi import Request
-from langboard_shared.core.db import DbSession, SqlBuilder
-from langboard_shared.core.filter import AuthFilter, RoleFilter
+from langboard_shared.core.db import DbSession, EditorContentModel, SqlBuilder
+from langboard_shared.core.filter import AuthFilter
 from langboard_shared.core.routing import ApiException, AppRouter, JsonResponse
 from langboard_shared.core.security.CollaborationChannel import CollaborationChannel
-from langboard_shared.core.types import ApiPermission, EditorContentModel, SnowflakeID
+from langboard_shared.core.types import SnowflakeID
 from langboard_shared.domain.models import (
     CardAppOwnership,
     CardAppOwnershipAudit,
     Project,
     ProjectColumn,
+    ProjectRole,
     User,
 )
+from langboard_shared.domain.models.ProjectRole import ProjectRoleAction
 from langboard_shared.domain.services import DomainService
 from langboard_shared.domain.services.AppCardInteractions import (
     AppCardInteractionConflict,
@@ -22,7 +24,8 @@ from langboard_shared.domain.services.AppCardInteractions import (
 )
 from langboard_shared.domain.services.AppGovernance import AppGovernanceDenied
 from langboard_shared.domain.services.AppPanel import get_panel
-from langboard_shared.security import Auth
+from langboard_shared.filter import RoleFilter
+from langboard_shared.security import Auth, RoleFinder
 from pydantic import BaseModel, ConfigDict, Field
 from ...apps.GitHubManifest import GitHubManifestUnavailable
 from ...apps.SignalInbox import list_board_signals
@@ -56,7 +59,7 @@ class PanelCreateCardForm(BaseModel):
 
 @AppRouter.api.post("/board/{project_uid}/apps/{app_key}/panel/cards", tags=["Board.Apps"])
 @AuthFilter.add("user")
-@RoleFilter.add(Project, ApiPermission.Create)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.CardWrite], RoleFinder.project)
 def create_card_from_panel(
     request: Request,
     project_uid: str,
