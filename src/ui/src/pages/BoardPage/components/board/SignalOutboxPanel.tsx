@@ -36,7 +36,7 @@ export default function SignalOutboxPanel({ projectUID, onPermissionDenied }: { 
     const userUID = useAuthStore((state) => state.currentUser?.uid);
     const [t, i18n] = useTranslation();
     const text = (key: string) => t(`card.outbox.${key}`);
-    const [showSetup, setShowSetup] = useState(false);
+    const [showSetup, setShowSetup] = useState(true);
     const [items, setItems] = useState<Receipt[]>([]);
     const [cursor, setCursor] = useState<string | null>(null);
     const [detail, setDetail] = useState<Detail | null>(null);
@@ -111,10 +111,13 @@ export default function SignalOutboxPanel({ projectUID, onPermissionDenied }: { 
     return (
         <section className="h-full overflow-y-auto p-3" aria-label={text("title")}>
             {userUID && (
-                <div className="mb-3">
-                    <Button size="sm" variant="outline" aria-expanded={showSetup} onClick={() => setShowSetup((value) => !value)}>
-                        {t(showSetup ? "card.personalInbox.closeSetup" : "card.personalInbox.title")}
-                    </Button>
+                <div className="mb-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">외부 알림 연동</span>
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" aria-expanded={showSetup} onClick={() => setShowSetup((value) => !value)}>
+                            {showSetup ? "접기" : "연동 설정 열기"}
+                        </Button>
+                    </div>
                     {showSetup && <SignalPersonalInbox projectUID={projectUID} userUID={userUID} onTestReceipt={() => load()} />}
                 </div>
             )}

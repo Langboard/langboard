@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Button from "@/components/base/Button";
+import IconComponent from "@/components/base/IconComponent";
 import AppPackageIcon from "@/components/AppPackageIcon";
 import SignalTestNotification from "./SignalTestNotification";
+import { cn } from "@/core/utils/ComponentUtils";
 import { api } from "@/core/helpers/Api";
 import useBoardAppCatalog from "@/controllers/api/board/useBoardAppCatalog";
 import BoardSettingsCredentialCustody from "../settings/BoardSettingsCredentialCustody";
@@ -124,22 +126,6 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
             cleanup();
         };
         window.addEventListener("pagehide", pagehide);
-        const visibility = () => {
-            if (document.visibilityState !== "visible") {
-                fence();
-                setOnboarding(null);
-                setCustody(null);
-                setChallenge(null);
-                setDestinations([]);
-                setSubscriptions([]);
-                setDestination("");
-                setSubscription("");
-                setRecoverySummary(undefined);
-                setConfirmProof(false);
-                setPhase("");
-            }
-        };
-        document.addEventListener("visibilitychange", visibility);
         const receive = (event: MessageEvent) => {
             const win = popup.current;
             const expectedOrigin = origin.current;
@@ -165,7 +151,6 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
         return () => {
             window.removeEventListener("message", receive);
             window.removeEventListener("pagehide", pagehide);
-            document.removeEventListener("visibilitychange", visibility);
             pagehide();
         };
     }, [cleanup, fence]);
@@ -539,8 +524,10 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                     data.dest.items.some(
                         (item) => item.destination_uid === result?.destination_uid && item.revision === result?.revision && item.state === "verified"
                     )
-                )
+                ) {
+                    setDestination(result.destination_uid);
                     setUncertain(false);
+                }
             }
         });
     const subscriptionsForDestination = (uid: string) =>
@@ -740,355 +727,546 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
         (item) => item.capabilities.includes("events.receive") && item.is_available !== false && item.app_revision
     );
     const selectedApp = availableApps.find((item) => item.key === app);
+    const connectedConnections = connections.filter((item) => item.state === "connected");
+    const verifiedDestinations = destinations.filter((item) => item.state === "verified" && item.kind === mode);
+    const activeDestination = verifiedDestinations.find((item) => item.destination_uid === destination);
+    const custodyReady = canHandoffCustody(custody ?? undefined);
+
+    // Auto-select the sole notification app to eliminate redundant dropdown selection.
+    useEffect(() => {
+        if (!app && availableApps.length === 1 && !writing.current) {
+            chooseApp(availableApps[0].key);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [availableApps.length, app]);
+
+    // Auto-select the active connected inbound connection when available.
+    useEffect(() => {
+        if (app && !connection && connectedConnections.length > 0 && !writing.current) {
+            chooseConnection(connectedConnections[0].connection_uid);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [app, connection, connectedConnections.length]);
+
+    // Auto-select the first verified destination (and its subscription) for the active mode.
+    useEffect(() => {
+        if (!connection || verifiedDestinations.length === 0) return;
+        if (!destination || !verifiedDestinations.some((item) => item.destination_uid === destination)) {
+            chooseDestination(verifiedDestinations[0].destination_uid);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [connection, mode, destinations, subscriptions]);
+
+    // Auto-poll pending challenge proof while waiting for the Teams/Yermess popup so users never need manual refresh.
+    useEffect(() => {
+        if (!challenge || challenge.state !== "pending" || phase !== "waitingProof") return;
+        let cancelled = false;
+        const poll = async () => {
+            if (cancelled || writing.current) return;
+            try {
+                const latest = (
+                    await api.get<Challenge>(`/settings/apps/notification-destination-challenges/${challenge.challenge_uid}`, {
+                        ...config,
+                        signal: ctrl.current.signal,
+                    })
+                ).data;
+                if (!cancelled && latest.kind === mode && latest.state !== "pending") {
+                    setChallenge(latest);
+                    setConfirmProof(false);
+                }
+            } catch {
+                // Keep polling quietly until user cancels or challenge expires.
+            }
+        };
+        const timer = setInterval(() => void poll(), 2500);
+        const onFocus = () => void poll();
+        window.addEventListener("focus", onFocus);
+        return () => {
+            cancelled = true;
+            clearInterval(timer);
+            window.removeEventListener("focus", onFocus);
+        };
+    }, [challenge?.challenge_uid, challenge?.state, phase, mode]);
+
     const consentScopes = [
         text("consentCardActivity"),
         ...(mode === "personal" ? [text("consentPersonalDestination")] : [text("consentSharedRoom")]),
     ];
     const openConsentReview = () => {
-        if (busy || custodyBusy || uncertain || !canHandoffCustody(custody ?? undefined)) return;
+        if (busy || custodyBusy || uncertain || !custodyReady) return;
         setShowConsentReview(true);
         setConsentConfirmed(false);
     };
+    const stepDone1 = Boolean(activeDestination);
+    const stepDone2 = Boolean(selectedSubscription);
+
     return (
-        <section className="space-y-3 border-b p-3" aria-busy={busy || custodyBusy}>
-            <h3 className="font-semibold">{text("title")}</h3>
-            <p className="text-sm">{text("help")}</p>
-            <label className="block text-sm">
-                {text("mode")}
-                <select
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    value={mode}
-                    disabled={busy || custodyBusy}
-                    onChange={(event) => chooseMode(event.target.value as Mode)}
-                >
-                    <option value="personal">{text("personalMode")}</option>
-                    <option value="shared">{text("sharedMode")}</option>
-                </select>
-            </label>
-            {mode === "shared" && <p className="text-sm">{text("sharedHelp")}</p>}
-            {catalog.isError && <p role="alert">{text("error")}</p>}
-            <label className="block text-sm">
-                {text("app")}
-                <select
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    value={app}
-                    disabled={busy}
-                    onChange={(event) => chooseApp(event.target.value)}
-                >
-                    <option value="">{text("chooseApp")}</option>
-                    {availableApps.map((item) => (
-                        <option key={item.key} value={item.key}>
-                            {item.name}
-                        </option>
-                    ))}
-                </select>
-            </label>
-            {app && (
-                <>
-                    <label className="block text-sm">
-                        {text("connection")}
-                        <select
-                            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                            value={connection}
-                            disabled={busy}
-                            onChange={(event) => chooseConnection(event.target.value)}
-                        >
-                            <option value="">{text("chooseConnection")}</option>
-                            {connections
-                                .filter((item) => item.state === "connected")
-                                .map((item) => (
-                                    <option key={item.connection_uid} value={item.connection_uid}>
-                                        {item.connection_uid}
-                                    </option>
-                                ))}
-                        </select>
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() => {
-                                void listConnections(app, undefined, true);
-                            }}
-                        >
-                            {text("refreshConnections")}
-                        </Button>
-                        {connectionCursor && (
-                            <Button size="sm" variant="outline" disabled={busy} onClick={() => void listConnections(app, connectionCursor)}>
-                                {text("more")}
-                            </Button>
-                        )}
-                        <Button size="sm" variant="outline" disabled={busy || uncertain} onClick={createConnection}>
-                            {text("createConnection")}
-                        </Button>
+        <section
+            className="space-y-4 rounded-xl border border-border/70 bg-card/80 p-4 shadow-sm"
+            aria-busy={busy || custodyBusy}
+        >
+            {/* Header & Status Pill */}
+            <header className="flex items-start justify-between gap-3 border-b border-border/60 pb-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                    {selectedApp ? (
+                        <AppPackageIcon
+                            appKey={selectedApp.key}
+                            installation={selectedApp.installation}
+                            fallbackUrl={selectedApp.panel?.icon ?? undefined}
+                        />
+                    ) : (
+                        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+                            <IconComponent icon="bell-ring" size="4" />
+                        </span>
+                    )}
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                            <h3 className="truncate text-sm font-semibold text-foreground">{selectedApp?.name ?? text("title")}</h3>
+                            {activeDestination ? (
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                                    <span className="size-1.5 rounded-full bg-emerald-400" />
+                                    {selectedSubscription ? "알림 활성" : "수신처 연결됨"}
+                                </span>
+                            ) : (
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                    미연결
+                                </span>
+                            )}
+                        </div>
+                        <p className="mt-0.5 text-xs text-muted-foreground">{text("help")}</p>
                     </div>
-                </>
-            )}
-            {connection && (
-                <>
-                    <Button size="sm" variant="outline" disabled={busy || custodyBusy} onClick={() => refresh()}>
-                        {text("refresh")}
+                </div>
+                {connection && (
+                    <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-xs" disabled={busy || custodyBusy} onClick={() => refresh()}>
+                        <IconComponent icon="refresh-cw" size="3.5" className={busy ? "animate-spin" : undefined} />
                     </Button>
-                    <BoardSettingsCredentialCustody
-                        key={connection}
-                        connectionUID={connection}
-                        userUID={userUID}
-                        canConfigure
-                        onBusy={setCustodyBusy}
-                        showHandoff={false}
-                    />
-                    {onboarding && !onboarding.available && <p>{text("unavailable")}</p>}
-                    {onboarding?.available && (
-                        <>
-                            <p className="text-sm">{text("custodyHelp")}</p>
-                            {!showConsentReview && !consentConfirmed && (
-                                <Button
-                                    size="sm"
-                                    disabled={busy || custodyBusy || uncertain || !canHandoffCustody(custody ?? undefined)}
-                                    onClick={openConsentReview}
-                                >
-                                    {text("reviewConnection")}
+                )}
+            </header>
+
+            {/* Compact Mode Segmented Control */}
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-border/60 bg-muted/35 p-1">
+                {(["personal", "shared"] as const).map((item) => (
+                    <button
+                        key={item}
+                        type="button"
+                        disabled={busy || custodyBusy}
+                        onClick={() => chooseMode(item)}
+                        className={cn(
+                            "flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                            mode === item
+                                ? "bg-background text-foreground shadow-sm"
+                                : "text-muted-foreground hover:text-foreground"
+                        )}
+                    >
+                        <IconComponent icon={item === "personal" ? "user" : "users"} size="3.5" />
+                        <span>{item === "personal" ? text("personalMode") : text("sharedMode")}</span>
+                    </button>
+                ))}
+            </div>
+            {mode === "shared" && <p className="text-xs text-muted-foreground">{text("sharedHelp")}</p>}
+
+            {/* Multi-app selector only if more than 1 notification app exists */}
+            {availableApps.length > 1 && (
+                <label className="block text-xs font-medium text-muted-foreground">
+                    {text("app")}
+                    <select
+                        className="mt-1 w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
+                        value={app}
+                        disabled={busy}
+                        onChange={(event) => chooseApp(event.target.value)}
+                    >
+                        <option value="">{text("chooseApp")}</option>
+                        {availableApps.map((item) => (
+                            <option key={item.key} value={item.key}>
+                                {item.name}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
+
+            {catalog.isError && <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">{text("error")}</p>}
+
+            {/* 3-Step Visual Progress Indicator */}
+            {app && (
+                <ol className="grid grid-cols-3 gap-1.5 text-[11px]">
+                    {[
+                        { num: 1, label: "Teams 연결", done: stepDone1 },
+                        { num: 2, label: "수신처 승인", done: stepDone1 },
+                        { num: 3, label: "알림 받기", done: stepDone2 },
+                    ].map((step) => (
+                        <li
+                            key={step.num}
+                            className={cn(
+                                "flex items-center gap-1.5 rounded-lg border px-2 py-1.5",
+                                step.done
+                                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                                    : "border-border/60 bg-muted/25 text-muted-foreground"
+                            )}
+                        >
+                            <span
+                                className={cn(
+                                    "inline-flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold",
+                                    step.done ? "bg-emerald-500/25 text-emerald-300" : "bg-muted text-muted-foreground"
+                                )}
+                            >
+                                {step.done ? "✓" : step.num}
+                            </span>
+                            <span className="truncate font-medium">{step.label}</span>
+                        </li>
+                    ))}
+                </ol>
+            )}
+
+            {/* If app selected but no connected connection yet */}
+            {app && !connection && !busy && (
+                <div className="flex flex-col items-center gap-2.5 rounded-xl border border-dashed border-border/70 bg-muted/20 p-4 text-center">
+                    <p className="text-xs text-muted-foreground">아직 이 앱과의 알림 연결이 생성되지 않았습니다.</p>
+                    <Button size="sm" disabled={busy || uncertain} onClick={createConnection}>
+                        {text("createConnection")}
+                    </Button>
+                </div>
+            )}
+
+            {connection && (
+                <div className="space-y-3">
+                    {/* Custody setup surfaced inline ONLY when not yet approved */}
+                    {!custodyReady && (
+                        <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3">
+                            <p className="mb-2 text-xs font-medium text-amber-200">{text("custodyHelp")}</p>
+                            <BoardSettingsCredentialCustody
+                                key={connection}
+                                connectionUID={connection}
+                                userUID={userUID}
+                                canConfigure
+                                onBusy={setCustodyBusy}
+                                showHandoff={false}
+                            />
+                        </div>
+                    )}
+
+                    {onboarding && !onboarding.available && (
+                        <p className="rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">{text("unavailable")}</p>
+                    )}
+
+                    {/* Step 1 & 2: Connect / Waiting Proof / Approve Proof */}
+                    {onboarding?.available && custodyReady && (
+                        <div className="space-y-2.5">
+                            {!showConsentReview && !consentConfirmed && phase !== "waitingProof" && (!activeDestination || challenge?.state === "awaiting_user_approval") && (
+                                <Button size="sm" className="w-full gap-1.5" disabled={busy || custodyBusy || uncertain} onClick={openConsentReview}>
+                                    <IconComponent icon="link" size="3.5" />
+                                    <span>{text("reviewConnection")}</span>
                                 </Button>
                             )}
+
                             {showConsentReview && (
-                                <div className="card card-border bg-base-100 shadow-sm" aria-label={text("consentTitle")}>
-                                    <div className="card-body gap-4 p-4">
-                                        <header className="flex items-start gap-3">
-                                            {selectedApp && (
-                                                <AppPackageIcon
-                                                    appKey={selectedApp.key}
-                                                    installation={selectedApp.installation}
-                                                    fallbackUrl={selectedApp.panel?.icon ?? undefined}
-                                                />
-                                            )}
-                                            <div className="min-w-0">
-                                                <h4 className="card-title text-base">{text("consentTitle")}</h4>
-                                                <p className="text-base-content/70 text-sm">{text("consentHelp")}</p>
-                                            </div>
-                                        </header>
-                                        <dl className="grid gap-2 text-sm sm:grid-cols-2">
-                                            <div>
-                                                <dt className="text-base-content/70 font-medium">{text("consentApp")}</dt>
-                                                <dd>{selectedApp?.name ?? app}</dd>
-                                            </div>
-                                            <div>
-                                                <dt className="text-base-content/70 font-medium">{text("consentBoard")}</dt>
-                                                <dd className="break-all">{projectUID}</dd>
-                                            </div>
-                                            <div>
-                                                <dt className="text-base-content/70 font-medium">{text("consentUser")}</dt>
-                                                <dd className="break-all">{userUID}</dd>
-                                            </div>
-                                            <div>
-                                                <dt className="text-base-content/70 font-medium">{text("consentMode")}</dt>
-                                                <dd>{mode === "personal" ? text("personalMode") : text("sharedMode")}</dd>
-                                            </div>
-                                            <div className="sm:col-span-2">
-                                                <dt className="text-base-content/70 font-medium">{text("consentOrigin")}</dt>
-                                                <dd className="break-all">{onboarding.entry?.origin}</dd>
-                                            </div>
-                                        </dl>
-                                        <div>
-                                            <p className="mb-2 text-sm font-medium">{text("consentScopes")}</p>
-                                            <ul className="list-disc space-y-1 pl-5 text-sm">
-                                                {consentScopes.map((scope) => (
-                                                    <li key={scope}>{scope}</li>
-                                                ))}
-                                            </ul>
-                                        </div>
-                                        <div role="alert" className="alert alert-info alert-soft items-start gap-2 py-3 text-sm">
-                                            <span>{text("consentNoAccess")}</span>
-                                        </div>
-                                        <label className="flex items-start gap-2 text-sm">
-                                            <input
-                                                className="checkbox checkbox-sm mt-0.5"
-                                                type="checkbox"
-                                                checked={consentConfirmed}
-                                                onChange={(event) => setConsentConfirmed(event.target.checked)}
-                                            />
-                                            <span>{text("consentConfirm")}</span>
-                                        </label>
-                                        <div className="card-actions justify-end gap-2">
-                                            <Button
-                                                size="sm"
-                                                variant="ghost"
-                                                onClick={() => {
-                                                    setShowConsentReview(false);
-                                                    setConsentConfirmed(false);
-                                                }}
-                                            >
-                                                {text("cancelReview")}
-                                            </Button>
-                                            <Button size="sm" disabled={!consentConfirmed || busy || custodyBusy} onClick={begin}>
-                                                {text("connect")}
-                                            </Button>
-                                        </div>
+                                <div className="space-y-3 rounded-xl border border-primary/35 bg-muted/30 p-3.5" aria-label={text("consentTitle")}>
+                                    <div className="space-y-0.5">
+                                        <h4 className="text-xs font-semibold text-foreground">{text("consentTitle")}</h4>
+                                        <p className="text-xs text-muted-foreground">{text("consentHelp")}</p>
+                                    </div>
+                                    <div className="rounded-lg border border-border/60 bg-background/60 p-2.5 text-xs">
+                                        <ul className="list-disc space-y-1 pl-4 text-foreground/85">
+                                            {consentScopes.map((scope) => (
+                                                <li key={scope}>{scope}</li>
+                                            ))}
+                                        </ul>
+                                        <p className="mt-2 text-[11px] text-muted-foreground">{text("consentNoAccess")}</p>
+                                    </div>
+                                    <label className="flex cursor-pointer items-start gap-2 text-xs text-foreground">
+                                        <input
+                                            className="mt-0.5 accent-primary"
+                                            type="checkbox"
+                                            checked={consentConfirmed}
+                                            onChange={(event) => setConsentConfirmed(event.target.checked)}
+                                        />
+                                        <span>{text("consentConfirm")}</span>
+                                    </label>
+                                    <div className="flex items-center justify-end gap-2">
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => {
+                                                setShowConsentReview(false);
+                                                setConsentConfirmed(false);
+                                            }}
+                                        >
+                                            {text("cancelReview")}
+                                        </Button>
+                                        <Button size="sm" disabled={!consentConfirmed || busy || custodyBusy} onClick={begin}>
+                                            {text("connect")}
+                                        </Button>
                                     </div>
                                 </div>
                             )}
-                        </>
-                    )}
-                    {phase === "waitingProof" && <p role="status">{text("waitingProof")}</p>}
-                    {challenge && (
-                        <>
-                            <Button size="sm" variant="outline" disabled={busy} onClick={refreshChallenge}>
-                                {text("refreshProof")}
-                            </Button>
-                            {challenge.state === "awaiting_user_approval" && challenge.proof && (
-                                <div className="space-y-2 rounded-md border p-3">
-                                    <p>{text("reviewProof")}</p>
-                                    <p className="break-all">
-                                        {text("identity")}: {challenge.proof.external_identity.issuer}
-                                    </p>
-                                    <p className="break-all">
-                                        {text("destination")}: {challenge.proof.destination.display_name}
-                                    </p>
-                                    <label className="flex items-center gap-2">
-                                        <input type="checkbox" checked={confirmProof} onChange={(event) => setConfirmProof(event.target.checked)} />
-                                        {text("confirmProof")}
+
+                            {phase === "waitingProof" && challenge?.state === "pending" && (
+                                <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/10 px-3.5 py-3 text-xs">
+                                    <div className="flex items-center gap-2.5">
+                                        <IconComponent icon="loader-circle" size="4" className="shrink-0 animate-spin text-primary" />
+                                        <div>
+                                            <p className="font-medium text-foreground">Teams 창에서 계정 확인을 기다리는 중…</p>
+                                            <p className="text-[11px] text-muted-foreground">확인을 마치면 자동으로 다음 단계로 넘어갑니다.</p>
+                                        </div>
+                                    </div>
+                                    <Button size="sm" variant="outline" className="h-7 shrink-0 px-2 text-[11px]" disabled={busy} onClick={refreshChallenge}>
+                                        {text("refreshProof")}
+                                    </Button>
+                                </div>
+                            )}
+
+                            {challenge?.state === "awaiting_user_approval" && challenge.proof && (
+                                <div className="space-y-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5">
+                                    <div className="space-y-1">
+                                        <p className="text-xs font-semibold text-emerald-300">{text("reviewProof")}</p>
+                                        <p className="text-sm font-semibold text-foreground">{challenge.proof.destination.display_name}</p>
+                                        <p className="truncate text-[11px] text-muted-foreground" title={challenge.proof.external_identity.issuer}>
+                                            Microsoft 계정 인증 완료
+                                        </p>
+                                    </div>
+                                    <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
+                                        <input
+                                            type="checkbox"
+                                            className="accent-primary"
+                                            checked={confirmProof}
+                                            onChange={(event) => setConfirmProof(event.target.checked)}
+                                        />
+                                        <span>{text("confirmProof")}</span>
                                     </label>
-                                    <Button size="sm" disabled={busy || uncertain || !confirmProof} onClick={approve}>
+                                    <Button size="sm" className="w-full" disabled={busy || uncertain || !confirmProof} onClick={approve}>
                                         {text("approve")}
                                     </Button>
                                 </div>
                             )}
-                        </>
+                        </div>
                     )}
-                    <label className="block text-sm">
-                        {text("destination")}
-                        <select
-                            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                            value={destination}
-                            disabled={busy}
-                            onChange={(event) => chooseDestination(event.target.value)}
-                        >
-                            <option value="">{text("chooseDestination")}</option>
-                            {destinations
-                                .filter((item) => item.state === "verified" && item.kind === mode)
-                                .map((item) => (
-                                    <option key={item.destination_uid} value={item.destination_uid}>
-                                        {item.display_name || item.destination_uid}
-                                    </option>
-                                ))}
-                        </select>
-                    </label>
-                    {destCursor && (
-                        <Button size="sm" variant="outline" disabled={busy} onClick={() => moreSettings("destinations", destCursor)}>
-                            {text("more")}
-                        </Button>
-                    )}
-                    {destination && (
-                        <>
-                            <label className="block text-sm">
-                                {text("subscription")}
-                                <select
-                                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                                    value={subscription}
-                                    disabled={busy}
-                                    onChange={(event) =>
-                                        chooseSubscription(availableSubscriptions.find((item) => item.subscription_uid === event.target.value))
-                                    }
-                                >
-                                    <option value="">{text("newSubscription")}</option>
-                                    {availableSubscriptions.map((item) => (
-                                        <option key={item.subscription_uid} value={item.subscription_uid}>
-                                            {item.subscription_uid}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
-                            {subCursor && (
-                                <Button size="sm" variant="outline" disabled={busy} onClick={() => moreSettings("subscriptions", subCursor)}>
-                                    {text("more")}
-                                </Button>
-                            )}
-                            <label className="flex items-center gap-2">
-                                <input
-                                    type="checkbox"
-                                    checked={deadline}
-                                    onChange={(event) => {
-                                        setDeadline(event.target.checked);
-                                        if (!event.target.checked) setPrivateDeadline(false);
-                                    }}
-                                />
-                                {text("deadline")}
-                            </label>
-                            {mode === "personal" && (
-                                <label className="flex items-center gap-2">
-                                    <input type="checkbox" checked={reminders} onChange={(event) => setReminders(event.target.checked)} />
-                                    {text("cardReminders")}
-                                </label>
-                            )}
-                            {mode === "personal" && deadline && (
-                                <label className="flex items-center gap-2">
-                                    <input type="checkbox" checked={privateDeadline} onChange={(event) => setPrivateDeadline(event.target.checked)} />
-                                    {text("privateDeadline")}
-                                </label>
-                            )}
-                            {(mode === "personal" || deadline || selectedSubscription?.project_uids.some((uid) => uid !== projectUID)) && (
-                                <label className="flex items-center gap-2">
-                                    <input
-                                        type="checkbox"
-                                        checked={recoverySummary ?? !!selectedSubscription?.event_kinds.includes("missed_summary")}
-                                        disabled={busy || uncertain}
-                                        onChange={(event) => setRecoverySummary(event.target.checked)}
-                                    />
-                                    {text("recoverySummary")}
-                                </label>
-                            )}
-                            <Button
-                                size="sm"
-                                disabled={
-                                    busy ||
-                                    uncertain ||
-                                    (mode === "shared" && !deadline && !selectedSubscription?.project_uids.some((uid) => uid !== projectUID))
-                                }
-                                onClick={optIn}
-                            >
-                                {text("optIn")}
-                            </Button>
-                            <Button size="sm" variant="outline" disabled={busy || uncertain} onClick={() => setConfirmRevoke("destination")}>
-                                {text("revokeDestination")}
-                            </Button>
-                            {selectedSubscription && (
-                                <Button size="sm" variant="outline" disabled={busy || uncertain} onClick={() => setConfirmRevoke("subscription")}>
-                                    {text("revokeSubscription")}
-                                </Button>
-                            )}
-                            {confirmRevoke && (
-                                <div className="space-y-2 rounded-md border p-3">
-                                    <p>{text(confirmRevoke === "destination" ? "confirmRevokeDestination" : "confirmRevokeSubscription")}</p>
-                                    <Button
-                                        size="sm"
-                                        disabled={busy || uncertain}
-                                        onClick={() => {
-                                            void revoke(confirmRevoke);
-                                            setConfirmRevoke(null);
-                                        }}
-                                    >
-                                        {text("confirm")}
+
+                    {/* Step 3: Active Destination & Notification Preferences */}
+                    {verifiedDestinations.length > 0 && (
+                        <div className="space-y-3 rounded-xl border border-border/70 bg-muted/20 p-3.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                    <p className="text-[11px] font-medium text-muted-foreground">{text("destination")}</p>
+                                    {verifiedDestinations.length === 1 ? (
+                                        <p className="truncate text-sm font-semibold text-foreground">
+                                            {verifiedDestinations[0].display_name || "Teams 개인 채팅"}
+                                        </p>
+                                    ) : (
+                                        <select
+                                            className="mt-1 w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
+                                            value={destination}
+                                            disabled={busy}
+                                            onChange={(event) => chooseDestination(event.target.value)}
+                                        >
+                                            {verifiedDestinations.map((item) => (
+                                                <option key={item.destination_uid} value={item.destination_uid}>
+                                                    {item.display_name || item.destination_uid}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    )}
+                                </div>
+                                {onboarding?.available && custodyReady && !showConsentReview && (
+                                    <Button size="sm" variant="outline" className="h-7 shrink-0 px-2 text-[11px]" disabled={busy || custodyBusy || uncertain} onClick={openConsentReview}>
+                                        다른 수신처 추가
                                     </Button>
-                                    <Button size="sm" variant="ghost" onClick={() => setConfirmRevoke(null)}>
-                                        {text("cancel")}
-                                    </Button>
+                                )}
+                            </div>
+
+                            {destination && (
+                                <div className="space-y-2.5 border-t border-border/50 pt-3">
+                                    <div className="space-y-1.5 text-xs">
+                                        <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/60">
+                                            <input
+                                                type="checkbox"
+                                                className="accent-primary"
+                                                checked={deadline}
+                                                onChange={(event) => {
+                                                    setDeadline(event.target.checked);
+                                                    if (!event.target.checked) setPrivateDeadline(false);
+                                                }}
+                                            />
+                                            <span>{text("deadline")}</span>
+                                        </label>
+                                        {mode === "personal" && (
+                                            <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/60">
+                                                <input
+                                                    type="checkbox"
+                                                    className="accent-primary"
+                                                    checked={reminders}
+                                                    onChange={(event) => setReminders(event.target.checked)}
+                                                />
+                                                <span>{text("cardReminders")}</span>
+                                            </label>
+                                        )}
+                                        {mode === "personal" && deadline && (
+                                            <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/60">
+                                                <input
+                                                    type="checkbox"
+                                                    className="accent-primary"
+                                                    checked={privateDeadline}
+                                                    onChange={(event) => setPrivateDeadline(event.target.checked)}
+                                                />
+                                                <span>{text("privateDeadline")}</span>
+                                            </label>
+                                        )}
+                                        {(mode === "personal" || deadline || selectedSubscription?.project_uids.some((uid) => uid !== projectUID)) && (
+                                            <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/60">
+                                                <input
+                                                    type="checkbox"
+                                                    className="accent-primary"
+                                                    checked={recoverySummary ?? !!selectedSubscription?.event_kinds.includes("missed_summary")}
+                                                    disabled={busy || uncertain}
+                                                    onChange={(event) => setRecoverySummary(event.target.checked)}
+                                                />
+                                                <span>{text("recoverySummary")}</span>
+                                            </label>
+                                        )}
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                                        <Button
+                                            size="sm"
+                                            className="flex-1"
+                                            disabled={
+                                                busy ||
+                                                uncertain ||
+                                                (mode === "shared" && !deadline && !selectedSubscription?.project_uids.some((uid) => uid !== projectUID))
+                                            }
+                                            onClick={optIn}
+                                        >
+                                            {text("optIn")}
+                                        </Button>
+                                        {selectedSubscription && (
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                className="text-xs text-muted-foreground hover:text-destructive"
+                                                disabled={busy || uncertain}
+                                                onClick={() => setConfirmRevoke("subscription")}
+                                            >
+                                                {text("revokeSubscription")}
+                                            </Button>
+                                        )}
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            className="text-xs text-muted-foreground hover:text-destructive"
+                                            disabled={busy || uncertain}
+                                            onClick={() => setConfirmRevoke("destination")}
+                                        >
+                                            {text("revokeDestination")}
+                                        </Button>
+                                    </div>
+
+                                    {confirmRevoke && (
+                                        <div className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs">
+                                            <p className="text-foreground">{text(confirmRevoke === "destination" ? "confirmRevokeDestination" : "confirmRevokeSubscription")}</p>
+                                            <div className="flex items-center gap-2">
+                                                <Button
+                                                    size="sm"
+                                                    variant="destructive"
+                                                    disabled={busy || uncertain}
+                                                    onClick={() => {
+                                                        void revoke(confirmRevoke);
+                                                        setConfirmRevoke(null);
+                                                    }}
+                                                >
+                                                    {text("confirm")}
+                                                </Button>
+                                                <Button size="sm" variant="ghost" onClick={() => setConfirmRevoke(null)}>
+                                                    {text("cancel")}
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             )}
-                        </>
+                        </div>
                     )}
-                    {phase === "saved" && <p role="status">{text("saved")}</p>}
-                </>
+
+                    {phase === "saved" && (
+                        <p role="status" className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+                            {text("saved")}
+                        </p>
+                    )}
+
+                    {/* Collapsible Advanced Controls (Connection UIDs & Credential Custody) */}
+                    {custodyReady && (
+                        <details className="rounded-xl border border-border/50 bg-muted/15 px-3 py-2 text-xs">
+                            <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
+                                고급 설정 (연결·자격증명 관리)
+                            </summary>
+                            <div className="mt-3 space-y-3">
+                                {connectedConnections.length > 1 && (
+                                    <label className="block text-xs text-muted-foreground">
+                                        {text("connection")}
+                                        <select
+                                            className="mt-1 w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
+                                            value={connection}
+                                            disabled={busy}
+                                            onChange={(event) => chooseConnection(event.target.value)}
+                                        >
+                                            {connectedConnections.map((item) => (
+                                                <option key={item.connection_uid} value={item.connection_uid}>
+                                                    {item.connection_uid}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                )}
+                                <div className="flex flex-wrap gap-2">
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={busy}
+                                        onClick={() => void listConnections(app, undefined, true)}
+                                    >
+                                        {text("refreshConnections")}
+                                    </Button>
+                                    <Button size="sm" variant="outline" disabled={busy || uncertain} onClick={createConnection}>
+                                        {text("createConnection")}
+                                    </Button>
+                                    {connectionCursor && (
+                                        <Button size="sm" variant="outline" disabled={busy} onClick={() => void listConnections(app, connectionCursor)}>
+                                            {text("more")}
+                                        </Button>
+                                    )}
+                                    {destCursor && (
+                                        <Button size="sm" variant="outline" disabled={busy} onClick={() => moreSettings("destinations", destCursor)}>
+                                            {text("more")}
+                                        </Button>
+                                    )}
+                                    {subCursor && (
+                                        <Button size="sm" variant="outline" disabled={busy} onClick={() => moreSettings("subscriptions", subCursor)}>
+                                            {text("more")}
+                                        </Button>
+                                    )}
+                                </div>
+                                <BoardSettingsCredentialCustody
+                                    key={connection}
+                                    connectionUID={connection}
+                                    userUID={userUID}
+                                    canConfigure
+                                    onBusy={setCustodyBusy}
+                                    showHandoff={false}
+                                />
+                            </div>
+                        </details>
+                    )}
+                </div>
             )}
+
             <SignalTestNotification
                 context={`${projectUID}:${userUID}`}
                 connectionUID={connection}
-                destination={destinations.find((item) => item.destination_uid === destination)}
+                destination={activeDestination}
                 subscription={selectedSubscription}
                 enabled={mode === "personal" && !busy && !uncertain && !error}
                 onReceipt={onTestReceipt}
             />
-            {uncertain && <p role="alert">{text("uncertain")}</p>}
-            {error && <p role="alert">{text("error")}</p>}
+            {uncertain && <p role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">{text("uncertain")}</p>}
+            {error && <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">{text("error")}</p>}
         </section>
     );
 }
