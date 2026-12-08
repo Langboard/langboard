@@ -12,6 +12,7 @@ services:
       SENTRY_DSN: ""
       UV_CACHE_DIR: /tmp/langboard-uv-cache
       FASTMCP_HOME: /app/.fastmcp
+      CAIO_IMPL: thread
       OIDC_AUTO_LINK_BY_EMAIL: "true"
       INSTANCE_DEFAULT_LANGUAGE: ko-KR
       API_HOST: "0.0.0.0"
@@ -25,6 +26,8 @@ services:
       OIDC_RESOURCE_AUDIENCE: langboard-api
       WORKER: api
     command: ["sh", "-ec", "uv run --no-sync langboard db:up && exec uv run --no-sync langboard run --workers 1"]
+    volumes:
+      - mcp-oauth-state:/app/.fastmcp
     networks:
       - default
       - langboard_network
@@ -111,3 +114,7 @@ networks:
   dokploy_network:
     external: true
     name: dokploy-network
+
+volumes:
+  mcp-oauth-state:
+    driver: local

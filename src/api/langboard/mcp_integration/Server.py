@@ -22,7 +22,7 @@ from ..middlewares.McpAuthMiddleware import mcp_auth_context
 from .AgentPolicy import AGENT_POLICY
 from .Annotations import ToolAnnotationTransform
 from .Dependencies import with_native_dependencies
-from .OAuth import NativeOAuthMiddleware, create_oauth_provider
+from .OAuth import NativeOAuthMiddleware, create_oauth_provider, get_required_oauth_scopes
 from .Providers import (
     create_agent_core_provider,
     create_compatibility_provider,
@@ -104,6 +104,7 @@ class McpServer:
         if auth is None:
             self.oauth_discovery_routes = []
             return None
+        required_scopes = getattr(auth, "required_scopes", None) or get_required_oauth_scopes()
         app = FastMCP(
             Env.PROJECT_NAME,
             instructions=AGENT_POLICY,
@@ -113,7 +114,7 @@ class McpServer:
             strict_input_validation=True,
             mask_error_details=True,
             middleware=[
-                AuthMiddleware(auth=require_scopes("mcp:access")),
+                AuthMiddleware(auth=require_scopes(*required_scopes)),
                 NativeOAuthMiddleware(),
                 ToolTelemetryMiddleware(),
                 MutationReceiptMiddleware(),
@@ -125,7 +126,11 @@ class McpServer:
         @app.custom_route("/readyz", methods=["GET"])
         async def oauth_readiness(request):
             result = await auth.storage_readiness()
-            return JSONResponse(result, status_code=200 if result["status"] == "ready" else 503)
+            return JSONResponse(
+                result,
+                status_code=200 if result["status"] == "ready" else 503,
+                headers={"Cache-Control": "no-store"},
+            )
 
         hosts, origins = _get_transport_security_allowlists()
         self.oauth_discovery_routes = auth.get_well_known_routes(mcp_path="/stream")
@@ -216,6 +221,8 @@ def _get_default_allowed_hosts() -> list[str]:
     hosts = {
         _url_host(Env.API_URL),
         _url_hostname(Env.API_URL),
+        _url_host(Env.MCP_OAUTH_BASE_URL),
+        _url_hostname(Env.MCP_OAUTH_BASE_URL),
         Env.API_HOST,
         f"{Env.API_HOST}:{Env.API_PORT}",
     }
@@ -225,7 +232,11 @@ def _get_default_allowed_hosts() -> list[str]:
 
 
 def _get_default_allowed_origins() -> list[str]:
-    origins = {_url_origin(Env.API_URL), _url_origin(Env.PUBLIC_UI_URL)}
+    origins = {
+        _url_origin(Env.API_URL),
+        _url_origin(Env.PUBLIC_UI_URL),
+        _url_origin(Env.MCP_OAUTH_BASE_URL),
+    }
     if Env.ENVIRONMENT == "development":
         origins.update({"http://localhost:*", "http://127.0.0.1:*", "http://[::1]:*"})
     return sorted(origin for origin in origins if origin)

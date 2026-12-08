@@ -88,10 +88,16 @@ def test_mounted_discovery_and_callback_urls_use_native_fastmcp_routes(monkeypat
         assert metadata["issuer"] == "https://board.example/mcp/oauth"
         assert metadata["authorization_endpoint"] == "https://board.example/mcp/oauth/authorize"
         assert metadata["token_endpoint"] == "https://board.example/mcp/oauth/token"
+        root_as = client.get("/.well-known/oauth-authorization-server")
+        assert root_as.status_code == 200
+        assert root_as.json() == metadata
         resource = client.get("/.well-known/oauth-protected-resource/mcp/oauth/stream")
         assert resource.status_code == 200
         assert resource.json()["resource"] == "https://board.example/mcp/oauth/stream"
         assert "mcp:access" in resource.json()["scopes_supported"]
+        root_resource = client.get("/.well-known/oauth-protected-resource")
+        assert root_resource.status_code == 200
+        assert root_resource.json() == resource.json()
         assert client.get("/mcp/oauth/auth/callback").status_code == 400
         ready = client.get("/mcp/oauth/readyz")
         assert ready.status_code == 200
@@ -228,6 +234,58 @@ def test_provider_uses_native_storage_and_generic_configuration(monkeypatch):
     assert args["require_authorization_consent"] is True
     assert args["extra_authorize_params"] is None
     assert args["valid_scopes"] == ["openid", "profile", "mcp:access"]
+    assert args["required_scopes"] == ["mcp:access"]
+    assert args["fastmcp_access_token_expiry_seconds"] == 30 * 24 * 60 * 60
+
+
+def test_provider_supports_standard_oidc_scopes_and_extra_authorize_params(monkeypatch):
+    monkeypatch.setattr(
+        OAuth,
+        "Env",
+        settings(
+            MCP_OAUTH_SCOPES="openid profile email offline_access",
+            MCP_OAUTH_REQUIRED_SCOPES="openid profile email",
+            MCP_OAUTH_AUDIENCE="langboard-mcp",
+            MCP_OAUTH_PROMPT="select_account",
+            MCP_OAUTH_EXTRA_AUTHORIZE_PARAMS="kc_idp_hint=microsoft,max_age=0",
+            MCP_OAUTH_ALLOWED_REDIRECT_URIS=["http://localhost:*", "https://chatgpt.com/*"],
+            MCP_OAUTH_ACCESS_TOKEN_EXPIRY_SECONDS=604800,
+        ),
+    )
+    factory = Mock()
+    monkeypatch.setattr(OAuth, "LangboardOIDCProxy", factory)
+    OAuth.create_oauth_provider()
+    args = factory.call_args.kwargs
+    assert args["valid_scopes"] == ["openid", "profile", "email", "offline_access"]
+    assert args["required_scopes"] == ["openid", "profile", "email"]
+    assert args["audience"] == "langboard-mcp"
+    assert args["fastmcp_access_token_expiry_seconds"] == 604800
+    assert args["allowed_client_redirect_uris"] == ["http://localhost:*", "https://chatgpt.com/*"]
+    assert args["extra_authorize_params"] == {
+        "kc_idp_hint": "microsoft",
+        "max_age": "0",
+        "prompt": "select_account",
+    }
+
+
+def test_default_transport_allowlists_include_oauth_public_origin(monkeypatch):
+    monkeypatch.setattr(
+        Server,
+        "Env",
+        SimpleNamespace(
+            API_URL="http://api:5381",
+            API_HOST="0.0.0.0",
+            API_PORT=5381,
+            PUBLIC_UI_URL="https://langboard.example",
+            MCP_OAUTH_BASE_URL="https://api-langboard.example/mcp/oauth",
+            MCP_ALLOWED_HOSTS=[],
+            MCP_ALLOWED_ORIGINS=[],
+            ENVIRONMENT="production",
+        ),
+    )
+    hosts, origins = Server._get_transport_security_allowlists()
+    assert "api-langboard.example" in hosts
+    assert "https://api-langboard.example" in origins
 
 
 @pytest.mark.parametrize(
