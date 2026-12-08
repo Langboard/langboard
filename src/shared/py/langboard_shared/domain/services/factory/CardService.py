@@ -3960,6 +3960,7 @@ class CardService(BaseDomainService):
                 raise ValueError(f"{field} contains duplicates")
             normalized[field] = uids
         if assign_user_uids is not None:
+            self._reject_private_assignment(card)
             available = {
                 member["uid"]
                 for member in self._get_service(ProjectService).get_api_assigned_user_list(
