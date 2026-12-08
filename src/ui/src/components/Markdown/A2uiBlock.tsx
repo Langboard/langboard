@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react";
-import { A2uiSurface } from "@a2ui/react";
+import { A2uiSurface, MarkdownComponentContext, type MarkdownComponentProps } from "@a2ui/react";
 import { MessageProcessor } from "@a2ui/web_core";
 import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
+import Markdown from "react-markdown";
 import MarkdownCodeBlock from "@/components/Markdown/CodeBlock";
 import { parseA2uiPayload } from "@/components/Markdown/a2ui-parser";
 import Box from "@/components/base/Box";
+import "./A2uiBlock.css";
+
+const A2uiInlineMarkdown = ({ markdown }: MarkdownComponentProps) => (
+    <div className="a2ui-md">
+        <Markdown>{markdown}</Markdown>
+    </div>
+);
 
 type A2uiBlockProps = {
     code: string;
@@ -72,14 +80,16 @@ const A2uiBlock = ({ code, onAction }: A2uiBlockProps) => {
     }
 
     return (
-        <Box
-            className="my-2 flow-root w-full min-w-0 max-w-full overflow-x-auto rounded-lg border border-border/70 bg-background/80 p-3"
-            data-a2ui-surface="true"
-        >
-            {surfaces.map((surface) => (
-                <A2uiSurface key={surface.id} surface={surface} />
-            ))}
-        </Box>
+        <MarkdownComponentContext.Provider value={A2uiInlineMarkdown}>
+            <Box
+                className="my-3 flow-root w-full min-w-0 max-w-full overflow-x-auto rounded-xl border border-border/70 bg-muted/20 p-4 shadow-sm"
+                data-a2ui-surface="true"
+            >
+                {surfaces.map((surface) => (
+                    <A2uiSurface key={surface.id} surface={surface} />
+                ))}
+            </Box>
+        </MarkdownComponentContext.Provider>
     );
 };
 
