@@ -412,6 +412,18 @@ async def _invoke_agent(
             tool=next((item for item in tools if item.name == tool_name), None),
         )
 
+    raw_max_duration = graph_config.get("max_total_duration")
+    if isinstance(raw_max_duration, (int, float)) and raw_max_duration > 0:
+        max_total_duration: float | None = float(raw_max_duration)
+    elif isinstance(Env.AI_REQUEST_TIMEOUT, (int, float)) and Env.AI_REQUEST_TIMEOUT > 0:
+        max_total_duration = float(Env.AI_REQUEST_TIMEOUT) * 4.0
+    else:
+        max_total_duration = None
+    raw_max_tokens = graph_config.get("max_total_tokens")
+    max_total_tokens = int(raw_max_tokens) if isinstance(raw_max_tokens, (int, float)) and raw_max_tokens > 0 else None
+    raw_recursion_limit = graph_config.get("recursion_limit")
+    recursion_limit = int(raw_recursion_limit) if isinstance(raw_recursion_limit, int) and raw_recursion_limit > 0 else 64
+
     return await invoke_agent_loop(
         chat_model,
         tool_enabled_model,
@@ -421,6 +433,9 @@ async def _invoke_agent(
         approval,
         Env.AI_REQUEST_TIMEOUT,
         prepare=prepare,
+        recursion_limit=recursion_limit,
+        max_total_duration=max_total_duration,
+        max_total_tokens=max_total_tokens,
     )
 
 

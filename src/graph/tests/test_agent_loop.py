@@ -520,3 +520,94 @@ async def test_postgres_concurrent_resume_serializes_effect_and_preserves_first_
             await saver.adelete_thread(thread)
         async with await AsyncConnection.connect(url, autocommit=True) as db:
             await db.execute(f'DROP TABLE "{table}"')
+
+
+@pytest.mark.asyncio
+async def test_recursion_limit_terminates_explicitly_and_preserves_receipts():
+    writes = []
+
+    async def echo(value: int):
+        writes.append(value)
+        return {"value": value}
+
+    tool = StructuredTool.from_function(coroutine=echo, name="echo", description="Echo")
+
+    async def model(_, messages):
+        return AIMessage(content="", tool_calls=[tool_call(id=f"call-{i}", value=i) for i in range(4)])
+
+    result, receipts = await invoke_agent_loop(
+        None, None, [HumanMessage(content="run")], [tool], model, allow, 1, recursion_limit=4
+    )
+    assert "recursion limit" in result.content.lower()
+    assert len(writes) == 1
+    assert len(receipts) == 1
+    assert receipts[0]["result"] == {"value": 0}
+
+
+@pytest.mark.asyncio
+async def test_cumulative_duration_limit_stops_additional_rounds_explicitly():
+    writes = []
+
+    async def slow_echo(value: int):
+        await asyncio.sleep(0.03)
+        writes.append(value)
+        return {"value": value}
+
+    tool = StructuredTool.from_function(coroutine=slow_echo, name="echo", description="Echo")
+    model_calls = 0
+
+    async def model(_, messages):
+        nonlocal model_calls
+        model_calls += 1
+        return AIMessage(content="", tool_calls=[tool_call(id=f"call-{model_calls}", value=model_calls)])
+
+    result, receipts = await invoke_agent_loop(
+        None,
+        None,
+        [HumanMessage(content="run")],
+        [tool],
+        model,
+        allow,
+        1,
+        max_total_duration=0.02,
+    )
+    assert "time limit" in result.content.lower()
+    assert model_calls == 1
+    assert len(writes) == 1
+    assert len(receipts) == 1
+
+
+@pytest.mark.asyncio
+async def test_cumulative_token_budget_stops_explicitly_without_further_tool_calls():
+    writes = []
+
+    async def echo(value: int):
+        writes.append(value)
+        return {"value": value}
+
+    tool = StructuredTool.from_function(coroutine=echo, name="echo", description="Echo")
+    model_calls = 0
+
+    async def model(_, messages):
+        nonlocal model_calls
+        model_calls += 1
+        return AIMessage(
+            content="",
+            tool_calls=[tool_call(id=f"call-{model_calls}", value=model_calls)],
+            usage_metadata={"input_tokens": 40, "output_tokens": 20, "total_tokens": 60},
+        )
+
+    result, receipts = await invoke_agent_loop(
+        None,
+        None,
+        [HumanMessage(content="run")],
+        [tool],
+        model,
+        allow,
+        1,
+        max_total_tokens=100,
+    )
+    assert "token budget" in result.content.lower()
+    assert model_calls == 2
+    assert len(writes) == 1
+    assert len(receipts) == 1
