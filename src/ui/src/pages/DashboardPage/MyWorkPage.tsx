@@ -185,68 +185,76 @@ export default function MyWorkPage({
                         const grouped = group ? cards.filter((card) => card.group === group) : cards;
                         if (!grouped.length) return null;
                         return (
-                            <section key={group ?? "priority"} aria-label={group ? t(`dashboard.${MY_WORK_LABELS[group]}`) : title}>
-                                {group && <h2 className="mb-2 text-sm font-semibold">{t(`dashboard.${MY_WORK_LABELS[group]}`)}</h2>}
-                                <div className="divide-y rounded-lg border bg-background">
+                            <section key={group ?? "priority"} aria-label={group ? t(`dashboard.${MY_WORK_LABELS[group]}`) : title} className="space-y-2.5">
+                                {group && (
+                                    <div className="flex items-center gap-2">
+                                        <h2 className="text-sm font-semibold tracking-tight text-foreground">{t(`dashboard.${MY_WORK_LABELS[group]}`)}</h2>
+                                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+                                            {grouped.length}
+                                        </span>
+                                    </div>
+                                )}
+                                <div className="space-y-2">
                                     {grouped.map((card) => (
-                                        <div key={card.uid} className="min-w-0">
-                                            <button
-                                                type="button"
-                                                className={cn(
-                                                    "flex w-full gap-2 px-3 py-2 text-left hover:bg-muted focus-visible:outline-primary",
-                                                    compact ? "flex-col items-start" : "flex-col items-start sm:flex-row sm:items-center"
-                                                )}
-                                                onClick={() => {
-                                                    navigate(ROUTES.BOARD.CARD(card.project_uid, card.uid));
-                                                    onNavigate?.();
-                                                }}
-                                            >
-                                                <span
-                                                    className={cn(
-                                                        "min-w-0",
-                                                        compact ? "w-full break-words text-sm" : "w-full break-words sm:w-auto sm:flex-1"
-                                                    )}
+                                        <div
+                                            key={card.uid}
+                                            className="group min-w-0 rounded-xl border border-border/70 bg-card/75 p-3.5 transition-colors hover:border-primary/40 hover:bg-card"
+                                        >
+                                            <div className={cn("flex gap-3", compact ? "flex-col" : "flex-col sm:flex-row sm:items-center sm:justify-between")}>
+                                                <button
+                                                    type="button"
+                                                    className="min-w-0 flex-1 space-y-1.5 text-left focus-visible:outline-primary"
+                                                    onClick={() => {
+                                                        navigate(ROUTES.BOARD.CARD(card.project_uid, card.uid));
+                                                        onNavigate?.();
+                                                    }}
                                                 >
-                                                    <span data-card-title="" className={cn("block font-medium", !compact && "sm:truncate")}>{card.title}</span>
+                                                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                                                        <span className="inline-flex max-w-full items-center truncate rounded-md border border-border/70 bg-muted/60 px-2 py-0.5 font-medium text-foreground/85">
+                                                            {card.project_title} · {card.project_column_name}
+                                                        </span>
+                                                        {order === "priority" && (
+                                                            <span className="rounded-md bg-primary/10 px-1.5 py-0.5 font-medium text-primary">
+                                                                {t(`dashboard.${MY_WORK_LABELS[card.group]}`)}
+                                                            </span>
+                                                        )}
+                                                        {card.deadline_at && (
+                                                            <span className="inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-medium text-amber-400">
+                                                                {t("card.Deadline")}:{" "}
+                                                                <time dateTime={card.deadline_at} aria-label={t("card.Deadline")} className="ml-1">
+                                                                    {formatDateTime(new Date(card.deadline_at), i18n.language)}
+                                                                </time>
+                                                            </span>
+                                                        )}
+                                                        <span className="ml-auto shrink-0 text-[11px] text-muted-foreground/80">
+                                                            <time dateTime={card.updated_at} aria-label={t("card.Updated")}>
+                                                                <DateDistance date={new Date(card.updated_at)} />
+                                                            </time>
+                                                        </span>
+                                                    </div>
+                                                    <span
+                                                        data-card-title=""
+                                                        className={cn(
+                                                            "block text-sm font-semibold leading-snug text-foreground transition-colors group-hover:text-primary",
+                                                            !compact && "line-clamp-2"
+                                                        )}
+                                                    >
+                                                        {card.title}
+                                                    </span>
                                                     <BoardCardWorkState
                                                         state={card.work_state && "lifecycle" in card.work_state ? card.work_state : undefined}
                                                     />
-                                                </span>
-                                                <span
-                                                    className={cn(
-                                                        "max-w-full truncate text-xs text-muted-foreground",
-                                                        !compact && "hidden max-w-44 sm:inline"
-                                                    )}
-                                                >
-                                                    {card.project_title} · {card.project_column_name}
-                                                    {order === "priority" && ` · ${t(`dashboard.${MY_WORK_LABELS[card.group]}`)}`}
-                                                </span>
-                                                <span className="min-w-0 max-w-full space-y-1 break-words text-xs text-muted-foreground">
-                                                    <span className="block">
-                                                        {t("card.Deadline")}:{" "}
-                                                        {card.deadline_at ? (
-                                                            <time dateTime={card.deadline_at} aria-label={t("card.Deadline")}>
-                                                                {formatDateTime(new Date(card.deadline_at), i18n.language)}
-                                                            </time>
-                                                        ) : (
-                                                            t("card.No deadline")
+                                                </button>
+                                                <div className="shrink-0 self-start sm:self-center">
+                                                    <MyWorkCardActions
+                                                        key={[actorUID, identity, session, filter.projectUID, filter.group, card.project_uid, card.uid].join(
+                                                            ":"
                                                         )}
-                                                    </span>
-                                                    <span className="block">
-                                                        {t("card.Updated")}:{" "}
-                                                        <time dateTime={card.updated_at} aria-label={t("card.Updated")}>
-                                                            <DateDistance date={new Date(card.updated_at)} />
-                                                        </time>
-                                                    </span>
-                                                </span>
-                                            </button>
-                                            <MyWorkCardActions
-                                                key={[actorUID, identity, session, filter.projectUID, filter.group, card.project_uid, card.uid].join(
-                                                    ":"
-                                                )}
-                                                projectUID={card.project_uid}
-                                                cardUID={card.uid}
-                                            />
+                                                        projectUID={card.project_uid}
+                                                        cardUID={card.uid}
+                                                    />
+                                                </div>
+                                            </div>
                                         </div>
                                     ))}
                                 </div>

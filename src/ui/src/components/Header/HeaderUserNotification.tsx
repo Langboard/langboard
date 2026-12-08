@@ -151,12 +151,24 @@ const HeaderUserNotification = memo(({ currentUser }: IHeaderUserNotificationPro
             <Popover.Content
                 data-notification-surface="content"
                 onCloseAutoFocus={onCloseAutoFocus}
-                className="min-w-[min(theme(screens.xs),100vw)] max-w-[min(theme(screens.xs),100vw)] p-0"
+                className="min-w-[min(24rem,calc(100vw-1rem))] max-w-[min(24rem,calc(100vw-1rem))] overflow-hidden rounded-2xl border border-border/80 bg-popover p-0 shadow-xl"
             >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2.5">
-                    <span className="whitespace-nowrap font-semibold">{t("notification.Notifications")}</span>
-                    <div className="ml-auto flex items-center gap-1.5">
-                        <Label display="inline-flex" cursor="pointer" items="center" gap="2" textSize="xs">
+                <div className="flex items-center justify-between gap-2 border-b border-border/70 bg-card/70 px-4 py-3">
+                    <div className="flex items-center gap-2">
+                        <span className="flex size-7 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
+                            <IconComponent icon="bell" size="3.5" />
+                        </span>
+                        <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground">
+                            {t("notification.Notifications")}
+                        </span>
+                        {unreadCount > 0 && (
+                            <span className="inline-flex items-center rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-primary">
+                                {unreadCount > 99 ? "99+" : unreadCount}
+                            </span>
+                        )}
+                    </div>
+                    <div className="ml-auto flex items-center gap-2">
+                        <Label display="inline-flex" cursor="pointer" items="center" gap="1.5" textSize="xs" className="text-muted-foreground">
                             <Switch checked={unreadOnly} onCheckedChange={setUnreadOnly} />
                             <span>{t("notification.Only show unread")}</span>
                         </Label>
@@ -164,6 +176,7 @@ const HeaderUserNotification = memo(({ currentUser }: IHeaderUserNotificationPro
                             <Button
                                 variant="ghost"
                                 size="icon-sm"
+                                className="size-7 text-muted-foreground hover:text-foreground"
                                 disabled={busy}
                                 title={t("notification.inbox.readVisible")}
                                 onClick={() => command.mutate({ action: "read", event_uids: visibleUnread })}
@@ -174,84 +187,124 @@ const HeaderUserNotification = memo(({ currentUser }: IHeaderUserNotificationPro
                     </div>
                 </div>
                 {(openError || command.isError) && (
-                    <p role="alert" className="px-3 py-2 text-sm text-destructive">
+                    <p role="alert" className="border-b border-destructive/25 bg-destructive/10 px-4 py-2 text-xs text-destructive">
                         {t("notification.inbox.changeError")}
                     </p>
                 )}
                 {snooze.isError && (
-                    <p role="alert" className="px-3 py-2 text-sm text-destructive">
+                    <p role="alert" className="border-b border-destructive/25 bg-destructive/10 px-4 py-2 text-xs text-destructive">
                         {t("notification.inbox.snoozeError")}
                     </p>
                 )}
                 <ScrollArea.Root className="h-[min(theme(spacing.96),calc(100vh_-_theme(spacing.16)_-_theme(spacing.28)))]" mutable={rows.length}>
                     {inbox.isPending && (
-                        <p role="status" className="p-3 text-sm">
-                            {t("notification.inbox.loading")}
-                        </p>
+                        <div role="status" className="space-y-2 p-3">
+                            <p className="px-1 text-xs text-muted-foreground">{t("notification.inbox.loading")}</p>
+                            {[0, 1, 2].map((idx) => (
+                                <div key={idx} className="space-y-2 rounded-xl border border-border/60 bg-card/50 p-3">
+                                    <div className="h-3.5 w-3/4 animate-pulse rounded bg-muted/80" />
+                                    <div className="h-3 w-1/2 animate-pulse rounded bg-muted/60" />
+                                </div>
+                            ))}
+                        </div>
                     )}
                     {inbox.isError && (
-                        <div role="alert" className="flex items-center gap-2 p-3 text-sm">
-                            {t("notification.inbox.loadError")}
+                        <div role="alert" className="flex items-center justify-between gap-2 p-4 text-xs text-destructive">
+                            <span>{t("notification.inbox.loadError")}</span>
                             <Button size="sm" variant="outline" onClick={() => void inbox.refetch()}>
                                 {t("notification.inbox.retry")}
                             </Button>
                         </div>
                     )}
                     {!inbox.isPending && !inbox.isError && rows.length === 0 && (
-                        <p className="p-6 text-center text-sm">{t("notification.No notifications received.")}</p>
+                        <div className="flex h-full min-h-60 flex-col items-center justify-center px-6 py-10 text-center">
+                            <div className="mb-3 flex size-12 items-center justify-center rounded-2xl border border-border/70 bg-muted/50 text-muted-foreground">
+                                <IconComponent icon="bell-off" size="5" />
+                            </div>
+                            <p className="text-sm font-semibold text-foreground">{t("notification.No notifications received.")}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                {unreadOnly ? "읽지 않은 새 알림이 모두 정리되었습니다." : "멘션, 담당자 배정, 카드 활동 알림이 여기에 표시됩니다."}
+                            </p>
+                        </div>
                     )}
-                    <ul className="divide-y">
-                        {rows.map((row) => {
-                            const reason = t(`notification.inbox.reason.${row.latest_event_type}`);
-                            const reminderUID =
-                                row.snoozable_reminder_event_uid ??
-                                (row.latest_event_type === "card_reminder" || reason === t("notification.inbox.reason.card_reminder")
-                                    ? row.latest_event_uid
-                                    : null);
-                            return (
-                                <li key={notificationThreadKey(row)} className="flex items-center gap-2 px-3 py-2">
-                                    <Button
-                                        variant="ghost"
-                                        disabled={busy}
-                                        className="h-auto min-w-0 flex-1 justify-start whitespace-normal p-1 text-left"
-                                        onClick={() => void openRow(row)}
+                    {rows.length > 0 && (
+                        <ul className="space-y-1.5 p-2.5">
+                            {rows.map((row) => {
+                                const reason = t(`notification.inbox.reason.${row.latest_event_type}`);
+                                const reminderUID =
+                                    row.snoozable_reminder_event_uid ??
+                                    (row.latest_event_type === "card_reminder" || reason === t("notification.inbox.reason.card_reminder")
+                                        ? row.latest_event_uid
+                                        : null);
+                                const isUnread = row.unread_events > 0;
+                                return (
+                                    <li
+                                        key={notificationThreadKey(row)}
+                                        className={`group flex items-start gap-2 rounded-xl border p-2.5 transition-colors ${
+                                            isUnread
+                                                ? "border-primary/30 bg-primary/5 hover:border-primary/50 hover:bg-primary/10"
+                                                : "border-border/60 bg-card/50 hover:border-border hover:bg-card"
+                                        }`}
                                     >
-                                        <span className="min-w-0">
-                                            <span className="block break-words font-semibold">{row.card_title ?? reason}</span>
-                                            <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-                                                {row.card_title && <span>{reason}</span>}
-                                                {row.unread_mention && (
-                                                    <span className="font-semibold text-primary">{t("notification.inbox.mention")}</span>
-                                                )}
-                                                {row.unread_events > 0 && (
-                                                    <span>{t("notification.inbox.unreadCount", { count: row.unread_events })}</span>
-                                                )}
-                                            </span>
-                                        </span>
-                                    </Button>
-                                    <DateDistance date={new Date(row.latest_at)} className="shrink-0 text-xs text-muted-foreground" />
-                                    {reminderUID && (
-                                        <ReminderSnoozeMenu
-                                            className="shrink-0 gap-1"
-                                            disabled={busy}
-                                            onSnooze={(minutes) => snooze.mutate({ uid: reminderUID, minutes })}
+                                        <span
+                                            aria-hidden="true"
+                                            className={`mt-1.5 size-2 shrink-0 rounded-full ${isUnread ? "bg-primary" : "bg-muted-foreground/30"}`}
                                         />
-                                    )}
-                                    {row.unread_events > 0 && (
                                         <Button
                                             variant="ghost"
-                                            size="icon-sm"
                                             disabled={busy}
-                                            title={t("notification.Read notification")}
-                                            onClick={() => command.mutate({ action: "read", event_uids: row.observed_unread_event_uids })}
+                                            className="h-auto min-w-0 flex-1 justify-start whitespace-normal p-0 text-left hover:bg-transparent"
+                                            onClick={() => void openRow(row)}
                                         >
-                                            <IconComponent icon="check" size="4" />
+                                            <span className="min-w-0 space-y-1">
+                                                <span className="line-clamp-2 block break-words text-[13px] font-semibold leading-snug text-foreground">
+                                                    {row.card_title ?? reason}
+                                                </span>
+                                                <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                                                    {row.card_title && (
+                                                        <span className="rounded bg-muted/80 px-1.5 py-0.5 text-[10px] font-medium text-foreground/80">
+                                                            {reason}
+                                                        </span>
+                                                    )}
+                                                    {row.unread_mention && (
+                                                        <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                                                            {t("notification.inbox.mention")}
+                                                        </span>
+                                                    )}
+                                                    {row.unread_events > 0 && (
+                                                        <span>{t("notification.inbox.unreadCount", { count: row.unread_events })}</span>
+                                                    )}
+                                                    <span className="text-muted-foreground/70">·</span>
+                                                    <DateDistance date={new Date(row.latest_at)} className="text-[11px] text-muted-foreground/80" />
+                                                </span>
+                                            </span>
                                         </Button>
-                                    )}
-                                </li>
-                            );
-                        })}
-                    </ul>
+                                        <div className="flex shrink-0 items-center gap-1">
+                                            {reminderUID && (
+                                                <ReminderSnoozeMenu
+                                                    className="shrink-0 gap-1"
+                                                    disabled={busy}
+                                                    onSnooze={(minutes) => snooze.mutate({ uid: reminderUID, minutes })}
+                                                />
+                                            )}
+                                            {isUnread && (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon-sm"
+                                                    className="size-7 text-muted-foreground hover:text-foreground"
+                                                    disabled={busy}
+                                                    title={t("notification.Read notification")}
+                                                    onClick={() => command.mutate({ action: "read", event_uids: row.observed_unread_event_uids })}
+                                                >
+                                                    <IconComponent icon="check" size="3.5" />
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
                     {inbox.hasNextPage && (
                         <Button
                             variant="ghost"

@@ -15,13 +15,17 @@ const readMode = (value: unknown): Mode => {
 
 const PARTICIPATION_REASONS = ["creator", "assignee", "commenter", "mentioned", "direct"] as const;
 
+export type TCardActivityMode = "ignore" | "comments" | "comments_and_moves";
+
 interface ICardActivitySettingsProps {
     projectUID: string;
     cardUID: string;
     showReasons?: boolean;
+    onModeChange?: (mode: TCardActivityMode) => void;
+    compact?: boolean;
 }
 
-export default function CardActivitySettings({ projectUID, cardUID, showReasons = false }: ICardActivitySettingsProps) {
+export default function CardActivitySettings({ projectUID, cardUID, showReasons = false, onModeChange, compact = false }: ICardActivitySettingsProps) {
     const [t, i18n] = useTranslation();
     const [saved, setSaved] = useState<Mode | null>(null);
     const [reasons, setReasons] = useState<string[]>([]);
@@ -41,6 +45,7 @@ export default function CardActivitySettings({ projectUID, cardUID, showReasons 
                 if (controller.signal.aborted) return;
                 const mode = readMode(data.mode);
                 setSaved(mode);
+                onModeChange?.(mode);
                 setReasons(PARTICIPATION_REASONS.filter((reason) => Array.isArray(data.reasons) && data.reasons.includes(reason)));
                 setDraft(mode);
             })
@@ -58,6 +63,7 @@ export default function CardActivitySettings({ projectUID, cardUID, showReasons 
             const { data } = await api.put(url, { mode });
             const persisted = readMode(data.mode);
             setSaved(persisted);
+            onModeChange?.(persisted);
             setReasons(PARTICIPATION_REASONS.filter((reason) => Array.isArray(data.reasons) && data.reasons.includes(reason)));
             setDraft(persisted);
         } catch {
@@ -75,7 +81,7 @@ export default function CardActivitySettings({ projectUID, cardUID, showReasons 
         "Notify me when a comment is added or the card moves.",
     ];
     return (
-        <section className="w-72 max-w-[calc(100vw-3rem)] space-y-3 border-b pb-3" aria-busy={busy}>
+        <section className={compact ? "w-72 max-w-[calc(100vw-3rem)] space-y-3" : "w-72 max-w-[calc(100vw-3rem)] space-y-3 border-b pb-3"} aria-busy={busy}>
             <p className="text-sm font-medium">{t("notification.settings.Card activity")}</p>
             {saved !== null ? (
                 <SteppedChoiceSlider
