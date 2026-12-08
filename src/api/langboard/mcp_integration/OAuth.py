@@ -1,6 +1,7 @@
 """Optional native OAuth using FastMCP and existing Langboard identity policy."""
 
 import asyncio
+import json
 import logging
 import threading
 from contextvars import ContextVar
@@ -24,11 +25,67 @@ from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.pool import StaticPool
+from starlette.routing import Route
 from ..middlewares.McpAuthMiddleware import mcp_auth_context
 
 
 _refresh_fence_failure = ContextVar("native_oauth_refresh_fence_failure", default=None)
 _refresh_scope_limit = ContextVar("native_oauth_refresh_scope_limit", default=None)
+DEFAULT_REQUIRED_OAUTH_SCOPE = "mcp:access"
+DEFAULT_ACCESS_TOKEN_EXPIRY_SECONDS = 30 * 24 * 60 * 60
+DEFAULT_READINESS_TIMEOUT_SECONDS = 8.0
+
+
+def _split_tokens(raw: str | list[str] | tuple[str, ...] | None) -> list[str]:
+    if raw is None:
+        return []
+    if isinstance(raw, (list, tuple)):
+        return [str(item).strip() for item in raw if str(item).strip()]
+    return [token for token in str(raw).replace(",", " ").split() if token]
+
+
+def get_oauth_scopes() -> list[str]:
+    """Return configured valid OAuth scopes without duplicates."""
+    return list(dict.fromkeys(_split_tokens(getattr(Env, "MCP_OAUTH_SCOPES", ""))))
+
+
+def get_required_oauth_scopes() -> list[str]:
+    """Return required OAuth scopes, preserving legacy mcp:access default."""
+    configured = _split_tokens(getattr(Env, "MCP_OAUTH_REQUIRED_SCOPES", ""))
+    return list(dict.fromkeys(configured)) if configured else [DEFAULT_REQUIRED_OAUTH_SCOPE]
+
+
+def _parse_extra_authorize_params() -> dict[str, str] | None:
+    """Merge generic extra authorize params with optional MCP_OAUTH_PROMPT."""
+    params: dict[str, str] = {}
+    raw = str(getattr(Env, "MCP_OAUTH_EXTRA_AUTHORIZE_PARAMS", "") or "").strip()
+    if raw:
+        if raw.startswith("{"):
+            parsed = json.loads(raw)
+            if not isinstance(parsed, dict):
+                raise ValueError("MCP_OAUTH_EXTRA_AUTHORIZE_PARAMS JSON must be an object")
+            for key, value in parsed.items():
+                k = str(key).strip()
+                v = str(value).strip()
+                if not k or not v:
+                    raise ValueError("MCP_OAUTH_EXTRA_AUTHORIZE_PARAMS entries must be non-empty")
+                params[k] = v
+        else:
+            for item in raw.split(","):
+                entry = item.strip()
+                if not entry:
+                    continue
+                if "=" not in entry:
+                    raise ValueError("MCP_OAUTH_EXTRA_AUTHORIZE_PARAMS entries must use key=value format")
+                key, value = entry.split("=", 1)
+                k, v = key.strip(), value.strip()
+                if not k or not v:
+                    raise ValueError("MCP_OAUTH_EXTRA_AUTHORIZE_PARAMS entries must be non-empty")
+                params[k] = v
+    prompt = str(getattr(Env, "MCP_OAUTH_PROMPT", "") or "").strip()
+    if prompt and "prompt" not in params:
+        params["prompt"] = prompt
+    return params or None
 
 _sqlite_connection_guards = WeakKeyDictionary()
 _sqlite_guard_registry_lock = threading.Lock()
@@ -104,6 +161,38 @@ class LangboardOIDCProxy(OIDCProxy):
     """Keep upstream scopes within the MCP client's verified consent grant."""
 
     _refresh_fence_timeout = 5.0
+
+    def get_well_known_routes(self, mcp_path: str | None = None) -> list[Route]:
+        """Expose RFC 8414/9728 path-aware routes plus root fallbacks for all MCP clients."""
+        routes = list(super().get_well_known_routes(mcp_path))
+        existing_paths = {route.path for route in routes}
+        aliases: list[Route] = []
+        for route in routes:
+            if (
+                route.path.startswith("/.well-known/oauth-authorization-server/")
+                and "/.well-known/oauth-authorization-server" not in existing_paths
+            ):
+                aliases.append(
+                    Route(
+                        "/.well-known/oauth-authorization-server",
+                        endpoint=route.endpoint,
+                        methods=route.methods,
+                    )
+                )
+                existing_paths.add("/.well-known/oauth-authorization-server")
+            elif (
+                route.path.startswith("/.well-known/oauth-protected-resource/")
+                and "/.well-known/oauth-protected-resource" not in existing_paths
+            ):
+                aliases.append(
+                    Route(
+                        "/.well-known/oauth-protected-resource",
+                        endpoint=route.endpoint,
+                        methods=route.methods,
+                    )
+                )
+                existing_paths.add("/.well-known/oauth-protected-resource")
+        return [*routes, *aliases]
 
     def _refresh_fence_key(self):
         namespace = "\0".join(
@@ -201,8 +290,10 @@ class LangboardOIDCProxy(OIDCProxy):
         limit = _refresh_scope_limit.get()
         return translated if limit is None else [scope for scope in translated if scope in limit]
 
-    async def storage_readiness(self, *, timeout=3):
+    async def storage_readiness(self, *, timeout=None):
         """Probe the existing encrypted store without touching client credentials."""
+        if timeout is None:
+            timeout = float(getattr(Env, "MCP_OAUTH_READINESS_TIMEOUT_SECONDS", DEFAULT_READINESS_TIMEOUT_SECONDS))
         if not hasattr(self, "_readiness_lock"):
             self._readiness_lock = anyio.Lock()
         result = {"component": "oauth_storage", "status": "ready"}
@@ -273,17 +364,32 @@ def create_oauth_provider(*, client_storage=None):
             raise ValueError("Native MCP OAuth requires HTTPS public and discovery URLs")
     if not Env.MCP_OAUTH_CLIENT_ID or len(Env.MCP_OAUTH_SIGNING_KEY) < 32:
         raise ValueError("Native MCP OAuth requires a client and stable signing key")
-    if "mcp:access" not in Env.MCP_OAUTH_SCOPES.split():
-        raise ValueError("Native MCP OAuth scopes must include mcp:access")
+    valid_scopes = get_oauth_scopes()
+    required_scopes = get_required_oauth_scopes()
+    if not valid_scopes or not set(required_scopes).issubset(valid_scopes):
+        raise ValueError(
+            f"Native MCP OAuth scopes must include all required scopes: {', '.join(required_scopes)}"
+        )
+    expiry_seconds = int(
+        getattr(Env, "MCP_OAUTH_ACCESS_TOKEN_EXPIRY_SECONDS", DEFAULT_ACCESS_TOKEN_EXPIRY_SECONDS)
+    )
+    if expiry_seconds < 300:
+        raise ValueError("Native MCP OAuth access token expiry must be at least 300 seconds")
+    audience = str(getattr(Env, "MCP_OAUTH_AUDIENCE", "") or "").strip() or None
+    allowed_redirect_uris = _split_tokens(getattr(Env, "MCP_OAUTH_ALLOWED_REDIRECT_URIS", None)) or None
     return LangboardOIDCProxy(
         config_url=Env.MCP_OAUTH_DISCOVERY_URL,
         client_id=Env.MCP_OAUTH_CLIENT_ID,
         client_secret=Env.MCP_OAUTH_CLIENT_SECRET or None,
+        audience=audience,
         base_url=Env.MCP_OAUTH_BASE_URL,
         jwt_signing_key=Env.MCP_OAUTH_SIGNING_KEY,
+        fastmcp_access_token_expiry_seconds=expiry_seconds,
         verify_id_token=True,
-        valid_scopes=Env.MCP_OAUTH_SCOPES.split(),
-        extra_authorize_params={"prompt": Env.MCP_OAUTH_PROMPT} if Env.MCP_OAUTH_PROMPT else None,
+        required_scopes=required_scopes,
+        valid_scopes=valid_scopes,
+        allowed_client_redirect_uris=allowed_redirect_uris,
+        extra_authorize_params=_parse_extra_authorize_params(),
         require_authorization_consent=True,
         client_storage=client_storage,
     )
