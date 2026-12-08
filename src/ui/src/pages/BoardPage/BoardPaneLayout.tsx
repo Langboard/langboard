@@ -14,8 +14,9 @@ export default function BoardPaneLayout({ boardTitle, ...props }: TDashboardStyl
     const sidebarSlot = useBoardSplitSidebarSlot();
     const [t] = useTranslation();
     const publish = split?.publishLayout;
+    const isFocused = split?.focusedPane === paneID;
     useLayoutEffect(() => {
-        if (paneID) publish?.(paneID, props);
+        if (paneID && isFocused) publish?.(paneID, props);
     });
     useLayoutEffect(
         () => () => {

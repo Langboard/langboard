@@ -62,9 +62,16 @@ function UserBoardSplitProvider({ children, userUID }: { children: React.ReactNo
     const publishLayout = useCallback((id: string, props?: TDashboardStyledLayoutProps) => {
         if (props) {
             layouts.current.set(id, props);
-            if (focusedRef.current === id || !lastLayout.current) lastLayout.current = props;
-        } else layouts.current.delete(id);
-        listeners.current.forEach((listener) => listener());
+            if (focusedRef.current === id || !lastLayout.current) {
+                lastLayout.current = props;
+                listeners.current.forEach((listener) => listener());
+            }
+        } else {
+            layouts.current.delete(id);
+            if (focusedRef.current === id) {
+                listeners.current.forEach((listener) => listener());
+            }
+        }
     }, []);
     const subscribeLayout = useCallback((listener: () => void) => {
         listeners.current.add(listener);
@@ -108,17 +115,32 @@ function UserBoardSplitProvider({ children, userUID }: { children: React.ReactNo
     const open = useCallback(
         (projectUID: string) => {
             if (window.innerWidth < ScreenMap.size.md || !/^[\w-]+$/.test(projectUID)) return;
-            const existing = panes.find((pane) => (locations.current.get(pane.id) ?? pane.initialEntry).split(/[/?#]/)[2] === projectUID);
+            const current = currentPanes.current;
+            const existing = current.find((pane) => (locations.current.get(pane.id) ?? pane.initialEntry).split(/[/?#]/)[2] === projectUID);
             if (existing) {
                 focus(existing.id);
                 return;
             }
-            if (panes.length >= 2) return;
-            setPanes((current) =>
-                current.length >= 2 ? current : [...current, { id: `board-pane-${nextID.current++}`, initialEntry: `/board/${projectUID}` }]
-            );
+            const nextEntry = `/board/${projectUID}`;
+            if (current.length >= 2) {
+                // Replace the unfocused pane so clicking split on another board always works.
+                const targetIndex = current.findIndex((pane) => pane.id !== focusedRef.current);
+                const replaceIdx = targetIndex >= 0 ? targetIndex : current.length - 1;
+                const nextPane = { id: `board-pane-${nextID.current++}`, initialEntry: nextEntry };
+                const updated = [...current];
+                const removed = updated[replaceIdx];
+                locations.current.delete(removed.id);
+                updated[replaceIdx] = nextPane;
+                currentPanes.current = updated;
+                setPanes(updated);
+                return;
+            }
+            const nextPane = { id: `board-pane-${nextID.current++}`, initialEntry: nextEntry };
+            const updated = [...current, nextPane];
+            currentPanes.current = updated;
+            setPanes(updated);
         },
-        [focus, panes]
+        [focus]
     );
     const close = useCallback(
         (id: string, force = false) => {

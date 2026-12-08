@@ -443,10 +443,13 @@ function ProjectExplorerItem({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="hidden size-6 opacity-0 focus:opacity-100 group-hover/board-row:opacity-100 md:inline-flex"
+                    className="hidden size-6 shrink-0 opacity-0 focus:opacity-100 group-hover/board-row:opacity-100 md:inline-flex"
                     aria-label={t("common.Open {{title}} in split view", { title })}
-                    disabled={split.panes.length >= 2}
-                    onClick={() => split.open(project.uid)}
+                    title={t("common.Open {{title}} in split view", { title })}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        split.open(project.uid);
+                    }}
                 >
                     <IconComponent icon="columns-2" size="3" />
                 </Button>
