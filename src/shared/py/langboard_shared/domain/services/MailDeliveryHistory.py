@@ -216,6 +216,8 @@ class MailDeliveryHistory:
                     identifier = SnowflakeID.from_short_code(uid)
                     if identifier > 0 and identifier.to_short_code() == uid:
                         outbox_key = f"{row.source}:{uid}"
+            raw_recipient = (row.recipient_masked or "").strip()
+            recipient = raw_recipient if "@" in raw_recipient and raw_recipient != "***@***" else None
             return {
                 "key": f"smtp_attempt:{row.get_uid()}",
                 "source": "smtp_attempt",
@@ -227,7 +229,8 @@ class MailDeliveryHistory:
                 "claimed_at": None,
                 "sent_at": None,
                 "status": {"accepted": "sent", "rejected": "failed"}.get(row.outcome, "uncertain"),
-                "recipient_masked": "***@***" if row.recipient_masked == "***@***" else "***",
+                "recipient_masked": "***@***" if "@" in raw_recipient else "***",
+                "recipient": recipient,
                 "trigger": row.trigger
                 if row.trigger in (*get_args(TEmailTemplateName), "direct", "template", "smtp_test")
                 else "direct",
@@ -275,6 +278,7 @@ class MailDeliveryHistory:
             "sent_at": cls._iso(row.sent_at),
             "status": status,
             "recipient_masked": "***@***" if "@" in row.recipient_email else "***",
+            "recipient": row.recipient_email,
             "trigger": row.notification_type.value if source == "notification" else "project_activity",
             "template": template,
             "template_provenance": "persisted" if source == "notification" else "native_sender",
