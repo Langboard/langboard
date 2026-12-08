@@ -1,30 +1,76 @@
 import Button from "@/components/base/Button";
+import IconComponent from "@/components/base/IconComponent";
 import Input from "@/components/base/Input";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-const clients = ["Codex", "Claude Code", "Claude", "Cursor", "VS Code", "Hermes", "OpenClaw"] as const;
+const clients = [
+    "ChatGPT",
+    "Claude",
+    "Claude Code",
+    "Antigravity",
+    "Hermes",
+    "OpenClaw",
+    "Z-Code",
+    "Codex",
+    "Cursor",
+    "VS Code",
+] as const;
 type Client = (typeof clients)[number];
 const shell = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+
+const clientMeta: Record<Client, { badge: string; tone: string; configPath?: string }> = {
+    ChatGPT: { badge: "GP", tone: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30" },
+    Claude: { badge: "CL", tone: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30" },
+    "Claude Code": { badge: "CC", tone: "bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30" },
+    Antigravity: {
+        badge: "AG",
+        tone: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30",
+        configPath: "~/.gemini/config/mcp_config.json",
+    },
+    Hermes: {
+        badge: "HM",
+        tone: "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30",
+        configPath: "~/.hermes/config.yaml",
+    },
+    OpenClaw: { badge: "OC", tone: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30" },
+    "Z-Code": {
+        badge: "ZC",
+        tone: "bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30",
+        configPath: "~/.config/zed/settings.json",
+    },
+    Codex: { badge: "CX", tone: "bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30" },
+    Cursor: { badge: "CR", tone: "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30" },
+    "VS Code": { badge: "VS", tone: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30" },
+};
 
 export default function BoardMcpClientInstall({ name, url, resource }: { name: string; url: string; resource: string | null }) {
     const [t] = useTranslation();
     const [search, setSearch] = useState("");
     const [client, setClient] = useState<Client | null>(null);
     const [copyStatusKey, setCopyStatusKey] = useState("");
+    const [copiedTarget, setCopiedTarget] = useState<string | null>(null);
     const searchInput = useRef<HTMLInputElement>(null);
     const backButton = useRef<HTMLButtonElement>(null);
+
     const manual = JSON.stringify({ mcpServers: { [name]: { url } } }, null, 2);
+    const antigravityConfig = JSON.stringify({ mcpServers: { [name]: { serverUrl: url } } }, null, 2);
+    const zCodeConfig = JSON.stringify({ context_servers: { [name]: { url } } }, null, 2);
     const prompt = t("mcp.Install prompt", { name, url });
+
     const snippets: Record<Client, string> = {
-        Codex: `codex mcp add ${shell(name)} --url ${shell(url)}\ncodex mcp login ${shell(name)}`,
-        "Claude Code": `claude mcp add --transport http ${shell(name)} ${shell(url)}`,
+        ChatGPT: url,
         Claude: url,
-        Cursor: manual,
-        "VS Code": JSON.stringify({ servers: { [name]: { type: "http", url } } }, null, 2),
+        "Claude Code": `claude mcp add --transport http ${shell(name)} ${shell(url)}`,
+        Antigravity: antigravityConfig,
         Hermes: `mcp_servers:\n  ${JSON.stringify(name)}:\n    url: ${JSON.stringify(url)}\n    auth: oauth`,
         OpenClaw: prompt,
+        "Z-Code": zCodeConfig,
+        Codex: `codex mcp add ${shell(name)} --url ${shell(url)}\ncodex mcp login ${shell(name)}`,
+        Cursor: manual,
+        "VS Code": JSON.stringify({ servers: { [name]: { type: "http", url } } }, null, 2),
     };
+
     const cursorConfig = btoa(Array.from(new TextEncoder().encode(JSON.stringify({ url })), (byte) => String.fromCharCode(byte)).join(""));
     const installLink =
         client === "Cursor"
@@ -32,72 +78,125 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
             : client === "VS Code"
               ? `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name, type: "http", url }))}`
               : null;
-    const copy = async (value: string) => {
+
+    const copy = async (value: string, target = "config") => {
         try {
             await navigator.clipboard.writeText(value);
             setCopyStatusKey("mcp.Copied configuration");
+            setCopiedTarget(target);
         } catch {
             setCopyStatusKey("mcp.Copy failed");
+            setCopiedTarget(null);
         }
     };
-    const code = (value: string) => (
+
+    const filteredClients = clients.filter((item) => item.toLowerCase().includes(search.trim().toLowerCase()));
+
+    const code = (value: string, target = "config") => (
         <div className="space-y-2">
-            <pre className="max-w-full overflow-x-auto rounded-md bg-muted p-2 text-xs" tabIndex={0}>
+            <pre className="max-w-full overflow-x-auto rounded-lg border bg-muted/70 p-2.5 font-mono text-[11px] leading-relaxed" tabIndex={0}>
                 <code>{value}</code>
             </pre>
-            <Button size="sm" variant="outline" onClick={() => void copy(value)}>
+            <Button size="sm" variant="outline" className="w-full justify-center gap-1.5" onClick={() => void copy(value, target)}>
+                <IconComponent icon={copiedTarget === target ? "check" : "copy"} size="4" />
                 {t("mcp.Copy config")}
             </Button>
         </div>
     );
+
     return (
-        <section className="min-w-0 space-y-3 rounded-md border p-3" aria-label={t("mcp.Install client")}>
-            <h3 className="text-sm font-semibold">{t("mcp.Install client")}</h3>
-            <p className="text-xs">{t("mcp.Manual setup help")}</p>
-            <dl className="space-y-1 text-xs">
-                <dt>{t("mcp.Server name")}</dt>
-                <dd className="break-all">
-                    <code>{name}</code>
-                </dd>
-                <dt>{t("mcp.Server URL")}</dt>
-                <dd className="break-all">
-                    <code>{url}</code>
-                </dd>
-            </dl>
+        <section className="min-w-0 space-y-3 rounded-lg border bg-card/60 p-3 shadow-xs" aria-label={t("mcp.Install client")}>
+            <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">{t("mcp.Install client")}</h3>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                    <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-500" />
+                    {t("mcp.Ready to connect")}
+                </span>
+            </div>
+
+            <div className="space-y-1.5 rounded-md border bg-muted/40 p-2">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <span className="font-medium">{t("mcp.Server URL")}</span>
+                    <span className="rounded bg-background px-1.5 py-0.5 font-mono text-[10px] text-foreground">{name}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                    <code className="min-w-0 flex-1 truncate rounded bg-background px-2 py-1 font-mono text-[11px]" title={url}>
+                        {url}
+                    </code>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 shrink-0 gap-1 px-2 text-xs"
+                        aria-label={t("mcp.Copy URL")}
+                        onClick={() => void copy(url, "url")}
+                    >
+                        <IconComponent icon={copiedTarget === "url" ? "check" : "copy"} size="4" />
+                        <span>{t("mcp.Copy URL")}</span>
+                    </Button>
+                </div>
+            </div>
+
             {client ? (
-                <>
+                <div className="space-y-2.5">
                     <Button
                         ref={backButton}
                         size="sm"
                         variant="ghost"
+                        className="-ml-1.5 h-7 gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground"
                         onClick={() => {
                             setClient(null);
                             setCopyStatusKey("");
+                            setCopiedTarget(null);
                             requestAnimationFrame(() => searchInput.current?.focus());
                         }}
                     >
+                        <IconComponent icon="arrow-left" size="4" />
                         {t("mcp.All clients")}
                     </Button>
-                    <h4 className="text-sm font-semibold">{client}</h4>
-                    <p className="text-xs">{t(`mcp.Client ${client}`)}</p>
+                    <div className="flex items-center gap-2">
+                        <span
+                            aria-hidden="true"
+                            className={`inline-flex size-7 shrink-0 items-center justify-center rounded-md border font-mono text-[11px] font-bold ${clientMeta[client].tone}`}
+                        >
+                            {clientMeta[client].badge}
+                        </span>
+                        <div className="min-w-0">
+                            <h4 className="text-sm font-semibold leading-tight">{client}</h4>
+                            {clientMeta[client].configPath && (
+                                <p className="truncate font-mono text-[10px] text-muted-foreground">
+                                    {t("mcp.Configuration file", { path: clientMeta[client].configPath })}
+                                </p>
+                            )}
+                        </div>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{t(`mcp.Client ${client}`)}</p>
                     {installLink && (
-                        <Button size="sm" variant="outline" asChild>
-                            <a href={installLink}>{t("mcp.One click install")}</a>
+                        <Button size="sm" className="w-full justify-center gap-1.5" asChild>
+                            <a href={installLink}>
+                                <IconComponent icon="external-link" size="4" />
+                                {t("mcp.One click install")}
+                            </a>
                         </Button>
                     )}
-                    {code(snippets[client])}
-                    {client === "Hermes" && (
-                        <>
-                            <p className="text-xs">{t("mcp.Configuration file", { path: "~/.hermes/config.yaml" })}</p>
-                            <Button size="sm" variant="outline" onClick={() => void copy(prompt)}>
-                                {t("mcp.Copy install prompt")}
-                            </Button>
-                        </>
+                    {client === "ChatGPT" && (
+                        <Button size="sm" variant="outline" className="w-full justify-center gap-1.5" asChild>
+                            <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">
+                                <IconComponent icon="external-link" size="4" />
+                                {t("mcp.Open ChatGPT Connectors")}
+                            </a>
+                        </Button>
                     )}
-                    <p className="text-xs">{t("mcp.Complete authentication")}</p>
-                </>
+                    {code(snippets[client], `client:${client}`)}
+                    {client === "Hermes" && (
+                        <Button size="sm" variant="outline" className="w-full justify-center gap-1.5" onClick={() => void copy(prompt, "prompt")}>
+                            <IconComponent icon={copiedTarget === "prompt" ? "check" : "sparkles"} size="4" />
+                            {t("mcp.Copy install prompt")}
+                        </Button>
+                    )}
+                    <p className="text-[11px] text-muted-foreground">{t("mcp.Complete authentication")}</p>
+                </div>
             ) : (
-                <>
+                <div className="space-y-2">
                     <Input
                         ref={searchInput}
                         aria-label={t("mcp.Search clients")}
@@ -105,53 +204,70 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                     />
-                    <ul className="space-y-2">
-                        {clients
-                            .filter((item) => item.toLowerCase().includes(search.trim().toLowerCase()))
-                            .map((item) => (
-                                <li key={item}>
-                                    <Button
-                                        className="h-auto w-full justify-start whitespace-normal text-left"
-                                        variant="outline"
-                                        onClick={() => {
-                                            setClient(item);
-                                            setCopyStatusKey("");
-                                            requestAnimationFrame(() => backButton.current?.focus());
-                                        }}
+                    <ul className="space-y-1.5">
+                        {filteredClients.map((item) => (
+                            <li key={item}>
+                                <Button
+                                    className="h-auto w-full justify-start gap-2.5 whitespace-normal rounded-lg px-2.5 py-2 text-left hover:bg-muted/70"
+                                    variant="outline"
+                                    onClick={() => {
+                                        setClient(item);
+                                        setCopyStatusKey("");
+                                        setCopiedTarget(null);
+                                        requestAnimationFrame(() => backButton.current?.focus());
+                                    }}
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        className={`inline-flex size-7 shrink-0 items-center justify-center rounded-md border font-mono text-[11px] font-bold ${clientMeta[item].tone}`}
                                     >
-                                        <span aria-hidden="true" className="mr-2 rounded border px-1 font-mono">
-                                            {item.slice(0, 1)}
+                                        {clientMeta[item].badge}
+                                    </span>
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block text-xs font-semibold leading-tight">{item}</span>
+                                        <span className="mt-0.5 block line-clamp-2 text-[11px] font-normal leading-snug text-muted-foreground">
+                                            {t(`mcp.Client ${item}`)}
                                         </span>
-                                        <span>
-                                            <span className="block font-medium">{item}</span>
-                                            <span className="block text-xs font-normal">{t(`mcp.Client ${item}`)}</span>
-                                        </span>
-                                    </Button>
-                                </li>
-                            ))}
+                                    </span>
+                                    <IconComponent icon="chevron-right" size="4" className="shrink-0 text-muted-foreground" />
+                                </Button>
+                            </li>
+                        ))}
                     </ul>
-                    {!clients.some((item) => item.toLowerCase().includes(search.trim().toLowerCase())) && <p role="status">{t("mcp.No clients")}</p>}
-                </>
-            )}
-            <details onToggle={() => setCopyStatusKey("")}>
-                <summary className="cursor-pointer text-sm">{t("mcp.Advanced")}</summary>
-                <div className="mt-2 space-y-2">
-                    <p className="text-xs">{t("mcp.Advanced help")}</p>
-                    {resource && (
-                        <p className="break-all text-xs">
-                            {t("mcp.OAuth resource")}: <code>{resource}</code>
+                    {!filteredClients.length && (
+                        <p role="status" className="text-xs text-muted-foreground">
+                            {t("mcp.No clients")}
                         </p>
                     )}
-                    {code(manual)}
-                    {code(snippets["Claude Code"])}
+                </div>
+            )}
+
+            <details
+                className="rounded-md border bg-muted/20 px-2.5 py-2"
+                onToggle={() => {
+                    setCopyStatusKey("");
+                    setCopiedTarget(null);
+                }}
+            >
+                <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">{t("mcp.Advanced")}</summary>
+                <div className="mt-2 space-y-2">
+                    <p className="text-[11px] text-muted-foreground">{t("mcp.Advanced help")}</p>
+                    {resource && (
+                        <p className="break-all text-[11px]">
+                            {t("mcp.OAuth resource")}: <code className="font-mono">{resource}</code>
+                        </p>
+                    )}
+                    {code(manual, "adv-manual")}
+                    {code(snippets["Claude Code"], "adv-claude")}
                 </div>
             </details>
+
             {copyStatusKey && (
-                <p role="status" className="text-xs">
+                <p role="status" className="rounded-md bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                     {t(copyStatusKey)}
                 </p>
             )}
-            <p className="text-xs text-muted-foreground">{t("mcp.Install verification help")}</p>
+            <p className="text-[11px] text-muted-foreground">{t("mcp.Install verification help")}</p>
         </section>
     );
 }

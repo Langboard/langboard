@@ -29,6 +29,7 @@ const CardsPage = lazy(() => import("./CardsPage"));
 const TrackingPage = lazy(() => import("./TrackingPage"));
 const MyWorkPage = lazy(() => import("./MyWorkPage"));
 const PersonalSignalInbox = lazy(() => import("./PersonalSignalInbox"));
+const BoardMcpConnection = lazy(() => import("@/pages/BoardPage/components/mcp/BoardMcpConnection"));
 
 const DashboardProxy = memo((): React.JSX.Element => {
     const [t] = useTranslation();
@@ -41,16 +42,16 @@ const DashboardProxy = memo((): React.JSX.Element => {
     const desktopContextVisible = isExplorerOpen && !collapsedPanels?.[currentUser?.uid ?? ""];
     const [isMobile, setIsMobile] = useState(window.innerWidth < ScreenMap.size.md);
     const [isMobileExplorerOpen, setIsMobileExplorerOpen] = useState(false);
-    const [contextMode, setContextMode] = useState<"explorer" | "my-work">("explorer");
+    const [contextMode, setContextMode] = useState<"explorer" | "my-work" | "mcp">("explorer");
     const showContext = useCallback(
-        (mode: "explorer" | "my-work") => {
+        (mode: "explorer" | "my-work" | "mcp") => {
             setContextMode(mode);
             if (isMobile) setIsMobileExplorerOpen(true);
             else setIsExplorerOpen(true);
         },
         [isMobile, setIsExplorerOpen]
     );
-    const toggleContext = (mode: "explorer" | "my-work") => {
+    const toggleContext = (mode: "explorer" | "my-work" | "mcp") => {
         if (contextMode === mode && (isMobile ? isMobileExplorerOpen : desktopContextVisible)) {
             if (isMobile) setIsMobileExplorerOpen(false);
             else setIsExplorerOpen(false);
@@ -205,6 +206,12 @@ const DashboardProxy = memo((): React.JSX.Element => {
             onClick: () => navigate(ROUTES.DASHBOARD.INBOX),
             active: pageType === "inbox",
         },
+        {
+            icon: "plug",
+            label: t("mcp.Langboard connection"),
+            onClick: () => toggleContext("mcp"),
+            active: contextMode === "mcp" && (isMobile ? isMobileExplorerOpen : desktopContextVisible),
+        },
         ...pinnedApps.items,
         { icon: "store", label: t("settings.App store"), mobile: "add", onClick: () => navigate(ROUTES.APPS.ROUTE) },
         {
@@ -241,7 +248,11 @@ const DashboardProxy = memo((): React.JSX.Element => {
             }
             activityRailItems={dashboardRailItems}
             workbenchContext={
-                contextMode === "my-work" ? (
+                contextMode === "mcp" && currentUser?.uid ? (
+                    <Suspense fallback={<SkeletonCardsPage />}>
+                        <BoardMcpConnection userUID={currentUser.uid} />
+                    </Suspense>
+                ) : contextMode === "my-work" ? (
                     <div className="h-full overflow-y-auto">
                         <Suspense fallback={<SkeletonCardsPage />}>
                             <MyWorkPage compact onNavigate={() => isMobile && setIsMobileExplorerOpen(false)} />
@@ -258,8 +269,13 @@ const DashboardProxy = memo((): React.JSX.Element => {
             mobileWorkbenchContext={
                 isMobile && isMobileExplorerOpen
                     ? {
-                          title: contextMode === "my-work" ? t("dashboard.My Work") : t("common.Explorer"),
-                          icon: contextMode === "my-work" ? "list-checks" : "panel-left",
+                          title:
+                              contextMode === "mcp"
+                                  ? t("mcp.Langboard connection")
+                                  : contextMode === "my-work"
+                                    ? t("dashboard.My Work")
+                                    : t("common.Explorer"),
+                          icon: contextMode === "mcp" ? "plug" : contextMode === "my-work" ? "list-checks" : "panel-left",
                           onClose: () => setIsMobileExplorerOpen(false),
                       }
                     : undefined

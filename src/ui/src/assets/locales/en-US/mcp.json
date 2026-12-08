@@ -47,5 +47,12 @@
   "Client VS Code": "Open the install link or copy the HTTP server configuration.",
   "Client Hermes": "Merge this YAML into your existing Hermes configuration, then restart Hermes and verify OAuth and tools.",
   "Client OpenClaw": "Paste this install prompt into your agent and complete OAuth when prompted.",
+  "Client ChatGPT": "Open ChatGPT Connectors, paste the remote MCP URL, and sign in with OAuth.",
+  "Client Antigravity": "Paste this JSON into your Antigravity MCP config file and sign in.",
+  "Client Z-Code": "Paste this JSON into your Z-Code (Zed) MCP settings and complete OAuth.",
+  "Copy URL": "Copy URL",
+  "Open ChatGPT Connectors": "Open ChatGPT Connectors",
+  "Ready to connect": "Ready",
+  "Quick setup": "Quick MCP Connect",
   "Configuration file": "Configuration file: {{path}}"
 }
