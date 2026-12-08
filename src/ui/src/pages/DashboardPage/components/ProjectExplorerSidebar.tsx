@@ -29,7 +29,7 @@ import useProjectCollections from "./useProjectCollections";
 
 const ProjectCollectionDialog = lazy(() => import("./ProjectCollectionDialog"));
 
-const SECTION_IDS = ["cards", "favorites", "recent", "projects"] as const;
+const SECTION_IDS = ["cards", "favorites", "projects"] as const;
 type TSectionID = (typeof SECTION_IDS)[number];
 interface IExplorerSidebarProps {
     currentProject?: Project.TModel;
@@ -114,7 +114,7 @@ function ExplorerSidebar({ currentProject, onNavigate, active = true }: IExplore
             if (target) reorderSection(id, target);
         },
     });
-    const openCardsCollapsed = !!(userUID && collapsedByUser?.[userUID]);
+    const openCardsCollapsed = userUID ? (collapsedByUser?.[userUID] ?? true) : true;
     const navigate = usePageNavigateRef();
     const location = usePageLocation();
     const { data, isPending, isError, isFetching, refetch } = useGetProjects({ refetchOnWindowFocus: true });
@@ -153,8 +153,11 @@ function ExplorerSidebar({ currentProject, onNavigate, active = true }: IExplore
         ? [{ id: "projects" as const, title: t("dashboard.Projects"), projects: searchProjects(projects, query) }]
         : [
               { id: "favorites" as const, title: t("dashboard.Favorites"), projects: sections.favorites },
-              { id: "recent" as const, title: t("dashboard.Recent work"), projects: sections.recent },
-              { id: "projects" as const, title: t("dashboard.Projects"), projects: [...sections.related, ...sections.other] },
+              {
+                  id: "projects" as const,
+                  title: t("dashboard.Projects"),
+                  projects: [...new Map([...sections.recent, ...sections.related, ...sections.other].map((p) => [p.uid, p])).values()],
+              },
           ];
 
     return (

@@ -75,5 +75,16 @@
   },
   "Sender outbox": "Sender outbox",
   "Transfer receiving unavailable": "This app is not available to receive cards or attachments. You can still check the status of earlier transfers.",
-  "Empty sender outbox": "No transfers have been sent to this app."
+  "Empty sender outbox": "No transfers have been sent to this app.",
+  "groups": {
+    "builtin": "Built-in tools",
+    "integrations": "Board integrations",
+    "installed": "Installed & pinned"
+  },
+  "builtinTools": {
+    "mcpTitle": "MCP Connection",
+    "mcpDescription": "Connect AI assistants and inspect native MCP governance tools.",
+    "workflowTitle": "Workflow Automation",
+    "workflowDescription": "Configure workflow stages, entry rules, and persistent effects."
+  }
 }

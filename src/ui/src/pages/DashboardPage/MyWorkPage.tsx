@@ -11,6 +11,7 @@ import { cn } from "@/core/utils/ComponentUtils";
 import { formatDateTime } from "@/core/utils/LocaleFormat";
 import useAuthStore from "@/core/stores/AuthStore";
 import BoardCardWorkState from "@/pages/BoardPage/components/board/BoardCardWorkState";
+import MyWorkSubNav from "./components/MyWorkSubNav";
 import MyWorkCardActions from "./my-work-context/MyWorkCardActions";
 import useMyWorkContext from "./my-work-context/useMyWorkContext";
 import { isMyWorkGroup, MY_WORK_GROUPS, MY_WORK_LABELS, type MyWorkFilter, type MyWorkOrder } from "./my-work-context/MyWorkContext";
@@ -87,6 +88,7 @@ export default function MyWorkPage({
             className={cn("mx-auto min-w-0 space-y-4", compact ? "p-3" : "w-full max-w-5xl p-4")}
             aria-label={title}
         >
+            {!compact && !workspaceFilter && <MyWorkSubNav active="my-work" />}
             <div className="flex flex-wrap items-center gap-2">
                 <h1 className={cn("mr-auto font-semibold", compact ? "w-full text-sm" : "text-2xl")}>{title}</h1>
                 {onClear && (

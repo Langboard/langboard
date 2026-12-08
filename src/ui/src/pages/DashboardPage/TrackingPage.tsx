@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import TrackingRow from "@/pages/DashboardPage/components/TrackingRow";
 import { usePageHeader } from "@/core/providers/PageHeaderProvider";
 import { ProjectCheckitem } from "@/core/models";
+import MyWorkSubNav from "./components/MyWorkSubNav";
 import { SkeletonTrackingPage } from "./components/DashboardPageSkeletons";
 
 function TrackingPage(): React.JSX.Element {
@@ -36,7 +37,8 @@ function TrackingPage(): React.JSX.Element {
     }, [setPageAliasRef, t]);
 
     return (
-        <Box aria-busy={isLoading} className="overflow-x-auto">
+        <Box aria-busy={isLoading} className="mx-auto w-full max-w-5xl space-y-4 overflow-x-auto p-4">
+            <MyWorkSubNav active="tracking" />
             <InfiniteScroller.Table.Default
                 className="min-w-[720px]"
                 columns={[
