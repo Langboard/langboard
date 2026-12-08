@@ -264,6 +264,7 @@ def public_card_summary(
                 "execution_state",
                 "external_execution_state",
                 "execution_generation",
+                "active_lease",
                 "blocker_state",
                 "pending_approval_count",
                 "material_kind",

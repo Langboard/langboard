@@ -696,6 +696,10 @@ class CardService(BaseDomainService):
         mark_phase("approvals")
         signals = card_signal_projections(cards) if context is not None else {}
         mark_phase("signals")
+        from ..CardWorkLeaseService import active_card_leases
+
+        leases = active_card_leases([int(card.id) for card in cards])
+        mark_phase("leases")
         states = {}
         for card in cards:
             column, policy = column_policies.get(card.project_column_id, (None, None))
@@ -727,6 +731,7 @@ class CardService(BaseDomainService):
                 verification_record=self._verification_projection(record) if record else None,
                 direct_blockers=blockers.get(int(card.id)),
                 external_signals=signals.get(card.id, []) if context is not None else None,
+                active_lease=leases.get(int(card.id)),
             )
             states[card.id]["dependency_state"]["scope"] = "readable_relationships" if context else None
         mark_phase("projection")

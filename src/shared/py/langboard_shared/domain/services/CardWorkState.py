@@ -25,6 +25,7 @@ def project_work_state(
     direct_blockers: list[dict[str, Any]] | None = None,
     workflow_policy: dict[str, Any] | None = None,
     external_signals: list[dict[str, Any]] | None = None,
+    active_lease: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Interpret native facts equally for every authorized reader.
 
@@ -70,6 +71,8 @@ def project_work_state(
         )
     if started:
         execution = "human_active"
+    elif active_lease is not None:
+        execution = "agent_active"
     elif paused:
         execution = "paused"
     elif linked_resource:
@@ -208,6 +211,7 @@ def project_work_state(
         "human_execution_state": execution,
         "external_signal_evidence": external_signals,
         "execution_generation": execution_generation,
+        **({"active_lease": active_lease} if active_lease is not None else {}),
         "blocker_state": "blocked"
         if direct_blockers or signal_blocked
         else "needs_approval"
