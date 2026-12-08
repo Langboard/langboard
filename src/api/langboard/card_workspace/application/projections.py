@@ -236,6 +236,16 @@ def public_column_context(service: Any, project_uid: str, cards: Sequence[dict[s
     return service.project_column.get_api_workflow_context(project_uid, uids)
 
 
+_NOISE_REASON_CODES = frozenset(
+    {
+        "verification_evidence_unavailable",
+        "agent_lifecycle_unavailable",
+        "dependencies_clear",
+        "blocker_policy_unavailable",
+    }
+)
+
+
 def public_card_summary(
     card: dict[str, Any], *, compact_workflow: bool = False, omit_empty: bool = False
 ) -> dict[str, Any]:
@@ -245,7 +255,7 @@ def public_card_summary(
     result = pick(card, _CARD_KEYS + workflow_keys)
     if isinstance(card.get("work_state"), dict):
         state = card["work_state"]
-        result["work_state"] = pick(
+        ws = pick(
             state,
             (
                 "workflow_stage",
@@ -263,12 +273,28 @@ def public_card_summary(
                 "checklist_progress",
             ),
         )
-        result["work_state"]["reason_codes"] = [
-            reason["code"] for reason in state.get("reasons", []) if "code" in reason
-        ]
-        result["work_state"]["inconsistency_codes"] = [
-            reason["code"] for reason in state.get("state_inconsistency", []) if "code" in reason
-        ]
+        reason_codes = [reason["code"] for reason in state.get("reasons", []) if "code" in reason]
+        inconsistency_codes = [reason["code"] for reason in state.get("state_inconsistency", []) if "code" in reason]
+        if omit_empty:
+            reason_codes = [code for code in reason_codes if code not in _NOISE_REASON_CODES]
+            if ws.get("execution_generation") == 0:
+                ws.pop("execution_generation", None)
+            if ws.get("pending_approval_count") == 0:
+                ws.pop("pending_approval_count", None)
+            if ws.get("overdue_suppressed") is False:
+                ws.pop("overdue_suppressed", None)
+            if ws.get("material_kind") == "work":
+                ws.pop("material_kind", None)
+            if ws.get("lifecycle") == "active":
+                ws.pop("lifecycle", None)
+            if reason_codes:
+                ws["reason_codes"] = reason_codes
+            if inconsistency_codes:
+                ws["inconsistency_codes"] = inconsistency_codes
+        else:
+            ws["reason_codes"] = reason_codes
+            ws["inconsistency_codes"] = inconsistency_codes
+        result["work_state"] = ws
     if "member_uids" in card:
         result["member_uids"] = list(card.get("member_uids") or [])[:25]
     if omit_empty:
