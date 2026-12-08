@@ -1,12 +1,38 @@
 from fastapi import status
+from langboard_shared.core.db import DbSession, SqlBuilder
 from langboard_shared.core.filter import FilterMiddleware
 from langboard_shared.core.routing import ApiErrorCode, JsonResponse
-from langboard_shared.domain.models import Bot, User
+from langboard_shared.domain.models import Bot, Project, User
 from langboard_shared.filter import RoleFilter
+from langboard_shared.helpers import InfraHelper
 from langboard_shared.security import RoleSecurity
 from starlette.concurrency import run_in_threadpool
 from starlette.routing import BaseRoute
 from starlette.types import ASGIApp
+
+
+_LIFECYCLE_WRITE_SUFFIXES = (
+    "/settings/archive",
+    "/settings/restore",
+    "/settings/trash",
+    "/settings/delete",
+)
+
+
+def _project_blocks_write(path: str, method: str, path_params: dict) -> bool:
+    if method not in {"POST", "PUT", "PATCH", "DELETE"}:
+        return False
+    project_uid = path_params.get("project_uid")
+    if not project_uid:
+        return False
+    if any(path.endswith(suffix) for suffix in _LIFECYCLE_WRITE_SUFFIXES):
+        return False
+    project_id = InfraHelper.convert_id(project_uid)
+    if not project_id:
+        return False
+    with DbSession.use(readonly=False) as db:
+        project = db.exec(SqlBuilder.select.table(Project).where(Project.id == project_id)).first()
+    return project is not None and not project.is_writable
 
 
 class RoleMiddleware(FilterMiddleware):
@@ -40,6 +66,20 @@ class RoleMiddleware(FilterMiddleware):
                 await response(scope, receive, send)
                 return
 
+            path_params = child_scope.get("path_params") or {}
+            if await run_in_threadpool(
+                _project_blocks_write,
+                scope.get("path", ""),
+                scope.get("method", "GET"),
+                path_params,
+            ):
+                response = JsonResponse(
+                    content=ApiErrorCode.EX2002,
+                    status_code=status.HTTP_409_CONFLICT,
+                )
+                await response(scope, receive, send)
+                return
+
             if isinstance(user_or_bot, User):
                 role_model, actions, role_finder, allowed_all_admin = RoleFilter.get_filtered(child_scope["endpoint"])
                 if RoleSecurity.allows_admin_override(user_or_bot, allowed_all_admin=allowed_all_admin):
@@ -51,7 +91,7 @@ class RoleMiddleware(FilterMiddleware):
                 is_authorized = await run_in_threadpool(
                     role.is_authorized,
                     user_or_bot.id,
-                    child_scope["path_params"],
+                    path_params,
                     actions,
                     role_finder,
                 )

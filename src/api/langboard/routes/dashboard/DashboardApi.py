@@ -1,5 +1,5 @@
 from time import perf_counter
-from typing import Annotated
+from typing import Annotated, Literal
 from fastapi import Depends, Query, Request, Response, status
 from langboard_shared.core.filter import AuthFilter
 from langboard_shared.core.routing import ApiErrorCode, ApiException, AppRouter, JsonResponse
@@ -94,13 +94,16 @@ def get_starred_projects(
 )
 @AuthFilter.add("user")
 def get_projects(
-    request: Request, user: User = Auth.scope("user"), service: DomainService = DomainService.scope()
+    request: Request,
+    lifecycle: Literal["active", "archived", "trashed", "all"] = Query("active"),
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
     timings = [perf_counter()]
     contexts = service.card.resolve_work_visibility_contexts(
         user, request.scope.get("collaboration_channel", CollaborationChannel.Api)
     )
-    projects, project_ids = service.project.get_api_list(user, contexts=contexts)
+    projects, project_ids = service.project.get_api_list(user, contexts=contexts, lifecycle=lifecycle)
     timings.append(perf_counter())
     columns = service.project_column.get_api_list_by_project(project_ids, contexts=contexts)
     timings.append(perf_counter())

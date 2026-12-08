@@ -56,6 +56,16 @@ class ProjectService(BaseDomainService):
         project = InfraHelper.get_by_id_like(Project, project)
         return project
 
+    def get_primary_by_id_like(self, project: TProjectParam | None) -> Project | None:
+        if isinstance(project, Project):
+            project_id = project.id
+        else:
+            project_id = InfraHelper.convert_id(project)
+        if not project_id:
+            return None
+        with DbSession.use(readonly=False) as db:
+            return db.exec(SqlBuilder.select.table(Project).where(Project.id == project_id)).first()
+
     def get_api_list(
         self,
         user: User,
@@ -63,10 +73,11 @@ class ProjectService(BaseDomainService):
         *,
         channel: CollaborationChannel = CollaborationChannel.Api,
         contexts: dict[int, CardVisibilityContext] | None = None,
+        lifecycle: Literal["active", "archived", "trashed", "all"] = "active",
     ) -> tuple[list[dict[str, Any]], list[SnowflakeID]]:
         if contexts is None:
             contexts = self._get_service_by_name("card").resolve_work_visibility_contexts(user, channel)
-        raw_projects = self.repo.project.get_all_by_user(user, limit=limit, contexts=contexts)
+        raw_projects = self.repo.project.get_all_by_user(user, limit=limit, contexts=contexts, lifecycle=lifecycle)
         project_ids = [project.id for project, *_ in raw_projects]
         board_unread_counts = self.repo.project.get_unread_card_counts(user, project_ids, contexts=contexts)
         unread_counts = self.repo.user_card_read_state.count_unread_cards_by_project(user.id, project_ids, contexts=contexts)
@@ -738,15 +749,9 @@ class ProjectService(BaseDomainService):
 
         return True
 
-    def delete(self, user: User, project: TProjectParam | None) -> bool:
-        project = InfraHelper.get_by_id_like(Project, project)
-        if not project:
-            return False
-
+    def _stop_running_checkitems(self, user: User, project: Project, current_time: SafeDateTime) -> None:
         started_checkitems = self.repo.checkitem.get_all_started_checkitem_by_project(project)
-
         checkitem_service = self._get_service(CheckitemService)
-        current_time = SafeDateTime.now()
         for checkitem, card in started_checkitems:
             checkitem_service.change_status(
                 user,
@@ -757,6 +762,54 @@ class ProjectService(BaseDomainService):
                 current_time,
                 should_publish=False,
             )
+
+    def archive(self, user: User, project: TProjectParam | None) -> Project | None:
+        project = self.get_primary_by_id_like(project)
+        if not project:
+            return None
+        if project.trashed_at is not None:
+            raise ValueError("Trashed board must be restored before archiving")
+        current_time = SafeDateTime.now()
+        self._stop_running_checkitems(user, project, current_time)
+        project.archived_at = current_time
+        project.archived_by_user_id = user.id
+        self.repo.project.update(project)
+        ProjectPublisher.updated(project, {"archived_at": project.archived_at})
+        return project
+
+    def trash(self, user: User, project: TProjectParam | None) -> Project | None:
+        project = self.get_primary_by_id_like(project)
+        if not project:
+            return None
+        current_time = SafeDateTime.now()
+        self._stop_running_checkitems(user, project, current_time)
+        project.trashed_at = current_time
+        project.trashed_by_user_id = user.id
+        self.repo.project.update(project)
+        ProjectPublisher.updated(project, {"trashed_at": project.trashed_at})
+        return project
+
+    def restore(self, user: User, project: TProjectParam | None) -> Project | None:
+        project = self.get_primary_by_id_like(project)
+        if not project:
+            return None
+        project.archived_at = None
+        project.archived_by_user_id = None
+        project.trashed_at = None
+        project.trashed_by_user_id = None
+        self.repo.project.update(project)
+        ProjectPublisher.updated(project, {"archived_at": None, "trashed_at": None})
+        return project
+
+    def delete(self, user: User, project: TProjectParam | None, *, confirmed_title: str | None = None) -> bool:
+        project = self.get_primary_by_id_like(project)
+        if not project:
+            return False
+        if confirmed_title is not None and confirmed_title.strip() != project.title.strip():
+            raise ValueError("Board title confirmation does not match")
+
+        current_time = SafeDateTime.now()
+        self._stop_running_checkitems(user, project, current_time)
 
         with DbSession.atomic():
             from .ProjectDocumentService import ProjectDocumentService

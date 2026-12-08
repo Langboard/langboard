@@ -1,4 +1,4 @@
-from typing import cast
+from typing import Literal, cast
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import aliased
 from sqlalchemy.orm.attributes import InstrumentedAttribute
@@ -79,14 +79,29 @@ class ProjectRepository(BaseRepository[Project]):
         with DbSession.use(readonly=True) as db:
             return db.exec(query).all()
 
+    @staticmethod
+    def _apply_lifecycle_filter(query, lifecycle: Literal["active", "archived", "trashed", "all"] = "active"):
+        if lifecycle == "active":
+            return query.where(Project.column("archived_at").is_(None), Project.column("trashed_at").is_(None))
+        if lifecycle == "archived":
+            return query.where(Project.column("archived_at").is_not(None), Project.column("trashed_at").is_(None))
+        if lifecycle == "trashed":
+            return query.where(Project.column("trashed_at").is_not(None))
+        return query
+
     def get_all_by_user(
-        self, user: TUserParam, limit: int | None = None, *, contexts: dict[int, CardVisibilityContext] | None = None
+        self,
+        user: TUserParam,
+        limit: int | None = None,
+        *,
+        contexts: dict[int, CardVisibilityContext] | None = None,
+        lifecycle: Literal["active", "archived", "trashed", "all"] = "active",
     ) -> list[tuple[Project, ProjectAssignedUser, SafeDateTime | None, bool, SafeDateTime | None]]:
         user_id = InfraHelper.convert_id(user)
         last_activity_at = self._last_activity_at(contexts)
         related_to_current_user = self._related_to_user(user_id, contexts)
         related_activity = self._related_activity_by_project(user_id, contexts)
-        query = (
+        query = self._apply_lifecycle_filter(
             SqlBuilder.select.tables(Project, ProjectAssignedUser)
             .add_columns(last_activity_at, related_to_current_user, related_activity.c.related_activity_at)
             .join(
@@ -94,12 +109,12 @@ class ProjectRepository(BaseRepository[Project]):
                 Project.column("id") == ProjectAssignedUser.column("project_id"),
             )
             .outerjoin(related_activity, related_activity.c.project_id == Project.column("id"))
-            .where(ProjectAssignedUser.column("user_id") == user_id)
-            .order_by(
-                ProjectAssignedUser.column("starred").desc(),
-                func.coalesce(last_activity_at, Project.column("created_at")).desc(),
-                Project.column("id").desc(),
-            )
+            .where(ProjectAssignedUser.column("user_id") == user_id),
+            lifecycle,
+        ).order_by(
+            ProjectAssignedUser.column("starred").desc(),
+            func.coalesce(last_activity_at, Project.column("created_at")).desc(),
+            Project.column("id").desc(),
         )
         if limit is not None:
             query = query.limit(limit)
@@ -117,7 +132,7 @@ class ProjectRepository(BaseRepository[Project]):
         last_activity_at = self._last_activity_at(contexts)
         related_to_current_user = self._related_to_user(user_id, contexts)
         related_activity = self._related_activity_by_project(user_id, contexts)
-        query = (
+        query = self._apply_lifecycle_filter(
             SqlBuilder.select.tables(Project, ProjectAssignedUser)
             .add_columns(last_activity_at, related_to_current_user, related_activity.c.related_activity_at)
             .join(
@@ -126,11 +141,11 @@ class ProjectRepository(BaseRepository[Project]):
             )
             .outerjoin(related_activity, related_activity.c.project_id == Project.column("id"))
             .where(ProjectAssignedUser.column("user_id") == user_id)
-            .where(ProjectAssignedUser.column("starred") == True)  # noqa: E712
-            .order_by(
-                func.coalesce(last_activity_at, Project.column("created_at")).desc(),
-                Project.column("id").desc(),
-            )
+            .where(ProjectAssignedUser.column("starred") == True),  # noqa: E712
+            "active",
+        ).order_by(
+            func.coalesce(last_activity_at, Project.column("created_at")).desc(),
+            Project.column("id").desc(),
         )
         if limit is not None:
             query = query.limit(limit)
