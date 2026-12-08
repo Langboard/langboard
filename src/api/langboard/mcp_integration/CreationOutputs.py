@@ -1,8 +1,11 @@
 """Native card creation and public cardification keep distinct result shapes."""
 
 from datetime import datetime
+from functools import wraps
+from inspect import signature
 from typing import Literal
-from pydantic import Field, model_validator
+from fastmcp.tools import ToolResult
+from pydantic import Field, RootModel, model_validator
 from .Outputs import CommandOutput
 from .WorkOutputs import (
     CheckitemOutput,
@@ -23,35 +26,35 @@ class CreatorOutput(CommandOutput):
     uid: str
     type: str
     name: str
-    avatar: str | None
+    avatar: str | None = None
     created_at: str
 
 
 class NativeCardCreationOutput(CommandOutput):
     uid: str
-    created_at: datetime | str | None
-    updated_at: datetime | str | None
+    created_at: datetime | str | None = None
+    updated_at: datetime | str | None = None
     project_uid: str
     project_column_uid: str
     priority: Literal["P0", "P1", "P2", "P3"] = "P2"
     next_action: str | None = None
     title: str
     description: EditorBodyOutput
-    ai_description: str | None
-    deadline_at: datetime | str | None
+    ai_description: str | None = None
+    deadline_at: datetime | str | None = None
     order: int = Field(ge=0)
-    archived_at: datetime | str | None
-    source_type: str | None
-    source_uid: str | None
+    archived_at: datetime | str | None = None
+    source_type: str | None = None
+    source_uid: str | None = None
     last_change_seq: int = Field(ge=0)
     last_change_target_type: str
-    last_change_target_uid: str | None
-    last_change_at: datetime | str | None
+    last_change_target_uid: str | None = None
+    last_change_at: datetime | str | None = None
     count_comment: int = Field(ge=0)
     member_uids: list[str]
     relationships: list[RelationshipOutput]
     labels: list[LabelOutput]
-    creator: CreatorOutput | None
+    creator: CreatorOutput | None = None
     has_description: bool
     completed: bool
     is_check_card: bool
@@ -65,6 +68,28 @@ class CardifiedCardOutput(PublicCardOutput):
     order: int | None = Field(default=None, ge=0)
     deadline_at: datetime | str | None = None
     archived_at: datetime | str | None = None
+
+
+class CardCreationReplayOutput(CommandOutput):
+    uid: str
+    project_uid: str
+    replayed: Literal[True]
+
+
+class CardCreationOutput(RootModel[NativeCardCreationOutput | CardCreationReplayOutput]):
+    pass
+
+
+def with_card_creation_output(handler):
+    """Keep both creation outcomes as top-level MCP objects."""
+
+    @wraps(handler)
+    async def validated(**kwargs):
+        result = CardCreationOutput.model_validate(await handler(**kwargs))
+        return ToolResult(structured_content=result.model_dump(mode="json"))
+
+    validated.__signature__ = signature(handler).replace(return_annotation=ToolResult)
+    return validated
 
 
 class CardificationOutput(CommandOutput):
@@ -97,6 +122,6 @@ class ChecklistActionOutput(ProjectionOutput):
 
 CREATION_OUTPUTS = {
     "change_card_checklist": ChecklistActionOutput,
-    "create_card": NativeCardCreationOutput,
+    "create_card": CardCreationOutput,
     "cardify_card_checkitem": CardificationOutput,
 }
