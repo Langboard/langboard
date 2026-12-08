@@ -920,7 +920,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
             {app && (
                 <ol className="grid grid-cols-3 gap-1.5 text-[11px]">
                     {[
-                        { num: 1, label: "Teams 연결", done: stepDone1 },
+                        { num: 1, label: "앱 연결", done: stepDone1 },
                         { num: 2, label: "수신처 승인", done: stepDone1 },
                         { num: 3, label: "알림 받기", done: stepDone2 },
                     ].map((step) => (
@@ -1034,7 +1034,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                                     <div className="flex items-center gap-2.5">
                                         <IconComponent icon="loader-circle" size="4" className="shrink-0 animate-spin text-primary" />
                                         <div>
-                                            <p className="font-medium text-foreground">Teams 창에서 계정 확인을 기다리는 중…</p>
+                                            <p className="font-medium text-foreground">연결 창에서 계정 확인을 기다리는 중…</p>
                                             <p className="text-[11px] text-muted-foreground">확인을 마치면 자동으로 다음 단계로 넘어갑니다.</p>
                                         </div>
                                     </div>
@@ -1050,7 +1050,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                                         <p className="text-xs font-semibold text-emerald-300">{text("reviewProof")}</p>
                                         <p className="text-sm font-semibold text-foreground">{challenge.proof.destination.display_name}</p>
                                         <p className="truncate text-[11px] text-muted-foreground" title={challenge.proof.external_identity.issuer}>
-                                            Microsoft 계정 인증 완료
+                                            외부 계정 인증 완료
                                         </p>
                                     </div>
                                     <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
@@ -1078,7 +1078,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                                     <p className="text-[11px] font-medium text-muted-foreground">{text("destination")}</p>
                                     {verifiedDestinations.length === 1 ? (
                                         <p className="truncate text-sm font-semibold text-foreground">
-                                            {verifiedDestinations[0].display_name || "Teams 개인 채팅"}
+                                            {verifiedDestinations[0].display_name || verifiedDestinations[0].destination_uid}
                                         </p>
                                     ) : (
                                         <select
