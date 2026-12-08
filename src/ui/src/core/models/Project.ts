@@ -60,6 +60,8 @@ export interface Interface extends IBaseModel {
     project_type: string;
     archive_visible_days: number;
     dock_revision?: number;
+    archived_at?: string | null;
+    trashed_at?: string | null;
 }
 
 export interface IStore extends Interface {

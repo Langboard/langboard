@@ -1,12 +1,16 @@
+from datetime import timedelta
 from typing import Annotated, Any, Literal
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy import TEXT
 from ...core.db import ApiField, Field, ModelColumnType, SnowflakeIDField
 from ...core.storage import FileModel
-from ...core.types import SnowflakeID
+from ...core.types import SafeDateTime, SnowflakeID
 from .BaseNotificationScheduleModel import BaseNotificationScheduleModel
 from .Organization import Organization
 from .User import User
+
+
+BOARD_TRASH_RETENTION_DAYS = 30
 
 
 class ProjectIdentity(BaseModel):
@@ -44,6 +48,32 @@ class Project(BaseNotificationScheduleModel, table=True):
         sa_column_kwargs={"server_default": "0"},
         api_field=ApiField(),
     )
+    archived_at: SafeDateTime | None = Field(default=None, nullable=True, index=True, api_field=ApiField())
+    archived_by_user_id: SnowflakeID | None = SnowflakeIDField(
+        foreign_key=User, nullable=True, api_field=ApiField(name="archived_by_user_uid")
+    )
+    trashed_at: SafeDateTime | None = Field(default=None, nullable=True, index=True, api_field=ApiField())
+    trashed_by_user_id: SnowflakeID | None = SnowflakeIDField(
+        foreign_key=User, nullable=True, api_field=ApiField(name="trashed_by_user_uid")
+    )
+
+    @property
+    def lifecycle_state(self) -> Literal["active", "archived", "trashed"]:
+        if self.trashed_at is not None:
+            return "trashed"
+        if self.archived_at is not None:
+            return "archived"
+        return "active"
+
+    @property
+    def is_writable(self) -> bool:
+        return self.archived_at is None and self.trashed_at is None
+
+    @property
+    def purge_after_at(self) -> SafeDateTime | None:
+        if self.trashed_at is None:
+            return None
+        return self.trashed_at + timedelta(days=BOARD_TRASH_RETENTION_DAYS)
 
     def notification_data(self) -> dict[str, Any]:
         return {

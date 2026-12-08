@@ -629,6 +629,82 @@ def delete_label(
     return JsonResponse()
 
 
+def _require_project_lifecycle_actor(project_uid: str, user: User, service: DomainService) -> Project:
+    project = service.project.get_primary_by_id_like(project_uid)
+    if project is None:
+        raise ApiException.NotFound_404(ApiErrorCode.NF2001)
+    if project.owner_id != user.id and not user.is_admin:
+        raise ApiException.Forbidden_403(ApiErrorCode.PE2001)
+    return project
+
+
+def _project_lifecycle_response(project: Project) -> dict:
+    return {
+        "project": project.api_response(),
+        "lifecycle_state": project.lifecycle_state,
+        "purge_after_at": project.purge_after_at.isoformat() if project.purge_after_at else None,
+    }
+
+
+@AppRouter.api.post(
+    "/board/{project_uid}/settings/archive",
+    tags=["Board.Settings"],
+    responses=OpenApiSchema().auth().forbidden().err(403, ApiErrorCode.PE2001).err(404, ApiErrorCode.NF2001).get(),
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
+@AuthFilter.add("user")
+def archive_project(
+    project_uid: str, user: User = Auth.scope("user"), service: DomainService = DomainService.scope()
+) -> JsonResponse:
+    _require_project_lifecycle_actor(project_uid, user, service)
+    try:
+        updated = service.project.archive(user, project_uid)
+    except ValueError as exc:
+        raise ApiException.Conflict_409(ApiErrorCode.EX2002) from exc
+    if updated is None:
+        raise ApiException.NotFound_404(ApiErrorCode.NF2001)
+    return JsonResponse(content=_project_lifecycle_response(updated))
+
+
+@AppRouter.api.post(
+    "/board/{project_uid}/settings/restore",
+    tags=["Board.Settings"],
+    responses=OpenApiSchema().auth().forbidden().err(403, ApiErrorCode.PE2001).err(404, ApiErrorCode.NF2001).get(),
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
+@AuthFilter.add("user")
+def restore_project(
+    project_uid: str, user: User = Auth.scope("user"), service: DomainService = DomainService.scope()
+) -> JsonResponse:
+    _require_project_lifecycle_actor(project_uid, user, service)
+    updated = service.project.restore(user, project_uid)
+    if updated is None:
+        raise ApiException.NotFound_404(ApiErrorCode.NF2001)
+    return JsonResponse(content=_project_lifecycle_response(updated))
+
+
+@AppRouter.api.post(
+    "/board/{project_uid}/settings/trash",
+    tags=["Board.Settings"],
+    responses=OpenApiSchema().auth().forbidden().err(403, ApiErrorCode.PE2001).err(404, ApiErrorCode.NF2001).get(),
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
+@AuthFilter.add("user")
+def trash_project(
+    project_uid: str,
+    confirmed_title: str | None = None,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    project = _require_project_lifecycle_actor(project_uid, user, service)
+    if confirmed_title is not None and confirmed_title.strip() != project.title.strip():
+        raise ApiException.BadRequest_400(ApiErrorCode.VA0000)
+    updated = service.project.trash(user, project_uid)
+    if updated is None:
+        raise ApiException.NotFound_404(ApiErrorCode.NF2001)
+    return JsonResponse(content=_project_lifecycle_response(updated))
+
+
 @AppRouter.api.delete(
     "/board/{project_uid}/settings/delete",
     tags=["Board.Settings"],
@@ -637,16 +713,16 @@ def delete_label(
 @RoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
 @AuthFilter.add("user")
 def delete_project(
-    project_uid: str, user: User = Auth.scope("user"), service: DomainService = DomainService.scope()
+    project_uid: str,
+    confirmed_title: str | None = None,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
-    project = service.project.get_by_id_like(project_uid)
-    if project is None:
-        raise ApiException.NotFound_404(ApiErrorCode.NF2001)
-
-    if project.owner_id != user.id and not user.is_admin:
-        raise ApiException.Forbidden_403(ApiErrorCode.PE2001)
-
-    result = service.project.delete(user, project_uid)
+    _require_project_lifecycle_actor(project_uid, user, service)
+    try:
+        result = service.project.delete(user, project_uid, confirmed_title=confirmed_title)
+    except ValueError as exc:
+        raise ApiException.BadRequest_400(ApiErrorCode.VA0000) from exc
     if not result:
         raise ApiException.NotFound_404(ApiErrorCode.NF2001)
 
