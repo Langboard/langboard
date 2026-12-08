@@ -58,6 +58,7 @@ from .CardExecutionGeneration import CardExecutionGeneration, CardExecutionInten
 from .CardMetadata import CardMetadata
 from .CardReminderWebPushDelivery import CardReminderWebPushDelivery
 from .CardRelationship import CardRelationship
+from .CardWorkLease import CardWorkLease
 from .CardSignalCreation import CardSignalCreation
 from .CardVerificationRecord import CardVerificationRecord
 from .CardVisibilityChange import CardVisibilityChange
@@ -258,6 +259,7 @@ __all__ = [
     "KeywordSearchConnection",
     "CardRelationship",
     "CardVerificationRecord",
+    "CardWorkLease",
     "CardVisibilityChange",
     "ChatHistory",
     "ChatSession",
