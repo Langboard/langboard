@@ -323,3 +323,192 @@ async def test_native_skill_provider_exposes_bundled_skill_resources():
         assert "change_card_comment" in skill_body
         assert "change_card_checklist" in skill_body
         assert "skill://langboard/SKILL.md" in AGENT_POLICY
+
+
+async def test_pure_native_oauth_end_to_end_without_external_sso(monkeypatch):
+    """A Langboard deployment without SSO runs full OAuth 2.1 + PKCE using native accounts."""
+    import base64
+    import hashlib
+    import re
+    from urllib.parse import parse_qs, urlsplit
+
+    monkeypatch.setattr(
+        OAuth,
+        "Env",
+        settings(MCP_OAUTH_DISCOVERY_URL="", MCP_OAUTH_CLIENT_ID="", MCP_OAUTH_CLIENT_SECRET=""),
+    )
+    provider = OAuth.create_oauth_provider(client_storage=MemoryStore())
+    assert isinstance(provider, OAuth.LangboardLocalOAuthProxy)
+    assert provider._sso_enabled is False
+
+    native_user = SimpleNamespace(id=77, auth_version=2, activated_at=object(), deleted_at=None)
+    monkeypatch.setattr(
+        OAuth,
+        "_authenticate_native_user",
+        lambda email, password, ip: native_user if email == "ext@example.com" and password == "secret-pw" else None,
+    )
+    monkeypatch.setattr(
+        OAuth,
+        "_load_active_native_user",
+        lambda uid, ver: native_user if uid == 77 and ver == native_user.auth_version else None,
+    )
+    from langboard_shared.domain.services import NativeMcpConsent
+
+    monkeypatch.setattr(NativeMcpConsent, "connect_native_client", lambda actor, cid: SimpleNamespace(id=42))
+    monkeypatch.setattr(Server, "create_oauth_provider", lambda: provider)
+    monkeypatch.setattr(type(Server.Env), "MCP_OAUTH_ENABLED", property(lambda _: True))
+    app = Server.McpServer.get_oauth_http_app()
+    root = Starlette(routes=[*Server.McpServer.oauth_discovery_routes, Mount("/mcp/oauth", app=app)])
+
+    verifier = "native-pkce-verifier-at-least-43-characters-long-12345"
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+
+    with TestClient(root, base_url="https://board.example") as client:
+        registered = client.post(
+            "/mcp/oauth/register",
+            json={
+                "client_name": "Antigravity",
+                "redirect_uris": ["http://localhost:8765/callback"],
+                "grant_types": ["authorization_code", "refresh_token"],
+                "response_types": ["code"],
+                "token_endpoint_auth_method": "none",
+                "scope": "mcp:access",
+            },
+        )
+        assert registered.status_code == 201
+        client_id = registered.json()["client_id"]
+
+        authorized = client.get(
+            "/mcp/oauth/authorize",
+            params={
+                "client_id": client_id,
+                "redirect_uri": "http://localhost:8765/callback",
+                "response_type": "code",
+                "scope": "mcp:access",
+                "state": "state-1",
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+            },
+            follow_redirects=False,
+        )
+        assert authorized.status_code == 302
+        consent_url = authorized.headers["location"]
+        consent = client.get(consent_url)
+        assert consent.status_code == 200
+        assert 'name="email"' in consent.text
+        assert 'name="password"' in consent.text
+        assert 'value="native_login"' in consent.text
+        assert 'value="approve"' not in consent.text
+
+        txn_id = re.search(r'name="txn_id"\s+value="([^"]+)"', consent.text).group(1)
+        csrf_token = re.search(r'name="csrf_token"\s+value="([^"]+)"', consent.text).group(1)
+
+        # Wrong password re-renders with error and fresh CSRF token.
+        bad = client.post(
+            consent_url,
+            data={
+                "txn_id": txn_id,
+                "csrf_token": csrf_token,
+                "action": "native_login",
+                "email": "ext@example.com",
+                "password": "wrong",
+            },
+            follow_redirects=False,
+        )
+        assert bad.status_code == 200
+        assert "Invalid email or password" in bad.text
+        fresh_csrf = re.search(r'name="csrf_token"\s+value="([^"]+)"', bad.text).group(1)
+
+        # Valid native credentials redirect back with authorization code.
+        ok = client.post(
+            consent_url,
+            data={
+                "txn_id": txn_id,
+                "csrf_token": fresh_csrf,
+                "action": "native_login",
+                "email": "ext@example.com",
+                "password": "secret-pw",
+            },
+            follow_redirects=False,
+        )
+        assert ok.status_code == 302
+        callback = urlsplit(ok.headers["location"])
+        params = parse_qs(callback.query)
+        assert params["state"] == ["state-1"]
+        code = params["code"][0]
+
+        tok = client.post(
+            "/mcp/oauth/token",
+            data={
+                "grant_type": "authorization_code",
+                "client_id": client_id,
+                "code": code,
+                "redirect_uri": "http://localhost:8765/callback",
+                "code_verifier": verifier,
+            },
+        )
+        assert tok.status_code == 200
+        tokens = tok.json()
+        access_token = await provider.load_access_token(tokens["access_token"])
+        assert access_token is not None
+        principal = OAuth.resolve_principal(access_token, SimpleNamespace())
+        assert principal["user_or_bot"] is native_user
+        assert principal["native_connection_id"] == 42
+
+        # Password change (auth_version bump) revokes existing native token immediately.
+        native_user.auth_version = 3
+        with pytest.raises(AuthorizationError):
+            OAuth.resolve_principal(access_token, SimpleNamespace())
+
+
+def test_hybrid_sso_consent_page_exposes_both_sso_and_external_native_login(monkeypatch):
+    """When SSO is configured, the same consent page serves both SSO and external native accounts."""
+    monkeypatch.setattr(OAuth, "Env", settings())
+    configuration = OIDCConfiguration(
+        issuer="https://id.example",
+        authorization_endpoint="https://id.example/authorize",
+        token_endpoint="https://id.example/token",
+        jwks_uri="https://id.example/jwks",
+        response_types_supported=["code"],
+        subject_types_supported=["public"],
+        id_token_signing_alg_values_supported=["RS256"],
+    )
+    monkeypatch.setattr(OAuth.OIDCProxy, "get_oidc_configuration", lambda *args, **kwargs: configuration)
+    provider = OAuth.create_oauth_provider(client_storage=MemoryStore())
+    assert isinstance(provider, OAuth.LangboardOIDCProxy)
+    assert provider._sso_enabled is True
+    monkeypatch.setattr(Server, "create_oauth_provider", lambda: provider)
+    monkeypatch.setattr(type(Server.Env), "MCP_OAUTH_ENABLED", property(lambda _: True))
+    app = Server.McpServer.get_oauth_http_app()
+    root = Starlette(routes=[*Server.McpServer.oauth_discovery_routes, Mount("/mcp/oauth", app=app)])
+    with TestClient(root, base_url="https://board.example") as client:
+        reg = client.post(
+            "/mcp/oauth/register",
+            json={
+                "client_name": "ChatGPT",
+                "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"],
+                "grant_types": ["authorization_code", "refresh_token"],
+                "response_types": ["code"],
+                "token_endpoint_auth_method": "none",
+                "scope": "mcp:access",
+            },
+        )
+        authz = client.get(
+            "/mcp/oauth/authorize",
+            params={
+                "client_id": reg.json()["client_id"],
+                "redirect_uri": "https://chatgpt.com/connector_platform_oauth_redirect",
+                "response_type": "code",
+                "scope": "mcp:access",
+                "state": "s1",
+                "code_challenge": "B" * 43,
+                "code_challenge_method": "S256",
+            },
+            follow_redirects=False,
+        )
+        consent = client.get(authz.headers["location"])
+        assert consent.status_code == 200
+        assert 'value="approve"' in consent.text
+        assert 'value="native_login"' in consent.text
+        assert 'name="email"' in consent.text
+        assert 'name="password"' in consent.text
