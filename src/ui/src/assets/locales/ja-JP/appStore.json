@@ -75,5 +75,16 @@
   },
   "Sender outbox": "送信履歴",
   "Transfer receiving unavailable": "現在、このアプリはカードや添付ファイルを受け取れません。以前の転送状況は引き続き確認できます。",
-  "Empty sender outbox": "このアプリへの転送履歴はありません。"
+  "Empty sender outbox": "このアプリへの転送履歴はありません。",
+  "groups": {
+    "builtin": "組み込みツール",
+    "integrations": "ボード連携アプリ",
+    "installed": "インストール・固定済み"
+  },
+  "builtinTools": {
+    "mcpTitle": "MCP 接続",
+    "mcpDescription": "AI アシスタントの接続と組み込み MCP ガバナンスツールを管理します。",
+    "workflowTitle": "ワークフロー自動化",
+    "workflowDescription": "ワークフローステージ・ルール・持続効果を設定します。"
+  }
 }

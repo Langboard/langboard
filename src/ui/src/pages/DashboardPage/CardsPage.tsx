@@ -11,6 +11,7 @@ import { usePageHeader } from "@/core/providers/PageHeaderProvider";
 import { ProjectCard } from "@/core/models";
 import { usePageLocation } from "@/core/hooks/usePageLocation";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
+import MyWorkSubNav from "./components/MyWorkSubNav";
 
 function CardsPage(): React.JSX.Element {
     const { setPageAliasRef } = usePageHeader();
@@ -71,7 +72,8 @@ function CardsPage(): React.JSX.Element {
     }, [nextPage]);
 
     return (
-        <Box aria-busy={isLoading} className="min-w-0">
+        <Box aria-busy={isLoading} className="mx-auto w-full max-w-5xl min-w-0 space-y-4 p-4">
+            <MyWorkSubNav active="cards" />
             <DataTable
                 data={cards}
                 totalRecords={cards.length}

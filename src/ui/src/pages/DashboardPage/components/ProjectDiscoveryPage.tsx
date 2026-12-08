@@ -10,6 +10,8 @@ import { Project, ProjectColumn } from "@/core/models";
 import Button from "@/components/base/Button";
 import Flex from "@/components/base/Flex";
 import IconComponent from "@/components/base/IconComponent";
+import { usePageLocation } from "@/core/hooks/usePageLocation";
+import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import { workloadTotal } from "./ProjectWorkload";
 import ProjectCompactList from "@/pages/DashboardPage/components/ProjectCompactList";
 import {
@@ -116,6 +118,8 @@ function ProjectDiscoverySession({
     scrollAreaUpdater,
 }: IProjectDiscoveryPageProps): React.JSX.Element {
     const [t] = useTranslation();
+    const navigate = usePageNavigateRef();
+    const location = usePageLocation();
     const [revision, refresh] = useReducer((value) => value + 1, 0);
     const onChange = useCallback(() => refresh(), []);
     const [searchQuery, setSearchQuery] = useState("");
@@ -248,6 +252,15 @@ function ProjectDiscoverySession({
                     onClick={() => window.dispatchEvent(new Event(PROJECT_QUICK_SWITCHER_EVENT))}
                 >
                     <IconComponent icon="search" size="4" />
+                </Button>
+                <Button
+                    type="button"
+                    size="sm"
+                    className="shrink-0 gap-1.5"
+                    onClick={() => navigate(`${location.pathname}/new-project`)}
+                >
+                    <IconComponent icon="plus" size="4" />
+                    <span className="hidden sm:inline">{t("dashboard.Create New Project")}</span>
                 </Button>
             </Flex>
             <Flex

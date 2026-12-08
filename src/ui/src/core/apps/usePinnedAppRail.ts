@@ -4,6 +4,8 @@ import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import { ROUTES } from "@/core/routing/constants";
 import useSyncedPinnedApps from "./useSyncedPinnedApps";
 
+const MAX_RAIL_PINNED_APPS = 4;
+
 export default function usePinnedAppRail({
     userUID,
     projectUID,
@@ -18,8 +20,10 @@ export default function usePinnedAppRail({
     const preferences = useSyncedPinnedApps(userUID);
     const catalog = useBoardAppCatalog(projectUID ?? "", userUID, !!projectUID && preferences.pins.length > 0);
     const navigate = usePageNavigateRef();
-    const items: IActivityRailItem[] = preferences.pins.map((pin) => ({
+    const visiblePins = preferences.pins.slice(0, MAX_RAIL_PINNED_APPS);
+    const items: IActivityRailItem[] = visiblePins.map((pin) => ({
         id: `app:${pin.key}`,
+        placement: "apps",
         transfer: projectUID && userUID ? { appKey: pin.key, projectUID, userUID,
             enabled: catalog.data?.some((app) => app.key === pin.key && app.is_available !== false && app.binding?.state === "enabled" &&
                 ["transfers.receive", "cards.read", "resources.read", "events.receive"].every((capability) =>
@@ -34,5 +38,5 @@ export default function usePinnedAppRail({
             navigate(`${ROUTES.APPS.DETAIL(pin.key)}${search}`);
         },
     }));
-    return { ...preferences, items };
+    return { ...preferences, items, overflowCount: Math.max(0, preferences.pins.length - visiblePins.length) };
 }

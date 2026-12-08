@@ -16,7 +16,7 @@ export interface IActivityRailItem {
     active?: boolean;
     badge?: React.ReactNode;
     hidden?: boolean;
-    placement?: "bottom";
+    placement?: "apps" | "bottom";
     mobile?: "primary" | "app" | "add";
 }
 
@@ -150,15 +150,18 @@ export default function ActivityRail({
                 )}
                 {add && mobileButton(add)}
             </div>
-            {([undefined, "bottom"] as const)
+            {([undefined, "apps", "bottom"] as const)
                 .filter((placement) => items.some((item) => !item.hidden && item.placement === placement))
                 .map((placement) => (
                     <div
                         key={placement ?? "main"}
+                        data-rail-section={placement ?? "main"}
                         className={
                             placement === "bottom"
                                 ? "mt-auto hidden shrink-0 flex-col gap-1 border-t pt-2 md:flex"
-                                : "hidden min-h-0 flex-col gap-1 overflow-y-auto md:flex"
+                                : placement === "apps"
+                                  ? "hidden shrink-0 flex-col gap-1 border-t pt-2 md:flex"
+                                  : "hidden min-h-0 flex-col gap-1 overflow-y-auto md:flex"
                         }
                     >
                         {items
