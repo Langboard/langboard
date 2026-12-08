@@ -615,6 +615,8 @@ class WorkflowStageService(BaseDomainService):
                 ).first()
                 if stage is None:
                     return None
+                if stage.key.startswith("app."):
+                    raise PermissionError("App-owned workflow stages cannot be modified")
                 if expected_revision is not None and expected_revision != stage.edit_revision():
                     raise WorkflowStageEditConflict()
                 policy_changed = any(
@@ -659,6 +661,8 @@ class WorkflowStageService(BaseDomainService):
                 ).first()
                 if stage is None:
                     return None
+                if stage.is_builtin or stage.key.startswith("app."):
+                    raise PermissionError("Built-in or app-owned workflow stages cannot be deactivated")
                 if expected_revision is not None and expected_revision != stage.edit_revision():
                     raise WorkflowStageEditConflict()
                 stage.is_active = False

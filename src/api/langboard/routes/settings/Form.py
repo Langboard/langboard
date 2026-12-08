@@ -113,6 +113,7 @@ class CreateGlobalRelationshipTypeForm(BaseFormModel):
     parent_name: str
     child_name: str
     description: str = ""
+    translations: dict[str, dict[str, str]] | None = None
 
 
 @form_model
@@ -125,6 +126,7 @@ class UpdateGlobalRelationshipTypeForm(BaseFormModel):
     parent_name: str | None = None
     child_name: str | None = None
     description: str | None = None
+    translations: dict[str, dict[str, str]] | None = None
 
 
 @form_model

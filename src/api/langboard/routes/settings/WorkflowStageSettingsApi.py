@@ -88,6 +88,8 @@ def deactivate_workflow_stage(
 ) -> JsonResponse:
     try:
         stage = service.workflow_stage.deactivate(stage_uid, form.expected_revision)
+    except PermissionError as exc:
+        raise ApiException.Forbidden_403() from exc
     except WorkflowStageEditConflict as exc:
         raise ApiException.Conflict_409(ApiErrorCode.EX3004) from exc
     if not stage:
