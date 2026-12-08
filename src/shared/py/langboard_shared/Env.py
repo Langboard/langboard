@@ -667,7 +667,7 @@ class Env:
 
     @property
     def KEY_PROVIDER_TYPE(self) -> str:
-        return self.__get_from_cache("KEY_PROVIDER_TYPE", "postgres").lower()
+        return self.__get_from_cache("KEY_PROVIDER_TYPE", "openbao-local").lower()
 
     @property
     def KEY_PROVIDER_POSTGRES_ENCRYPTION_KEY(self) -> str:
