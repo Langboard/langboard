@@ -4,11 +4,10 @@ import Input from "@/components/base/Input";
 import Textarea from "@/components/base/Textarea";
 import { useWorkflowStages } from "@/controllers/api/settings/workflowStages/useWorkflowStages";
 import { metadataDisplay } from "@/core/utils/MetadataDisplay";
-import Box from "@/components/base/Box";
 import Button from "@/components/base/Button";
-import Flex from "@/components/base/Flex";
-import Select from "@/components/base/Select";
+import IconComponent from "@/components/base/IconComponent";
 import Toast from "@/components/base/Toast";
+import { cn } from "@/core/utils/ComponentUtils";
 import {
     IProjectTemplate,
     ITemplateBotChoice,
@@ -51,10 +50,9 @@ function ProjectTemplatesPage() {
     }, [draft]);
     const [bots, setBots] = useState<ITemplateBotChoice[]>([]);
     const [botsLoaded, setBotsLoaded] = useState(false);
-    const [botsFailed, setBotsFailed] = useState(false);
     const [labelsFailed, setLabelsFailed] = useState(false);
     const [botsChanged, setBotsChanged] = useState(false);
-    const { mutateAsync: getBots, isPending: botsLoading } = useGetTemplateBots();
+    const { mutateAsync: getBots } = useGetTemplateBots();
     const [labels, setLabels] = useState<IGlobalLabel[]>([]);
     const { mutateAsync: getLabels, isPending: labelsLoading } = useGetGlobalLabels();
     const [language, setLanguage] = useState("en");
@@ -87,9 +85,8 @@ function ProjectTemplatesPage() {
         try {
             setBots(await getBots({}));
             setBotsLoaded(true);
-            setBotsFailed(false);
         } catch {
-            setBotsFailed(true);
+            // Bots are optional in advanced template settings.
         } finally {
             botsRequestRef.current = false;
         }
@@ -116,22 +113,6 @@ function ProjectTemplatesPage() {
         void loadLabels();
         void loadTemplates();
     }, []);
-
-    const save = () => {
-        if (!selected || defaultSavingRef.current) return;
-        defaultSavingRef.current = true;
-        const promise = setDefault({ template_name: selected }).finally(() => {
-            defaultSavingRef.current = false;
-        });
-        Toast.Add.promise(promise, {
-            loading: t("common.Saving..."),
-            error: () => t("errors.Internal server error"),
-            success: (updated) => {
-                setTemplates((items) => items.map((item) => ({ ...item, is_default: item.name === updated.name })));
-                return t("successes.Default project template updated.");
-            },
-        });
-    };
 
     const edit = (template?: IProjectTemplate) => {
         draftSessionRef.current++;
@@ -185,295 +166,477 @@ function ProjectTemplatesPage() {
             savingRef.current = false;
         }
     };
+    const stageByKey = new Map(stages.map((stage) => [stage.key, stage]));
+    const activeStages = stages.filter((stage) => stage.is_active);
+
     return (
-        <Flex direction="col" gap="4">
-            <Box textSize="2xl" weight="semibold">
-                {t("settings.Project templates")}
-            </Box>
-            <Box className="text-muted-foreground">{t("settings.New projects use this template when no template is specified.")}</Box>
-            {templatesLoading && <p role="status">{t("common.Loading...")}</p>}
+        <section className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-6">
+            <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border/60 pb-4">
+                <div className="space-y-1">
+                    <h1 className="text-xl font-semibold tracking-tight text-foreground">{t("settings.Project templates")}</h1>
+                    <p className="text-sm text-muted-foreground">{t("settings.New projects use this template when no template is specified.")}</p>
+                </div>
+                <Button disabled={templatesLoading || templatesFailed} onClick={() => edit()}>
+                    <IconComponent icon="plus" size="4" className="mr-1.5" />
+                    {t("settings.New template")}
+                </Button>
+            </header>
+
+            {templatesLoading && (
+                <div role="status" className="grid gap-3 sm:grid-cols-2">
+                    {[0, 1].map((idx) => (
+                        <div key={idx} className="h-32 animate-pulse rounded-2xl border border-border/60 bg-card/50 p-4" />
+                    ))}
+                </div>
+            )}
+
             {templatesFailed && (
-                <div role="alert" className="alert alert-soft alert-error max-w-xl">
+                <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
                     <span>{t("errors.Internal server error")}</span>
-                    <Button variant="outline" onClick={() => void loadTemplates()}>
+                    <Button variant="outline" size="sm" onClick={() => void loadTemplates()}>
                         {t("common.Retry")}
                     </Button>
                 </div>
             )}
-            <Flex gap="2" items="end" className="max-w-xl">
-                <Box className="grow">
-                    <Select.Root disabled={templatesLoading || templatesFailed} value={selected} onValueChange={setSelected}>
-                        <Select.Trigger>
-                            <Select.Value placeholder={t("settings.Select a template")} />
-                        </Select.Trigger>
-                        <Select.Content>
-                            {templates.map((template) => (
-                                <Select.Item key={template.uid} value={template.name}>
-                                    {template.name} ·{" "}
-                                    {template.columns
-                                        .map(
-                                            (name, index) =>
-                                                metadataDisplay(
-                                                    { name, description: "" },
-                                                    template.column_definitions?.[index]?.translations,
-                                                    i18n.language
-                                                ).name
-                                        )
-                                        .join(" → ")}
-                                </Select.Item>
-                            ))}
-                        </Select.Content>
-                    </Select.Root>
-                </Box>
-                <Button disabled={!selected || isPending || templatesLoading || templatesFailed} onClick={save}>
-                    {t("settings.Save default")}
-                </Button>
-            </Flex>
-            <div className="flex flex-wrap gap-2">
-                <Button variant="outline" disabled={templatesLoading || templatesFailed} onClick={() => edit()}>
-                    {t("settings.New template")}
-                </Button>
-                <Button variant="outline" disabled={!selectedTemplate || templatesLoading || templatesFailed} onClick={() => edit(selectedTemplate)}>
-                    {t("common.Edit")}
-                </Button>
-            </div>
+
+            {!templatesLoading && !templatesFailed && templates.length > 0 && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                    {templates.map((template) => {
+                        const isSelected = template.name === selected;
+                        return (
+                            <div
+                                key={template.uid}
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => setSelected(template.name)}
+                                onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                        e.preventDefault();
+                                        setSelected(template.name);
+                                    }
+                                }}
+                                className={cn(
+                                    "flex cursor-pointer flex-col justify-between gap-3 rounded-2xl border p-4 text-left transition-all",
+                                    isSelected
+                                        ? "border-primary bg-primary/5 shadow-sm ring-1 ring-primary/30"
+                                        : "border-border/70 bg-card/70 hover:border-primary/40 hover:bg-card"
+                                )}
+                            >
+                                <div className="space-y-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="truncate text-base font-semibold text-foreground">{template.name}</span>
+                                        <div className="flex items-center gap-1.5">
+                                            {template.is_default && (
+                                                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-400">
+                                                    <IconComponent icon="check" size="3" />
+                                                    기본값
+                                                </span>
+                                            )}
+                                            {template.is_builtin && (
+                                                <span className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-[11px] text-muted-foreground">
+                                                    기본 내장
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                    {template.description && (
+                                        <p className="line-clamp-2 text-xs text-muted-foreground">{template.description}</p>
+                                    )}
+                                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                        {template.columns.map((colName, idx) => {
+                                            const def = template.column_definitions?.[idx];
+                                            const st = def?.workflow_stage ? stageByKey.get(def.workflow_stage) : undefined;
+                                            const colDisplay = metadataDisplay(
+                                                { name: colName, description: "" },
+                                                def?.translations,
+                                                i18n.language
+                                            ).name;
+                                            return (
+                                                <span
+                                                    key={`${idx}-${colName}`}
+                                                    className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-background/80 px-2 py-1 text-xs font-medium text-foreground/90"
+                                                >
+                                                    <span
+                                                        className="size-2 shrink-0 rounded-full"
+                                                        style={{ backgroundColor: st?.color || "#64748B" }}
+                                                    />
+                                                    <span>{colDisplay}</span>
+                                                </span>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                                <div className="flex items-center justify-end gap-2 border-t border-border/50 pt-2.5">
+                                    {!template.is_default && (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant={isSelected ? "default" : "outline"}
+                                            disabled={isPending}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setSelected(template.name);
+                                                if (!defaultSavingRef.current) {
+                                                    defaultSavingRef.current = true;
+                                                    const promise = setDefault({ template_name: template.name }).finally(() => {
+                                                        defaultSavingRef.current = false;
+                                                    });
+                                                    Toast.Add.promise(promise, {
+                                                        loading: t("common.Saving..."),
+                                                        error: () => t("errors.Internal server error"),
+                                                        success: (updated) => {
+                                                            setTemplates((items) =>
+                                                                items.map((item) => ({ ...item, is_default: item.name === updated.name }))
+                                                            );
+                                                            return t("successes.Default project template updated.");
+                                                        },
+                                                    });
+                                                }
+                                            }}
+                                        >
+                                            {t("settings.Save default")}
+                                        </Button>
+                                    )}
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setSelected(template.name);
+                                            edit(template);
+                                        }}
+                                    >
+                                        <IconComponent icon="pencil" size="3.5" className="mr-1" />
+                                        {t("common.Edit")}
+                                    </Button>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+
             {draft && (
                 <form
-                    className="space-y-4 rounded-xl border bg-card p-4"
+                    className="space-y-5 rounded-2xl border border-primary/40 bg-card/90 p-5 shadow-md"
                     onSubmit={(event) => {
                         event.preventDefault();
                         void persist();
                     }}
                 >
-                    <Input
-                        aria-label={t("settings.Template name")}
-                        value={draft.name}
-                        maxLength={100}
-                        disabled={templates.find((template) => template.uid === draft.uid)?.is_builtin}
-                        onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-                        required
-                    />
-                    <Textarea
-                        aria-label={t("settings.Template description")}
-                        maxLength={4096}
-                        value={draft.description}
-                        onChange={(event) => setDraft({ ...draft, description: event.target.value })}
-                    />
-                    {botsFailed && (
-                        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
-                            <span>{t("settings.Template bots unavailable")}</span>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                disabled={botsLoading}
-                                aria-label={`${t("settings.Default bots")} · ${t("common.Retry")}`}
-                                onClick={() => void loadBots()}
-                            >
-                                {t("common.Retry")}
-                            </Button>
-                        </div>
-                    )}
-                    <fieldset className="space-y-3 rounded-lg border p-3" disabled={!botsLoaded}>
-                        <legend className="px-1 text-sm">{t("settings.Default bots")}</legend>
-                        <p className="text-sm text-muted-foreground">{t("settings.Template bot defaults description")}</p>
-                        {!botsLoaded && !botsFailed && <p role="status">{t("settings.Template bots unavailable")}</p>}
-                        {["project_chat", "editor_chat", "editor_copilot"].map((role) => {
-                            const selectedBot = (draft.internal_bot_uids ?? []).find(
-                                (uid) =>
-                                    bots.some((bot) => bot.uid === uid && bot.bot_type === role) ||
-                                    editedTemplate?.internal_bot_selections?.some((bot) => bot.internal_bot_uid === uid && bot.bot_type === role)
-                            );
-                            return (
-                                <label key={role} className="grid gap-1 text-sm sm:grid-cols-2 sm:items-center">
-                                    {t(`settings.Template bot role ${role}`)}
-                                    <select
-                                        className="h-9 min-w-0 rounded-md border bg-background px-3"
-                                        value={selectedBot ?? ""}
-                                        onChange={(event) => {
-                                            const roleUids = new Set([
-                                                ...bots.filter((bot) => bot.bot_type === role).map((bot) => bot.uid),
-                                                ...(editedTemplate?.internal_bot_selections ?? [])
-                                                    .filter((bot) => bot.bot_type === role)
-                                                    .map((bot) => bot.internal_bot_uid),
-                                            ]);
-                                            setBotsChanged(true);
-                                            const selections = (draft.internal_bot_uids ?? []).filter((uid) => !roleUids.has(uid));
-                                            setDraft({
-                                                ...draft,
-                                                internal_bot_uids: event.target.value ? [...selections, event.target.value] : selections,
-                                            });
-                                        }}
-                                    >
-                                        <option value="">{t("settings.Use solution default")}</option>
-                                        {selectedBot && !bots.some((bot) => bot.uid === selectedBot) && (
-                                            <option value={selectedBot} disabled>
-                                                {t("settings.Unavailable bot")}
-                                            </option>
-                                        )}
-                                        {bots
-                                            .filter((bot) => bot.bot_type === role)
-                                            .map((bot) => (
-                                                <option key={bot.uid} value={bot.uid}>
-                                                    {bot.display_name}
-                                                </option>
-                                            ))}
-                                    </select>
-                                </label>
-                            );
-                        })}
-                    </fieldset>
-                    {labelsFailed && (
-                        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
-                            <span>
-                                {t("settings.Default labels")}: {t("settings.Could not load settings")}
-                            </span>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                disabled={labelsLoading}
-                                aria-label={`${t("settings.Default labels")} · ${t("common.Retry")}`}
-                                onClick={() => void loadLabels()}
-                            >
-                                {t("common.Retry")}
-                            </Button>
-                        </div>
-                    )}
-                    <fieldset className="space-y-2 rounded-lg border p-3" disabled={labelsLoading || labelsFailed}>
-                        <legend className="px-1 text-sm">{t("settings.Default labels")}</legend>
-                        {labels.map((label) => (
-                            <label key={label.uid} className="flex items-center gap-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    checked={draft.global_label_uids.includes(label.uid)}
-                                    onChange={(event) =>
-                                        setDraft({
-                                            ...draft,
-                                            global_label_uids: event.target.checked
-                                                ? [...draft.global_label_uids, label.uid]
-                                                : draft.global_label_uids.filter((uid) => uid !== label.uid),
-                                        })
-                                    }
-                                />
-                                <span className="size-2 rounded-full" style={{ backgroundColor: label.color }} />
-                                {globalLabelDisplay(label.name, label.description, label, i18n.language).name}
-                            </label>
-                        ))}
-                    </fieldset>
-                    <div className="flex flex-wrap gap-2">
-                        {Array.from(
-                            new Set(["en", "ko", "ja", "zh", ...draft.columns.flatMap((column) => Object.keys(column.translations ?? {}))])
-                        ).map((code) => (
-                            <Button key={code} type="button" variant={language === code ? "secondary" : "ghost"} onClick={() => setLanguage(code)}>
-                                {code}
-                            </Button>
-                        ))}
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                        <Input
-                            className="max-w-40"
-                            aria-label={t("settings.Language code")}
-                            value={newLanguage}
-                            onChange={(event) => setNewLanguage(event.target.value)}
-                        />
-                        <Button
-                            type="button"
-                            variant="outline"
-                            disabled={
-                                newLanguage === "en" ||
-                                !/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(newLanguage) ||
-                                draft.columns.some((column) => !!column.translations?.[newLanguage]) ||
-                                draft.columns.some((column) => new Set(["en", ...Object.keys(column.translations ?? {}), newLanguage]).size > 30)
-                            }
-                            onClick={() => {
-                                setDraft({
-                                    ...draft,
-                                    columns: draft.columns.map((column) => ({
-                                        ...column,
-                                        translations: { ...column.translations, [newLanguage]: { name: "", description: "" } },
-                                    })),
-                                });
-                                setLanguage(newLanguage);
-                                setNewLanguage("");
-                            }}
-                        >
-                            {t("settings.Add language")}
+                    <div className="flex items-center justify-between border-b border-border/60 pb-3">
+                        <h2 className="text-base font-semibold text-foreground">
+                            {draft.uid ? `${draft.name} 편집` : t("settings.New template")}
+                        </h2>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>
+                            <IconComponent icon="x" size="4" />
                         </Button>
                     </div>
-                    {draft.columns.map((column, index) => {
-                        const display = language === "en" ? column : (column.translations?.[language] ?? { name: "", description: "" });
-                        const updateText = (fields: { name?: string; description?: string }) =>
-                            language === "en"
-                                ? updateColumn(index, fields)
-                                : updateColumn(index, { translations: { ...column.translations, [language]: { ...display, ...fields } } });
-                        return (
-                            <fieldset key={index} className="space-y-2 rounded-lg border p-3">
-                                <Input
-                                    aria-label={t("settings.Column name")}
-                                    value={display.name}
-                                    maxLength={100}
-                                    required={language === "en"}
-                                    onChange={(event) => updateText({ name: event.target.value })}
-                                />
-                                <Textarea
-                                    aria-label={t("project.Column description")}
-                                    value={display.description}
-                                    maxLength={4096}
-                                    onChange={(event) => updateText({ description: event.target.value })}
-                                />
-                                <select
-                                    aria-label={t("common.Workflow stage")}
-                                    className="w-full rounded border bg-background p-2"
-                                    value={column.workflow_stage ?? ""}
-                                    onChange={(event) => updateColumn(index, { workflow_stage: event.target.value || null })}
-                                >
-                                    <option value="">{t("board.Unclassified")}</option>
-                                    {column.workflow_stage && !stages.some((stage) => stage.key === column.workflow_stage) && (
-                                        <option value={column.workflow_stage}>{column.workflow_stage}</option>
-                                    )}
-                                    {stages.map((stage) => (
-                                        <option key={stage.key} value={stage.key} disabled={!stage.is_active && stage.key !== column.workflow_stage}>
-                                            {metadataDisplay(stage, stage.translations, i18n.language).name}
-                                        </option>
-                                    ))}
-                                </select>
-                                <div className="flex gap-2">
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        disabled={index === 0}
-                                        onClick={() => {
-                                            const columns = [...draft.columns];
-                                            [columns[index - 1], columns[index]] = [columns[index], columns[index - 1]];
-                                            setDraft({ ...draft, columns });
-                                        }}
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="space-y-1 text-sm">
+                            <span className="text-muted-foreground">{t("settings.Template name")}</span>
+                            <Input
+                                aria-label={t("settings.Template name")}
+                                value={draft.name}
+                                maxLength={100}
+                                placeholder="예: 제품 개발 스프린트"
+                                disabled={templates.find((template) => template.uid === draft.uid)?.is_builtin}
+                                onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+                                required
+                            />
+                        </label>
+                        <label className="space-y-1 text-sm">
+                            <span className="text-muted-foreground">{t("settings.Template description")}</span>
+                            <Input
+                                aria-label={t("settings.Template description")}
+                                maxLength={4096}
+                                placeholder="이 템플릿의 용도를 간단히 설명하세요."
+                                value={draft.description}
+                                onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+                            />
+                        </label>
+                    </div>
+
+                    <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-sm font-medium text-foreground">칸반 열 구성 ({draft.columns.length})</span>
+                            {activeStages.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-xs text-muted-foreground">빠른 추가:</span>
+                                    {activeStages.slice(0, 6).map((stage) => {
+                                        const stDisplay = metadataDisplay(stage, stage.translations, i18n.language);
+                                        return (
+                                            <button
+                                                key={stage.key}
+                                                type="button"
+                                                onClick={() =>
+                                                    setDraft({
+                                                        ...draft,
+                                                        columns: [
+                                                            ...draft.columns,
+                                                            {
+                                                                name: stage.name,
+                                                                description: stage.description || "",
+                                                                workflow_stage: stage.key,
+                                                                translations: stage.translations,
+                                                            },
+                                                        ],
+                                                    })
+                                                }
+                                                className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-foreground hover:border-primary/50 hover:bg-primary/10"
+                                            >
+                                                <span className="size-1.5 rounded-full" style={{ backgroundColor: stage.color }} />
+                                                <span>+ {stDisplay.name}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            {draft.columns.map((column, index) => {
+                                const display = language === "en" ? column : (column.translations?.[language] ?? { name: "", description: "" });
+                                const updateText = (fields: { name?: string; description?: string }) =>
+                                    language === "en"
+                                        ? updateColumn(index, fields)
+                                        : updateColumn(index, { translations: { ...column.translations, [language]: { ...display, ...fields } } });
+                                const matchedStage = column.workflow_stage ? stageByKey.get(column.workflow_stage) : undefined;
+                                return (
+                                    <fieldset
+                                        key={index}
+                                        className="flex flex-col gap-2.5 rounded-xl border border-border/70 bg-background/70 p-3"
                                     >
-                                        {t("settings.Move up")}
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        disabled={draft.columns.length === 1}
-                                        onClick={() => setDraft({ ...draft, columns: draft.columns.filter((_, i) => i !== index) })}
-                                    >
-                                        {t("common.Delete")}
-                                    </Button>
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                                                <span
+                                                    className="size-2 rounded-full"
+                                                    style={{ backgroundColor: matchedStage?.color || "#64748B" }}
+                                                />
+                                                열 {index + 1}
+                                            </span>
+                                            <div className="flex items-center gap-0.5">
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="size-6"
+                                                    disabled={index === 0}
+                                                    title={t("settings.Move up")}
+                                                    onClick={() => {
+                                                        const columns = [...draft.columns];
+                                                        [columns[index - 1], columns[index]] = [columns[index], columns[index - 1]];
+                                                        setDraft({ ...draft, columns });
+                                                    }}
+                                                >
+                                                    <IconComponent icon="arrow-left" size="3" />
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="size-6 text-destructive/80 hover:text-destructive"
+                                                    disabled={draft.columns.length === 1}
+                                                    title={t("common.Delete")}
+                                                    onClick={() => setDraft({ ...draft, columns: draft.columns.filter((_, i) => i !== index) })}
+                                                >
+                                                    <IconComponent icon="trash-2" size="3" />
+                                                </Button>
+                                            </div>
+                                        </div>
+                                        <Input
+                                            aria-label={t("settings.Column name")}
+                                            placeholder="열 이름"
+                                            value={display.name}
+                                            maxLength={100}
+                                            required={language === "en"}
+                                            onChange={(event) => updateText({ name: event.target.value })}
+                                        />
+                                        <select
+                                            aria-label={t("common.Workflow stage")}
+                                            className="h-9 w-full rounded-md border border-border/70 bg-background px-2 text-xs text-foreground"
+                                            value={column.workflow_stage ?? ""}
+                                            onChange={(event) => updateColumn(index, { workflow_stage: event.target.value || null })}
+                                        >
+                                            <option value="">{t("board.Unclassified")}</option>
+                                            {column.workflow_stage && !stages.some((stage) => stage.key === column.workflow_stage) && (
+                                                <option value={column.workflow_stage}>{column.workflow_stage}</option>
+                                            )}
+                                            {stages.map((stage) => (
+                                                <option
+                                                    key={stage.key}
+                                                    value={stage.key}
+                                                    disabled={!stage.is_active && stage.key !== column.workflow_stage}
+                                                >
+                                                    {metadataDisplay(stage, stage.translations, i18n.language).name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <Textarea
+                                            aria-label={t("project.Column description")}
+                                            placeholder="열 가이드 설명 (선택)"
+                                            rows={2}
+                                            value={display.description}
+                                            maxLength={4096}
+                                            className="text-xs"
+                                            onChange={(event) => updateText({ description: event.target.value })}
+                                        />
+                                    </fieldset>
+                                );
+                            })}
+                            <button
+                                type="button"
+                                onClick={() => setDraft({ ...draft, columns: [...draft.columns, { name: "", description: "", workflow_stage: null }] })}
+                                className="flex min-h-36 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/80 bg-muted/20 p-4 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/5 hover:text-foreground"
+                            >
+                                <IconComponent icon="plus" size="5" />
+                                <span>{t("settings.Add column")}</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <details className="rounded-xl border border-border/60 bg-background/50 p-3">
+                        <summary className="cursor-pointer text-sm font-medium text-foreground">
+                            고급 옵션 (기본 레이블 · 기본 봇 · 다국어 열 이름)
+                        </summary>
+                        <div className="mt-4 space-y-4">
+                            <fieldset className="space-y-2" disabled={labelsLoading || labelsFailed}>
+                                <legend className="text-xs font-semibold text-muted-foreground">{t("settings.Default labels")}</legend>
+                                <div className="flex flex-wrap gap-2">
+                                    {labels.map((label) => {
+                                        const checked = draft.global_label_uids.includes(label.uid);
+                                        return (
+                                            <label
+                                                key={label.uid}
+                                                className={cn(
+                                                    "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+                                                    checked ? "border-primary bg-primary/15 text-foreground" : "border-border/70 bg-card/60 text-muted-foreground"
+                                                )}
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    className="sr-only"
+                                                    checked={checked}
+                                                    onChange={(event) =>
+                                                        setDraft({
+                                                            ...draft,
+                                                            global_label_uids: event.target.checked
+                                                                ? [...draft.global_label_uids, label.uid]
+                                                                : draft.global_label_uids.filter((uid) => uid !== label.uid),
+                                                        })
+                                                    }
+                                                />
+                                                <span className="size-2 rounded-full" style={{ backgroundColor: label.color }} />
+                                                <span>{globalLabelDisplay(label.name, label.description, label, i18n.language).name}</span>
+                                            </label>
+                                        );
+                                    })}
                                 </div>
                             </fieldset>
-                        );
-                    })}
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => setDraft({ ...draft, columns: [...draft.columns, { name: "", description: "", workflow_stage: null }] })}
-                    >
-                        {t("settings.Add column")}
-                    </Button>
+
+                            <fieldset className="space-y-2.5 border-t border-border/50 pt-3" disabled={!botsLoaded}>
+                                <legend className="text-xs font-semibold text-muted-foreground">{t("settings.Default bots")}</legend>
+                                {["project_chat", "editor_chat", "editor_copilot"].map((role) => {
+                                    const selectedBot = (draft.internal_bot_uids ?? []).find(
+                                        (uid) =>
+                                            bots.some((bot) => bot.uid === uid && bot.bot_type === role) ||
+                                            editedTemplate?.internal_bot_selections?.some((bot) => bot.internal_bot_uid === uid && bot.bot_type === role)
+                                    );
+                                    return (
+                                        <label key={role} className="grid gap-1 text-xs sm:grid-cols-2 sm:items-center">
+                                            <span className="text-muted-foreground">{t(`settings.Template bot role ${role}`)}</span>
+                                            <select
+                                                className="h-8 min-w-0 rounded-md border border-border/70 bg-background px-2 text-xs"
+                                                value={selectedBot ?? ""}
+                                                onChange={(event) => {
+                                                    const roleUids = new Set([
+                                                        ...bots.filter((bot) => bot.bot_type === role).map((bot) => bot.uid),
+                                                        ...(editedTemplate?.internal_bot_selections ?? [])
+                                                            .filter((bot) => bot.bot_type === role)
+                                                            .map((bot) => bot.internal_bot_uid),
+                                                    ]);
+                                                    setBotsChanged(true);
+                                                    const selections = (draft.internal_bot_uids ?? []).filter((uid) => !roleUids.has(uid));
+                                                    setDraft({
+                                                        ...draft,
+                                                        internal_bot_uids: event.target.value ? [...selections, event.target.value] : selections,
+                                                    });
+                                                }}
+                                            >
+                                                <option value="">{t("settings.Use solution default")}</option>
+                                                {bots
+                                                    .filter((bot) => bot.bot_type === role)
+                                                    .map((bot) => (
+                                                        <option key={bot.uid} value={bot.uid}>
+                                                            {bot.display_name}
+                                                        </option>
+                                                    ))}
+                                            </select>
+                                        </label>
+                                    );
+                                })}
+                            </fieldset>
+
+                            <div className="space-y-2 border-t border-border/50 pt-3">
+                                <span className="text-xs font-semibold text-muted-foreground">열 다국어 편집 언어</span>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {Array.from(
+                                        new Set(["en", "ko", "ja", "zh", ...draft.columns.flatMap((column) => Object.keys(column.translations ?? {}))])
+                                    ).map((code) => (
+                                        <Button
+                                            key={code}
+                                            type="button"
+                                            size="sm"
+                                            variant={language === code ? "secondary" : "ghost"}
+                                            onClick={() => setLanguage(code)}
+                                        >
+                                            {code}
+                                        </Button>
+                                    ))}
+                                    <Input
+                                        className="h-8 max-w-28 text-xs"
+                                        aria-label={t("settings.Language code")}
+                                        placeholder="언어 코드"
+                                        value={newLanguage}
+                                        onChange={(event) => setNewLanguage(event.target.value)}
+                                    />
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={
+                                            newLanguage === "en" ||
+                                            !/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(newLanguage) ||
+                                            draft.columns.some((column) => !!column.translations?.[newLanguage])
+                                        }
+                                        onClick={() => {
+                                            setDraft({
+                                                ...draft,
+                                                columns: draft.columns.map((column) => ({
+                                                    ...column,
+                                                    translations: { ...column.translations, [newLanguage]: { name: "", description: "" } },
+                                                })),
+                                            });
+                                            setLanguage(newLanguage);
+                                            setNewLanguage("");
+                                        }}
+                                    >
+                                        {t("settings.Add language")}
+                                    </Button>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+
                     {error && (
                         <p role="alert" className="text-sm text-destructive">
                             {t("errors.Internal server error")}
                         </p>
                     )}
-                    <div className="flex justify-end gap-2">
+
+                    <div className="flex justify-end gap-2 border-t border-border/60 pt-3">
                         <Button type="button" variant="ghost" disabled={isSaving} onClick={() => setDraft(null)}>
                             {t("common.Cancel")}
                         </Button>
@@ -483,27 +646,47 @@ function ProjectTemplatesPage() {
                     </div>
                 </form>
             )}
-            <ol className="max-w-xl space-y-3">
-                {selectedTemplate?.columns.map((name, index) => {
-                    const definition = selectedTemplate.column_definitions?.[index];
-                    const display = metadataDisplay(
-                        { name, description: selectedTemplate.column_descriptions?.[index] ?? "" },
-                        definition?.translations,
-                        i18n.language
-                    );
-                    return (
-                        <li key={`${index}-${name}`}>
-                            <p className="font-medium">
-                                {index + 1}. {display.name}
-                            </p>
-                            <p className="whitespace-pre-wrap text-sm text-muted-foreground">
-                                {display.description || t("project.No column description")}
-                            </p>
-                        </li>
-                    );
-                })}
-            </ol>
-        </Flex>
+
+            {selectedTemplate && !draft && (
+                <div className="space-y-3 rounded-2xl border border-border/70 bg-card/50 p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 className="text-base font-semibold text-foreground">{selectedTemplate.name} 미리보기</h2>
+                            <p className="text-xs text-muted-foreground">새 보드 생성 시 아래 칸반 열 구조로 초기화됩니다.</p>
+                        </div>
+                        <span className="rounded-full border border-border/70 bg-muted/60 px-2.5 py-0.5 text-xs text-muted-foreground">
+                            {selectedTemplate.columns.length}개 열
+                        </span>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+                        {selectedTemplate.columns.map((name, index) => {
+                            const definition = selectedTemplate.column_definitions?.[index];
+                            const stage = definition?.workflow_stage ? stageByKey.get(definition.workflow_stage) : undefined;
+                            const display = metadataDisplay(
+                                { name, description: selectedTemplate.column_descriptions?.[index] ?? "" },
+                                definition?.translations,
+                                i18n.language
+                            );
+                            return (
+                                <div
+                                    key={`${index}-${name}`}
+                                    className="flex flex-col gap-2 rounded-xl border border-border/70 bg-background/80 p-3.5"
+                                    style={{ borderTopWidth: "3px", borderTopColor: stage?.color || "#64748B" }}
+                                >
+                                    <div className="flex items-center justify-between gap-1">
+                                        <span className="truncate text-sm font-semibold text-foreground">{display.name}</span>
+                                        <span className="text-[11px] font-mono text-muted-foreground">#{index + 1}</span>
+                                    </div>
+                                    <p className="text-xs leading-relaxed text-muted-foreground">
+                                        {display.description || t("project.No column description")}
+                                    </p>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+        </section>
     );
 }
 

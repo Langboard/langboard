@@ -31,12 +31,74 @@ class AppSettingService(BaseDomainService):
         """DO NOT EDIT THIS METHOD"""
         return "app_setting"
 
+    @staticmethod
+    def _load_relationship_translations() -> dict[str, dict[str, dict[str, str]]]:
+        try:
+            import json
+            import sqlalchemy as sa
+            from ....core.db.DbEngine import DbEngine
+
+            with DbEngine.get_main_engine().connect() as conn:
+                rows = conn.execute(
+                    sa.text("SELECT relationship_uid, translations_json FROM global_relationship_translations")
+                ).all()
+            return {r[0]: json.loads(r[1]) for r in rows if r[1]}
+        except Exception:
+            return {}
+
+    @staticmethod
+    def _save_relationship_translations(relationship_uid: str, translations: dict[str, dict[str, str]] | None) -> None:
+        if translations is None:
+            return
+        try:
+            import json
+            import sqlalchemy as sa
+            from ....core.db.DbEngine import DbEngine
+
+            payload = json.dumps(translations, ensure_ascii=False)
+            with DbEngine.get_main_engine().begin() as conn:
+                conn.execute(
+                    sa.text(
+                        "CREATE TABLE IF NOT EXISTS global_relationship_translations ("
+                        "relationship_uid TEXT PRIMARY KEY, "
+                        "translations_json TEXT NOT NULL"
+                        ")"
+                    )
+                )
+                updated = conn.execute(
+                    sa.text(
+                        "UPDATE global_relationship_translations "
+                        "SET translations_json=:payload WHERE relationship_uid=:uid"
+                    ),
+                    {"uid": relationship_uid, "payload": payload},
+                )
+                if updated.rowcount == 0:
+                    conn.execute(
+                        sa.text(
+                            "INSERT INTO global_relationship_translations (relationship_uid, translations_json) "
+                            "VALUES (:uid, :payload)"
+                        ),
+                        {"uid": relationship_uid, "payload": payload},
+                    )
+        except Exception:
+            pass
+
     def get_api_global_relationship_list(self) -> list[dict[str, Any]]:
         global_relationships = InfraHelper.get_all(GlobalCardRelationshipType)
-        return [relationship.api_response() for relationship in global_relationships]
+        translations_map = self._load_relationship_translations()
+        items = []
+        for relationship in global_relationships:
+            data = relationship.api_response()
+            data["translations"] = translations_map.get(relationship.get_uid(), {})
+            items.append(data)
+        return items
 
     def create_global_relationship(
-        self, parent_name: str, child_name: str, description: str = ""
+        self,
+        parent_name: str,
+        child_name: str,
+        description: str = "",
+        translations: dict[str, dict[str, str]] | None = None,
     ) -> GlobalCardRelationshipType:
         global_relationship = GlobalCardRelationshipType(
             parent_name=parent_name,
@@ -45,8 +107,11 @@ class AppSettingService(BaseDomainService):
         )
 
         self.repo.global_card_relationship_type.insert(global_relationship)
+        self._save_relationship_translations(global_relationship.get_uid(), translations)
 
-        model = {"global_relationships": [global_relationship.api_response()]}
+        item = global_relationship.api_response()
+        item["translations"] = translations or {}
+        model = {"global_relationships": [item]}
         AppSettingPublisher.global_relationship_created(model)
 
         return global_relationship
@@ -76,6 +141,7 @@ class AppSettingService(BaseDomainService):
         global_relationship = InfraHelper.get_by_id_like(GlobalCardRelationshipType, global_relationship)
         if not global_relationship:
             return None
+        translations = form.pop("translations", None)
         validators: TMutableValidatorMap = {
             "parent_name": "default",
             "child_name": "default",
@@ -83,7 +149,11 @@ class AppSettingService(BaseDomainService):
         }
 
         old_record = self.apply_mutates(global_relationship, form, validators)
+        if translations is not None:
+            self._save_relationship_translations(global_relationship.get_uid(), translations)
         if not old_record:
+            if translations is not None:
+                return global_relationship, {"translations": translations}
             return True
 
         self.repo.global_card_relationship_type.update(global_relationship)
@@ -93,6 +163,8 @@ class AppSettingService(BaseDomainService):
             if key not in validators or key not in old_record:
                 continue
             model[key] = convert_python_data(getattr(global_relationship, key))
+        if translations is not None:
+            model["translations"] = translations
 
         AppSettingPublisher.global_relationship_updated(global_relationship.get_uid(), model)
 

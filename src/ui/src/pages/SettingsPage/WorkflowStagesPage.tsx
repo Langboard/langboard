@@ -73,7 +73,9 @@ export default function WorkflowStagesPage({ currentUser }: { currentUser: AuthU
     const [newLanguage, setNewLanguage] = useState("");
     const writingRef = useRef(false);
     const busy = save.isPending || deactivate.isPending;
-    const canSave = hasRoleAction(draft.uid ? SettingRole.EAction.WorkflowStageUpdate : SettingRole.EAction.WorkflowStageCreate);
+    const canSave =
+        !draft.key.startsWith("app.") &&
+        hasRoleAction(draft.uid ? SettingRole.EAction.WorkflowStageUpdate : SettingRole.EAction.WorkflowStageCreate);
     const reload = async () => {
         setError(false);
         try {
@@ -204,85 +206,139 @@ export default function WorkflowStagesPage({ currentUser }: { currentUser: AuthU
                     <p className="text-sm text-muted-foreground">{t("common.Loading...")}</p>
                 </div>
             ) : (
-                <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
-                    {stages.map((stage) => {
-                        const displayName = metadataDisplay(stage, stage.translations, i18n.resolvedLanguage ?? i18n.language).name;
-                        const safeColor = /^#[0-9a-fA-F]{6}$/.test(stage.color) ? stage.color : "#64748B";
-                        return (
-                            <button
-                                key={stage.uid}
-                                type="button"
-                                onClick={() => select(stage)}
-                                className={`group relative flex w-full min-w-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card py-4 pl-5 pr-4 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:border-foreground/25 hover:bg-card/90 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
-                                    stage.is_active ? "" : "opacity-70"
-                                }`}
-                            >
-                                <span
-                                    aria-hidden="true"
-                                    className="absolute inset-y-0 left-0 w-1.5 transition-all group-hover:w-2"
-                                    style={{ backgroundColor: safeColor }}
-                                />
-                                <div className="flex w-full min-w-0 items-start justify-between gap-2">
-                                    <div className="min-w-0 flex-1">
-                                        <div className="flex items-center gap-2">
-                                            <span
-                                                aria-hidden="true"
-                                                className="size-2.5 shrink-0 rounded-full ring-2 ring-background"
-                                                style={{ backgroundColor: safeColor }}
-                                            />
-                                            <span className="min-w-0 break-words text-sm font-semibold leading-snug text-foreground">
-                                                {displayName}
+                <div className="space-y-6">
+                    {(
+                        [
+                            {
+                                id: "builtin",
+                                title: "랭보드 기본 내장 워크플로",
+                                subtitle: "랭보드 및 모든 앱이 기본 전제로 사용하는 핵심 단계입니다. 삭제·비활성화할 수 없습니다.",
+                                items: stages.filter((stage) => stage.is_builtin),
+                            },
+                            {
+                                id: "app",
+                                title: "앱 소유 워크플로",
+                                subtitle: "설치된 랭보드 앱이 정의한 전용 단계입니다. 소유 앱에서 관리되며 여기서는 읽기 전용으로 표시됩니다.",
+                                items: stages.filter((stage) => !stage.is_builtin && stage.key.startsWith("app.")),
+                            },
+                            {
+                                id: "custom",
+                                title: "사용자 정의 워크플로",
+                                subtitle: "조직 또는 팀에서 수동으로 추가한 워크플로 단계입니다.",
+                                items: stages.filter((stage) => !stage.is_builtin && !stage.key.startsWith("app.")),
+                            },
+                        ] as const
+                    )
+                        .filter((group) => group.items.length > 0 || group.id === "builtin")
+                        .map((group) => (
+                            <section key={group.id} className="space-y-3" aria-label={group.title}>
+                                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/60 pb-2">
+                                    <div className="space-y-0.5">
+                                        <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                                            <span>{group.title}</span>
+                                            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                                {group.items.length}
                                             </span>
-                                        </div>
-                                        <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground">{stage.key}</p>
+                                        </h2>
+                                        <p className="text-xs text-muted-foreground">{group.subtitle}</p>
                                     </div>
-                                    <span
-                                        className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                                            stage.is_active
-                                                ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                                                : "border-border bg-muted text-muted-foreground"
-                                        }`}
-                                    >
-                                        {stage.is_active ? t("settings.Active") : t("settings.Inactive")}
-                                    </span>
                                 </div>
-                                <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                                    <span className="inline-flex items-center rounded-md bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground">
-                                        {t("settings.Columns using this stage")}:{" "}
-                                        <span className="ml-1 font-medium text-foreground">
-                                            {formatNumber(stage.used_column_count ?? 0, i18n.language)}
-                                        </span>
-                                    </span>
-                                    <span className="inline-flex items-center rounded-md bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground">
-                                        {t("settings.Workflow rules")}:{" "}
-                                        <span className="ml-1 font-medium text-foreground">
-                                            {formatNumber(stage.rules.length, i18n.language)}
-                                        </span>
-                                    </span>
+                                <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+                                    {group.items.map((stage) => {
+                                        const displayName = metadataDisplay(stage, stage.translations, i18n.resolvedLanguage ?? i18n.language).name;
+                                        const safeColor = /^#[0-9a-fA-F]{6}$/.test(stage.color) ? stage.color : "#64748B";
+                                        const appMatch = stage.key.match(/^app\.([^.]+)\./);
+                                        const ownerAppKey = appMatch?.[1];
+                                        return (
+                                            <button
+                                                key={stage.uid}
+                                                type="button"
+                                                onClick={() => select(stage)}
+                                                className={`group relative flex w-full min-w-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card py-4 pl-5 pr-4 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:border-foreground/25 hover:bg-card/90 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+                                                    stage.is_active ? "" : "opacity-70"
+                                                }`}
+                                            >
+                                                <span
+                                                    aria-hidden="true"
+                                                    className="absolute inset-y-0 left-0 w-1.5 transition-all group-hover:w-2"
+                                                    style={{ backgroundColor: safeColor }}
+                                                />
+                                                <div className="flex w-full min-w-0 items-start justify-between gap-2">
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="flex items-center gap-2">
+                                                            <span
+                                                                aria-hidden="true"
+                                                                className="size-2.5 shrink-0 rounded-full ring-2 ring-background"
+                                                                style={{ backgroundColor: safeColor }}
+                                                            />
+                                                            <span className="min-w-0 break-words text-sm font-semibold leading-snug text-foreground">
+                                                                {displayName}
+                                                            </span>
+                                                        </div>
+                                                        <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground">{stage.key}</p>
+                                                    </div>
+                                                    <div className="flex shrink-0 flex-col items-end gap-1">
+                                                        <span
+                                                            className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                                                                stage.is_active
+                                                                    ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                                                    : "border-border bg-muted text-muted-foreground"
+                                                            }`}
+                                                        >
+                                                            {stage.is_active ? t("settings.Active") : t("settings.Inactive")}
+                                                        </span>
+                                                        {stage.is_builtin && (
+                                                            <span className="inline-flex items-center rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                                                                기본 내장
+                                                            </span>
+                                                        )}
+                                                        {ownerAppKey && (
+                                                            <span className="inline-flex items-center rounded-md border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-400">
+                                                                앱 소유: {ownerAppKey}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                                                    <span className="inline-flex items-center rounded-md bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground">
+                                                        {t("settings.Columns using this stage")}:{" "}
+                                                        <span className="ml-1 font-medium text-foreground">
+                                                            {formatNumber(stage.used_column_count ?? 0, i18n.language)}
+                                                        </span>
+                                                    </span>
+                                                    <span className="inline-flex items-center rounded-md bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground">
+                                                        {t("settings.Workflow rules")}:{" "}
+                                                        <span className="ml-1 font-medium text-foreground">
+                                                            {formatNumber(stage.rules.length, i18n.language)}
+                                                        </span>
+                                                    </span>
+                                                </div>
+                                                <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border/50 pt-2.5 text-[11px]">
+                                                    {stage.counts_as_completed && (
+                                                        <span className="inline-flex items-center rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-700 dark:text-emerald-400">
+                                                            {t("settings.Completed")}
+                                                        </span>
+                                                    )}
+                                                    <span className="inline-flex items-center rounded-full border border-border/80 bg-background/70 px-2 py-0.5 text-muted-foreground">
+                                                        {t(`settings.Queue ${stage.active_queue_policy}`)}
+                                                    </span>
+                                                    {stage.overdue_policy === "suppress" && (
+                                                        <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-medium text-amber-700 dark:text-amber-400">
+                                                            {t("settings.Hide overdue")}
+                                                        </span>
+                                                    )}
+                                                    {stage.confirm_descendant_move && (
+                                                        <span className="inline-flex items-center rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-medium text-sky-700 dark:text-sky-400">
+                                                            {t("settings.Move confirmation")}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
                                 </div>
-                                <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border/50 pt-2.5 text-[11px]">
-                                    {stage.counts_as_completed && (
-                                        <span className="inline-flex items-center rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-700 dark:text-emerald-400">
-                                            {t("settings.Completed")}
-                                        </span>
-                                    )}
-                                    <span className="inline-flex items-center rounded-full border border-border/80 bg-background/70 px-2 py-0.5 text-muted-foreground">
-                                        {t(`settings.Queue ${stage.active_queue_policy}`)}
-                                    </span>
-                                    {stage.overdue_policy === "suppress" && (
-                                        <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-medium text-amber-700 dark:text-amber-400">
-                                            {t("settings.Hide overdue")}
-                                        </span>
-                                    )}
-                                    {stage.confirm_descendant_move && (
-                                        <span className="inline-flex items-center rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-medium text-sky-700 dark:text-sky-400">
-                                            {t("settings.Move confirmation")}
-                                        </span>
-                                    )}
-                                </div>
-                            </button>
-                        );
-                    })}
+                            </section>
+                        ))}
                 </div>
             )}
             <Sheet.Root
@@ -602,7 +658,15 @@ export default function WorkflowStagesPage({ currentUser }: { currentUser: AuthU
                                 </div>
                                 <div className="shrink-0 border-t border-border bg-background/95 px-5 py-3 backdrop-blur sm:px-6">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
-                                        {selected?.is_active && hasRoleAction(SettingRole.EAction.WorkflowStageDeactivate) ? (
+                                        {selected?.is_builtin ? (
+                                            <span className="inline-flex items-center rounded-md border border-border/70 bg-muted/60 px-2.5 py-1 text-xs text-muted-foreground">
+                                                기본 내장 워크플로 (삭제·비활성화 불가)
+                                            </span>
+                                        ) : selected?.key?.startsWith("app.") ? (
+                                            <span className="inline-flex items-center rounded-md border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-xs text-sky-400">
+                                                앱 소유 워크플로 (수정·삭제 불가)
+                                            </span>
+                                        ) : selected?.is_active && hasRoleAction(SettingRole.EAction.WorkflowStageDeactivate) ? (
                                             <Button
                                                 type="button"
                                                 variant="outline"

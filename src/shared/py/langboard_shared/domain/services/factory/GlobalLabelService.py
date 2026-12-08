@@ -10,6 +10,30 @@ from ...models import GlobalLabel
 
 class GlobalLabelService(BaseDomainService):
     TITLE_NAMES_CACHE = "global-label-title-names-v1"
+    BUILTIN_LABEL_NAMES = frozenset(
+        {
+            "bug",
+            "feature",
+            "improvement",
+            "documentation",
+            "question",
+            "security",
+            "backend",
+            "frontend",
+            "maintenance",
+            "contract",
+        }
+    )
+
+    @classmethod
+    def is_builtin_label(cls, label: GlobalLabel) -> bool:
+        return label.name.strip().casefold() in cls.BUILTIN_LABEL_NAMES
+
+    @classmethod
+    def serialize_label(cls, label: GlobalLabel) -> dict:
+        data = label.api_response()
+        data["is_builtin"] = cls.is_builtin_label(label)
+        return data
 
     @staticmethod
     def invalidate_title_names() -> None:
@@ -31,9 +55,20 @@ class GlobalLabelService(BaseDomainService):
 
     def get_api_list(self) -> list[dict]:
         return [
-            label.api_response()
+            self.serialize_label(label)
             for label in sorted(InfraHelper.get_all(GlobalLabel), key=lambda label: label.name.casefold())
         ]
+
+    def delete(self, uid: str) -> bool:
+        with DbSession.atomic() as db:
+            label = InfraHelper.get_by_uid(GlobalLabel, uid)
+            if not label:
+                return False
+            if self.is_builtin_label(label):
+                raise PermissionError("Built-in global labels cannot be deleted")
+            db.delete(label)
+        self.invalidate_title_names()
+        return True
 
     def save(
         self,
