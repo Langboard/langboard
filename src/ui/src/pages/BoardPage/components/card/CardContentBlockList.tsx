@@ -7,6 +7,7 @@ import { canRenderDiagram, renderDiagram } from "@/core/helpers/CodeDrawingRende
 import type { CodeDrawingType } from "@platejs/code-drawing";
 import type { IContentBlock } from "@/core/models/ProjectCard";
 import { buildContentBlockChunks, type IContentBlockChunk, type IDescriptionChunk } from "./description/descriptionChunks";
+import A2uiBlock from "@/components/Markdown/A2uiBlock";
 
 type TEngine = "mermaid" | "plantuml" | "graphviz" | "flowchart";
 
@@ -79,6 +80,7 @@ const DiagramBlockBody = memo(function DiagramBlockBody({ engine, source }: { en
 function CodeBlock({ block }: { block: IContentBlock }) {
     const language = asString(block.payload.language, "text");
     const source = asString(block.payload.source);
+    if (language.toLowerCase() === "a2ui") return <A2uiBlock code={source} />;
     const title = asString(block.payload.title);
     return (
         <Box className="overflow-hidden rounded-lg border">
