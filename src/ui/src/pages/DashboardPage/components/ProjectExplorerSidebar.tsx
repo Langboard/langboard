@@ -416,7 +416,7 @@ function ProjectExplorerItem({
     return (
         <div
             className={cn(
-                "group/board-row flex min-w-0 items-center gap-1 rounded-lg px-2 py-1.5 transition-colors hover:bg-muted/80",
+                "group/board-row flex min-w-0 items-center rounded-lg px-2 py-1.5 transition-colors hover:bg-muted/80",
                 active && "bg-muted text-primary"
             )}
             style={{ containerType: "inline-size", containerName: "project-workload" }}
@@ -438,24 +438,28 @@ function ProjectExplorerItem({
                 {starred && <IconComponent icon="star" size="3" className="shrink-0 text-muted-foreground" aria-hidden="true" />}
                 <ProjectUnreadIndicator project={project} className="static ml-auto shrink-0" />
             </button>
-            {split && (
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="hidden size-6 shrink-0 opacity-0 focus:opacity-100 group-hover/board-row:opacity-100 md:inline-flex"
-                    aria-label={t("common.Open {{title}} in split view", { title })}
-                    title={t("common.Open {{title}} in split view", { title })}
-                    onClick={(event) => {
-                        event.stopPropagation();
-                        split.open(project.uid);
-                    }}
-                >
-                    <IconComponent icon="columns-2" size="3" />
-                </Button>
-            )}
-            <div className="shrink-0 translate-y-1.5 opacity-0 transition-all duration-150 ease-out group-hover/board-row:translate-y-0 group-hover/board-row:opacity-100 group-focus-within/board-row:translate-y-0 group-focus-within/board-row:opacity-100">
-                <ProjectWorkloadBadges projectUID={project.uid} compact onNavigate={onNavigate} />
+            <div className="pointer-events-none grid shrink-0 grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity,margin] duration-200 ease-out group-hover/board-row:pointer-events-auto group-hover/board-row:ml-1.5 group-hover/board-row:grid-cols-[1fr] group-hover/board-row:opacity-100 group-focus-within/board-row:pointer-events-auto group-focus-within/board-row:ml-1.5 group-focus-within/board-row:grid-cols-[1fr] group-focus-within/board-row:opacity-100">
+                <div className="flex min-w-0 items-center gap-1 overflow-hidden">
+                    {split && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="hidden size-6 shrink-0 md:inline-flex"
+                            aria-label={t("common.Open {{title}} in split view", { title })}
+                            title={t("common.Open {{title}} in split view", { title })}
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                split.open(project.uid);
+                            }}
+                        >
+                            <IconComponent icon="columns-2" size="3" />
+                        </Button>
+                    )}
+                    <div className="shrink-0">
+                        <ProjectWorkloadBadges projectUID={project.uid} compact onNavigate={onNavigate} />
+                    </div>
+                </div>
             </div>
         </div>
     );
