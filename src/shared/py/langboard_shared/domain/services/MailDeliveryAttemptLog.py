@@ -6,6 +6,7 @@ An unfinished row is unknown and must never be interpreted as permission to rese
 """
 
 from email.message import EmailMessage
+from email.utils import parseaddr
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 from ...core.db import DbSession
@@ -23,8 +24,10 @@ class MailDeliveryAttemptLog:
     def start(message: EmailMessage) -> MailDeliveryAttempt:
         metadata = getattr(message, "_langboard_attempt_metadata", {})
         try:
+            _, parsed_to = parseaddr(str(message.get("To", "")))
+            recipient_display = (parsed_to or str(message.get("To", ""))).strip()[:254] or "***"
             row = MailDeliveryAttempt(
-                recipient_masked="***@***" if "@" in str(message.get("To", "")) else "***",
+                recipient_masked=recipient_display,
                 **metadata,
             )
             # Do not join a caller's atomic transaction: it may roll back after
