@@ -23,5 +23,6 @@ AGENT_POLICY = (
     "Tool visibility does not grant permission; diagnose_connection reports connection capabilities. "
     "Card Actions contain optional app evidence, resources, requests and execution managers. Use their available MCP tools; "
     "bind existing evidence or replace resource selections only for requested changes with current revisions. "
-    "App requests are not approval; requesting an execution stop does not prove remote termination."
+    "App requests are not approval; requesting an execution stop does not prove remote termination. "
+    "Read MCP resource skill://langboard/SKILL.md and its guides under skill://langboard/references/ for detailed workflow rules."
 )
