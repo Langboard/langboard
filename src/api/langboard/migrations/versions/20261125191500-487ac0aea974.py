@@ -7,7 +7,7 @@ from langboard_shared.core.db.ColumnTypes import SnowflakeIDType
 
 
 revision: str = "487ac0aea974"
-down_revision: str = "7bde71b402af"
+down_revision: str = "2be76ee96598"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
