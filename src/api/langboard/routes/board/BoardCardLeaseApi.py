@@ -63,7 +63,7 @@ def get_board_leases(
     return JsonResponse.suc(list_board_active_leases(int(project.id)))
 
 
-@AppRouter.schema(permission=ApiPermission.Write)
+@AppRouter.schema(permission=ApiPermission.Create)
 @AppRouter.api.post("/board/{project_uid}/card/{card_uid}/lease", tags=["Board.Card"])
 @RoleFilter.add(ProjectRole, [ProjectRoleAction.CardUpdate], RoleFinder.project)
 @AuthFilter.add()
@@ -101,7 +101,7 @@ def post_claim_card_lease(
     return JsonResponse.suc(lease)
 
 
-@AppRouter.schema(permission=ApiPermission.Write)
+@AppRouter.schema(permission=ApiPermission.Edit)
 @AppRouter.api.patch("/board/{project_uid}/card/{card_uid}/lease", tags=["Board.Card"])
 @RoleFilter.add(ProjectRole, [ProjectRoleAction.CardUpdate], RoleFinder.project)
 @AuthFilter.add()
@@ -130,7 +130,7 @@ def patch_heartbeat_card_lease(
     return JsonResponse.suc(lease)
 
 
-@AppRouter.schema(permission=ApiPermission.Write)
+@AppRouter.schema(permission=ApiPermission.Delete)
 @AppRouter.api.delete("/board/{project_uid}/card/{card_uid}/lease", tags=["Board.Card"])
 @RoleFilter.add(ProjectRole, [ProjectRoleAction.CardUpdate], RoleFinder.project)
 @AuthFilter.add()
