@@ -1,5 +1,4 @@
-import { flushSync } from "react-dom";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Outlet } from "react-router";
 import { BoardController } from "@/core/providers/BoardController";
@@ -11,7 +10,7 @@ import { BOARD_REFERENCE_DRAG_TYPE } from "@/pages/DashboardPage/components/Boar
 import { ScreenMap } from "@/core/utils/VariantUtils";
 import { cn } from "@/core/utils/ComponentUtils";
 
-function BoardPane() {
+const BoardPane = memo(function BoardPane() {
     const projectUID = usePageLocation().pathname.split("/")[2];
     // Focus changes update the route scope, but must not replace controller children
     // and republish every card's context when the pane still owns the same board.
@@ -23,7 +22,7 @@ function BoardPane() {
         ),
         [projectUID]
     );
-}
+});
 
 function BoardWorkspace() {
     const [t] = useTranslation();
@@ -46,13 +45,13 @@ function BoardWorkspace() {
                         aria-label={t("common.Board pane")}
                         hidden={mobile && split.focusedPane !== pane.id}
                         className={cn(
-                            "group/board-pane relative min-w-0 flex-1 overflow-hidden",
+                            "group/board-pane relative min-w-0 flex-1 overflow-hidden [contain:layout_style]",
                             mobile && split.focusedPane !== pane.id ? "hidden" : "block",
                             split.panes.length > 1 && !mobile && "isolate border-2 [--board-pane-footer-inset:2.5rem]",
                             split.focusedPane === pane.id ? "border-primary" : "border-transparent"
                         )}
                         onPointerDownCapture={() => {
-                            if (split.focusedPane !== pane.id) flushSync(() => split.focus(pane.id));
+                            if (split.focusedPane !== pane.id) split.focus(pane.id);
                         }}
                         onFocusCapture={() => split.focus(pane.id)}
                         onDragOver={(event) => {

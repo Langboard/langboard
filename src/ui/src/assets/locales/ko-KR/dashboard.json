@@ -2,6 +2,7 @@
   "Could not load tracking": "시간 추적 기록을 불러오지 못했습니다",
   "Projects": "프로젝트",
   "All Boards": "전체 보드",
+  "Create new project": "새 보드 만들기",
   "tabs": {
     "all": "전체",
     "starred": "즐겨찾기",
