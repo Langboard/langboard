@@ -236,7 +236,8 @@ for (const [width, dark] of [
         const result = page.locator("[data-project-uid=extra-108]:visible");
         const avatar = result.locator("[data-project-avatar]");
         await expect(avatar).toHaveText("서울");
-        await expect(result.getByLabel("Board cards: 12", { exact: true })).toBeVisible();
+        await expect(result.getByLabel("2 open cards", { exact: true })).toBeVisible();
+        await expect(result.getByLabel("2 open cards", { exact: true })).toHaveText("Open 2");
         await expect(avatar).toHaveCSS("background-color", "rgb(71, 96, 90)");
 
         const link = result.getByRole("link", { name: /Large Workspace Navigation/ });
@@ -247,7 +248,8 @@ for (const [width, dark] of [
 
         await page.getByRole("button", { name: "Compact view", exact: true }).click();
         await expect(avatar).toHaveText("서울");
-        await expect(result.getByLabel("Board cards: 12", { exact: true })).toBeVisible();
+        await expect(result.getByLabel("2 open cards", { exact: true })).toBeVisible();
+        await expect(result.getByLabel("2 open cards", { exact: true })).toHaveText("Open 2");
         await expect(avatar).toHaveCSS("background-color", "rgb(71, 96, 90)");
         expect(await page.locator("#main").evaluate((main) => main.scrollWidth <= main.clientWidth)).toBe(true);
         const open = result.getByRole("button", { name: /Large Workspace Navigation/ });

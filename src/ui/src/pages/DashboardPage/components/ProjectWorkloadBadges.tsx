@@ -8,17 +8,17 @@ import { ProjectColumn } from "@/core/models";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import { ROUTES } from "@/core/routing/constants";
 import { Utils } from "@langboard/core/utils";
-import { boardCardTotal, openWorkTotal, workloadColumns, workloadSearch, workloadTotal } from "./ProjectWorkload";
+import { openWorkTotal, workloadColumns, workloadSearch, workloadTotal } from "./ProjectWorkload";
 
 export default function ProjectWorkloadBadges({
     projectUID,
     compact = false,
-    showBoardCardCount = false,
+    showCountLabel = false,
     onNavigate,
 }: {
     projectUID: string;
     compact?: boolean;
-    showBoardCardCount?: boolean;
+    showCountLabel?: boolean;
     onNavigate?: () => void;
 }) {
     const [t, i18n] = useTranslation();
@@ -26,8 +26,7 @@ export default function ProjectWorkloadBadges({
     const [, refresh] = useReducer((value) => value + 1, 0);
     const columns = ProjectColumn.Model.useModels((column) => column.project_uid === projectUID, [projectUID]);
     const total = workloadTotal(columns);
-    const cardCount = showBoardCardCount ? boardCardTotal(columns) : openWorkTotal(columns);
-    const countLabel = showBoardCardCount ? "dashboard.Cards" : "dashboard.Open cards";
+    const cardCount = openWorkTotal(columns);
     const open = (columnUID?: string) => {
         navigate(`${ROUTES.BOARD.MAIN(projectUID)}${workloadSearch(columnUID)}`, { state: { commandPaletteFocus: true } });
         onNavigate?.();
@@ -57,8 +56,8 @@ export default function ProjectWorkloadBadges({
             {cardCount !== undefined &&
                 (compact ? (
                     <WorkloadCountTrigger
-                        countLabel={t(showBoardCardCount ? "dashboard.Board cards count" : "dashboard.Open cards count", { count: cardCount })}
-                        displayLabel={showBoardCardCount ? t(countLabel) : undefined}
+                        countLabel={t("dashboard.Open cards count", { count: cardCount })}
+                        displayLabel={showCountLabel ? t("dashboard.Open") : undefined}
                         formattedCount={formatNumber(cardCount, i18n.language)}
                         details={details}
                         graphs={graphs(true)}
@@ -66,10 +65,10 @@ export default function ProjectWorkloadBadges({
                 ) : (
                     <span
                         className="shrink-0 rounded-md bg-muted/60 px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground"
-                        title={t(countLabel)}
-                        aria-label={t(showBoardCardCount ? "dashboard.Board cards count" : "dashboard.Open cards count", { count: cardCount })}
+                        title={t("dashboard.Open cards")}
+                        aria-label={t("dashboard.Open cards count", { count: cardCount })}
                     >
-                        {showBoardCardCount && <>{t(countLabel)} </>}
+                        {showCountLabel && <>{t("dashboard.Open")} </>}
                         {formatNumber(cardCount, i18n.language)}
                     </span>
                 ))}

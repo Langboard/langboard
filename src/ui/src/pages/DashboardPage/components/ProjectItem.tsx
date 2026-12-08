@@ -112,7 +112,7 @@ const ProjectItem = memo(({ project, updateStarredProjects, ...props }: IProject
                 </Card.Header>
                 <Card.Content></Card.Content>
                 <Card.Footer className="flex items-center gap-1.5">
-                    <ProjectWorkloadBadges projectUID={project.uid} showBoardCardCount />
+                    <ProjectWorkloadBadges projectUID={project.uid} showCountLabel />
                 </Card.Footer>
             </ModelRegistry.Project.Provider>
         </Card.Root>
