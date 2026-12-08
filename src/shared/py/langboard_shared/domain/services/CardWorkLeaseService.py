@@ -89,6 +89,14 @@ def _pick_non_overlapping_glyph(holder_name: str, used_glyphs: set[str]) -> str:
     return SUBAGENT_GLYPH_IDS[start]
 
 
+def _unwrap(row: Any) -> Any:
+    if row is None:
+        return None
+    if isinstance(row, CardWorkLease):
+        return row
+    return row[0]
+
+
 def _serialize_lease(row: CardWorkLease) -> dict[str, Any]:
     return {
         "lease_uid": row.get_uid(),
@@ -135,8 +143,9 @@ def claim_card_slot(
 
     with DbSession.atomic() as db:
         _expire_stale_project_leases(db, int(project_id), current_time)
-        active_rows = list(
-            db.exec(
+        active_rows = [
+            _unwrap(row)
+            for row in db.exec(
                 select(CardWorkLease)
                 .where(
                     CardWorkLease.project_id == int(project_id),
@@ -145,7 +154,7 @@ def claim_card_slot(
                 )
                 .order_by(CardWorkLease.slot_index)
             ).all()
-        )
+        ]
         for existing in active_rows:
             if int(existing.card_id) == int(card_id):
                 raise CardLeaseConflictError(
@@ -201,14 +210,16 @@ def heartbeat_card_slot(
 
     with DbSession.atomic() as db:
         _expire_stale_project_leases(db, int(project_id), current_time)
-        lease = db.exec(
-            select(CardWorkLease).where(
-                CardWorkLease.project_id == int(project_id),
-                CardWorkLease.card_id == int(card_id),
-                CardWorkLease.state == "active",
-                CardWorkLease.expires_at > current_time,
-            )
-        ).first()
+        lease = _unwrap(
+            db.exec(
+                select(CardWorkLease).where(
+                    CardWorkLease.project_id == int(project_id),
+                    CardWorkLease.card_id == int(card_id),
+                    CardWorkLease.state == "active",
+                    CardWorkLease.expires_at > current_time,
+                )
+            ).first()
+        )
         if lease is None or not secrets.compare_digest(lease.lease_token_hash, token_hash):
             raise CardLeaseInvalidTokenError("Active lease not found or token mismatch")
         new_expiry = current_time + timedelta(seconds=ttl)
@@ -239,13 +250,15 @@ def release_card_slot(
     token_hash = _hash_token(lease_token)
 
     with DbSession.atomic() as db:
-        lease = db.exec(
-            select(CardWorkLease).where(
-                CardWorkLease.project_id == int(project_id),
-                CardWorkLease.card_id == int(card_id),
-                CardWorkLease.state == "active",
-            )
-        ).first()
+        lease = _unwrap(
+            db.exec(
+                select(CardWorkLease).where(
+                    CardWorkLease.project_id == int(project_id),
+                    CardWorkLease.card_id == int(card_id),
+                    CardWorkLease.state == "active",
+                )
+            ).first()
+        )
         if lease is None or not secrets.compare_digest(lease.lease_token_hash, token_hash):
             raise CardLeaseInvalidTokenError("Active lease not found or token mismatch")
         db.exec(
@@ -265,15 +278,16 @@ def force_release_card_slot(
     """Allow an authorized human/board member to force-release a stuck AI lease."""
     current_time = _utc(now or SafeDateTime.now())
     with DbSession.atomic() as db:
-        rows = list(
-            db.exec(
+        rows = [
+            _unwrap(row)
+            for row in db.exec(
                 select(CardWorkLease).where(
                     CardWorkLease.project_id == int(project_id),
                     CardWorkLease.card_id == int(card_id),
                     CardWorkLease.state == "active",
                 )
             ).all()
-        )
+        ]
         if rows:
             db.exec(
                 update(CardWorkLease)
@@ -290,15 +304,18 @@ def active_card_leases(card_ids: list[int], *, now: datetime | None = None) -> d
     current_time = _utc(now or SafeDateTime.now())
     try:
         with DbSession.use(readonly=False) as db:
-            rows = db.exec(
-                select(CardWorkLease)
-                .where(
-                    CardWorkLease.card_id.in_([int(cid) for cid in card_ids]),
-                    CardWorkLease.state == "active",
-                    CardWorkLease.expires_at > current_time,
-                )
-                .order_by(CardWorkLease.id.desc())
-            ).all()
+            rows = [
+                _unwrap(row)
+                for row in db.exec(
+                    select(CardWorkLease)
+                    .where(
+                        CardWorkLease.card_id.in_([int(cid) for cid in card_ids]),
+                        CardWorkLease.state == "active",
+                        CardWorkLease.expires_at > current_time,
+                    )
+                    .order_by(CardWorkLease.id.desc())
+                ).all()
+            ]
     except (OperationalError, ProgrammingError):
         # Minimal SQLite unit-test schemas may not include card_work_lease.
         return {}
@@ -320,15 +337,18 @@ def list_board_active_leases(
     current_time = _utc(now or SafeDateTime.now())
     try:
         with DbSession.use(readonly=False) as db:
-            rows = db.exec(
-                select(CardWorkLease)
-                .where(
-                    CardWorkLease.project_id == int(project_id),
-                    CardWorkLease.state == "active",
-                    CardWorkLease.expires_at > current_time,
-                )
-                .order_by(CardWorkLease.slot_index)
-            ).all()
+            rows = [
+                _unwrap(row)
+                for row in db.exec(
+                    select(CardWorkLease)
+                    .where(
+                        CardWorkLease.project_id == int(project_id),
+                        CardWorkLease.state == "active",
+                        CardWorkLease.expires_at > current_time,
+                    )
+                    .order_by(CardWorkLease.slot_index)
+                ).all()
+            ]
     except (OperationalError, ProgrammingError):
         rows = []
     items = [_serialize_lease(row) for row in rows]
