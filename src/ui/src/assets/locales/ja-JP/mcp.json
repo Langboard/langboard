@@ -47,5 +47,12 @@
   "Client VS Code": "インストールリンクを開くか、HTTPサーバー設定をコピーしてください。",
   "Client Hermes": "既存のHermes設定にYAMLを追加し、再起動してOAuthとツールを確認してください。",
   "Client OpenClaw": "エージェントにインストールプロンプトを貼り付け、案内に従ってOAuthを完了してください。",
+  "Client ChatGPT": "ChatGPTのコネクター追加でMCP URLを貼り付け、OAuthでログインしてください。",
+  "Client Antigravity": "このJSONをAntigravityのMCP設定ファイルに貼り付けてログインしてください。",
+  "Client Z-Code": "このJSONをZ-Code (Zed) のMCP設定に貼り付けてOAuthを完了してください。",
+  "Copy URL": "URLをコピー",
+  "Open ChatGPT Connectors": "ChatGPTコネクターを開く",
+  "Ready to connect": "接続可能",
+  "Quick setup": "クイックMCP接続",
   "Configuration file": "設定ファイル: {{path}}"
 }

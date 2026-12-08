@@ -227,7 +227,15 @@ function BoardConsent({
     );
 }
 
-export default function BoardMcpConnection({ projectUID, projectTitle, userUID }: { projectUID: string; projectTitle: string; userUID: string }) {
+export default function BoardMcpConnection({
+    projectUID,
+    projectTitle,
+    userUID,
+}: {
+    projectUID?: string;
+    projectTitle?: string;
+    userUID: string;
+}) {
     const [t] = useTranslation();
     const [selected, setSelected] = useState("");
     const query = useQuery({
@@ -241,15 +249,34 @@ export default function BoardMcpConnection({ projectUID, projectTitle, userUID }
     const server = catalog?.server;
     const installURL = server?.enabled && server.transport_url?.startsWith("https://") ? server.transport_url : null;
     return (
-        <div className="h-full space-y-4 overflow-y-auto p-3" aria-busy={query.isFetching}>
-            <h2 className="text-sm font-semibold">{t("mcp.Langboard connection")}</h2>
-            <p className="break-words text-sm font-medium">{projectTitle}</p>
-            <p className="text-sm">{t("mcp.One connection help")}</p>
-            {query.isPending && <p role="status">{t("mcp.Loading connections")}</p>}
-            {query.isError && <p role="alert">{t("mcp.Refresh required")}</p>}
-            <Button size="sm" variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>
-                {t("mcp.Refresh connections")}
-            </Button>
+        <div className="h-full space-y-3 overflow-y-auto p-3" aria-busy={query.isFetching}>
+            <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                    <h2 className="text-sm font-semibold">{t("mcp.Langboard connection")}</h2>
+                    {projectTitle && <p className="truncate text-xs text-muted-foreground">{projectTitle}</p>}
+                </div>
+                <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 shrink-0 gap-1 px-2 text-xs"
+                    disabled={query.isFetching}
+                    onClick={() => void query.refetch()}
+                >
+                    <IconComponent icon="refresh-cw" size="4" />
+                    {t("mcp.Refresh connections")}
+                </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">{t("mcp.One connection help")}</p>
+            {query.isPending && (
+                <p role="status" className="text-xs text-muted-foreground">
+                    {t("mcp.Loading connections")}
+                </p>
+            )}
+            {query.isError && (
+                <p role="alert" className="text-xs text-destructive">
+                    {t("mcp.Refresh required")}
+                </p>
+            )}
             {catalog && (
                 <>
                     {installURL ? (
@@ -259,11 +286,11 @@ export default function BoardMcpConnection({ projectUID, projectTitle, userUID }
                             {t("mcp.Native connection unavailable")}
                         </p>
                     )}
-                    {catalog.connections.length > 0 && (
-                        <label className="block space-y-2 text-sm">
-                            <span>{t("mcp.Choose connection")}</span>
+                    {catalog.connections.length > 0 && projectUID && projectTitle && (
+                        <label className="block space-y-1.5 text-xs">
+                            <span className="font-medium">{t("mcp.Choose connection")}</span>
                             <select
-                                className="w-full rounded-md border bg-background p-2"
+                                className="w-full rounded-md border bg-background p-2 text-xs"
                                 value={selected}
                                 onChange={(event) => setSelected(event.target.value)}
                             >
@@ -277,11 +304,11 @@ export default function BoardMcpConnection({ projectUID, projectTitle, userUID }
                         </label>
                     )}
                     {installURL && !catalog.connections.length && (
-                        <p role="status" className="text-sm">
+                        <p role="status" className="text-xs text-muted-foreground">
                             {t("mcp.No verified connections")}
                         </p>
                     )}
-                    {connection && (
+                    {connection && projectUID && projectTitle && (
                         <BoardConsent
                             key={`${userUID}:${projectUID}:${connection.uid}`}
                             connection={connection}
