@@ -72,7 +72,10 @@ const A2uiBlock = ({ code, onAction }: A2uiBlockProps) => {
     }
 
     return (
-        <Box className="my-2 min-w-0 rounded-box border border-base-300 bg-base-100 p-3" data-a2ui-surface="true">
+        <Box
+            className="my-2 flow-root w-full min-w-0 max-w-full overflow-x-auto rounded-lg border border-border/70 bg-background/80 p-3"
+            data-a2ui-surface="true"
+        >
             {surfaces.map((surface) => (
                 <A2uiSurface key={surface.id} surface={surface} />
             ))}

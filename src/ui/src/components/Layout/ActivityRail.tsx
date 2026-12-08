@@ -38,7 +38,7 @@ export default function ActivityRail({
     const selectedFromMenu = useRef(false);
     const transferFromMore = useRef(false);
     const visible = items.filter((item) => !item.hidden);
-    const transfers = visible.flatMap(({ id, label, transfer }) => (transfer ? [{ id: id ?? transfer.appKey, label, transfer }] : []));
+    const transfers: never[] = [];
     const primary = visible.filter((item) => item.mobile === "primary");
     const direct = (primary.length ? primary : visible.filter((item) => !item.placement && !item.mobile)).slice(0, 2);
     const add = visible.find((item) => item.mobile === "add");
@@ -131,21 +131,6 @@ export default function ActivityRail({
                                     {item.badge}
                                 </DropdownMenu.Item>
                             ))}
-                            {transfers.map(({ id, label, transfer }) => (
-                                <DropdownMenu.Item
-                                    key={`transfer:${id}`}
-                                    className="min-h-11"
-                                    onSelect={() => {
-                                        transferFromMore.current = true;
-                                        setTransferTarget(transfer);
-                                    }}
-                                >
-                                    <IconComponent icon="send" size="5" />
-                                    <span className="truncate">
-                                        {t("appStore.Transfer status")}: {label}
-                                    </span>
-                                </DropdownMenu.Item>
-                            ))}
                         </DropdownMenu.Content>
                     </DropdownMenu.Root>
                 )}
@@ -207,25 +192,6 @@ export default function ActivityRail({
                             ))}
                     </div>
                 ))}
-            {transfers.length > 0 && (
-                <div className="hidden flex-col gap-1 md:flex">
-                    {transfers.map(({ id, label, transfer }) => {
-                        const name = `${t("appStore.Transfer status")}: ${label}`;
-                        return (
-                            <button
-                                key={`transfer:${id}`}
-                                type="button"
-                                aria-label={name}
-                                title={name}
-                                className="flex size-10 items-center justify-center rounded-md hover:bg-muted"
-                                onClick={() => setTransferTarget(transfer)}
-                            >
-                                <IconComponent icon="send" size="4" />
-                            </button>
-                        );
-                    })}
-                </div>
-            )}
             {transferTarget && (
                 <AppTransferDialog
                     app={transferTarget}
