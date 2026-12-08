@@ -179,6 +179,9 @@ def test_real_label_store_divergence_at_unchanged_revision_fails_closed(monkeypa
             ],
             get_active_workers=lambda *args: {42: []},
         ),
+        project=SimpleNamespace(
+            get_details=lambda *args, **kwargs: (None, {"all_members": []}),
+        ),
         project_column=SimpleNamespace(
             get_by_id_like=lambda *args: SimpleNamespace(id=2, project_id=1, name="Ready"),
             get_workflow_guidance=lambda *args: {2: {}},
@@ -277,21 +280,42 @@ def test_postgres_native_context_rejects_unchanged_revision_content_divergence(b
                 "prerequisite_relationship_type_id bigint, is_enabled boolean, events jsonb, column_semantic_ids jsonb)",
             ):
                 db.execute(text(sql))
-            db.execute(text("INSERT INTO card VALUES (100, :project, :column, 'Task', "
-                            "CAST(:body AS jsonb), :revision, NULL, NULL, NULL)"),
-                       {"project": int(project.id), "column": int(columns[0].id),
-                        "body": json.dumps({"content": "Original body 한글"}), "revision": revision})
+            db.execute(
+                text(
+                    "INSERT INTO card VALUES (100, :project, :column, 'Task', "
+                    "CAST(:body AS jsonb), :revision, NULL, NULL, NULL)"
+                ),
+                {
+                    "project": int(project.id),
+                    "column": int(columns[0].id),
+                    "body": json.dumps({"content": "Original body 한글"}),
+                    "revision": revision,
+                },
+            )
             db.execute(text("INSERT INTO card_execution_generation VALUES (100, 5)"))
             db.execute(text("INSERT INTO global_card_relationship_type VALUES (30, 'blocks', true)"))
-            db.execute(text("INSERT INTO webhook_setting VALUES (40, 50, CAST(:events AS jsonb))"), {"events": '["io.langboard.work.ready.v1"]'})
-            db.execute(text("INSERT INTO project_execution_binding VALUES (:project, 40, 30, true, "
-                            "CAST(:events AS jsonb), CAST(:columns AS jsonb))"),
-                       {"project": int(project.id), "events": '["io.langboard.work.ready.v1"]',
-                        "columns": json.dumps({str(columns[0].id): "ready"})})
-            db.execute(text("INSERT INTO project_label VALUES (:id, :name)"),
-                       [{"id": i, "name": f"label-{i:02d}"} for i in range(9, 35)])
-            db.execute(text("INSERT INTO card_assigned_project_label VALUES (100, :id)"),
-                       [{"id": i} for i in range(9, 35)])
+            db.execute(
+                text("INSERT INTO webhook_setting VALUES (40, 50, CAST(:events AS jsonb))"),
+                {"events": '["io.langboard.work.ready.v1"]'},
+            )
+            db.execute(
+                text(
+                    "INSERT INTO project_execution_binding VALUES (:project, 40, 30, true, "
+                    "CAST(:events AS jsonb), CAST(:columns AS jsonb))"
+                ),
+                {
+                    "project": int(project.id),
+                    "events": '["io.langboard.work.ready.v1"]',
+                    "columns": json.dumps({str(columns[0].id): "ready"}),
+                },
+            )
+            db.execute(
+                text("INSERT INTO project_label VALUES (:id, :name)"),
+                [{"id": i, "name": f"label-{i:02d}"} for i in range(9, 35)],
+            )
+            db.execute(
+                text("INSERT INTO card_assigned_project_label VALUES (100, :id)"), [{"id": i} for i in range(9, 35)]
+            )
             db.execute(text("INSERT INTO card_assigned_user VALUES (100, :id)"), {"id": int(actor.id)})
             db.execute(text(f"CREATE SCHEMA {replica_schema}"))
             for table in ("card", "project_label", "card_assigned_project_label", "card_assigned_user"):
@@ -302,33 +326,55 @@ def test_postgres_native_context_rejects_unchanged_revision_content_divergence(b
             with replica.connect() as db:
                 row = db.execute(text("SELECT * FROM card WHERE id=100")).mappings().one()
             card = SimpleNamespace(
-                id=100, project_id=project.id, project_column_id=columns[0].id,
+                id=100,
+                project_id=project.id,
+                project_column_id=columns[0].id,
                 visibility="INTERNAL",
-                created_by_user_id=None, created_by_bot_id=None,
-                api_response=lambda: {"uid": SnowflakeID(100).to_short_code(), "title": row["title"],
-                                      "description": row["description"], "updated_at": row["updated_at"].isoformat()},
+                created_by_user_id=None,
+                created_by_bot_id=None,
+                api_response=lambda: {
+                    "uid": SnowflakeID(100).to_short_code(),
+                    "title": row["title"],
+                    "description": row["description"],
+                    "updated_at": row["updated_at"].isoformat(),
+                },
             )
             return project, card, object()
 
         def labels(*args, **kwargs):
             with replica.connect() as db:
-                return [{"uid": str(row.id), "name": row.name} for row in db.execute(text(
-                    "SELECT label.id, label.name FROM project_label label "
-                    "JOIN card_assigned_project_label assigned ON assigned.project_label_id=label.id "
-                    "WHERE assigned.card_id=100 ORDER BY label.id LIMIT :limit"), {"limit": kwargs["limit"]})]
+                return [
+                    {"uid": str(row.id), "name": row.name}
+                    for row in db.execute(
+                        text(
+                            "SELECT label.id, label.name FROM project_label label "
+                            "JOIN card_assigned_project_label assigned ON assigned.project_label_id=label.id "
+                            "WHERE assigned.card_id=100 ORDER BY label.id LIMIT :limit"
+                        ),
+                        {"limit": kwargs["limit"]},
+                    )
+                ]
 
         def people(*args, **kwargs):
             with replica.connect() as db:
-                return [{"uid": SnowflakeID(row.user_id).to_short_code(), "firstname": "Fixture"}
-                        for row in db.execute(text("SELECT user_id FROM card_assigned_user WHERE card_id=100"))]
+                return [
+                    {"uid": SnowflakeID(row.user_id).to_short_code(), "firstname": "Fixture"}
+                    for row in db.execute(text("SELECT user_id FROM card_assigned_user WHERE card_id=100"))
+                ]
 
         service = SimpleNamespace(
-            card=SimpleNamespace(resolve_readable_card=resolved, can_delete=lambda *args: False,
-                is_check_card=lambda *args: False, _get_completion_checklist=lambda *args: None,
+            card=SimpleNamespace(
+                resolve_readable_card=resolved,
+                can_delete=lambda *args: False,
+                is_check_card=lambda *args: False,
+                _get_completion_checklist=lambda *args: None,
                 get_work_states=lambda *args, **kwargs: {100: {"version": 1}},
-                get_api_assigned_user_list=people, get_active_workers=lambda *args: {100: []}),
-            project_column=SimpleNamespace(get_by_id_like=lambda *args: columns[0],
-                                          get_workflow_guidance=lambda *args: {columns[0].id: {}}),
+                get_api_assigned_user_list=people,
+                get_active_workers=lambda *args: {100: []},
+            ),
+            project_column=SimpleNamespace(
+                get_by_id_like=lambda *args: columns[0], get_workflow_guidance=lambda *args: {columns[0].id: {}}
+            ),
             project_label=SimpleNamespace(get_api_list_by_card=labels),
             card_relationship=SimpleNamespace(get_api_list_by_card=lambda *args, **kwargs: []),
             checklist=SimpleNamespace(get_api_list_by_card=lambda *args, **kwargs: []),
@@ -342,8 +388,9 @@ def test_postgres_native_context_rejects_unchanged_revision_content_divergence(b
 
         def point_read(request: Request):
             requests.append((request.method, request.url.path))
-            return BoardCardApi.get_card_context(project.get_uid(), SnowflakeID(100).to_short_code(),
-                                                 object(), service, request=request)
+            return BoardCardApi.get_card_context(
+                project.get_uid(), SnowflakeID(100).to_short_code(), object(), service, request=request
+            )
 
         path = f"/board/{project.get_uid()}/card/{SnowflakeID(100).to_short_code()}/context"
         app.add_api_route(path, point_read, methods=["GET"])
