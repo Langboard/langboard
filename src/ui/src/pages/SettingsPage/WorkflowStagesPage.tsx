@@ -178,62 +178,111 @@ export default function WorkflowStagesPage({ currentUser }: { currentUser: AuthU
     const text = language === "en" ? draft : draft.translations[language];
     const selected = stages.find((stage) => stage.uid === draft.uid);
     return (
-        <section className="space-y-5">
-            <header className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h1 className="text-2xl font-semibold">{t("settings.Workflow stages")}</h1>
-                    <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+        <section className="min-w-0 space-y-6">
+            <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border/60 pb-5">
+                <div className="min-w-0 space-y-1">
+                    <h1 className="text-2xl font-semibold tracking-tight text-foreground">{t("settings.Workflow stages")}</h1>
+                    <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
                         {t("settings.Shared workflow meaning, independent of column names.")}
                     </p>
                 </div>
                 {hasRoleAction(SettingRole.EAction.WorkflowStageCreate) && (
-                    <Button variant="outline" onClick={() => select()}>
+                    <Button variant="default" onClick={() => select()} className="shrink-0">
                         {t("settings.New stage")}
                     </Button>
                 )}
             </header>
             {error ? (
-                <div role="alert" className="rounded-xl border p-4">
-                    <p>{t("settings.Could not load workflow stages")}</p>
-                    <Button variant="outline" onClick={() => void reload()}>
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
+                    <p className="font-medium text-foreground">{t("settings.Could not load workflow stages")}</p>
+                    <Button variant="outline" size="sm" onClick={() => void reload()}>
                         {t("common.Retry")}
                     </Button>
                 </div>
             ) : load.isLoading ? (
-                <p>{t("common.Loading...")}</p>
+                <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+                    <p className="text-sm text-muted-foreground">{t("common.Loading...")}</p>
+                </div>
             ) : (
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    {stages.map((stage) => (
-                        <button
-                            key={stage.uid}
-                            onClick={() => select(stage)}
-                            className="rounded-xl border bg-card p-4 text-left transition-colors hover:bg-muted/40"
-                        >
-                            <div className="flex items-center gap-2">
-                                <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: stage.color }} />
-                                <span className="font-medium">
-                                    {metadataDisplay(stage, stage.translations, i18n.resolvedLanguage ?? i18n.language).name}
-                                </span>
-                                <span className="ml-auto text-xs text-muted-foreground">
-                                    {stage.is_active ? t("settings.Active") : t("settings.Inactive")}
-                                </span>
-                            </div>
-                            <p className="mt-1 font-mono text-xs text-muted-foreground">{stage.key}</p>
-                            <p className="mt-1 text-xs text-muted-foreground">
-                                {t("settings.Columns using this stage")}: {formatNumber(stage.used_column_count ?? 0, i18n.language)}
-                            </p>
-                            <div className="mt-3 flex flex-wrap gap-1 text-xs text-muted-foreground">
-                                {stage.counts_as_completed && <span className="rounded-full border px-2 py-0.5">{t("settings.Completed")}</span>}
-                                <span className="rounded-full border px-2 py-0.5">{t(`settings.Queue ${stage.active_queue_policy}`)}</span>
-                                {stage.overdue_policy === "suppress" && (
-                                    <span className="rounded-full border px-2 py-0.5">{t("settings.Hide overdue")}</span>
-                                )}
-                                <span className="rounded-full border px-2 py-0.5">
-                                    {t("settings.Workflow rules")}: {formatNumber(stage.rules.length, i18n.language)}
-                                </span>
-                            </div>
-                        </button>
-                    ))}
+                <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+                    {stages.map((stage) => {
+                        const displayName = metadataDisplay(stage, stage.translations, i18n.resolvedLanguage ?? i18n.language).name;
+                        const safeColor = /^#[0-9a-fA-F]{6}$/.test(stage.color) ? stage.color : "#64748B";
+                        return (
+                            <button
+                                key={stage.uid}
+                                type="button"
+                                onClick={() => select(stage)}
+                                className={`group relative flex w-full min-w-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card py-4 pl-5 pr-4 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:border-foreground/25 hover:bg-card/90 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+                                    stage.is_active ? "" : "opacity-70"
+                                }`}
+                            >
+                                <span
+                                    aria-hidden="true"
+                                    className="absolute inset-y-0 left-0 w-1.5 transition-all group-hover:w-2"
+                                    style={{ backgroundColor: safeColor }}
+                                />
+                                <div className="flex w-full min-w-0 items-start justify-between gap-2">
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-center gap-2">
+                                            <span
+                                                aria-hidden="true"
+                                                className="size-2.5 shrink-0 rounded-full ring-2 ring-background"
+                                                style={{ backgroundColor: safeColor }}
+                                            />
+                                            <span className="min-w-0 break-words text-sm font-semibold leading-snug text-foreground">
+                                                {displayName}
+                                            </span>
+                                        </div>
+                                        <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground">{stage.key}</p>
+                                    </div>
+                                    <span
+                                        className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                                            stage.is_active
+                                                ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                                : "border-border bg-muted text-muted-foreground"
+                                        }`}
+                                    >
+                                        {stage.is_active ? t("settings.Active") : t("settings.Inactive")}
+                                    </span>
+                                </div>
+                                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                                    <span className="inline-flex items-center rounded-md bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground">
+                                        {t("settings.Columns using this stage")}:{" "}
+                                        <span className="ml-1 font-medium text-foreground">
+                                            {formatNumber(stage.used_column_count ?? 0, i18n.language)}
+                                        </span>
+                                    </span>
+                                    <span className="inline-flex items-center rounded-md bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground">
+                                        {t("settings.Workflow rules")}:{" "}
+                                        <span className="ml-1 font-medium text-foreground">
+                                            {formatNumber(stage.rules.length, i18n.language)}
+                                        </span>
+                                    </span>
+                                </div>
+                                <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border/50 pt-2.5 text-[11px]">
+                                    {stage.counts_as_completed && (
+                                        <span className="inline-flex items-center rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-700 dark:text-emerald-400">
+                                            {t("settings.Completed")}
+                                        </span>
+                                    )}
+                                    <span className="inline-flex items-center rounded-full border border-border/80 bg-background/70 px-2 py-0.5 text-muted-foreground">
+                                        {t(`settings.Queue ${stage.active_queue_policy}`)}
+                                    </span>
+                                    {stage.overdue_policy === "suppress" && (
+                                        <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-medium text-amber-700 dark:text-amber-400">
+                                            {t("settings.Hide overdue")}
+                                        </span>
+                                    )}
+                                    {stage.confirm_descendant_move && (
+                                        <span className="inline-flex items-center rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-medium text-sky-700 dark:text-sky-400">
+                                            {t("settings.Move confirmation")}
+                                        </span>
+                                    )}
+                                </div>
+                            </button>
+                        );
+                    })}
                 </div>
             )}
             <Sheet.Root
@@ -248,264 +297,342 @@ export default function WorkflowStagesPage({ currentUser }: { currentUser: AuthU
                     if (!value) setDirty(false);
                 }}
             >
-                <Sheet.Content ref={setPickerContainer} side="right" className="w-full overflow-y-auto sm:max-w-xl">
-                    <Sheet.Header>
-                        <Sheet.Title>{draft.uid ? draft.name : t("settings.New stage")}</Sheet.Title>
-                        <Sheet.Description>{t("settings.Machine keys remain fixed after creation.")}</Sheet.Description>
-                    </Sheet.Header>
+                <Sheet.Content
+                    ref={setPickerContainer}
+                    side="right"
+                    className="flex h-full w-full flex-col gap-0 overflow-hidden bg-background p-0 text-foreground sm:max-w-2xl"
+                >
                     <Tabs.Provider value={tab} onValueChange={setTab}>
-                        <Tabs.List
-                            className="mt-4"
-                            role="tablist"
-                            aria-label={t("settings.Workflow stage views")}
-                            onKeyDown={(event) => {
-                                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-                                event.preventDefault();
-                                const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]:not(:disabled)")];
-                                const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-                                const next =
-                                    event.key === "Home"
-                                        ? 0
-                                        : event.key === "End"
-                                          ? buttons.length - 1
-                                          : (index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
-                                buttons[next]?.focus();
-                                buttons[next]?.click();
-                            }}
+                        <div className="shrink-0 border-b border-border/80 bg-background px-5 pb-4 pt-6 sm:px-6">
+                            <Sheet.Header className="space-y-1 pr-8 text-left">
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                    <span
+                                        aria-hidden="true"
+                                        className="size-3 shrink-0 rounded-full ring-2 ring-border"
+                                        style={{ backgroundColor: /^#[0-9a-fA-F]{6}$/.test(draft.color) ? draft.color : "#64748B" }}
+                                    />
+                                    <Sheet.Title className="min-w-0 break-words text-lg font-semibold text-foreground">
+                                        {draft.uid ? draft.name : t("settings.New stage")}
+                                    </Sheet.Title>
+                                </div>
+                                {draft.uid && draft.key && (
+                                    <p className="truncate pl-5 font-mono text-xs text-muted-foreground">{draft.key}</p>
+                                )}
+                                <Sheet.Description className="text-xs leading-relaxed text-muted-foreground">
+                                    {t("settings.Machine keys remain fixed after creation.")}
+                                </Sheet.Description>
+                            </Sheet.Header>
+                            <Tabs.List
+                                className="mt-4"
+                                role="tablist"
+                                aria-label={t("settings.Workflow stage views")}
+                                onKeyDown={(event) => {
+                                    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                                    event.preventDefault();
+                                    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]:not(:disabled)")];
+                                    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                                    const next =
+                                        event.key === "Home"
+                                            ? 0
+                                            : event.key === "End"
+                                              ? buttons.length - 1
+                                              : (index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
+                                    buttons[next]?.focus();
+                                    buttons[next]?.click();
+                                }}
+                            >
+                                <Tabs.Trigger
+                                    value="settings"
+                                    role="tab"
+                                    id={`${tabID}-settings`}
+                                    aria-controls={`${tabID}-settings-panel`}
+                                    aria-selected={tab === "settings"}
+                                    tabIndex={tab === "settings" ? 0 : -1}
+                                >
+                                    {t("settings.Settings")}
+                                </Tabs.Trigger>
+                                <Tabs.Trigger
+                                    value="history"
+                                    role="tab"
+                                    id={`${tabID}-history`}
+                                    aria-controls={`${tabID}-history-panel`}
+                                    aria-selected={tab === "history"}
+                                    tabIndex={tab === "history" ? 0 : -1}
+                                    disabled={!draft.uid || busy}
+                                >
+                                    {t("settings.History")}
+                                </Tabs.Trigger>
+                            </Tabs.List>
+                        </div>
+                        <Tabs.Content
+                            value="settings"
+                            role="tabpanel"
+                            id={`${tabID}-settings-panel`}
+                            aria-labelledby={`${tabID}-settings`}
+                            className="flex min-h-0 flex-1 flex-col overflow-hidden"
                         >
-                            <Tabs.Trigger
-                                value="settings"
-                                role="tab"
-                                id={`${tabID}-settings`}
-                                aria-controls={`${tabID}-settings-panel`}
-                                aria-selected={tab === "settings"}
-                                tabIndex={tab === "settings" ? 0 : -1}
-                            >
-                                {t("settings.Settings")}
-                            </Tabs.Trigger>
-                            <Tabs.Trigger
-                                value="history"
-                                role="tab"
-                                id={`${tabID}-history`}
-                                aria-controls={`${tabID}-history-panel`}
-                                aria-selected={tab === "history"}
-                                tabIndex={tab === "history" ? 0 : -1}
-                                disabled={!draft.uid || busy}
-                            >
-                                {t("settings.History")}
-                            </Tabs.Trigger>
-                        </Tabs.List>
-                        <Tabs.Content value="settings" role="tabpanel" id={`${tabID}-settings-panel`} aria-labelledby={`${tabID}-settings`}>
                             <form
-                                className="mt-5 space-y-4"
+                                className="flex min-h-0 flex-1 flex-col overflow-hidden"
                                 onSubmit={(event) => {
                                     event.preventDefault();
                                     void submit();
                                 }}
                             >
-                                <label className="block space-y-1 text-sm">
-                                    {t("settings.Machine key")}
-                                    <Input
-                                        value={draft.key}
-                                        required
-                                        pattern="[a-z][a-z0-9_]{0,63}"
-                                        disabled={!!draft.uid || !canSave || busy}
-                                        onChange={(event) => edit({ key: event.target.value })}
-                                    />
-                                </label>
-                                <div className="flex flex-wrap gap-1" role="group" aria-label={t("settings.Languages")}>
-                                    {Object.keys(draft.translations).map((key) => (
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant={language === key ? "secondary" : "ghost"}
-                                            key={key}
-                                            onClick={() => setLanguage(key)}
-                                        >
-                                            {LANGUAGES[key] ?? key}
-                                        </Button>
-                                    ))}
-                                </div>
-                                <label className="block space-y-1 text-sm">
-                                    {t("settings.Stage name")}
-                                    <Input
-                                        value={text?.name ?? ""}
-                                        required={language === "en"}
-                                        maxLength={100}
-                                        disabled={!canSave || busy}
-                                        onChange={(event) => editText("name", event.target.value)}
-                                    />
-                                </label>
-                                <label className="block space-y-1 text-sm">
-                                    {t("settings.Stage description")}
-                                    <Textarea
-                                        aria-label={t("settings.Stage description")}
-                                        value={text?.description ?? ""}
-                                        maxLength={4000}
-                                        rows={3}
-                                        disabled={!canSave || busy}
-                                        onChange={(event) => editText("description", event.target.value)}
-                                    />
-                                </label>
-                                <div className="flex gap-2">
-                                    <Input
-                                        aria-label={t("settings.Language code")}
-                                        placeholder="fr"
-                                        value={newLanguage}
-                                        onChange={(event) => setNewLanguage(event.target.value)}
-                                        disabled={!canSave || busy}
-                                    />
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        disabled={
-                                            !canSave ||
-                                            busy ||
-                                            Object.keys(draft.translations).length >= 30 ||
-                                            !/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(newLanguage) ||
-                                            !!draft.translations[newLanguage]
-                                        }
-                                        onClick={() => {
-                                            edit({ translations: { ...draft.translations, [newLanguage]: { name: "", description: "" } } });
-                                            setLanguage(newLanguage);
-                                            setNewLanguage("");
-                                        }}
-                                    >
-                                        {t("settings.Add language")}
-                                    </Button>
-                                </div>
-                                <p className="text-xs text-muted-foreground">{t("settings.English is the default and fallback language.")}</p>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div className="space-y-1 text-sm">
-                                        <span>{t("settings.Color")}</span>
-                                        <div className="flex items-center gap-2">
-                                            <ColorPicker
-                                                portalContainer={pickerContainer}
-                                                type="button"
-                                                aria-label={t("settings.Color")}
-                                                value={/^#[0-9a-fA-F]{6}$/.test(draft.color) ? draft.color : "#64748B"}
-                                                isValidating={!canSave || busy}
-                                                popoverContentAlign="start"
-                                                onSave={(color, close) => {
-                                                    if (!/^#[0-9a-fA-F]{6}$/.test(color)) return;
-                                                    edit({ color });
-                                                    close();
-                                                }}
-                                            />
+                                <div className="min-w-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+                                    <div className="space-y-4 rounded-xl border border-border/80 bg-card/50 p-4">
+                                        <label className="block space-y-1.5 text-sm font-medium text-foreground">
+                                            <span>{t("settings.Machine key")}</span>
                                             <Input
-                                                aria-label={t("settings.Color hex code")}
-                                                value={draft.color}
-                                                maxLength={7}
-                                                pattern="#[0-9a-fA-F]{6}"
-                                                disabled={!canSave || busy}
-                                                className="w-28 font-mono text-xs uppercase"
-                                                onChange={(event) => edit({ color: event.target.value })}
+                                                value={draft.key}
+                                                required
+                                                pattern="[a-z][a-z0-9_]{0,63}"
+                                                disabled={!!draft.uid || !canSave || busy}
+                                                className="h-9 rounded-md border border-input bg-background px-3 font-mono text-sm"
+                                                onChange={(event) => edit({ key: event.target.value })}
                                             />
+                                        </label>
+                                        <div className="space-y-3 border-t border-border/60 pt-3">
+                                            <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("settings.Languages")}>
+                                                {Object.keys(draft.translations).map((key) => (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant={language === key ? "secondary" : "ghost"}
+                                                        className={
+                                                            language === key
+                                                                ? "h-7 rounded-full border border-border bg-secondary px-3 text-xs font-medium text-secondary-foreground"
+                                                                : "h-7 rounded-full border border-transparent px-3 text-xs text-muted-foreground hover:border-border/70 hover:text-foreground"
+                                                        }
+                                                        key={key}
+                                                        onClick={() => setLanguage(key)}
+                                                    >
+                                                        {LANGUAGES[key] ?? key}
+                                                    </Button>
+                                                ))}
+                                            </div>
+                                            <label className="block space-y-1.5 text-sm font-medium text-foreground">
+                                                <span>{t("settings.Stage name")}</span>
+                                                <Input
+                                                    value={text?.name ?? ""}
+                                                    required={language === "en"}
+                                                    maxLength={100}
+                                                    disabled={!canSave || busy}
+                                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                                    onChange={(event) => editText("name", event.target.value)}
+                                                />
+                                            </label>
+                                            <label className="block space-y-1.5 text-sm font-medium text-foreground">
+                                                <span>{t("settings.Stage description")}</span>
+                                                <Textarea
+                                                    aria-label={t("settings.Stage description")}
+                                                    value={text?.description ?? ""}
+                                                    maxLength={4000}
+                                                    rows={3}
+                                                    disabled={!canSave || busy}
+                                                    className="rounded-md border border-input bg-background px-3 py-2 text-sm"
+                                                    onChange={(event) => editText("description", event.target.value)}
+                                                />
+                                            </label>
+                                            <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center">
+                                                <Input
+                                                    aria-label={t("settings.Language code")}
+                                                    placeholder="fr"
+                                                    value={newLanguage}
+                                                    className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 font-mono text-sm sm:max-w-44"
+                                                    onChange={(event) => setNewLanguage(event.target.value)}
+                                                    disabled={!canSave || busy}
+                                                />
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="h-9 shrink-0 px-3"
+                                                    disabled={
+                                                        !canSave ||
+                                                        busy ||
+                                                        Object.keys(draft.translations).length >= 30 ||
+                                                        !/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(newLanguage) ||
+                                                        !!draft.translations[newLanguage]
+                                                    }
+                                                    onClick={() => {
+                                                        edit({ translations: { ...draft.translations, [newLanguage]: { name: "", description: "" } } });
+                                                        setLanguage(newLanguage);
+                                                        setNewLanguage("");
+                                                    }}
+                                                >
+                                                    {t("settings.Add language")}
+                                                </Button>
+                                            </div>
+                                            <p className="text-xs text-muted-foreground">
+                                                {t("settings.English is the default and fallback language.")}
+                                            </p>
                                         </div>
                                     </div>
-                                    <label className="space-y-1 text-sm">
-                                        {t("settings.Order")}
-                                        <Input
-                                            type="number"
-                                            min={0}
-                                            max={100000}
-                                            value={draft.order}
-                                            disabled={!canSave || busy}
-                                            onChange={(event) => edit({ order: Number(event.target.value) })}
-                                        />
-                                    </label>
+                                    <div className="space-y-4 rounded-xl border border-border/80 bg-card/50 p-4">
+                                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                            <div className="min-w-0 space-y-1.5 text-sm font-medium text-foreground">
+                                                <span>{t("settings.Color")}</span>
+                                                <div className="flex items-center gap-2">
+                                                    <ColorPicker
+                                                        portalContainer={pickerContainer}
+                                                        type="button"
+                                                        aria-label={t("settings.Color")}
+                                                        value={/^#[0-9a-fA-F]{6}$/.test(draft.color) ? draft.color : "#64748B"}
+                                                        isValidating={!canSave || busy}
+                                                        popoverContentAlign="start"
+                                                        onSave={(color, close) => {
+                                                            if (!/^#[0-9a-fA-F]{6}$/.test(color)) return;
+                                                            edit({ color });
+                                                            close();
+                                                        }}
+                                                    />
+                                                    <Input
+                                                        aria-label={t("settings.Color hex code")}
+                                                        value={draft.color}
+                                                        maxLength={7}
+                                                        pattern="#[0-9a-fA-F]{6}"
+                                                        disabled={!canSave || busy}
+                                                        className="h-9 w-28 rounded-md border border-input bg-background px-3 font-mono text-xs uppercase"
+                                                        onChange={(event) => edit({ color: event.target.value })}
+                                                    />
+                                                </div>
+                                            </div>
+                                            <label className="block min-w-0 space-y-1.5 text-sm font-medium text-foreground">
+                                                <span>{t("settings.Order")}</span>
+                                                <Input
+                                                    type="number"
+                                                    min={0}
+                                                    max={100000}
+                                                    value={draft.order}
+                                                    disabled={!canSave || busy}
+                                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                                    onChange={(event) => edit({ order: Number(event.target.value) })}
+                                                />
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <fieldset disabled={!canSave || busy} className="space-y-3 rounded-xl border border-border/80 bg-card/50 p-4">
+                                        <legend className="px-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                            {t("settings.Stage policy")}
+                                        </legend>
+                                        <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-border/60 bg-background/60 px-3 py-2.5 text-sm text-foreground transition-colors hover:bg-muted/40">
+                                            <input
+                                                type="checkbox"
+                                                className="size-4 shrink-0 rounded border-input accent-primary"
+                                                checked={draft.counts_as_completed}
+                                                onChange={(event) => edit({ counts_as_completed: event.target.checked })}
+                                            />
+                                            <span className="min-w-0 break-words">{t("settings.Count as completed")}</span>
+                                        </label>
+                                        <label className="block space-y-1.5 rounded-lg border border-border/60 bg-background/60 px-3 py-2.5 text-sm font-medium text-foreground">
+                                            <span>{t("settings.Active queue")}</span>
+                                            <select
+                                                aria-label={t("settings.Active queue")}
+                                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm font-normal text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                value={draft.active_queue_policy}
+                                                onChange={(event) =>
+                                                    edit({ active_queue_policy: event.target.value as TWorkflowInput["active_queue_policy"] })
+                                                }
+                                            >
+                                                {["include", "exclude", "conditional"].map((value) => (
+                                                    <option key={value} value={value}>
+                                                        {t(`settings.Queue ${value}`)}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                        <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-border/60 bg-background/60 px-3 py-2.5 text-sm text-foreground transition-colors hover:bg-muted/40">
+                                            <input
+                                                type="checkbox"
+                                                className="size-4 shrink-0 rounded border-input accent-primary"
+                                                checked={draft.overdue_policy === "suppress"}
+                                                onChange={(event) => edit({ overdue_policy: event.target.checked ? "suppress" : "normal" })}
+                                            />
+                                            <span className="min-w-0 break-words">{t("settings.Hide overdue")}</span>
+                                        </label>
+                                    </fieldset>
+                                    <fieldset disabled={!canSave || busy} className="space-y-3 rounded-xl border border-border/80 bg-card/50 p-4">
+                                        <legend className="px-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                            {t("settings.Move confirmation")}
+                                        </legend>
+                                        <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-border/60 bg-background/60 px-3 py-2.5 text-sm text-foreground transition-colors hover:bg-muted/40">
+                                            <input
+                                                type="checkbox"
+                                                className="size-4 shrink-0 rounded border-input accent-primary"
+                                                checked={draft.confirm_descendant_move}
+                                                onChange={(event) => edit({ confirm_descendant_move: event.target.checked })}
+                                            />
+                                            <span className="min-w-0 break-words">
+                                                {t("settings.Ask to move descendants when a root card enters this stage")}
+                                            </span>
+                                        </label>
+                                    </fieldset>
+                                    <WorkflowRuleEditor
+                                        rules={draft.rules}
+                                        onChange={(rules) => edit({ rules })}
+                                        disabled={!canSave || busy}
+                                        botOptions={botOptions}
+                                        botOptionsError={botOptionsError}
+                                        canReadBots={hasRoleAction(SettingRole.EAction.BotRead)}
+                                    />
+                                    {conflict && (
+                                        <div
+                                            role="alert"
+                                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/5 p-3.5 text-sm text-foreground"
+                                        >
+                                            <p className="min-w-0 flex-1 break-words">
+                                                {t("settings.This stage changed elsewhere. Your draft is preserved. Reload before saving.")}
+                                            </p>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                disabled={busy}
+                                                onClick={async () => {
+                                                    const result = await load.refetch();
+                                                    const latest = result.data?.find((stage) => stage.uid === draft.uid);
+                                                    if (result.error || !latest) Toast.Add.error(t("errors.Internal server error"));
+                                                    else setConfirmation({ kind: "select", stage: latest });
+                                                }}
+                                            >
+                                                {t("common.Refresh")}
+                                            </Button>
+                                        </div>
+                                    )}
                                 </div>
-                                <fieldset disabled={!canSave || busy} className="space-y-3 rounded-xl border p-3">
-                                    <legend className="px-1 text-sm font-medium">{t("settings.Stage policy")}</legend>
-                                    <label className="flex items-center gap-2 text-sm">
-                                        <input
-                                            type="checkbox"
-                                            checked={draft.counts_as_completed}
-                                            onChange={(event) => edit({ counts_as_completed: event.target.checked })}
-                                        />
-                                        {t("settings.Count as completed")}
-                                    </label>
-                                    <label className="block space-y-1 text-sm">
-                                        {t("settings.Active queue")}
-                                        <select
-                                            aria-label={t("settings.Active queue")}
-                                            className="h-9 w-full rounded-md border bg-background px-2"
-                                            value={draft.active_queue_policy}
-                                            onChange={(event) =>
-                                                edit({ active_queue_policy: event.target.value as TWorkflowInput["active_queue_policy"] })
-                                            }
-                                        >
-                                            {["include", "exclude", "conditional"].map((value) => (
-                                                <option key={value} value={value}>
-                                                    {t(`settings.Queue ${value}`)}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                    <label className="flex items-center gap-2 text-sm">
-                                        <input
-                                            type="checkbox"
-                                            checked={draft.overdue_policy === "suppress"}
-                                            onChange={(event) => edit({ overdue_policy: event.target.checked ? "suppress" : "normal" })}
-                                        />
-                                        {t("settings.Hide overdue")}
-                                    </label>
-                                </fieldset>
-                                <fieldset disabled={!canSave || busy} className="space-y-3 rounded-xl border p-3">
-                                    <legend className="px-1 text-sm font-medium">{t("settings.Move confirmation")}</legend>
-                                    <label className="flex items-center gap-2 text-sm">
-                                        <input
-                                            type="checkbox"
-                                            checked={draft.confirm_descendant_move}
-                                            onChange={(event) => edit({ confirm_descendant_move: event.target.checked })}
-                                        />
-                                        {t("settings.Ask to move descendants when a root card enters this stage")}
-                                    </label>
-                                </fieldset>
-                                <WorkflowRuleEditor
-                                    rules={draft.rules}
-                                    onChange={(rules) => edit({ rules })}
-                                    disabled={!canSave || busy}
-                                    botOptions={botOptions}
-                                    botOptionsError={botOptionsError}
-                                    canReadBots={hasRoleAction(SettingRole.EAction.BotRead)}
-                                />
-                                {conflict && (
-                                    <div role="alert" className="space-y-2 rounded-md border border-destructive/30 p-3 text-sm">
-                                        <p>{t("settings.This stage changed elsewhere. Your draft is preserved. Reload before saving.")}</p>
+                                <div className="shrink-0 border-t border-border bg-background/95 px-5 py-3 backdrop-blur sm:px-6">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        {selected?.is_active && hasRoleAction(SettingRole.EAction.WorkflowStageDeactivate) ? (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                                disabled={busy}
+                                                onClick={() => setConfirmation({ kind: "deactivate" })}
+                                            >
+                                                {t("settings.Deactivate")}
+                                            </Button>
+                                        ) : (
+                                            <span />
+                                        )}
                                         <Button
-                                            type="button"
-                                            variant="outline"
-                                            disabled={busy}
-                                            onClick={async () => {
-                                                const result = await load.refetch();
-                                                const latest = result.data?.find((stage) => stage.uid === draft.uid);
-                                                if (result.error || !latest) Toast.Add.error(t("errors.Internal server error"));
-                                                else setConfirmation({ kind: "select", stage: latest });
-                                            }}
+                                            type="submit"
+                                            className="ml-auto"
+                                            disabled={!canSave || busy || !dirty || !workflowRulesValid(draft.rules)}
                                         >
-                                            {t("common.Refresh")}
+                                            {busy ? t("common.Loading...") : t("common.Save")}
                                         </Button>
                                     </div>
-                                )}
-                                <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
-                                    {selected?.is_active && hasRoleAction(SettingRole.EAction.WorkflowStageDeactivate) && (
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            disabled={busy}
-                                            onClick={() => setConfirmation({ kind: "deactivate" })}
-                                        >
-                                            {t("settings.Deactivate")}
-                                        </Button>
-                                    )}
-                                    <Button type="submit" disabled={!canSave || busy || !dirty || !workflowRulesValid(draft.rules)}>
-                                        {busy ? t("common.Loading...") : t("common.Save")}
-                                    </Button>
                                 </div>
                             </form>
                         </Tabs.Content>
-                        <Tabs.Content value="history" role="tabpanel" id={`${tabID}-history-panel`} aria-labelledby={`${tabID}-history`}>
+                        <Tabs.Content
+                            value="history"
+                            role="tabpanel"
+                            id={`${tabID}-history-panel`}
+                            aria-labelledby={`${tabID}-history`}
+                            className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6"
+                        >
                             {draft.uid && (
                                 <WorkflowEffectHistory
                                     key={`${currentUser.uid}:${draft.uid}`}
@@ -524,7 +651,7 @@ export default function WorkflowStagesPage({ currentUser }: { currentUser: AuthU
                     if (!value) setConfirmation(null);
                 }}
             >
-                <Dialog.Content>
+                <Dialog.Content className="bg-background text-foreground">
                     <Dialog.Header>
                         <Dialog.Title>
                             {confirmation?.kind === "deactivate" ? t("settings.Deactivate") : t("settings.Discard unsaved changes?")}
@@ -540,6 +667,7 @@ export default function WorkflowStagesPage({ currentUser }: { currentUser: AuthU
                             {t("common.Cancel")}
                         </Button>
                         <Button
+                            variant={confirmation?.kind === "deactivate" ? "destructive" : "default"}
                             onClick={() => {
                                 const action = confirmation;
                                 setConfirmation(null);
