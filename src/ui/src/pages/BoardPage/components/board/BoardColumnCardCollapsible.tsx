@@ -296,7 +296,7 @@ function BoardColumnTaskCard({ isDragging, compact = false }: IBoardColumnCardCo
                 data-card-privacy={cardVisibilityPresentation(visibility, hasExternal)}
                 data-deadline-pressure-level={deadlinePressureLevel}
                 className={cn(
-                    "group/card relative hover:border-primary",
+                    "group/card relative overflow-visible hover:border-primary",
                     deadlinePressure > 0 && "board-card-deadline-aura",
                     visualSignals.motion === "overdue" && "board-card-overdue-shake",
                     (visualSignals.motion === "critical" || visualSignals.motion === "emergency") && "board-card-priority-pulse",

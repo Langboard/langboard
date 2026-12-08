@@ -24,6 +24,7 @@ import ProjectPage from "./ProjectPage";
 const CardsPage = lazy(() => import("./CardsPage"));
 const TrackingPage = lazy(() => import("./TrackingPage"));
 const MyWorkPage = lazy(() => import("./MyWorkPage"));
+const MyActivityPage = lazy(() => import("./MyActivityPage"));
 const PersonalSignalInbox = lazy(() => import("./PersonalSignalInbox"));
 const BoardMcpConnection = lazy(() => import("@/pages/BoardPage/components/mcp/BoardMcpConnection"));
 
@@ -93,6 +94,10 @@ const DashboardProxy = memo((): React.JSX.Element => {
             pageContent = <MyWorkPage />;
             skeletonContent = <SkeletonCardsPage />;
             break;
+        case "activity":
+            pageContent = <MyActivityPage />;
+            skeletonContent = <SkeletonCardsPage />;
+            break;
         case "projects":
             switch (tabName) {
                 case "all":
@@ -111,7 +116,7 @@ const DashboardProxy = memo((): React.JSX.Element => {
     }
 
     // Streamlined dashboard rail: Core (Projects, My Work, Inbox) | Apps zone | Settings.
-    const isMyWorkSection = pageType === "my-work" || pageType === "cards" || pageType === "tracking";
+    const isMyWorkSection = pageType === "my-work" || pageType === "cards" || pageType === "tracking" || pageType === "activity";
     const dashboardRailItems: IActivityRailItem[] = [
         {
             icon: "house",

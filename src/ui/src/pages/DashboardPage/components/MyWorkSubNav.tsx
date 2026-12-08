@@ -1,18 +1,16 @@
 import { useTranslation } from "react-i18next";
-import { usePageLocation } from "@/core/hooks/usePageLocation";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import { ROUTES } from "@/core/routing/constants";
 import IconComponent from "@/components/base/IconComponent";
 import { cn } from "@/core/utils/ComponentUtils";
 
-export type TMyWorkSubTab = "my-work" | "cards" | "tracking";
+export type TMyWorkSubTab = "my-work" | "cards" | "tracking" | "activity";
 
 export default function MyWorkSubNav({ active }: { active: TMyWorkSubTab }) {
     const [t] = useTranslation();
     const navigate = usePageNavigateRef();
-    const location = usePageLocation();
 
-    const tabs: { id: TMyWorkSubTab | "activity"; label: string; icon: string; onClick: () => void; isActive: boolean }[] = [
+    const tabs: { id: TMyWorkSubTab; label: string; icon: string; onClick: () => void; isActive: boolean }[] = [
         {
             id: "my-work",
             label: t("dashboard.My Work"),
@@ -38,8 +36,8 @@ export default function MyWorkSubNav({ active }: { active: TMyWorkSubTab }) {
             id: "activity",
             label: t("dashboard.My Activity"),
             icon: "history",
-            onClick: () => navigate(`${location.pathname}/my-activity`),
-            isActive: false,
+            onClick: () => navigate(ROUTES.DASHBOARD.ACTIVITY, { smooth: true }),
+            isActive: active === "activity",
         },
     ];
 
