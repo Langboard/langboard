@@ -247,6 +247,7 @@ const BoardCard = memo(
                 projectUID,
                 cardUID,
                 title: cardData.card.linked_resource?.title || cardData.card.title,
+                priority: cardData.card.priority,
             });
         }, [cardData, cardUID, currentUser.uid, isFetching, projectUID]);
 

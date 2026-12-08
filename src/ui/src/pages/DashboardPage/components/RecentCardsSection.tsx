@@ -13,7 +13,8 @@ import { ESocketTopic } from "@langboard/core/enums";
 import { closeCard, toggleCardPin } from "./OpenCardsStore";
 import useValidateRecentCards from "./useValidateRecentCards";
 import type { IOpenCard } from "./OpenCardsData";
-import { projectIdentityColor } from "@/core/models/projectIdentity";
+import type { TCardPriority } from "@langboard/core/constants";
+import { getPriorityChoice } from "@/core/constants/PriorityChoiceConfig";
 import ExplorerSection, { EXPLORER_SECTION_LIMIT, IExplorerSectionProps } from "./ExplorerSection";
 
 export default function RecentCardsSection({
@@ -99,11 +100,7 @@ export default function RecentCardsSection({
                                             onNavigate?.();
                                         }}
                                     >
-                                        {project ? (
-                                            <RecentCardProjectMarker project={project} />
-                                        ) : (
-                                            <ProjectColorMarker color={projectIdentityColor(card.projectUID)} />
-                                        )}
+                                        <RecentCardPriorityMarker cardUID={card.cardUID} fallbackPriority={card.priority} />
                                         <span className="truncate">{card.title}</span>
                                         <OpenCardUnreadDot cardUID={card.cardUID} />
                                     </button>
@@ -136,14 +133,26 @@ export default function RecentCardsSection({
     );
 }
 
-function RecentCardProjectMarker({ project }: { project: Project.TModel }) {
-    const identity = project.useField("identity");
-    return <ProjectColorMarker color={projectIdentityColor(project.uid, identity?.color)} />;
+function RecentCardPriorityMarker({ cardUID, fallbackPriority }: { cardUID: string; fallbackPriority?: TCardPriority }) {
+    const model = ProjectCard.Model.useModel(cardUID, [cardUID]);
+    return model ? <LivePriorityMarker model={model} /> : <PriorityColorMarker priority={fallbackPriority ?? "P2"} />;
 }
 
-function ProjectColorMarker({ color }: { color: string }) {
+function LivePriorityMarker({ model }: { model: ProjectCard.TModel }) {
+    const priority = model.useField("priority") ?? "P2";
+    return <PriorityColorMarker priority={priority} />;
+}
+
+function PriorityColorMarker({ priority }: { priority: TCardPriority }) {
+    const { color } = getPriorityChoice(priority);
     return (
-        <span aria-hidden="true" data-recent-card-project-marker="" className="h-3 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+        <span
+            aria-hidden="true"
+            data-recent-card-priority-marker=""
+            data-recent-card-priority={priority}
+            className="h-3 w-1.5 shrink-0 rounded-full"
+            style={{ backgroundColor: color }}
+        />
     );
 }
 

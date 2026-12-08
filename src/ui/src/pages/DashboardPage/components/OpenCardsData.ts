@@ -1,7 +1,10 @@
+import type { TCardPriority } from "@langboard/core/constants";
+
 export interface IOpenCard {
     projectUID: string;
     cardUID: string;
     title: string;
+    priority?: TCardPriority;
     pinned: boolean;
     lastFocusedAt: string;
 }
