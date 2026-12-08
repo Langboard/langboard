@@ -120,6 +120,8 @@
   "Archive": "Archive",
   "Delete card": "Delete card",
   "Delete this card": "Delete this card",
+  "Immediate delete description": "This unarchived card has no work history and will be permanently deleted without archiving.",
+  "Archive required before delete": "This card has work history or shared visibility and must be archived before deletion.",
   "Assign members": "Assign members",
   "Select members...": "Select members...",
   "Members": "Members",

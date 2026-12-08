@@ -9,8 +9,10 @@ from time import monotonic_ns
 from typing import Any, Literal, Sequence, cast, get_args, overload
 from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from sqlalchemy import Text, func, or_, select, update
+from sqlalchemy import Text, exists, func, inspect, or_, select, update
 from sqlalchemy import cast as sql_cast
+from sqlalchemy import column as sql_column
+from sqlalchemy import table as sql_table
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import defer, load_only
 from ....ai import BotScheduleHelper, BotScopeHelper
@@ -18,6 +20,7 @@ from ....core.db import DbSession, EditorContentModel, SqlBuilder
 from ....core.db.DbEngine import DbEngine
 from ....core.domain import BaseDomainService
 from ....core.domain.BaseDomainService import TMutableValidatorMap
+from ....core.exceptions.CardDeleteArchiveRequired import CardDeleteArchiveRequired
 from ....core.exceptions.CardDeleteForbidden import CardDeleteForbidden
 from ....core.exceptions.CardDescriptionConflict import CardDescriptionConflict
 from ....core.schema import TimeBasedPagination
@@ -34,7 +37,7 @@ from ....core.types.ParamTypes import (
 )
 from ....core.utils.Converter import convert_python_data
 from ....Env import Env
-from ....helpers import InfraHelper
+from ....helpers import InfraHelper, ModelHelper
 from ....publishers import CardPublisher
 from ....tasks.activities import CardActivityTask
 from ....tasks.bots import CardBotTask
@@ -44,19 +47,32 @@ from ...contracts.CardPriority import validate_card_priority
 from ...contracts.content_block_migration import extract_persistable_description_blocks
 from ...contracts.title_labels import global_label_names, parse_title_labels
 from ...models import (
+    AppCardInteraction,
+    AppExecutionActive,
+    AppExecutionRequest,
+    AppTransferRequest,
     Bot,
     Card,
     CardAppOwnership,
+    CardAppResourceSelection,
+    CardAppSignalBinding,
     CardAssignedProjectLabel,
     CardAssignedUser,
+    CardAttachment,
     CardBotSchedule,
     CardBotScope,
     CardChangeReceipt,
+    CardComment,
+    CardDecisionGate,
+    CardExecutionIntent,
     CardRelationship,
+    CardReminderRule,
+    CardSignalCreation,
     CardVerificationRecord,
     CardVisibilityChange,
     Checkitem,
     Checklist,
+    DecisionCase,
     GlobalCardRelationshipType,
     IdentityProvider,
     InternalBot,
@@ -68,9 +84,11 @@ from ...models import (
     ProjectRole,
     ProjectWiki,
     User,
+    WhisperThread,
     WorkflowEffectRun,
     WorkflowStageDefinition,
 )
+from ...models.bases import BaseGraphApprovalRequestModel
 from ...models.Checkitem import CheckitemStatus
 from ...models.ProjectActivity import ProjectActivityType
 from ...models.ProjectRole import ProjectRoleAction
@@ -3987,35 +4005,74 @@ class CardService(BaseDomainService):
         if not params:
             return False
         project, card = params
-
-        if not card.archived_at and not card.is_linked_resource:
+        if getattr(card, "deleted_at", None) is not None:
             return False
 
+        # Enforce author/admin authority before inspecting archive or disposability
+        # so unauthorized callers cannot probe unarchived card state via 409 vs 403.
         if not self.can_delete(user_or_bot, card):
             raise CardDeleteForbidden("Only the original card author or an administrator can delete this card")
 
-        return self._delete_card(user_or_bot, project, card)
+        if not getattr(card, "archived_at", None) and not getattr(card, "is_linked_resource", False):
+            block_reason = self.get_immediate_delete_block_reason(card)
+            if block_reason is not None:
+                raise CardDeleteArchiveRequired(block_reason)
 
-    def _delete_card(self, user_or_bot: TUserOrBot, project: Project, card: Card) -> bool:
+        return self._delete_card(user_or_bot, project, card, enforce_unarchived_disposable=True)
+
+    def _delete_card(
+        self,
+        user_or_bot: TUserOrBot,
+        project: Project,
+        card: Card,
+        *,
+        enforce_unarchived_disposable: bool = False,
+    ) -> bool:
         """Delete only the board-side card and its dependent work records."""
 
         dependency_children = self._dependency_children(card)
-        started_checkitems = self.repo.checkitem.get_all_started_checkitem_by_card(card)
+        stop_timers_after_lock = bool(
+            enforce_unarchived_disposable
+            and not getattr(card, "archived_at", None)
+            and not getattr(card, "is_linked_resource", False)
+        )
 
-        checkitem_service = self._get_service(CheckitemService)
-        current_time = SafeDateTime.now()
-        for checkitem in started_checkitems:
-            checkitem_service.change_status(
-                user_or_bot,
-                project,
-                card,
-                checkitem,
-                CheckitemStatus.Stopped,
-                current_time,
-                should_publish=False,
-            )
+        def _stop_started_checkitems() -> None:
+            started_checkitems = self.repo.checkitem.get_all_started_checkitem_by_card(card)
+            if not started_checkitems:
+                return
+            checkitem_service = self._get_service(CheckitemService)
+            current_time = SafeDateTime.now()
+            for checkitem in started_checkitems:
+                checkitem_service.change_status(
+                    user_or_bot,
+                    project,
+                    card,
+                    checkitem,
+                    CheckitemStatus.Stopped,
+                    current_time,
+                    should_publish=False,
+                )
+
+        if not stop_timers_after_lock:
+            _stop_started_checkitems()
 
         with execution_readiness_uow() as execution:
+            if stop_timers_after_lock and getattr(execution, "db", None) is not None:
+                current = execution.db.exec(
+                    SqlBuilder.select.table(Card)
+                    .where(Card.id == card.id, Card.project_id == project.id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                ).first()
+                if current is None or current.deleted_at is not None:
+                    return False
+                if not current.archived_at:
+                    block_reason = self.get_immediate_delete_block_reason(current, db=execution.db)
+                    if block_reason is not None:
+                        raise CardDeleteArchiveRequired(block_reason)
+                else:
+                    _stop_started_checkitems()
             execution.watch_card_and_dependents(card.id)
             self.repo.card_assigned_user.delete_all_by_card(card)
             self.repo.card_relationship.delete_all_by_card(card)
@@ -4046,6 +4103,254 @@ class CardService(BaseDomainService):
             CardBotTask.card_deleted(user_or_bot, project, card)
 
         return True
+
+    def get_immediate_delete_block_reason(self, card: Card, *, db: DbSession | None = None) -> str | None:
+        """Return a block reason if an unarchived card requires Archive-first deletion."""
+
+        if getattr(card, "is_linked_resource", False):
+            return "linked_resource"
+        visibility = getattr(card, "visibility", None)
+        if visibility == CardVisibility.Shared.value:
+            return "shared_visibility"
+        if visibility not in {CardVisibility.Internal.value, CardVisibility.Private.value}:
+            return "unsupported_visibility"
+
+        def _evaluate(session: DbSession) -> str | None:
+            existing_tables = set(inspect(DbEngine.get_main_engine()).get_table_names())
+            checks: list[tuple[str, Any]] = []
+
+            if CardComment.__tablename__ in existing_tables:
+                checks.append(
+                    (
+                        "has_comments",
+                        exists(
+                            select(CardComment.id).where(
+                                CardComment.card_id == card.id,
+                                CardComment.deleted_at.is_(None),
+                            )
+                        ),
+                    )
+                )
+            if Checklist.__tablename__ in existing_tables:
+                checks.append(
+                    (
+                        "has_checklists",
+                        exists(
+                            select(Checklist.id).where(
+                                Checklist.card_id == card.id,
+                                Checklist.is_system.is_(False),
+                                Checklist.deleted_at.is_(None),
+                            )
+                        ),
+                    )
+                )
+            if CardAttachment.__tablename__ in existing_tables:
+                checks.append(
+                    (
+                        "has_attachments",
+                        exists(
+                            select(CardAttachment.id).where(
+                                CardAttachment.card_id == card.id,
+                                CardAttachment.deleted_at.is_(None),
+                            )
+                        ),
+                    )
+                )
+            if CardRelationship.__tablename__ in existing_tables:
+                checks.append(
+                    (
+                        "has_relationships",
+                        exists(
+                            select(CardRelationship.id).where(
+                                or_(
+                                    CardRelationship.card_id_parent == card.id,
+                                    CardRelationship.card_id_child == card.id,
+                                )
+                            )
+                        ),
+                    )
+                )
+            if CardBotScope.__tablename__ in existing_tables:
+                checks.append(
+                    (
+                        "has_bot_scopes",
+                        exists(select(CardBotScope.id).where(CardBotScope.card_id == card.id)),
+                    )
+                )
+            if CardBotSchedule.__tablename__ in existing_tables:
+                checks.append(
+                    (
+                        "has_bot_schedules",
+                        exists(select(CardBotSchedule.id).where(CardBotSchedule.card_id == card.id)),
+                    )
+                )
+            if CardReminderRule.__tablename__ in existing_tables:
+                checks.append(
+                    (
+                        "has_reminders",
+                        exists(select(CardReminderRule.id).where(CardReminderRule.card_id == card.id)),
+                    )
+                )
+            if CardAppOwnership.__tablename__ in existing_tables:
+                checks.append(
+                    (
+                        "has_app_ownership",
+                        exists(
+                            select(CardAppOwnership.id).where(
+                                CardAppOwnership.card_id == card.id,
+                                CardAppOwnership.app_key.is_not(None),
+                            )
+                        ),
+                    )
+                )
+            if CardAppSignalBinding.__tablename__ in existing_tables:
+                checks.append(
+                    (
+                        "has_app_signals",
+                        exists(select(CardAppSignalBinding.id).where(CardAppSignalBinding.card_id == card.id)),
+                    )
+                )
+            if CardSignalCreation.__tablename__ in existing_tables:
+                checks.append(
+                    (
+                        "has_app_signals",
+                        exists(select(CardSignalCreation.id).where(CardSignalCreation.card_id == card.id)),
+                    )
+                )
+            if AppCardInteraction.__tablename__ in existing_tables:
+                checks.append(
+                    (
+                        "has_app_interactions",
+                        exists(select(AppCardInteraction.id).where(AppCardInteraction.card_id == card.id)),
+                    )
+                )
+            for execution_model in (
+                AppExecutionRequest,
+                AppExecutionActive,
+                CardExecutionIntent,
+                AppTransferRequest,
+            ):
+                if execution_model.__tablename__ in existing_tables:
+                    checks.append(
+                        (
+                            "has_execution_records",
+                            exists(select(execution_model.id).where(execution_model.card_id == card.id)),
+                        )
+                    )
+            if "execution_outbox" in existing_tables:
+                outbox_table = sql_table("execution_outbox", sql_column("card_id"))
+                checks.append(
+                    (
+                        "has_execution_records",
+                        exists(select(1).select_from(outbox_table).where(outbox_table.c.card_id == card.id)),
+                    )
+                )
+            for detail_model in ModelHelper.get_models_by_base_class(BaseGraphApprovalRequestModel):
+                if detail_model.__tablename__ in existing_tables:
+                    checks.append(
+                        (
+                            "has_approvals",
+                            exists(
+                                select(detail_model.id).where(
+                                    detail_model.scope_table == Card.__tablename__,
+                                    detail_model.scope_id == card.id,
+                                )
+                            ),
+                        )
+                    )
+            if DecisionCase.__tablename__ in existing_tables:
+                checks.append(
+                    (
+                        "has_decisions",
+                        exists(select(DecisionCase.id).where(DecisionCase.card_id == card.id)),
+                    )
+                )
+            if CardDecisionGate.__tablename__ in existing_tables:
+                checks.append(
+                    (
+                        "has_decisions",
+                        exists(select(CardDecisionGate.id).where(CardDecisionGate.card_id == card.id)),
+                    )
+                )
+            if CardAssignedUser.__tablename__ in existing_tables:
+                creator_user_id = getattr(card, "created_by_user_id", None)
+                assignee_clause = (
+                    (CardAssignedUser.card_id == card.id) & (CardAssignedUser.user_id != creator_user_id)
+                    if creator_user_id is not None
+                    else (CardAssignedUser.card_id == card.id)
+                )
+                checks.append(
+                    (
+                        "has_other_assignees",
+                        exists(select(CardAssignedUser.id).where(assignee_clause)),
+                    )
+                )
+            if WhisperThread.__tablename__ in existing_tables:
+                checks.append(
+                    (
+                        "has_whispers",
+                        exists(select(WhisperThread.id).where(WhisperThread.card_id == card.id)),
+                    )
+                )
+            if CardVerificationRecord.__tablename__ in existing_tables:
+                checks.append(
+                    (
+                        "has_verification",
+                        exists(select(CardVerificationRecord.id).where(CardVerificationRecord.card_id == card.id)),
+                    )
+                )
+            if Checkitem.__tablename__ in existing_tables and Checklist.__tablename__ in existing_tables:
+                checks.append(
+                    (
+                        "has_work_timers",
+                        exists(
+                            select(Checkitem.id)
+                            .join(Checklist, Checkitem.checklist_id == Checklist.id)
+                            .where(
+                                Checklist.card_id == card.id,
+                                Checklist.deleted_at.is_(None),
+                                Checkitem.deleted_at.is_(None),
+                                or_(
+                                    Checkitem.status != CheckitemStatus.Stopped.value,
+                                    Checkitem.accumulated_seconds > 0,
+                                ),
+                            )
+                        ),
+                    )
+                )
+
+            if checks:
+                row = session.exec(select(*[expr for _, expr in checks])).first()
+                if row is not None:
+                    for (reason_code, _), matched in zip(checks, row):
+                        if matched:
+                            return reason_code
+
+            if CardAppResourceSelection.__tablename__ in existing_tables:
+                selections = session.exec(
+                    select(CardAppResourceSelection.resource_uids).where(CardAppResourceSelection.card_id == card.id)
+                ).all()
+                if any(
+                    bool(row[0] if isinstance(row, tuple) or hasattr(row, "_mapping") else row) for row in selections
+                ):
+                    return "has_app_resources"
+
+            return None
+
+        if db is not None:
+            return _evaluate(db)
+        with DbSession.use(readonly=False) as session:
+            return _evaluate(session)
+
+    def is_disposable_for_immediate_delete(self, card: Card, *, db: DbSession | None = None) -> bool:
+        """Return whether an unarchived card satisfies all immediate-delete safety criteria."""
+
+        return self.get_immediate_delete_block_reason(card, db=db) is None
+
+    def can_delete_immediately(self, user_or_bot: TUserOrBot, card: Card) -> bool:
+        """Return whether the actor can delete this card immediately without prior archive."""
+
+        return self.can_delete(user_or_bot, card) and self.is_disposable_for_immediate_delete(card)
 
     @staticmethod
     def can_delete(user_or_bot: TUserOrBot, card: Card) -> bool:

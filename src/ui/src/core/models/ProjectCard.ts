@@ -42,6 +42,8 @@ export interface Interface extends IBaseModel {
     reminder_event_uid?: string | null;
     archived_at?: Date;
     can_delete?: bool;
+    can_delete_immediately?: bool;
+    delete_block_reason?: string | null;
     can_cross_board?: boolean;
     can_change_visibility?: bool;
     visibility_choices?: ("PRIVATE" | "INTERNAL" | "SHARED")[];
@@ -349,6 +351,20 @@ class ProjectCard extends BaseModel<IStore> {
 
     public get can_delete() {
         return this.getValue("can_delete") ?? false;
+    }
+
+    public get can_delete_immediately() {
+        return this.getValue("can_delete_immediately") ?? false;
+    }
+    public set can_delete_immediately(value: bool) {
+        this.update({ can_delete_immediately: value });
+    }
+
+    public get delete_block_reason() {
+        return this.getValue("delete_block_reason") ?? null;
+    }
+    public set delete_block_reason(value: string | null) {
+        this.update({ delete_block_reason: value });
     }
     public set archived_at(value: string | Date | undefined) {
         this.update({ archived_at: value as unknown as Date });

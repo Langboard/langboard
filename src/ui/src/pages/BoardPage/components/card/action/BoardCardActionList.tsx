@@ -14,6 +14,7 @@ import BoardCardActionRelationship from "@/pages/BoardPage/components/card/actio
 import BoardCardActionAddChecklist from "@/pages/BoardPage/components/card/action/checklist/BoardCardActionAddChecklist";
 import BoardCardActionArchive from "@/pages/BoardPage/components/card/action/BoardCardActionArchive";
 import BoardCardActionDelete from "@/pages/BoardPage/components/card/action/BoardCardActionDelete";
+import { canShowCardDeleteAction } from "@/pages/BoardPage/components/card/action/boardCardDeletePolicy";
 import BoardCardActionMetadata from "@/pages/BoardPage/components/card/action/BoardCardActionMetadata";
 import BoardCardActionBotScope from "@/pages/BoardPage/components/card/action/botScope/BoardCardActionBotScope";
 import { ProjectRole } from "@/core/models/roles";
@@ -163,6 +164,7 @@ const BoardCardActionList = memo(() => {
     const archivedAt = card.useField("archived_at");
     const visibility = card.useField("visibility");
     const canDelete = card.useField("can_delete");
+    const canDeleteImmediately = card.useField("can_delete_immediately");
     const linkedResource = card.useField("linked_resource");
 
     return (
@@ -188,7 +190,13 @@ const BoardCardActionList = memo(() => {
             {!archivedAt && (hasRoleAction(ProjectRole.EAction.CardUpdate) || isAdmin) ? (
                 <BoardCardActionArchive buttonClassName={sharedButtonClassName} />
             ) : null}
-            {!!archivedAt && canDelete && (hasRoleAction(ProjectRole.EAction.CardDelete) || isAdmin) ? (
+            {canShowCardDeleteAction({
+                archivedAt,
+                canDelete,
+                canDeleteImmediately,
+                hasRoleDelete: hasRoleAction(ProjectRole.EAction.CardDelete),
+                isAdmin,
+            }) ? (
                 <BoardCardActionDelete buttonClassName={sharedButtonClassName} />
             ) : null}
         </>

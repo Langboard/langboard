@@ -1,7 +1,9 @@
 from dataclasses import replace
 from datetime import datetime
+from typing import Any
 from fastapi import Body, Request, status
 from langboard_shared.core.db import EditorContentModel
+from langboard_shared.core.exceptions.CardDeleteArchiveRequired import CardDeleteArchiveRequired
 from langboard_shared.core.exceptions.CardDeleteForbidden import CardDeleteForbidden
 from langboard_shared.core.exceptions.RelationshipCycle import RelationshipCycle
 from langboard_shared.core.filter import AuthFilter
@@ -70,6 +72,31 @@ from .forms import (
 )
 
 
+def _attach_delete_capabilities(
+    api_card: dict[str, Any],
+    service: DomainService,
+    user_or_bot: User | Bot,
+    card: Any,
+) -> None:
+    can_delete_fn = getattr(service.card, "can_delete", None)
+    can_delete = bool(can_delete_fn(user_or_bot, card)) if callable(can_delete_fn) else False
+    is_linked_resource = bool(getattr(card, "is_linked_resource", False))
+    is_archived = bool(getattr(card, "archived_at", None))
+    block_reason_fn = getattr(service.card, "get_immediate_delete_block_reason", None)
+    delete_block_reason: str | None = None
+    if can_delete and not is_archived and not is_linked_resource and callable(block_reason_fn):
+        delete_block_reason = block_reason_fn(card)
+    api_card["can_delete"] = can_delete
+    api_card["delete_block_reason"] = delete_block_reason
+    api_card["can_delete_immediately"] = bool(
+        can_delete
+        and not is_archived
+        and not is_linked_resource
+        and callable(block_reason_fn)
+        and delete_block_reason is None
+    )
+
+
 @AppRouter.api.post(
     "/board/{project_uid}/cards/available",
     tags=["Board.Card"],
@@ -111,6 +138,8 @@ def get_available_recent_cards(
                             "relationships": [CardRelationship],
                             "current_auth_role_actions": [ALL_GRANTED, ProjectRoleAction],
                             "can_delete": "boolean",
+                            "can_delete_immediately": "boolean",
+                            "delete_block_reason?": "string?",
                             "linked_resource?": {
                                 "type": "string",
                                 "uid": "string",
@@ -241,7 +270,7 @@ def get_card_details(
     ]
     api_card["can_change_visibility"] = len(api_card["visibility_choices"]) > 1
     api_card["visibility_revision"] = SafeDateTime.fromisoformat(card.updated_at.isoformat()).isoformat() if api_card["can_change_visibility"] else None
-    api_card["can_delete"] = service.card.can_delete(user_or_bot, card)
+    _attach_delete_capabilities(api_card, service, user_or_bot, card)
     content = {
         "card": api_card,
         "whispers_allowed": not is_linked_resource and context.can_use_card_whisper(CardVisibility(card.visibility)),
@@ -415,6 +444,9 @@ def get_card_creation_visibility(
                             "member_uids": "string[]",
                             "relationships": [CardRelationship],
                             "current_auth_role_actions": [ALL_GRANTED, ProjectRoleAction],
+                            "can_delete": "boolean",
+                            "can_delete_immediately": "boolean",
+                            "delete_block_reason?": "string?",
                         }
                     },
                 )
@@ -455,7 +487,9 @@ def create_card(
         raise ApiException.Forbidden_403() from exc
     if not result:
         raise ApiException.NotFound_404(ApiErrorCode.NF2004)
-    _, api_card = result
+    card, api_card = result
+    if isinstance(api_card, dict):
+        _attach_delete_capabilities(api_card, service, user_or_bot, card)
 
     return JsonResponse(content={"card": api_card}, status_code=status.HTTP_201_CREATED)
 
@@ -1078,8 +1112,19 @@ def archive_card(
 @AppRouter.api.delete(
     "/board/{project_uid}/card/{card_uid}",
     tags=["Board.Card"],
-    description="Delete an archived card when the signed-in actor is its original author or an administrator.",
-    responses=OpenApiSchema().auth().forbidden().err(403, ApiErrorCode.PE2006).err(404, ApiErrorCode.NF2003).get(),
+    description=(
+        "Delete an archived card or an unarchived disposable card (INTERNAL/PRIVATE visibility with no work history) "
+        "when the signed-in actor is its original author or an administrator."
+    ),
+    responses={
+        **OpenApiSchema().auth().forbidden().err(403, ApiErrorCode.PE2006).err(404, ApiErrorCode.NF2003).get(),
+        409: {
+            "description": (
+                "Unarchived card has work history or non-disposable state and must be archived before deletion "
+                "(code=CARD_DELETE_ARCHIVE_REQUIRED)."
+            )
+        },
+    },
 )
 @RoleFilter.add(ProjectRole, [ProjectRoleAction.CardDelete], RoleFinder.project)
 @AuthFilter.add()
@@ -1095,6 +1140,11 @@ def delete_card(
         result = service.card.delete(user_or_bot, project_uid, card_uid)
     except CardDeleteForbidden as exc:
         raise ApiException.Forbidden_403(ApiErrorCode.PE2006) from exc
+    except CardDeleteArchiveRequired as exc:
+        return JsonResponse(
+            content={"code": exc.code, "reason": exc.reason, "message": str(exc)},
+            status_code=409,
+        )
     if not result:
         raise ApiException.NotFound_404(ApiErrorCode.NF2003)
 
