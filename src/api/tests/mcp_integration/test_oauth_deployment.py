@@ -59,5 +59,15 @@ def test_standard_compose_persists_fastmcp_home_outside_container():
     compose = yaml.safe_load((ROOT / "docker" / "docker-compose.server.yaml").read_text())
     api = compose["services"]["api"]
     assert api["environment"]["FASTMCP_HOME"] == "/app/.fastmcp"
+    assert api["environment"]["CAIO_IMPL"] == "thread"
+    assert "mcp-oauth-state:/app/.fastmcp" in api["volumes"]
+    assert compose["volumes"]["mcp-oauth-state"] == {"driver": "local"}
+
+
+def test_production_compose_persists_fastmcp_home_and_uses_threaded_aio():
+    compose = yaml.safe_load((ROOT / "docker" / "python-production.compose.yaml").read_text())
+    api = compose["services"]["api"]
+    assert api["environment"]["FASTMCP_HOME"] == "/app/.fastmcp"
+    assert api["environment"]["CAIO_IMPL"] == "thread"
     assert "mcp-oauth-state:/app/.fastmcp" in api["volumes"]
     assert compose["volumes"]["mcp-oauth-state"] == {"driver": "local"}

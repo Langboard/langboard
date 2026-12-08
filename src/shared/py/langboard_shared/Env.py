@@ -138,8 +138,32 @@ class Env:
         return self.__get_from_cache("MCP_OAUTH_SCOPES", "openid profile mcp:access")
 
     @property
+    def MCP_OAUTH_REQUIRED_SCOPES(self) -> str:
+        return self.__get_from_cache("MCP_OAUTH_REQUIRED_SCOPES", "")
+
+    @property
+    def MCP_OAUTH_AUDIENCE(self) -> str:
+        return self.__get_from_cache("MCP_OAUTH_AUDIENCE", "")
+
+    @property
+    def MCP_OAUTH_ACCESS_TOKEN_EXPIRY_SECONDS(self) -> int:
+        return int(self.__get_from_cache("MCP_OAUTH_ACCESS_TOKEN_EXPIRY_SECONDS", str(30 * 24 * 60 * 60)))
+
+    @property
     def MCP_OAUTH_PROMPT(self) -> str:
         return self.__get_from_cache("MCP_OAUTH_PROMPT", "")
+
+    @property
+    def MCP_OAUTH_EXTRA_AUTHORIZE_PARAMS(self) -> str:
+        return self.__get_from_cache("MCP_OAUTH_EXTRA_AUTHORIZE_PARAMS", "")
+
+    @property
+    def MCP_OAUTH_ALLOWED_REDIRECT_URIS(self) -> list[str]:
+        return self.__get_list_from_cache("MCP_OAUTH_ALLOWED_REDIRECT_URIS")
+
+    @property
+    def MCP_OAUTH_READINESS_TIMEOUT_SECONDS(self) -> float:
+        return float(self.__get_from_cache("MCP_OAUTH_READINESS_TIMEOUT_SECONDS", "8"))
 
     @property
     def UI_PORT(self) -> int:

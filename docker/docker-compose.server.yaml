@@ -58,6 +58,7 @@ services:
     environment:
       WORKER: main
       FASTMCP_HOME: /app/.fastmcp
+      CAIO_IMPL: thread
       SOCKET_PHOENIX_INTERNAL_SECRET: ${SOCKET_PHOENIX_INTERNAL_SECRET:-}
     working_dir: /app
     command: uv run --no-sync ${PROJECT_NAME} run --workers ${API_WORKERS_COUNT:-1}
