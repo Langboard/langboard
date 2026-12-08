@@ -47,6 +47,7 @@ import { useSnoozeReminder } from "@/controllers/api/notification/useNotificatio
 import { captureCardOrigin } from "@/pages/BoardPage/components/board/CardAnimation";
 import CardTimestamps from "@/pages/BoardPage/components/card/CardTimestamps";
 import BoardActiveWorkerAvatar from "@/pages/BoardPage/components/board/BoardActiveWorkerAvatar";
+import BoardMemberDrag from "@/pages/BoardPage/components/board/BoardMemberDrag";
 import { getCardVisualSignals } from "./CardVisualSignals";
 import useCardMotionVisibility from "@/core/hooks/useCardMotionVisibility";
 
@@ -124,7 +125,7 @@ function BoardColumnWikiCard({ isDragging }: IBoardColumnCardCollapsibleProps) {
 
 function BoardColumnTaskCard({ isDragging, compact = false }: IBoardColumnCardCollapsibleProps) {
     const { selectCardViewType, selectedRelationshipUIDs, currentCardUIDRef, isDisabledCard } = useBoardController();
-    const { project, filters, cardsMap, globalRelationshipTypes, navigateWithFilters, deadlineClock } = useBoard();
+    const { project, filters, cardsMap, globalRelationshipTypes, navigateWithFilters, deadlineClock, canDragCards } = useBoard();
     const [t, i18n] = useTranslation();
     const { model: card } = ModelRegistry.ProjectCard.useContext<IBoardColumnCardContextParams>();
     const title = card.useField("title");
@@ -551,6 +552,15 @@ function BoardColumnTaskCard({ isDragging, compact = false }: IBoardColumnCardCo
                                                     cardUID: card.uid,
                                                 }}
                                                 size="sm"
+                                                renderAvatar={
+                                                    canDragCards
+                                                        ? (member, avatar) => (
+                                                              <BoardMemberDrag projectUID={project.uid} memberUID={member.uid}>
+                                                                  {avatar}
+                                                              </BoardMemberDrag>
+                                                          )
+                                                        : undefined
+                                                }
                                                 {...attributes}
                                                 className="cursor-default"
                                             />
@@ -564,14 +574,23 @@ function BoardColumnTaskCard({ isDragging, compact = false }: IBoardColumnCardCo
                                                 maxVisible={3}
                                                 size="sm"
                                                 scope={{ projectUID: project.uid, cardUID: card.uid }}
-                                                renderAvatar={(member, avatar) => (
-                                                    <BoardActiveWorkerAvatar
-                                                        avatar={avatar}
-                                                        worker={workerByUID.get(member.uid)}
-                                                        startedLabel={t("card.Active work")}
-                                                        pausedLabel={t("card.Paused work")}
-                                                    />
-                                                )}
+                                                renderAvatar={(member, avatar) => {
+                                                    const workerAvatar = (
+                                                        <BoardActiveWorkerAvatar
+                                                            avatar={avatar}
+                                                            worker={workerByUID.get(member.uid)}
+                                                            startedLabel={t("card.Active work")}
+                                                            pausedLabel={t("card.Paused work")}
+                                                        />
+                                                    );
+                                                    return canDragCards ? (
+                                                        <BoardMemberDrag projectUID={project.uid} memberUID={member.uid}>
+                                                            {workerAvatar}
+                                                        </BoardMemberDrag>
+                                                    ) : (
+                                                        workerAvatar
+                                                    );
+                                                }}
                                                 {...attributes}
                                             />
                                         </div>

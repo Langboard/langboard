@@ -542,6 +542,9 @@ class UserService(BaseDomainService):
         profile_validators: TMutableValidatorMap = {
             "affiliation": "default",
             "position": "default",
+            "contact": "default",
+            "bio": "default",
+            "working_hours": "default",
         }
         if from_setting:
             validators.update(

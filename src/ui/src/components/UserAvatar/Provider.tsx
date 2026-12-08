@@ -32,7 +32,7 @@ const initialContext = {
 
 const UserAvatarContext = createContext<IUserAvatarContext>(initialContext);
 
-export const HOVER_DELAY = 500;
+export const HOVER_DELAY = 250;
 export const HOVER_USER_UID_ATTR = "data-avatar-user";
 export const AVATAR_POPOVER_SCOPE_ATTR = "data-avatar-popover";
 export const UserAvatarProvider = ({ userOrBot, hoverProps, openOnHover = true, children }: IUserAvatarProps): React.ReactNode => {

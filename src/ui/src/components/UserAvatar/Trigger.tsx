@@ -134,7 +134,7 @@ function Trigger({
             }
             onClick={avatarRootOnClick}
         >
-            <Avatar.Image src={avatarUrl} className="rounded-full" />
+            <Avatar.Image src={avatarUrl} className="rounded-full" draggable={false} />
             <Avatar.Fallback className="bg-[--avatar-bg] font-semibold text-[--avatar-text-color]" style={styles}>
                 {avatarFallback}
             </Avatar.Fallback>

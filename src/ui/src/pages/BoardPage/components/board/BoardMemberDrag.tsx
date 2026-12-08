@@ -2,6 +2,7 @@ import { draggable } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
+import { DISABLE_DRAGGING_ATTR } from "@/constants";
 import { BOARD_MEMBER_DRAG_TYPE } from "@/pages/BoardPage/components/board/BoardGestureData";
 
 export default function BoardMemberDrag({ projectUID, memberUID, children }: { projectUID: string; memberUID: string; children: React.ReactNode }) {
@@ -15,6 +16,7 @@ export default function BoardMemberDrag({ projectUID, memberUID, children }: { p
     return (
         <span
             ref={ref}
+            {...{ [DISABLE_DRAGGING_ATTR]: "" }}
             className="relative inline-flex shrink-0 cursor-grab rounded-full hover:z-50 active:cursor-grabbing"
             title={t("board.Drag onto a card to assign")}
         >

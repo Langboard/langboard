@@ -47,6 +47,12 @@ function UserRoot(props: IUserAvatarRootProps & { user: User.TModel }) {
     const firstname = user.useField("firstname");
     const lastname = user.useField("lastname");
     const username = user.useField("username");
+    const email = user.useField("email");
+    const affiliation = user.useField("affiliation");
+    const position = user.useField("position");
+    const contact = user.useField("contact");
+    const bio = user.useField("bio");
+    const workingHours = user.useField("working_hours");
     const userAvatar = user.useField("avatar");
     const initials = Utils.String.getInitials(firstname, lastname);
     const isDeletedUser = user.isDeletedUser(userType);
@@ -55,6 +61,45 @@ function UserRoot(props: IUserAvatarRootProps & { user: User.TModel }) {
     if (onlyAvatar || !children || isDeletedUser) {
         return <>{trigger}</>;
     }
+
+    const orgSummary = [affiliation?.trim(), position?.trim()].filter(Boolean).join(" · ");
+    const trimmedEmail = email?.trim();
+    const trimmedContact = contact?.trim();
+    const trimmedBio = bio?.trim();
+    const trimmedWorkingHours = workingHours?.trim();
+    const hasProfileDetails = !isPresentableUnknownUser && Boolean(trimmedEmail || trimmedContact || trimmedBio || trimmedWorkingHours);
+
+    const profileDetails = hasProfileDetails ? (
+        <div className="space-y-2 border-b border-border/60 px-3 py-2.5 text-xs" data-user-profile-details="true">
+            {trimmedBio && (
+                <p className="break-words rounded-md bg-muted/40 px-2.5 py-1.5 leading-relaxed text-foreground/90">{trimmedBio}</p>
+            )}
+            <div className="space-y-1.5 text-muted-foreground">
+                {trimmedEmail && (
+                    <a
+                        href={`mailto:${trimmedEmail}`}
+                        className="flex items-center gap-2 truncate transition-colors hover:text-foreground"
+                        title={trimmedEmail}
+                    >
+                        <IconComponent icon="mail" className="size-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{trimmedEmail}</span>
+                    </a>
+                )}
+                {trimmedContact && (
+                    <div className="flex items-center gap-2 truncate" title={trimmedContact}>
+                        <IconComponent icon="phone" className="size-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{trimmedContact}</span>
+                    </div>
+                )}
+                {trimmedWorkingHours && (
+                    <div className="flex items-center gap-2 truncate" title={trimmedWorkingHours}>
+                        <IconComponent icon="clock" className="size-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{trimmedWorkingHours}</span>
+                    </div>
+                )}
+            </div>
+        </div>
+    ) : null;
 
     return (
         <HoverableRoot
@@ -65,12 +110,14 @@ function UserRoot(props: IUserAvatarRootProps & { user: User.TModel }) {
             listAlign={listAlign}
             avatarUrl={userAvatar}
             avatarFallback={isPresentableUnknownUser ? <IconComponent icon="user" className="size-[80%]" /> : initials}
+            profileDetails={profileDetails}
             cardTitle={
                 <Card.Title className="min-w-0 flex-1 break-words text-sm font-semibold leading-5">
                     {firstname} {lastname}
                     {!isPresentableUnknownUser ? (
                         <Card.Description className="mt-0.5 truncate text-xs font-normal text-muted-foreground" title={`@${username}`}>
                             @{username}
+                            {orgSummary ? ` · ${orgSummary}` : ""}
                         </Card.Description>
                     ) : null}
                 </Card.Title>
@@ -123,6 +170,7 @@ interface IHoverableRootProps {
     listAlign?: "center" | "start" | "end";
     avatarUrl?: string;
     avatarFallback: React.ReactNode;
+    profileDetails?: React.ReactNode;
     cardTitle: React.ReactNode;
     children: React.ReactNode;
 }
@@ -135,6 +183,7 @@ function HoverableRoot({
     listAlign,
     avatarUrl,
     avatarFallback,
+    profileDetails,
     cardTitle,
     children,
 }: IHoverableRootProps) {
@@ -196,6 +245,7 @@ function HoverableRoot({
                         </Avatar.Root>
                         {cardTitle}
                     </Card.Header>
+                    {profileDetails}
                     <Card.Content className="p-2 empty:hidden">{children}</Card.Content>
                 </Card.Root>
             </Popover.Content>

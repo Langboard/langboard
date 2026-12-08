@@ -321,11 +321,18 @@ class ProjectService(BaseDomainService):
             seen_member_uids.add(member_uid)
             all_members.append(member)
 
-        member_classification = self._get_service(ScimProvisioningService).classify_members(
-            [InfraHelper.convert_id(member["uid"]) for member in all_members]
-        )
+        member_ids = [InfraHelper.convert_id(member["uid"]) for member in all_members]
+        member_classification = self._get_service(ScimProvisioningService).classify_members(member_ids)
+        member_profiles = self.repo.user_profile.get_by_user_ids(member_ids)
         for member in all_members:
             member["membership_classification"] = member_classification.get(member["uid"], "unknown")
+            profile = member_profiles.get(InfraHelper.convert_id(member["uid"]))
+            if profile:
+                member["affiliation"] = profile.affiliation
+                member["position"] = profile.position
+                member["contact"] = profile.contact
+                member["bio"] = profile.bio
+                member["working_hours"] = profile.working_hours
         response["all_members"] = all_members
         response["invited_member_uids"] = [invitation["uid"] for invitation in invited_members]
         if isinstance(user_or_bot, User):

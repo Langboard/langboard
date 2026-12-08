@@ -29,6 +29,9 @@ export interface Interface extends IBaseModel {
     purpose: string;
     affiliation?: string;
     position?: string;
+    contact?: string;
+    bio?: string;
+    working_hours?: string;
     activated_at?: Date;
     last_signed_in_at?: Date | null;
     latest_business_activity_at?: Date | null;
@@ -110,6 +113,9 @@ class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & 
             purpose: "",
             affiliation: undefined,
             position: undefined,
+            contact: undefined,
+            bio: undefined,
+            working_hours: undefined,
             api_key_role_actions: [],
             setting_role_actions: [],
             mcp_role_actions: [],
@@ -135,6 +141,9 @@ class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & 
             purpose: "",
             affiliation: undefined,
             position: undefined,
+            contact: undefined,
+            bio: undefined,
+            working_hours: undefined,
             api_key_role_actions: [],
             setting_role_actions: [],
             mcp_role_actions: [],
@@ -189,6 +198,9 @@ class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & 
             purpose: "",
             affiliation: undefined,
             position: undefined,
+            contact: undefined,
+            bio: undefined,
+            working_hours: undefined,
         });
     }
 
@@ -274,6 +286,27 @@ class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & 
     }
     public set position(value) {
         this.update({ position: value });
+    }
+
+    public get contact() {
+        return this.getValue("contact");
+    }
+    public set contact(value) {
+        this.update({ contact: value });
+    }
+
+    public get bio() {
+        return this.getValue("bio");
+    }
+    public set bio(value) {
+        this.update({ bio: value });
+    }
+
+    public get working_hours() {
+        return this.getValue("working_hours");
+    }
+    public set working_hours(value) {
+        this.update({ working_hours: value });
     }
 
     public get activated_at(): Date | undefined {

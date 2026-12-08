@@ -205,7 +205,7 @@ function ProjectDiscoverySession({
                         [`${key}:${view}`]: typeof next === "function" ? next(current[`${key}:${view}`] ?? 1) : next,
                     })),
             ]}
-            listClassName={key === "favorites" || key === "recent" ? "xl:grid-cols-2" : undefined}
+            listClassName={key === "favorites" || key === "recent" ? "xl:grid-cols-2" : "xl:grid-cols-2 2xl:grid-cols-3"}
             scrollAreaUpdater={scrollAreaUpdater}
         />
     );
