@@ -1,6 +1,7 @@
 {
   "Could not load tracking": "時間追跡の記録を読み込めませんでした",
   "Projects": "プロジェクト",
+  "All Boards": "すべてのボード",
   "tabs": {
     "all": "すべて",
     "starred": "お気に入り",

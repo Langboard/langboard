@@ -29,7 +29,7 @@ import useProjectCollections from "./useProjectCollections";
 
 const ProjectCollectionDialog = lazy(() => import("./ProjectCollectionDialog"));
 
-const SECTION_IDS = ["cards", "favorites", "projects"] as const;
+const SECTION_IDS = ["cards", "favorites", "projects", "boards"] as const;
 type TSectionID = (typeof SECTION_IDS)[number];
 interface IExplorerSidebarProps {
     currentProject?: Project.TModel;
@@ -149,15 +149,16 @@ function ExplorerSidebar({ currentProject, onNavigate, active = true }: IExplore
     const sections = useMemo(() => buildProjectQuickSwitcherSections(projects), [projects, favoriteVersion]);
     const favoriteCollections = collections.collections.filter((item) => item.starred);
     const currentProjectUID = location.pathname.startsWith("/board/") ? location.pathname.split("/")[2] : undefined;
+    const allBoards = useMemo(
+        () => [...new Map([...sections.recent, ...sections.related, ...sections.other].map((p) => [p.uid, p])).values()],
+        [sections]
+    );
     const groups = query.trim()
-        ? [{ id: "projects" as const, title: t("dashboard.Projects"), projects: searchProjects(projects, query) }]
+        ? [{ id: "boards" as const, title: t("dashboard.All Boards", { defaultValue: "전체 보드" }), projects: searchProjects(projects, query) }]
         : [
               { id: "favorites" as const, title: t("dashboard.Favorites"), projects: sections.favorites },
-              {
-                  id: "projects" as const,
-                  title: t("dashboard.Projects"),
-                  projects: [...new Map([...sections.recent, ...sections.related, ...sections.other].map((p) => [p.uid, p])).values()],
-              },
+              { id: "projects" as const, title: t("dashboard.Projects"), projects: [] as Project.TModel[] },
+              { id: "boards" as const, title: t("dashboard.All Boards", { defaultValue: "전체 보드" }), projects: allBoards },
           ];
 
     return (
@@ -247,7 +248,7 @@ function ExplorerSidebar({ currentProject, onNavigate, active = true }: IExplore
                         </Button>
                     </div>
                 )}
-                {(query.trim() ? ["projects" as const] : (previewOrder ?? sectionOrder)).map((id, index) => {
+                {(query.trim() ? ["boards" as const] : (previewOrder ?? sectionOrder)).map((id, index) => {
                     if (id === "cards")
                         return !query.trim() && userUID ? (
                             <RecentCardsSection
@@ -271,21 +272,26 @@ function ExplorerSidebar({ currentProject, onNavigate, active = true }: IExplore
                             />
                         ) : null;
                     const group = groups.find((group) => group.id === id);
-                    if (!group || (!group.projects.length && id !== "projects" && !(id === "favorites" && favoriteCollections.length))) return null;
+                    if (!group || (!group.projects.length && id !== "projects" && id !== "boards" && !(id === "favorites" && favoriteCollections.length)))
+                        return null;
                     const expanded = !!expandedSections[id];
                     const shownCollections =
                         id === "favorites" ? (expanded ? favoriteCollections : favoriteCollections.slice(0, EXPLORER_SECTION_LIMIT)) : [];
-                    const displayed = expanded
-                        ? group.projects
-                        : group.projects.slice(0, Math.max(0, EXPLORER_SECTION_LIMIT - shownCollections.length));
+                    const displayed =
+                        id === "projects"
+                            ? []
+                            : expanded
+                              ? group.projects
+                              : group.projects.slice(0, Math.max(0, EXPLORER_SECTION_LIMIT - shownCollections.length));
                     return (
                         <ExplorerSection
                             key={id}
                             title={group.title}
                             icon={id === "favorites" ? "star" : undefined}
                             count={
-                                group.projects.length +
-                                (id === "projects" ? collections.collections.length : id === "favorites" ? favoriteCollections.length : 0)
+                                id === "projects"
+                                    ? collections.collections.length
+                                    : group.projects.length + (id === "favorites" ? favoriteCollections.length : 0)
                             }
                             collapsed={query.trim() ? searchCollapsed : !!collapsedSections?.[id]}
                             expanded={expanded}
@@ -301,10 +307,26 @@ function ExplorerSidebar({ currentProject, onNavigate, active = true }: IExplore
                                         size="icon"
                                         className="size-6"
                                         aria-label={t("dashboard.Add project collection")}
+                                        title={t("dashboard.Add project collection")}
                                         disabled={collections.busy || collections.error}
                                         onClick={() => setCollectionDialog(true)}
                                     >
-                                        <IconComponent icon="plus" size="3" />
+                                        <IconComponent icon="plus" size="3.5" />
+                                    </Button>
+                                ) : id === "boards" && userUID ? (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        className="size-6"
+                                        aria-label={t("dashboard.Create new project")}
+                                        title={t("dashboard.Create new project")}
+                                        onClick={() => {
+                                            navigate(`${ROUTES.DASHBOARD.PROJECTS.ALL}/new-project`);
+                                            onNavigate?.();
+                                        }}
+                                    >
+                                        <IconComponent icon="plus" size="3.5" />
                                     </Button>
                                 ) : undefined
                             }
@@ -392,7 +414,13 @@ function ProjectExplorerItem({
     const title = project.useField("title");
     const starred = project.useField("starred");
     return (
-        <div className="group flex min-w-0 items-center gap-1" style={{ containerType: "inline-size", containerName: "project-workload" }}>
+        <div
+            className={cn(
+                "group/board-row flex min-w-0 items-center gap-1 rounded-lg px-2 py-1.5 transition-colors hover:bg-muted/80",
+                active && "bg-muted text-primary"
+            )}
+            style={{ containerType: "inline-size", containerName: "project-workload" }}
+        >
             <button
                 type="button"
                 onClick={onClick}
@@ -403,10 +431,7 @@ function ProjectExplorerItem({
                     event.dataTransfer.effectAllowed = "copy";
                 }}
                 aria-current={active ? "page" : undefined}
-                className={cn(
-                    "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted",
-                    "aria-[current=page]:bg-muted aria-[current=page]:text-primary"
-                )}
+                className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm focus:outline-none"
             >
                 <ProjectAvatar project={project} className="size-6 rounded-md text-xs" />
                 <span className="truncate">{title}</span>
@@ -418,7 +443,7 @@ function ProjectExplorerItem({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="hidden size-6 opacity-0 focus:opacity-100 group-hover:opacity-100 md:inline-flex"
+                    className="hidden size-6 opacity-0 focus:opacity-100 group-hover/board-row:opacity-100 md:inline-flex"
                     aria-label={t("common.Open {{title}} in split view", { title })}
                     disabled={split.panes.length >= 2}
                     onClick={() => split.open(project.uid)}
@@ -426,7 +451,9 @@ function ProjectExplorerItem({
                     <IconComponent icon="columns-2" size="3" />
                 </Button>
             )}
-            <ProjectWorkloadBadges projectUID={project.uid} compact onNavigate={onNavigate} />
+            <div className="shrink-0 translate-y-1.5 opacity-0 transition-all duration-150 ease-out group-hover/board-row:translate-y-0 group-hover/board-row:opacity-100 group-focus-within/board-row:translate-y-0 group-focus-within/board-row:opacity-100">
+                <ProjectWorkloadBadges projectUID={project.uid} compact onNavigate={onNavigate} />
+            </div>
         </div>
     );
 }

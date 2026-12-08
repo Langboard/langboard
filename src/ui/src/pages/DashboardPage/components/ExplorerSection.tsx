@@ -87,30 +87,46 @@ export default function ExplorerSection({
             data-explorer-dragging={isDragging || undefined}
             aria-label={title}
         >
-            <h2 className={actions ? "pr-7" : undefined}>
-                <button
-                    {...headerProps}
-                    ref={(node) => {
-                        drag(node);
-                    }}
-                    type="button"
-                    aria-expanded={!collapsed}
-                    aria-controls={contentID}
-                    className={cn(
-                        "flex min-w-0 flex-1 items-center gap-1 rounded px-2 py-1",
-                        "text-left text-xs font-medium text-muted-foreground hover:bg-muted",
-                        headerProps?.draggable && "cursor-grab active:cursor-grabbing"
-                    )}
-                    onClick={onToggle}
-                >
-                    <IconComponent icon={collapsed ? "chevron-right" : "chevron-down"} size="3" />
-                    {icon && <IconComponent icon={icon} size="3" className="shrink-0" aria-hidden="true" />}
-                    <span className="min-w-0 flex-1 truncate">{title}</span>
-                    <span>{formatNumber(count, i18n.language)}</span>
-                    {headerProps?.draggable && <IconComponent icon="grip-vertical" size="3" />}
-                </button>
-            </h2>
-            {actions && <div className="absolute right-0 top-0">{actions}</div>}
+            <div className="group/section-header mb-0.5 flex items-center justify-between gap-1 px-1">
+                <h2 className="min-w-0 flex-1">
+                    <button
+                        {...headerProps}
+                        ref={(node) => {
+                            drag(node);
+                        }}
+                        type="button"
+                        aria-expanded={!collapsed}
+                        aria-controls={contentID}
+                        className={cn(
+                            "inline-flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left",
+                            "text-[13px] font-semibold tracking-tight text-foreground/85 hover:bg-muted/70 hover:text-foreground",
+                            headerProps?.draggable && "cursor-grab active:cursor-grabbing"
+                        )}
+                        onClick={onToggle}
+                    >
+                        {icon && <IconComponent icon={icon} size="3.5" className="shrink-0 text-muted-foreground" aria-hidden="true" />}
+                        <span className="truncate">{title}</span>
+                        <span className="text-[11px] font-normal text-muted-foreground/80">{formatNumber(count, i18n.language)}</span>
+                        <IconComponent
+                            icon={collapsed ? "chevron-right" : "chevron-down"}
+                            size="3.5"
+                            className="shrink-0 text-muted-foreground opacity-0 transition-opacity duration-150 group-hover/section-header:opacity-100 group-focus-within/section-header:opacity-100"
+                        />
+                        {headerProps?.draggable && (
+                            <IconComponent
+                                icon="grip-vertical"
+                                size="3.5"
+                                className="shrink-0 text-muted-foreground/70 opacity-0 transition-opacity duration-150 group-hover/section-header:opacity-100 group-focus-within/section-header:opacity-100"
+                            />
+                        )}
+                    </button>
+                </h2>
+                {actions && (
+                    <div className="shrink-0 opacity-0 transition-opacity duration-150 group-hover/section-header:opacity-100 group-focus-within/section-header:opacity-100">
+                        {actions}
+                    </div>
+                )}
+            </div>
             <div id={contentID} hidden={collapsed}>
                 {!collapsed && children}
                 {!collapsed && count > EXPLORER_SECTION_LIMIT && (
