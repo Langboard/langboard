@@ -84,7 +84,7 @@ const ProjectCompactItem = memo(({ project, updateStarredProjects, dense, showRe
                                 </Flex>
                             </Box>
                         </Button>
-                        <ProjectWorkloadBadges projectUID={project.uid} compact showBoardCardCount />
+                        <ProjectWorkloadBadges projectUID={project.uid} compact showCountLabel />
                         <ProjectItemStarButton
                             compact
                             isUpdating={isUpdating}
