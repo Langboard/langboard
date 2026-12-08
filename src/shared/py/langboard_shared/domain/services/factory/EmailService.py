@@ -23,18 +23,138 @@ class EmailService(BaseDomainService):
         return "email"
 
     @staticmethod
+    def _resolved_smtp_settings() -> dict:
+        """Resolve effective SMTP settings: DB override row (id=1) if present, else environment."""
+        base = {
+            "server": Env.MAIL_SERVER,
+            "port": int(Env.MAIL_PORT),
+            "starttls": bool(Env.MAIL_STARTTLS),
+            "ssl_tls": bool(Env.MAIL_SSL_TLS),
+            "sender": Env.MAIL_FROM,
+            "from_name": Env.MAIL_FROM_NAME,
+            "username": Env.MAIL_USERNAME or "",
+            "password": Env.MAIL_PASSWORD or "",
+            "source": "environment",
+        }
+        try:
+            import sqlalchemy as sa
+            from ....core.db.DbEngine import DbEngine
+
+            engine = DbEngine.get_main_engine()
+            with engine.connect() as conn:
+                row = conn.execute(
+                    sa.text(
+                        "SELECT server, port, sender, username, password, starttls, ssl_tls "
+                        "FROM mail_smtp_override WHERE id = 1"
+                    )
+                ).mappings().first()
+            if row is not None:
+                return {
+                    "server": row["server"] or "",
+                    "port": int(row["port"]),
+                    "starttls": bool(row["starttls"]),
+                    "ssl_tls": bool(row["ssl_tls"]),
+                    "sender": row["sender"] or "",
+                    "from_name": Env.MAIL_FROM_NAME,
+                    "username": row["username"] or "",
+                    "password": row["password"] or "",
+                    "source": "database",
+                }
+        except Exception:
+            pass
+        return base
+
+    @staticmethod
+    def update_smtp_config(
+        *,
+        server: str,
+        port: int,
+        sender: str,
+        username: str | None = None,
+        password: str | None = None,
+        starttls: bool = True,
+        ssl_tls: bool = False,
+    ) -> dict:
+        """Persist runtime SMTP configuration override in DB without exposing credentials."""
+        if not server or not 1 <= int(port) <= 65535 or (starttls and ssl_tls):
+            raise ValueError("Invalid SMTP configuration")
+        current = EmailService._resolved_smtp_settings()
+        resolved_username = current["username"] if username is None else username.strip()
+        resolved_password = current["password"] if (password is None or password == "") else password
+
+        import sqlalchemy as sa
+        from ....core.db.DbEngine import DbEngine
+
+        engine = DbEngine.get_main_engine()
+        with engine.begin() as conn:
+            conn.execute(
+                sa.text(
+                    "CREATE TABLE IF NOT EXISTS mail_smtp_override ("
+                    "id INTEGER PRIMARY KEY, "
+                    "server TEXT NOT NULL, "
+                    "port INTEGER NOT NULL, "
+                    "sender TEXT NOT NULL, "
+                    "username TEXT NOT NULL DEFAULT '', "
+                    "password TEXT NOT NULL DEFAULT '', "
+                    "starttls BOOLEAN NOT NULL DEFAULT TRUE, "
+                    "ssl_tls BOOLEAN NOT NULL DEFAULT FALSE, "
+                    "updated_at TIMESTAMP NOT NULL"
+                    ")"
+                )
+            )
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
+            updated = conn.execute(
+                sa.text(
+                    "UPDATE mail_smtp_override "
+                    "SET server=:server, port=:port, sender=:sender, username=:username, "
+                    "password=:password, starttls=:starttls, ssl_tls=:ssl_tls, updated_at=:updated_at "
+                    "WHERE id = 1"
+                ),
+                {
+                    "server": server.strip(),
+                    "port": int(port),
+                    "sender": sender.strip(),
+                    "username": resolved_username,
+                    "password": resolved_password,
+                    "starttls": bool(starttls),
+                    "ssl_tls": bool(ssl_tls),
+                    "updated_at": now,
+                },
+            )
+            if updated.rowcount == 0:
+                conn.execute(
+                    sa.text(
+                        "INSERT INTO mail_smtp_override "
+                        "(id, server, port, sender, username, password, starttls, ssl_tls, updated_at) "
+                        "VALUES (1, :server, :port, :sender, :username, :password, :starttls, :ssl_tls, :updated_at)"
+                    ),
+                    {
+                        "server": server.strip(),
+                        "port": int(port),
+                        "sender": sender.strip(),
+                        "username": resolved_username,
+                        "password": resolved_password,
+                        "starttls": bool(starttls),
+                        "ssl_tls": bool(ssl_tls),
+                        "updated_at": now,
+                    },
+                )
+        return EmailService.effective_smtp_config()
+
+    @staticmethod
     def effective_smtp_config() -> dict:
         """Expose operator-owned configuration without credential values."""
+        cfg = EmailService._resolved_smtp_settings()
         return {
-            "server": Env.MAIL_SERVER,
-            "port": Env.MAIL_PORT,
-            "starttls": Env.MAIL_STARTTLS,
-            "ssl_tls": Env.MAIL_SSL_TLS,
-            "sender": Env.MAIL_FROM,
-            "username_configured": bool(Env.MAIL_USERNAME),
-            "password_configured": bool(Env.MAIL_PASSWORD),
-            "authentication": "password" if Env.MAIL_USERNAME else "none",
-            "source": "environment",
+            "server": cfg["server"],
+            "port": cfg["port"],
+            "starttls": cfg["starttls"],
+            "ssl_tls": cfg["ssl_tls"],
+            "sender": cfg["sender"],
+            "username_configured": bool(cfg["username"]),
+            "password_configured": bool(cfg["password"]),
+            "authentication": "password" if cfg["username"] else "none",
+            "source": cfg["source"],
         }
 
     @staticmethod
@@ -54,28 +174,29 @@ class EmailService(BaseDomainService):
         }
         stage = "dns"
         smtp = None
+        cfg = EmailService._resolved_smtp_settings()
         try:
-            if not Env.MAIL_SERVER or not 1 <= Env.MAIL_PORT <= 65535 or (Env.MAIL_STARTTLS and Env.MAIL_SSL_TLS):
+            if not cfg["server"] or not 1 <= cfg["port"] <= 65535 or (cfg["starttls"] and cfg["ssl_tls"]):
                 stages[stage] = {"status": "failed", "code": "configuration_invalid"}
                 return result
             async with asyncio.timeout(EmailService.SMTP_DIAGNOSTIC_TIMEOUT_SECONDS):
                 loop = asyncio.get_running_loop()
-                await loop.getaddrinfo(Env.MAIL_SERVER, Env.MAIL_PORT, type=socket.SOCK_STREAM)
+                await loop.getaddrinfo(cfg["server"], cfg["port"], type=socket.SOCK_STREAM)
                 stages["dns"]["status"] = "passed"
                 stage = "tcp"
                 # Separate the TCP preflight from implicit TLS so a stalled TLS
                 # handshake cannot be mislabeled as a TCP timeout. The SMTP
                 # session itself remains entirely owned by aiosmtplib.
-                _, writer = await asyncio.open_connection(Env.MAIL_SERVER, Env.MAIL_PORT)
+                _, writer = await asyncio.open_connection(cfg["server"], cfg["port"])
                 writer.close()
                 await writer.wait_closed()
                 stages["tcp"]["status"] = "passed"
-                if Env.MAIL_SSL_TLS:
+                if cfg["ssl_tls"]:
                     stage = "tls"
                 smtp = aiosmtplib.SMTP(
-                    hostname=Env.MAIL_SERVER,
-                    port=Env.MAIL_PORT,
-                    use_tls=Env.MAIL_SSL_TLS,
+                    hostname=cfg["server"],
+                    port=cfg["port"],
+                    use_tls=cfg["ssl_tls"],
                     start_tls=False,
                     local_hostname="localhost",
                     timeout=EmailService.SMTP_DIAGNOSTIC_TIMEOUT_SECONDS,
@@ -83,12 +204,12 @@ class EmailService(BaseDomainService):
                 await smtp.connect()
                 stages["tcp"]["status"] = "passed"
                 stage = "tls"
-                if Env.MAIL_STARTTLS:
+                if cfg["starttls"]:
                     await smtp.starttls()
-                stages["tls"]["status"] = "passed" if Env.MAIL_SSL_TLS or Env.MAIL_STARTTLS else "skipped"
+                stages["tls"]["status"] = "passed" if cfg["ssl_tls"] or cfg["starttls"] else "skipped"
                 stage = "auth"
-                if Env.MAIL_USERNAME:
-                    await smtp.login(Env.MAIL_USERNAME, Env.MAIL_PASSWORD or "")
+                if cfg["username"]:
+                    await smtp.login(cfg["username"], cfg["password"] or "")
                     stages["auth"]["status"] = "passed"
                 else:
                     stages["auth"]["status"] = "skipped"
@@ -155,8 +276,9 @@ class EmailService(BaseDomainService):
             },
         )
 
+        cfg = EmailService._resolved_smtp_settings()
         message = EmailMessage()
-        message["From"] = formataddr((Env.MAIL_FROM_NAME, Env.MAIL_FROM))
+        message["From"] = formataddr((cfg["from_name"], cfg["sender"]))
         message["To"] = to
         message["Subject"] = subject
         if reply_to:
@@ -236,15 +358,16 @@ class EmailService(BaseDomainService):
         """
         row = MailDeliveryAttemptLog.start(message)
         outcome, code = "unknown", "transport_error"
+        cfg = EmailService._resolved_smtp_settings()
         try:
             result = await aiosmtplib.send(
                 message,
-                hostname=Env.MAIL_SERVER,
-                port=int(Env.MAIL_PORT),
-                username=Env.MAIL_USERNAME or None,
-                password=Env.MAIL_PASSWORD or None,
-                start_tls=Env.MAIL_STARTTLS,
-                use_tls=Env.MAIL_SSL_TLS,
+                hostname=cfg["server"],
+                port=int(cfg["port"]),
+                username=cfg["username"] or None,
+                password=cfg["password"] or None,
+                start_tls=cfg["starttls"],
+                use_tls=cfg["ssl_tls"],
                 timeout=5,
             )
             outcome, code = ("rejected", "smtp_rejected") if result and result[0] else ("accepted", None)
@@ -282,17 +405,18 @@ class EmailService(BaseDomainService):
             "code": None,
         }
         submission_started = False
+        cfg = EmailService._resolved_smtp_settings()
         try:
             if (
-                not Env.MAIL_SERVER
-                or not Env.MAIL_FROM
-                or not 1 <= int(Env.MAIL_PORT) <= 65535
-                or (Env.MAIL_STARTTLS and Env.MAIL_SSL_TLS)
+                not cfg["server"]
+                or not cfg["sender"]
+                or not 1 <= int(cfg["port"]) <= 65535
+                or (cfg["starttls"] and cfg["ssl_tls"])
             ):
                 result["code"] = "configuration_invalid"
                 return result
             message = EmailMessage()
-            message["From"] = formataddr((Env.MAIL_FROM_NAME, Env.MAIL_FROM))
+            message["From"] = formataddr((cfg["from_name"], cfg["sender"]))
             message["To"] = recipient
             message["Subject"] = "Langboard SMTP test message"
             message.set_content(

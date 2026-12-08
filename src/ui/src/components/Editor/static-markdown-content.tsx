@@ -13,7 +13,7 @@ const StaticMarkdownSegment = memo(({ content }: { content: string }): React.JSX
     const editor = useMemo(() => createSlateEditor({ plugins: StaticMarkdownKit }), []);
     const value = useMemo(() => editor.getApi(MarkdownPlugin).markdown.deserialize(content), [content, editor]);
 
-    return <EditorStatic editor={editor} value={value} variant="ai" className="h-full min-h-0 px-0" />;
+    return <EditorStatic editor={editor} value={value} variant="ai" className="h-auto min-h-0 px-0" />;
 });
 
 export const StaticMarkdownContent = memo(({ content }: { content: string }): React.JSX.Element => {
@@ -25,7 +25,7 @@ export const StaticMarkdownContent = memo(({ content }: { content: string }): Re
     }
 
     return (
-        <div className="space-y-2">
+        <div className="w-full min-w-0 space-y-2">
             {segments.map((segment, index) =>
                 segment.type === "a2ui" ? (
                     <A2uiBlock key={`a2ui-${index}`} code={segment.content} />

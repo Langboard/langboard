@@ -247,6 +247,7 @@ const BoardComment = memo(({ comment, deletedComment }: IBoardCommentProps): Rea
                         </button>
                     )}
                     <Flex
+                        direction="col"
                         px="3"
                         py="1.5"
                         rounded="lg"
@@ -254,7 +255,7 @@ const BoardComment = memo(({ comment, deletedComment }: IBoardCommentProps): Rea
                             "min-w-0 rounded-ss-none bg-accent/70",
                             isCurrentEditor
                                 ? "w-full max-w-full overflow-hidden border bg-transparent p-0"
-                                : "w-fit max-w-full [overflow-wrap:anywhere]"
+                                : "w-full max-w-full overflow-hidden [overflow-wrap:anywhere]"
                         )}
                     >
                         {isCurrentEditor ? (
