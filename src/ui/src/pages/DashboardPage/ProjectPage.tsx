@@ -1,10 +1,10 @@
 import { useTranslation } from "react-i18next";
-import { memo, useCallback, useEffect, useMemo } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { EHttpStatus } from "@langboard/core/enums";
 import { useDashboard } from "@/core/providers/DashboardProvider";
 import ProjectDiscoveryPage from "@/pages/DashboardPage/components/ProjectDiscoveryPage";
 import { usePageHeader } from "@/core/providers/PageHeaderProvider";
-import useGetProjects from "@/controllers/api/dashboard/useGetProjects";
+import useGetProjects, { type TProjectLifecycleFilter } from "@/controllers/api/dashboard/useGetProjects";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import { ROUTES } from "@/core/routing/constants";
@@ -21,7 +21,8 @@ const ProjectPage = memo(({ updateStarredProjects, scrollAreaUpdater }: IProject
     const { setPageAliasRef } = usePageHeader();
     const [t] = useTranslation();
     const { currentUser, socket } = useDashboard();
-    const { data, error, isFetching, isLoading, refetch } = useGetProjects();
+    const [lifecycle, setLifecycle] = useState<TProjectLifecycleFilter>("active");
+    const { data, error, isFetching, isLoading, refetch } = useGetProjects(undefined, lifecycle);
 
     const handleLoadError = useCallback(
         (error: unknown) => {
@@ -79,6 +80,8 @@ const ProjectPage = memo(({ updateStarredProjects, scrollAreaUpdater }: IProject
             isProjectsLoading={isLoading}
             hasProjectsError={!!error}
             onRetryProjects={reloadProjects}
+            lifecycle={lifecycle}
+            onLifecycleChange={setLifecycle}
             updateStarredProjects={updateStarredProjects}
             scrollAreaUpdater={scrollAreaUpdater}
         />
