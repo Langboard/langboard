@@ -9,15 +9,19 @@ _TAccessibleType = Literal["all", "user", "bot"]
 
 
 def compact_optional_schema(schema: dict) -> dict:
-    """Remove nullable defaults that encourage clients to send explicit nulls."""
+    """Remove nullable defaults and redundant Pydantic title labels to cut schema tokens."""
 
-    def visit(value):
+    def visit(value, *, in_properties: bool = False):
         if isinstance(value, dict):
-            return {
-                key: visit(item)
-                for key, item in value.items()
-                if not (key == "default" and item is None)
-            }
+            result = {}
+            for key, item in value.items():
+                if not in_properties and (
+                    (key == "default" and item is None)
+                    or (key == "title" and isinstance(item, str))
+                ):
+                    continue
+                result[key] = visit(item, in_properties=(key == "properties"))
+            return result
         if isinstance(value, list):
             return [visit(item) for item in value]
         return value

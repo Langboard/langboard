@@ -92,19 +92,32 @@ AGENT_CORE_TOOLS = frozenset(
     }
 )
 
-# Keep uncommon administration, history, and alternate entry points searchable
-# without sending their schemas on every OAuth connection.
+# Keep uncommon administration, history, wiki, breakdown, and specialized entry points
+# searchable via search_raw_tools without sending their schemas on every OAuth connection.
 OAUTH_DISCOVERY_TOOLS = AGENT_CORE_TOOLS - {
     "create_project",
+    "get_connection_context",
     "get_card_delta",
+    "apply_card_graph_patch",
+    "preview_card_work_plan",
+    "apply_card_work_plan",
+    "record_card_verification_evidence",
     "submit_card_execution_review",
     "get_card_execution_receipts",
+    "change_card_checkitem_work",
     "add_project_people",
+    "list_project_wikis",
     "read_wiki_content",
+    "read_wiki",
+    "update_wiki",
     "patch_wiki_content",
     "create_project_wiki",
+    "get_unread_notifications",
     "mark_notification_read",
+    "mark_notifications_read",
+    "read_card_attachment",
     "read_card_document",
+    "search_card_document",
     "search_card_compaction_metadata",
     "read_card_images",
     "get_shared_user_activities",
@@ -156,6 +169,8 @@ def create_native_tool(name, metadata, wrap_tool, *, modern_annotations: bool = 
     )
     if modern_annotations:
         tool.parameters = compact_optional_schema(tool.parameters)
+        if tool.output_schema:
+            tool.output_schema = compact_optional_schema(tool.output_schema)
     return tool
 
 
