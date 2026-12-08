@@ -6,7 +6,7 @@ from langboard_shared.domain.models.InternalBot import InternalBotType
 from langboard_shared.domain.models.Project import ProjectIdentity
 from langboard_shared.domain.models.ProjectEmailNotificationPolicy import ProjectEmailNotificationCategory
 from langboard_shared.domain.models.ProjectRole import ProjectRoleAction
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
 @form_model
@@ -44,6 +44,14 @@ class UpdateProjectDetailsForm(BaseFormModel):
     project_type: str = Field("Other", description="Project type")
     archive_visible_days: int = Field(3, ge=1, description="Visible archived card days")
     identity: ProjectIdentity | None = None
+
+    @field_validator("project_type")
+    @classmethod
+    def normalize_project_type(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Project type cannot be empty")
+        return {"si": "SI", "sw": "SW", "other": "Other"}.get(stripped.lower(), stripped)
 
 
 @form_model

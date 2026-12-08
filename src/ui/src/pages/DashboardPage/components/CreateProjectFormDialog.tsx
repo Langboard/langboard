@@ -42,7 +42,7 @@ function CreateProjectFormDialogContent({ opened, setOpened, onCreated }: ICreat
     // Native mutation state survives a dialog close, preventing overlapping source creation.
     const creationPending = useIsMutating({ mutationKey: ["create-project"] }) > 0;
     const [requestUUID] = useState(() => crypto.randomUUID());
-    const projectTypeRef = useRef("");
+    const projectTypeRef = useRef("Other");
     const projectTypeInputRef = useRef<HTMLInputElement>(null);
     const { errors, isValidating, handleSubmit, formRef } = useForm({
         errorLangPrefix: "project.errors",
@@ -132,7 +132,7 @@ function CreateProjectFormDialogContent({ opened, setOpened, onCreated }: ICreat
                     <Form.Field name="project_type">
                         <Input type="hidden" name="project_type" value={projectTypeRef.current} ref={projectTypeInputRef} />
                         <AutoComplete
-                            selectedValue=""
+                            selectedValue="Other"
                             onValueChange={setProjectType}
                             items={Project.TYPES.map((project_type) => ({
                                 value: project_type,
@@ -144,6 +144,11 @@ function CreateProjectFormDialogContent({ opened, setOpened, onCreated }: ICreat
                             required
                             className="mt-4"
                         />
+                        <ul className="mt-1.5 space-y-0.5 text-xs text-muted-foreground">
+                            <li>{t("project.typeGuidance.SI")}</li>
+                            <li>{t("project.typeGuidance.SW")}</li>
+                            <li>{t("project.typeGuidance.Other")}</li>
+                        </ul>
                         {errors.project_type && <FormErrorMessage error={errors.project_type} icon="circle-alert" />}
                     </Form.Field>
                     <Form.Field name="template_name">

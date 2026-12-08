@@ -74,6 +74,11 @@
     "SI": "SI",
     "SW": "SW"
   },
+  "typeGuidance": {
+    "SI": "SI: System integration, infrastructure setup, or client delivery projects.",
+    "SW": "SW: Software product, application, or platform development.",
+    "Other": "Other: General operations, planning, research, or other work."
+  },
   "errors": {
     "Project closed.": "Project closed.",
     "Card deleted.": "Card deleted.",

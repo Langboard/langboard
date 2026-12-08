@@ -260,6 +260,11 @@ const BoardSettingsBasic = memo(() => {
                             placeholder={t("project.Project type")}
                         />
                     </Label>
+                    <ul className="mt-1.5 space-y-0.5 text-xs text-muted-foreground">
+                        <li>{t("project.typeGuidance.SI")}</li>
+                        <li>{t("project.typeGuidance.SW")}</li>
+                        <li>{t("project.typeGuidance.Other")}</li>
+                    </ul>
                     {errors.project_type && <FormErrorMessage error={errors.project_type} icon="circle-alert" />}
                 </Form.Field>
                 <Label display="inline-grid" items="center" gap="2" w="full">
