@@ -257,5 +257,11 @@
   "Destination board": "대상 보드",
   "Destination column": "도착 칼럼",
   "Column {{position}} · {{name}}": "{{position}}번 칼럼 · {{name}}",
-  "No columns available": "이동할 수 있는 칼럼이 없습니다"
+  "No columns available": "이동할 수 있는 칼럼이 없습니다",
+  "similarCards": {
+    "heading": "이 보드에 비슷한 카드가 이미 있습니다",
+    "count": "{{count, number}}건",
+    "archived": "보관됨",
+    "completed": "완료됨"
+  }
 }

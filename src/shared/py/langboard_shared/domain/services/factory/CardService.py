@@ -1,6 +1,7 @@
 import base64
 import json
 import logging
+import re
 from binascii import Error as Base64Error
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -9,7 +10,7 @@ from time import monotonic_ns
 from typing import Any, Literal, Sequence, cast, get_args, overload
 from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from sqlalchemy import Text, exists, func, inspect, or_, select, update
+from sqlalchemy import Text, case, exists, func, inspect, or_, select, update
 from sqlalchemy import cast as sql_cast
 from sqlalchemy import column as sql_column
 from sqlalchemy import table as sql_table
@@ -105,6 +106,7 @@ from ..CardVisibilityPolicy import (
     CardVisibilityDenied,
     CardVisibilityInputRejected,
     PrivateCardAssignmentDenied,
+    card_visibility_scope,
 )
 from ..CardWorkState import project_work_state
 from ..CompactorBoardAuthority import require_compactor_card
@@ -1790,6 +1792,221 @@ class CardService(BaseDomainService):
                 }
             )
         return {"cards": cards, "total_count": total_count, "next_fields": next_fields} if paginated else cards
+
+    _SIMILAR_WORD_RE = re.compile(r"[^\W_]+", re.UNICODE)
+
+    @classmethod
+    def _tokenize_similar_terms(cls, query: str, description: str | None) -> tuple[str, list[str], list[str]] | None:
+        normalized_query = " ".join((query or "").split())[:200]
+        if not normalized_query:
+            return None
+        query_words = cls._SIMILAR_WORD_RE.findall(normalized_query)
+        if len("".join(query_words)) < 2:
+            return None
+
+        query_terms: list[str] = []
+        seen: set[str] = set()
+        for word in query_words:
+            term = word.casefold()
+            if len(term) < 2 or term in seen:
+                continue
+            seen.add(term)
+            query_terms.append(term)
+            if len(seen) >= 8:
+                break
+
+        desc_terms: list[str] = []
+        if description and len(seen) < 8:
+            normalized_desc = " ".join(description.split())[:500]
+            for word in cls._SIMILAR_WORD_RE.findall(normalized_desc):
+                term = word.casefold()
+                if len(term) < 2 or term in seen:
+                    continue
+                seen.add(term)
+                desc_terms.append(term)
+                if len(seen) >= 8:
+                    break
+
+        return normalized_query.casefold(), query_terms, desc_terms
+
+    def find_similar_cards(
+        self,
+        project_uid: str,
+        user_or_bot: TUserOrBot,
+        query: str,
+        *,
+        description: str | None = None,
+        limit: int = 5,
+        channel: CollaborationChannel = CollaborationChannel.Api,
+    ) -> list[dict[str, Any]] | None:
+        """Find visibility-safe similar cards in one project before creating a duplicate."""
+        try:
+            resolved = self.resolve_visibility_context(project_uid, user_or_bot, channel)
+        except (TypeError, ValueError):
+            return None
+        if resolved is None:
+            return None
+        project, context = resolved
+        if not context.active or not context.project_member:
+            return None
+
+        work_contexts = self.resolve_work_visibility_contexts(user_or_bot, channel, project_ids={int(project.id)})
+        if int(project.id) not in work_contexts:
+            return None
+        context = work_contexts[int(project.id)]
+
+        tokenized = self._tokenize_similar_terms(query, description)
+        if tokenized is None:
+            return []
+        full_query_cf, query_terms, desc_terms = tokenized
+        all_terms = query_terms + desc_terms
+        bounded_limit = max(1, min(10, int(limit)))
+
+        from ....infrastructure.repositories.factory.CardRepository import _editor_search_text
+
+        dialect = DbEngine.get_main_engine().dialect.name
+        desc_expr = _editor_search_text(Card.column("description"), dialect)
+
+        def _escape_like(value: str) -> str:
+            return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+        escaped_full = _escape_like(full_query_cf)
+        full_title_match = Card.title.ilike(f"%{escaped_full}%", escape="\\")
+
+        like_preds = []
+        for term in dict.fromkeys([full_query_cf, *all_terms]):
+            pattern = f"%{_escape_like(term)}%"
+            like_preds.append(Card.title.ilike(pattern, escape="\\"))
+            like_preds.append(desc_expr.ilike(pattern, escape="\\"))
+
+        system_completed = (
+            select(Checklist.id)
+            .where(
+                Checklist.card_id == Card.id,
+                Checklist.is_system.is_(True),
+                Checklist.deleted_at.is_(None),
+                Checklist.is_checked.is_(True),
+            )
+            .exists()
+        )
+
+        stmt = (
+            select(
+                Card,
+                ProjectColumn,
+                WorkflowStageDefinition.counts_as_completed,
+                system_completed.label("system_completed"),
+            )
+            .join(
+                ProjectColumn,
+                (Card.project_column_id == ProjectColumn.id)
+                & (ProjectColumn.project_id == project.id)
+                & (ProjectColumn.deleted_at.is_(None)),
+            )
+            .outerjoin(
+                WorkflowStageDefinition,
+                ProjectColumn.workflow_stage == WorkflowStageDefinition.key,
+            )
+            .options(
+                defer(Card.ai_description, raiseload=True),
+                load_only(
+                    ProjectColumn.id,
+                    ProjectColumn.project_id,
+                    ProjectColumn.name,
+                    ProjectColumn.workflow_stage,
+                    ProjectColumn.is_archive,
+                    raiseload=True,
+                ),
+            )
+            .where(
+                Card.project_id == project.id,
+                Card.deleted_at.is_(None),
+                Card.source_type.is_(None),
+                card_visibility_scope(context),
+                or_(*like_preds),
+            )
+            .order_by(
+                case((full_title_match, 0), else_=1),
+                Card.updated_at.desc(),
+                Card.id.desc(),
+            )
+            .limit(200)
+        )
+
+        with DbSession.use(readonly=False) as db:
+            rows = db.exec(stmt).all()
+
+        scored: list[tuple[tuple[int, float, int], dict[str, Any]]] = []
+        for card, column, counts_as_completed, is_system_completed in rows:
+            try:
+                visibility = CardVisibility(card.visibility)
+            except ValueError:
+                continue
+            if not context.can_read_card(
+                visibility,
+                owner_user_id=getattr(card, "owner_user_id", None),
+            ):
+                continue
+
+            title_cf = " ".join((card.title or "").split()).casefold()
+            desc_content = card.description.content if getattr(card, "description", None) else ""
+            desc_cf = " ".join(desc_content.split()).casefold()
+
+            full_in_title = full_query_cf in title_cf
+            full_in_desc = full_query_cf in desc_cf
+            title_query_hits = sum(1 for term in query_terms if term in title_cf)
+            title_desc_hits = sum(1 for term in desc_terms if term in title_cf)
+            desc_query_hits = sum(1 for term in query_terms if term in desc_cf)
+            desc_extra_hits = sum(1 for term in desc_terms if term in desc_cf)
+
+            matched_title = full_in_title or title_query_hits > 0 or title_desc_hits > 0
+            matched_desc = full_in_desc or desc_query_hits > 0 or desc_extra_hits > 0
+            if not matched_title and not matched_desc:
+                continue
+
+            score = 0
+            if title_cf == full_query_cf:
+                score += 1000
+            elif title_cf.startswith(full_query_cf):
+                score += 300
+            if full_in_title:
+                score += 200
+            if query_terms and title_query_hits == len(query_terms):
+                score += 60
+            score += title_query_hits * 40 + title_desc_hits * 20
+            if full_in_desc:
+                score += 60
+            score += desc_query_hits * 12 + desc_extra_hits * 8
+
+            if matched_title and matched_desc:
+                match_source = "title_and_description"
+            elif matched_title:
+                match_source = "title"
+            else:
+                match_source = "description"
+
+            updated_at = card.updated_at
+            updated_ts = updated_at.timestamp() if updated_at is not None else 0.0
+            is_completed = bool(getattr(card, "completed", False) or is_system_completed or counts_as_completed)
+
+            scored.append(
+                (
+                    (score, updated_ts, int(card.id)),
+                    {
+                        "uid": card.get_uid(),
+                        "title": card.title,
+                        "column_name": column.name,
+                        "workflow_stage": column.workflow_stage,
+                        "is_archived": bool(card.archived_at or column.is_archive),
+                        "completed": is_completed,
+                        "updated_at": updated_at.isoformat() if updated_at else None,
+                        "match_source": match_source,
+                    },
+                )
+            )
+
+        scored.sort(key=lambda item: item[0], reverse=True)
+        return [item for _, item in scored[:bounded_limit]]
 
     def get_my_work_context(
         self,

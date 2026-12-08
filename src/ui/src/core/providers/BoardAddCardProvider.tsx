@@ -25,6 +25,7 @@ export interface IBoardAddCardContext {
     disableChangeModeAttr: string;
     canWrite: bool;
     privateDefault: boolean;
+    titleDraft: string;
     saveTitleDraft: (content: string) => void;
     description: string;
     saveDescriptionDraft: (content: string) => void;
@@ -48,6 +49,7 @@ const initialContext = {
     disableChangeModeAttr: "data-disable-change-mode",
     canWrite: false,
     privateDefault: false,
+    titleDraft: "",
     saveTitleDraft: () => {},
     description: "",
     saveDescriptionDraft: () => {},
@@ -77,6 +79,7 @@ export const BoardAddCardProvider = ({
     const editorName = `${column.uid}-add-card`;
     const titleDraftScope: IDraftScope = { userUID: currentUser.uid, projectUID: project.uid, kind: "card-new", scopeUID: column.uid };
     const scopeKey = buildDraftScopeKey(titleDraftScope);
+    const [titleDraft, setTitleDraft] = useState("");
     const [description, setDescription] = useState("");
     const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const pendingDraft = useRef<{ scope: IDraftScope; content: string; description: string; request_uid: string } | null>(null);
@@ -109,7 +112,9 @@ export const BoardAddCardProvider = ({
         draftTimer.current = setTimeout(flushDraft, 600);
         return true;
     };
-    const saveTitleDraft = (content: string) => saveFields(content, composer.current.description);
+    const saveTitleDraft = (content: string) => {
+        if (saveFields(content, composer.current.description)) setTitleDraft(content);
+    };
     const saveDescriptionDraft = (content: string) => {
         if (saveFields(valueRef.current?.value ?? composer.current.title, content)) setDescription(content);
     };
@@ -159,6 +164,7 @@ export const BoardAddCardProvider = ({
                     valueRef.current.value = draft?.content ?? "";
                     const body = draft?.description ?? "";
                     Object.assign(composer.current, { title: draft?.content ?? "", description: body });
+                    setTitleDraft(draft?.content ?? "");
                     setDescription(body);
                     // Opening a new composer session supersedes a previous in-flight request.
                     if (draft) saveFields(draft.content, body);
@@ -231,6 +237,7 @@ export const BoardAddCardProvider = ({
                         return t("successes.Card added successfully.");
                     }
                     Object.assign(submittedSession, { title: "", description: "", requestUID: "" });
+                    setTitleDraft("");
                     setDescription("");
                     if (valueRef.current) valueRef.current.value = "";
                     // Card creation stays lightweight: insert into the board without opening the viewer.
@@ -278,6 +285,7 @@ export const BoardAddCardProvider = ({
             submitting: false,
         };
         if (valueRef.current) valueRef.current.value = composer.current.title;
+        setTitleDraft(composer.current.title);
         setDescription(composer.current.description);
         setIsValidating(false);
         // The exact scope key includes actor, project and column.
@@ -340,6 +348,7 @@ export const BoardAddCardProvider = ({
                 disableChangeModeAttr,
                 canWrite,
                 privateDefault,
+                titleDraft,
                 saveTitleDraft,
                 description,
                 saveDescriptionDraft,
