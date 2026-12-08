@@ -61,7 +61,7 @@ def get_board_leases(
     project = InfraHelper.get_by_id_like(Project, project_uid)
     if project is None:
         raise ApiException.NotFound_404()
-    return JsonResponse.suc(list_board_active_leases(int(project.id)))
+    return JsonResponse(content=list_board_active_leases(int(project.id)), headers={"Cache-Control": "no-store"})
 
 
 @AppRouter.schema(permission=ApiPermission.Create)
@@ -100,7 +100,7 @@ def post_claim_card_lease(
         )
     except CardLeaseError as exc:
         raise ApiException.BadRequest_400(str(exc)) from exc
-    return JsonResponse.suc(lease)
+    return JsonResponse(content=lease, headers={"Cache-Control": "no-store"})
 
 
 @AppRouter.schema(permission=ApiPermission.Edit)
@@ -130,7 +130,7 @@ def patch_heartbeat_card_lease(
         return JsonResponse(status_code=409, content={"message": str(exc)})
     except CardLeaseError as exc:
         raise ApiException.BadRequest_400(str(exc)) from exc
-    return JsonResponse.suc(lease)
+    return JsonResponse(content=lease, headers={"Cache-Control": "no-store"})
 
 
 @AppRouter.schema(permission=ApiPermission.Delete)
@@ -151,15 +151,19 @@ def delete_release_card_lease(
     project, card, _ = resolved
     payload = body or ReleaseLeaseBody(force=True)
     if payload.force or payload.lease_token is None:
-        return JsonResponse.suc(force_release_card_slot(project_id=int(project.id), card_id=int(card.id)))
+        return JsonResponse(
+            content=force_release_card_slot(project_id=int(project.id), card_id=int(card.id)),
+            headers={"Cache-Control": "no-store"},
+        )
     try:
-        return JsonResponse.suc(
-            release_card_slot(
+        return JsonResponse(
+            content=release_card_slot(
                 project_id=int(project.id),
                 card_id=int(card.id),
                 lease_token=payload.lease_token,
                 outcome=payload.outcome,
-            )
+            ),
+            headers={"Cache-Control": "no-store"},
         )
     except CardLeaseInvalidTokenError as exc:
         return JsonResponse(status_code=409, content={"message": str(exc)})
