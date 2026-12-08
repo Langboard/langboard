@@ -748,7 +748,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
             }
         });
     const availableApps = (catalog.data ?? []).filter(
-        (item) => item.capabilities.includes("events.receive") && item.is_available !== false && item.app_revision
+        (item) => item.capabilities.includes("events.receive") && item.is_available !== false && (isGlobal || item.app_revision)
     );
     const selectedApp = availableApps.find((item) => item.key === app);
     const connectedConnections = connections.filter((item) => item.state === "connected");

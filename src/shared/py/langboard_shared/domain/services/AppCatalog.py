@@ -220,6 +220,7 @@ def _entry(row, catalog_categories):
         installation = {"kind": source, "sha256": package["sha256"],
                         "store": {key: store[key] for key in ("icon", "icon_dark", "screenshots") if key in store}}
     return {"key": row.key, "name": row.declaration["name"], "version": row.declaration["version"],
+            "app_revision": row.edit_revision(),
             "description": row.declaration["description"], "capabilities": row.declaration["capabilities"],
             "resource_types": row.declaration["resource_types"], "is_installed": True,
             "source": source, "installation": installation,
