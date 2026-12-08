@@ -74,6 +74,11 @@
     "SI": "SI",
     "SW": "SW"
   },
+  "typeGuidance": {
+    "SI": "SI：系统集成、基础设施建设或面向客户的交付项目",
+    "SW": "SW：软件产品、应用程序或服务开发项目",
+    "Other": "其他：常规运营、规划、研究或其他类型项目"
+  },
   "errors": {
     "Project closed.": "项目已关闭。",
     "Card deleted.": "卡片已删除。",
