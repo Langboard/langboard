@@ -6,6 +6,9 @@ import { User } from "@/core/models";
 export interface IUpdateProfileForm extends Pick<User.Interface, "firstname" | "lastname"> {
     affiliation?: string;
     position?: string;
+    contact?: string;
+    bio?: string;
+    working_hours?: string;
     avatar?: FileList;
 }
 
@@ -15,7 +18,7 @@ const useUpdateProfile = (options?: TMutationOptions<IUpdateProfileForm>) => {
     const updateProfile = async (params: IUpdateProfileForm) => {
         const formData = new FormData();
         Object.entries(params).forEach(([key, value]) => {
-            if (!value) {
+            if (value === undefined || value === null || value === false) {
                 return;
             }
 
@@ -28,7 +31,7 @@ const useUpdateProfile = (options?: TMutationOptions<IUpdateProfileForm>) => {
 
                 formData.append(key, value[0], value[0].name);
             } else {
-                formData.append(key, value);
+                formData.append(key, String(value));
             }
         });
 

@@ -43,6 +43,9 @@ function ProfilePage(): React.JSX.Element {
             },
             affiliation: {},
             position: {},
+            contact: {},
+            bio: {},
+            working_hours: {},
             avatar: { mimeType: "image/*" },
             delete_avatar: {},
             expected_avatar_revision: {},
@@ -126,6 +129,10 @@ function ProfilePage(): React.JSX.Element {
                             <Box>{t("user.Username")}</Box>
                             <Input disabled defaultValue={currentUser.username} />
                         </Label>
+                        <Label display="grid" w="full" items="center" gap="1.5">
+                            <Box>{t("user.Email")}</Box>
+                            <Input disabled defaultValue={currentUser.email} />
+                        </Label>
                         <Form.Field name="firstname">
                             <Label display="grid" w="full" items="center" gap="1.5">
                                 <Box>{t("user.First Name")}</Box>
@@ -161,6 +168,40 @@ function ProfilePage(): React.JSX.Element {
                                     placeholder={t("user.What is your position in your organization?")}
                                     disabled={isValidating}
                                     defaultValue={currentUser.position}
+                                />
+                            </Label>
+                        </Form.Field>
+                        <Form.Field name="contact">
+                            <Label display="grid" w="full" items="center" gap="1.5">
+                                <Box>{t("user.Contact")}</Box>
+                                <Input
+                                    autoComplete="tel"
+                                    isFormControl
+                                    placeholder={t("user.Contact placeholder")}
+                                    disabled={isValidating}
+                                    defaultValue={currentUser.contact}
+                                />
+                            </Label>
+                        </Form.Field>
+                        <Form.Field name="working_hours">
+                            <Label display="grid" w="full" items="center" gap="1.5">
+                                <Box>{t("user.Working hours")}</Box>
+                                <Input
+                                    isFormControl
+                                    placeholder={t("user.Working hours placeholder")}
+                                    disabled={isValidating}
+                                    defaultValue={currentUser.working_hours}
+                                />
+                            </Label>
+                        </Form.Field>
+                        <Form.Field name="bio">
+                            <Label display="grid" w="full" items="center" gap="1.5">
+                                <Box>{t("user.Bio")}</Box>
+                                <Input
+                                    isFormControl
+                                    placeholder={t("user.Bio placeholder")}
+                                    disabled={isValidating}
+                                    defaultValue={currentUser.bio}
                                 />
                             </Label>
                         </Form.Field>

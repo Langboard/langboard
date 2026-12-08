@@ -29,6 +29,9 @@ class UpdateProfileForm(BaseFormModel):
     lastname: str
     affiliation: str | None = None
     position: str | None = None
+    contact: str | None = None
+    bio: str | None = None
+    working_hours: str | None = None
     delete_avatar: bool = False
     expected_avatar_revision: int | None = Field(default=None, ge=0)
 
