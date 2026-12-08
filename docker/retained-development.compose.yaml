@@ -4,7 +4,7 @@ services:
   api:
     image: langboard-api-development:canary
     env_file:
-      - path: ./.env
+      - path: ./docker/.env
         required: false
     environment:
       CAIO_IMPL: thread
