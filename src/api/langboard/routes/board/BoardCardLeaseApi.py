@@ -1,11 +1,11 @@
 """REST endpoints for AI work slot leases on boards and cards."""
 
 from typing import Literal
-from fastapi import Body
+from fastapi import Body, Request
 from langboard_shared.core.filter import AuthFilter
 from langboard_shared.core.routing import ApiException, ApiPermission, AppRouter, JsonResponse
 from langboard_shared.core.security.CollaborationChannel import CollaborationChannel
-from langboard_shared.domain.models import Bot, ProjectRole, User
+from langboard_shared.domain.models import Bot, Project, ProjectRole, User
 from langboard_shared.domain.models.ProjectRole import ProjectRoleAction
 from langboard_shared.domain.services import DomainService
 from langboard_shared.domain.services.CardWorkLeaseService import (
@@ -54,10 +54,11 @@ class ReleaseLeaseBody(BaseModel):
 @AuthFilter.add()
 def get_board_leases(
     project_uid: str,
+    request: Request,
     user_or_bot: User | Bot = Auth.scope("all"),
     service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
-    project = InfraHelper.get_by_id_like(service.project.model, project_uid)
+    project = InfraHelper.get_by_id_like(Project, project_uid)
     if project is None:
         raise ApiException.NotFound_404()
     return JsonResponse.suc(list_board_active_leases(int(project.id)))
@@ -70,6 +71,7 @@ def get_board_leases(
 def post_claim_card_lease(
     project_uid: str,
     card_uid: str,
+    request: Request,
     body: ClaimLeaseBody = Body(...),
     user_or_bot: User | Bot = Auth.scope("all"),
     service: DomainService = DomainService.scope(),
@@ -108,6 +110,7 @@ def post_claim_card_lease(
 def patch_heartbeat_card_lease(
     project_uid: str,
     card_uid: str,
+    request: Request,
     body: HeartbeatLeaseBody = Body(...),
     user_or_bot: User | Bot = Auth.scope("all"),
     service: DomainService = DomainService.scope(),
@@ -137,6 +140,7 @@ def patch_heartbeat_card_lease(
 def delete_release_card_lease(
     project_uid: str,
     card_uid: str,
+    request: Request,
     body: ReleaseLeaseBody | None = Body(default=None),
     user_or_bot: User | Bot = Auth.scope("all"),
     service: DomainService = DomainService.scope(),
