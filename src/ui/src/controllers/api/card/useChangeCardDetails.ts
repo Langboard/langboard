@@ -18,6 +18,7 @@ interface IDetails {
     title?: string;
     next_action?: string | null;
     description?: IEditorContent;
+    expected_description?: string;
     deadline_at?: Date | "";
 }
 
@@ -48,6 +49,9 @@ const useChangeCardDetails = (options?: TMutationOptions<TChangeCardDetailsForm,
         }
         if ("description" in params) {
             details.description = params.description ? sanitizeEditorValue(params.description) : params.description;
+        }
+        if ("expected_description" in params && params.expected_description !== undefined) {
+            details.expected_description = params.expected_description;
         }
         if ("deadline_at" in params) {
             details.deadline_at = params.deadline_at;

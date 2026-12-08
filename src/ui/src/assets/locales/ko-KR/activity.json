@@ -222,5 +222,18 @@
       "user": "사용자님이 <SourceCard/>에서 이 카드를 복제했습니다."
     }
   },
+  "channel": {
+    "human_ui": "UI",
+    "mcp": "MCP",
+    "api": "API",
+    "bot": "봇"
+  },
+  "descriptionRestore": {
+    "restore": "이 버전으로 복원",
+    "confirm": "이전 설명으로 복원할까요?",
+    "confirmAction": "복원",
+    "success": "설명을 복원했습니다.",
+    "conflict": "다른 곳에서 설명이 변경되었습니다. 새로고침한 뒤 복원해 주세요."
+  },
   "Source card": "원본 카드"
 }

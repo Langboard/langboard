@@ -840,5 +840,6 @@
     "moveNextTime": "이번 회차의 새 시각",
     "nextRegularAt": "다음 정규 회차 {{time}}",
     "save": "저장"
-  }
+  },
+  "descriptionProgressHint": "본문에는 초기 요구사항을 유지하고, 후속 진행 상황은 댓글에 기록해 주세요."
 }

@@ -3204,9 +3204,12 @@ class CardService(BaseDomainService):
         form: dict[str, Any],
         *,
         expected_description: str | None = None,
+        channel: CollaborationChannel | None = None,
     ) -> dict[str, Any] | Literal[True] | None:
         with DbSession.atomic():
-            return self._update(user_or_bot, project, card, form, expected_description=expected_description)
+            return self._update(
+                user_or_bot, project, card, form, expected_description=expected_description, channel=channel
+            )
 
     def _update(
         self,
@@ -3216,6 +3219,7 @@ class CardService(BaseDomainService):
         form: dict[str, Any],
         *,
         expected_description: str | None = None,
+        channel: CollaborationChannel | None = None,
     ) -> dict[str, Any] | Literal[True] | None:
         """Update a card, optionally guarding a description-only edit against concurrent writes."""
 
@@ -3301,7 +3305,12 @@ class CardService(BaseDomainService):
             if "description" in model and changed_card.description:
                 notification_service = self._get_service(NotificationService)
                 notification_service.notify_mentioned_in_card(user_or_bot, project, changed_card)
-            dispatch_after_commit(CardActivityTask.card_updated, user_or_bot, project, old_record, changed_card)
+            if channel is not None:
+                dispatch_after_commit(
+                    CardActivityTask.card_updated, user_or_bot, project, old_record, changed_card, channel=channel
+                )
+            else:
+                dispatch_after_commit(CardActivityTask.card_updated, user_or_bot, project, old_record, changed_card)
             dispatch_after_commit(CardBotTask.card_updated, user_or_bot, project, changed_card)
 
         return model

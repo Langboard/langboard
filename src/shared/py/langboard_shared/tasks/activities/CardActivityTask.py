@@ -1,5 +1,6 @@
 from typing import Any, Sequence
 from ...core.broker import Broker
+from ...core.security.CollaborationChannel import CollaborationChannel
 from ...domain.models import Bot, Card, Project, ProjectActivity, ProjectColumn, User
 from ...domain.models.ProjectActivity import ProjectActivityType
 from .UserActivityTask import record_project_activity
@@ -17,12 +18,21 @@ async def card_created(user_or_bot: User | Bot, project: Project, card: Card):
 
 
 @Broker.wrap_async_task_decorator
-async def card_updated(user_or_bot: User | Bot, project: Project, old_dict: dict[str, Any], card: Card):
+async def card_updated(
+    user_or_bot: User | Bot,
+    project: Project,
+    old_dict: dict[str, Any],
+    card: Card,
+    *,
+    channel: CollaborationChannel | str | None = None,
+):
     helper = ActivityTaskHelper(ProjectActivity)
     activity_history = {
         **helper.create_project_default_history(project, card=card),
         **ActivityHistoryHelper.create_changes(old_dict, card),
     }
+    if channel is not None:
+        activity_history["channel"] = channel.value if isinstance(channel, CollaborationChannel) else str(channel)
     activity = helper.record(
         user_or_bot, activity_history, **helper.get_card_activity_params(ProjectActivityType.CardUpdated, project, card)
     )

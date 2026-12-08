@@ -222,5 +222,18 @@
       "user": "You cloned this card from <SourceCard/>."
     }
   },
+  "channel": {
+    "human_ui": "UI",
+    "mcp": "MCP",
+    "api": "API",
+    "bot": "Bot"
+  },
+  "descriptionRestore": {
+    "restore": "Restore this version",
+    "confirm": "Restore this earlier description?",
+    "confirmAction": "Restore",
+    "success": "Description restored.",
+    "conflict": "Description changed elsewhere; refresh before restoring."
+  },
   "Source card": "Source card"
 }

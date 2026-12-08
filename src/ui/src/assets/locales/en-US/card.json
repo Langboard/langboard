@@ -840,5 +840,6 @@
     "moveNextTime": "New time for this occurrence",
     "nextRegularAt": "Next regular occurrence: {{time}}",
     "save": "Save"
-  }
+  },
+  "descriptionProgressHint": "Keep the original requirements clear here, and record follow-up progress in comments."
 }

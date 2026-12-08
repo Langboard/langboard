@@ -24,6 +24,7 @@ class ChangeCardDetailsForm(BaseFormModel):
     title: str | None = Field(default=None, title="Title of the card")
     deadline_at: str | None = Field(default=None, title="Deadline of the card")
     description: EditorContentModel | None = Field(default=None, title="Description of the card")
+    expected_description: str | None = Field(default=None, title="Expected current description before updating")
 
 
 @form_model
