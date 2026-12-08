@@ -11,11 +11,27 @@ import Button from "@/components/base/Button";
 import Command from "@/components/base/Command";
 import Popover from "@/components/base/Popover";
 import { cn } from "@/core/utils/ComponentUtils";
+import A2uiBlock from "@/components/Markdown/A2uiBlock";
+import { getCodeBlockSource, isA2uiLanguage } from "@/components/Markdown/a2ui-code";
 import { useTranslation } from "react-i18next";
 
 export function CodeBlockElement(props: PlateElementProps<TCodeBlockElement>) {
     const [t] = useTranslation();
+    const readOnly = useReadOnly();
     const { editor, element } = props;
+
+    if (readOnly && isA2uiLanguage(element.lang)) {
+        return (
+            <PlateElement className="py-1" {...props}>
+                <div contentEditable={false}>
+                    <A2uiBlock code={getCodeBlockSource(element)} />
+                </div>
+                <div className="hidden" aria-hidden="true">
+                    {props.children}
+                </div>
+            </PlateElement>
+        );
+    }
 
     return (
         <PlateElement
@@ -171,6 +187,7 @@ export function CodeSyntaxLeaf(props: PlateLeafProps<TCodeSyntaxLeaf>) {
 const languages: { label: string; value: string }[] = [
     { label: "Auto", value: "auto" },
     { label: "Plain Text", value: "plaintext" },
+    { label: "A2UI", value: "a2ui" },
     { label: "ABAP", value: "abap" },
     { label: "Agda", value: "agda" },
     { label: "Arduino", value: "arduino" },
