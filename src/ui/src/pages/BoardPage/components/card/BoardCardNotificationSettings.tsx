@@ -21,7 +21,7 @@ const BoardCardNotificationSettings = memo(() => {
                 triggerProps={{
                     variant: "ghost",
                     size: "icon-sm",
-                    className: "size-8 text-primary hover:text-primary",
+                    className: "size-8",
                     "aria-label": t("notification.settings.Notification settings"),
                     title: t("notification.settings.Notification settings"),
                 }}

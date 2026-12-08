@@ -1,4 +1,4 @@
-import CardActivitySettings from "./CardActivitySettings";
+import CardActivitySettings, { type TCardActivityMode } from "./CardActivitySettings";
 import Box from "@/components/base/Box";
 import Button from "@/components/base/Button";
 import Flex from "@/components/base/Flex";
@@ -9,10 +9,14 @@ import NotificationSettingChannelSwitch from "@/components/NotificationSetting/S
 import { TSpecificScopedPopoverProps } from "@/components/NotificationSetting/types";
 import { DISABLE_DRAGGING_ATTR } from "@/constants";
 import useToggleSpecificScopedNotificationSettings from "@/controllers/api/notification/settings/useToggleSpecificScopedNotificationSettings";
+import { api } from "@/core/helpers/Api";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import { AuthUser } from "@/core/models";
 import { ENotificationChannel, ENotificationScope } from "@/core/models/types/notification.type";
-import { memo, useMemo } from "react";
+import { cn } from "@/core/utils/ComponentUtils";
+import { Routing } from "@langboard/core/constants";
+import { Utils } from "@langboard/core/utils";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 const SpecificScopedPopover = memo(
@@ -31,6 +35,23 @@ const SpecificScopedPopover = memo(
         const [t] = useTranslation();
         const { mutateAsync } = useToggleSpecificScopedNotificationSettings(type, currentUser, { interceptToast: true });
         const unsubscriptions = currentUser.useField("notification_unsubs");
+        const [cardActivityMode, setCardActivityMode] = useState<TCardActivityMode>("ignore");
+
+        useEffect(() => {
+            if (type !== "card") return;
+            const controller = new AbortController();
+            const url = `${Utils.String.format(Routing.API.NOTIFICATION.SETTINGS.CARD, { uid: form.project_uid, card_uid: specificUID })}/activity`;
+            api.get<{ mode?: TCardActivityMode }>(url, { signal: controller.signal, env: { interceptToast: true } as never })
+                .then(({ data }) => {
+                    if (!controller.signal.aborted && (data.mode === "ignore" || data.mode === "comments" || data.mode === "comments_and_moves")) {
+                        setCardActivityMode(data.mode);
+                    }
+                })
+                .catch(() => {});
+            return () => controller.abort();
+        }, [type, form.project_uid, specificUID]);
+
+        const isCardBellActive = type === "card" && cardActivityMode !== "ignore";
         const subscribedChannelMap = useMemo(
             () => ({
                 [ENotificationChannel.Web]: hasSubscription(unsubscriptions, ENotificationChannel.Web, specificUID),
@@ -82,28 +103,40 @@ const SpecificScopedPopover = memo(
                 <Box display={onlyFlex ? "hidden" : onlyPopover ? "block" : { sm: "hidden" }}>
                     <Popover.Root modal={modal}>
                         <Popover.Trigger asChild>
-                            <Button {...triggerProps}>
-                                <IconComponent icon="bell-ring" {...iconProps} />
+                            <Button
+                                {...triggerProps}
+                                className={cn(
+                                    triggerProps?.className,
+                                    type === "card" &&
+                                        (isCardBellActive
+                                            ? "text-primary hover:text-primary"
+                                            : "text-muted-foreground hover:text-foreground")
+                                )}
+                            >
+                                <IconComponent icon={type === "card" && !isCardBellActive ? "bell" : "bell-ring"} {...iconProps} />
                                 {showTriggerText && t("notification.settings.Notification settings")}
                             </Button>
                         </Popover.Trigger>
                         <Popover.Content className="w-auto p-3" {...{ [DISABLE_DRAGGING_ATTR]: "" }}>
                             <Flex direction="col" gap="2.5">
-                                {type === "card" && (
+                                {type === "card" ? (
                                     <CardActivitySettings
                                         key={`${currentUser.uid}:${specificUID}`}
                                         projectUID={form.project_uid}
                                         cardUID={specificUID}
+                                        compact
+                                        onModeChange={setCardActivityMode}
                                     />
+                                ) : (
+                                    Object.keys(ENotificationChannel).map((channelKey) => (
+                                        <NotificationSettingChannelSwitch
+                                            key={`${currentUser.uid}:${specificUID}:${channelKey}`}
+                                            channel={ENotificationChannel[channelKey]}
+                                            toggle={toggle}
+                                            hasSubscription={subscribedChannelMap[ENotificationChannel[channelKey]]}
+                                        />
+                                    ))
                                 )}
-                                {Object.keys(ENotificationChannel).map((channelKey) => (
-                                    <NotificationSettingChannelSwitch
-                                        key={`${currentUser.uid}:${specificUID}:${channelKey}`}
-                                        channel={ENotificationChannel[channelKey]}
-                                        toggle={toggle}
-                                        hasSubscription={subscribedChannelMap[ENotificationChannel[channelKey]]}
-                                    />
-                                ))}
                             </Flex>
                         </Popover.Content>
                     </Popover.Root>
