@@ -166,7 +166,7 @@ try {
       resource_uid: `R${String(index + 1).padStart(10, "0")}`,
       connection_uid: `C${String((index % 2) + 1).padStart(10, "0")}`,
       binding_uid: "B0000000001",
-      app_key: "yamon-erp",
+      app_key: "example-erp",
       resource_type: "workflow",
       external_resource_id:
         "erp:v1:00000000-0000-0000-0000-000000000001:cash_allocation_batch:9a203e89-c1a8-42d8-95d0-f6a0a8b7bafa",
@@ -231,7 +231,7 @@ try {
     frame,
     context: {
       project_uid: "Board000001",
-      app_key: "yamon-erp",
+      app_key: "example-erp",
       app_version: "0.1.0",
       language: "ko",
       binding: { uid: "Binding0001", revision: "b".repeat(64) },

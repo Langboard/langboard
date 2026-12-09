@@ -6,7 +6,6 @@ on:
     paths:
       - .github/workflows/check-runtime-image-packaging.yaml
       - Dockerfile
-      - docker/api-canary-development.Dockerfile
       - docker/phoenix-validation.Dockerfile
       - src/api/langboard/ServerRunner.py
       - scripts/run_*.sh
@@ -30,7 +29,7 @@ concurrency:
 jobs:
   runtime-image-packaging:
     if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: fractalops-ci-native
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4

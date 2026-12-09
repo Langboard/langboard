@@ -782,7 +782,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [connection, mode, destinations, subscriptions]);
 
-    // Auto-poll pending challenge proof while waiting for the Teams/Yermess popup so users never need manual refresh.
+    // Auto-poll pending challenge proof while waiting for the external verification popup so users never need manual refresh.
     useEffect(() => {
         if (!challenge || challenge.state !== "pending" || phase !== "waitingProof") return;
         let cancelled = false;

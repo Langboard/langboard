@@ -2,7 +2,7 @@
   "format_version": 1,
   "investigation_date": "2026-11-03",
   "status": "prepared-not-runtime-validated",
-  "runtime_owner": "existing Dokploy Compose project; curator controls deployment",
+  "runtime_owner": "operator-managed Compose runtime",
   "layout": "Private sibling checkouts under MULTI_REPO_ROOT; absolute path required",
   "sources": {
     "api": {

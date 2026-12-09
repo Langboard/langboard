@@ -104,7 +104,7 @@ async function setup(page: Page, mode = "both", labels?: { group: string; board:
     };
 }
 
-test("later-page raw group selection intersects board search and resets user page", async ({ page }) => {
+test("later-page raw group selection intersects board search and resets user page", async ({ page }, testInfo) => {
     const state = await setup(page);
     expect(state.choices).toHaveLength(0);
     await page.getByRole("button", { name: "Next Page", exact: true }).click();
@@ -123,7 +123,7 @@ test("later-page raw group selection intersects board search and resets user pag
     await expect.poll(() => state.reads.at(-1)?.searchParams.get("project_uid")).toBe("00000000020");
     expect(state.reads.at(-1)?.searchParams.get("group_uid")).toBe("00000000010");
     await page.screenshot({
-        path: "/Volumes/yamon/Projects/langboard/artifacts/iam-membership-filters-20261123/chrome-selected.png",
+        path: testInfo.outputPath("chrome-selected.png"),
         fullPage: true,
     });
     await groups.getByRole("button", { name: "Clear membership filter", exact: true }).click();
@@ -180,7 +180,7 @@ test("clearing a pending group filter discards the stale response", async ({ pag
 });
 
 for (const width of [390, 1440]) {
-    test(`membership labels and email remain readable with local scrolling at ${width}px`, async ({ page }) => {
+    test(`membership labels and email remain readable with local scrolling at ${width}px`, async ({ page }, testInfo) => {
         await page.setViewportSize({ width, height: 900 });
         const labels = {
             group: `Raw <group> % & " ${"unbroken-group-".repeat(12)} end`,
@@ -243,11 +243,11 @@ for (const width of [390, 1440]) {
             node.closest("table")!.parentElement!.scrollLeft = 0;
         });
         writeFileSync(
-            `/Volumes/yamon/Projects/langboard/artifacts/iam-membership-filters-20261123/readability-${width}.json`,
+            testInfo.outputPath(`readability-${width}.json`),
             JSON.stringify(metrics, null, 2)
         );
         await page.screenshot({
-            path: `/Volumes/yamon/Projects/langboard/artifacts/iam-membership-filters-20261123/chrome-readable-${width}.png`,
+            path: testInfo.outputPath(`chrome-readable-${width}.png`),
             fullPage: true,
         });
     });

@@ -57,14 +57,14 @@ def test_build_digest_email_message_korean_and_english():
             target_name="로그인 버그 수정",
             action_summary="moved to 검토",
             sender_name="김종대",
-            url="https://langboard.yamon.io/board/abc/123",
+            url="https://langboard.example.com/board/abc/123",
         ),
         DigestEmailItem(
             project_name="랭보드",
             target_name="배포 체크리스트",
             action_summary="commented on",
             sender_name="이레나",
-            url="https://langboard.yamon.io/board/abc/456",
+            url="https://langboard.example.com/board/abc/456",
         ),
     ]
     ko = build_digest_email_message(

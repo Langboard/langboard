@@ -7,7 +7,7 @@ test("only trusted HTTPS app-event webhooks are eligible", () => {
     const candidate = { url: "https://app.example/hook", events: ["io.langboard.app.execution.requested.v1"] };
     assert.equal(eligibleWebhookOrigin(candidate, trusted), "https://app.example");
     for (const webhook of [
-        { ...candidate, url: "https://fractalops.example/work.ready" },
+        { ...candidate, url: "https://webhook.example/work.ready" },
         { ...candidate, url: "not a url" },
         { ...candidate, url: "https://user:pass@app.example/hook" },
         { ...candidate, url: "https://app.example/hook#fragment" },
