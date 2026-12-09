@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import socket
 import ssl
 from datetime import datetime, timezone
@@ -306,7 +307,7 @@ class EmailService(BaseDomainService):
         """Attach bounded native provenance without transmitting extra headers."""
         from ....core.types import SnowflakeID
 
-        if source not in {"notification", "project_activity"}:
+        if source not in {"notification", "notification_digest", "project_activity", "project_activity_digest"}:
             raise ValueError("Invalid mail attempt source")
         if (
             not isinstance(source_uid, str)
@@ -392,6 +393,7 @@ class EmailService(BaseDomainService):
         try:
             asyncio.run(self._send_native(message))
         except Exception:
+            logging.getLogger(__name__).exception("Email send_message failed")
             if Env.ENVIRONMENT == "development" and not strict:
                 return True
             return False

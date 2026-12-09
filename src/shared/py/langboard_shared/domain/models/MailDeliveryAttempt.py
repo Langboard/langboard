@@ -13,7 +13,7 @@ class MailDeliveryAttempt(BaseDbModel, table=True):
     completed_at: SafeDateTime | None = DateTimeField(default=None, nullable=True)
     outcome: str = Field(default="unknown", nullable=False, max_length=16, index=True)
     safe_error_code: str | None = Field(default=None, nullable=True, max_length=40)
-    recipient_masked: str = Field(nullable=False, max_length=16)
+    recipient_masked: str = Field(nullable=False, max_length=255)
     subject: str | None = Field(default=None, nullable=True, max_length=160)
     template_name: str | None = Field(default=None, nullable=True, max_length=64)
     trigger: str = Field(default="direct", nullable=False, max_length=64)
