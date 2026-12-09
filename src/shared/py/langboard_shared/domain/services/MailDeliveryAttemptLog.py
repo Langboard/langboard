@@ -7,12 +7,15 @@ An unfinished row is unknown and must never be interpreted as permission to rese
 
 from email.message import EmailMessage
 from email.utils import parseaddr
+import logging
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 from ...core.db import DbSession
 from ...core.db.DbEngine import DbEngine
 from ...core.types import SafeDateTime
 from ..models.MailDeliveryAttempt import MailDeliveryAttempt
+
+_logger = logging.getLogger(__name__)
 
 
 class MailAuditUnavailable(RuntimeError):
@@ -35,6 +38,7 @@ class MailDeliveryAttemptLog:
             with Session(DbEngine.get_main_engine(), expire_on_commit=False) as session, session.begin():
                 DbSession(session, readonly=False).insert(row)
         except Exception:
+            _logger.exception("Failed to persist mail delivery attempt start")
             raise MailAuditUnavailable("Mail attempt storage unavailable") from None
         return row
 

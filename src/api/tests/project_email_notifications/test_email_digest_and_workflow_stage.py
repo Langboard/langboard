@@ -97,3 +97,23 @@ def test_matches_card_move_target_prefers_workflow_review_stage():
     )
     # Bypass isinstance(activity, ProjectActivity) by checking helper directly on review stage
     assert ProjectEmailNotificationService._resolve_moved_column_workflow_stage(activity) == "review"
+
+
+def test_attach_attempt_metadata_accepts_digest_sources_and_long_recipient_column():
+    from email.message import EmailMessage
+    from langboard_shared.core.types import SnowflakeID
+    from langboard_shared.domain.models.MailDeliveryAttempt import MailDeliveryAttempt
+    from langboard_shared.domain.services.factory.EmailService import EmailService
+
+    uid = SnowflakeID().to_short_code()
+    for src in ("notification", "notification_digest", "project_activity", "project_activity_digest"):
+        msg = EmailMessage()
+        EmailService.attach_attempt_metadata(msg, source=src, source_uid=uid)
+        assert msg._langboard_attempt_metadata["source"] == src
+
+    field_info = MailDeliveryAttempt.model_fields["recipient_masked"]
+    max_len = getattr(field_info, "max_length", None) or next(
+        (getattr(m, "max_length", None) for m in getattr(field_info, "metadata", []) if getattr(m, "max_length", None)),
+        None,
+    )
+    assert max_len is not None and max_len >= 255
