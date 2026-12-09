@@ -50,6 +50,7 @@ from ..EmailDigestHelper import (
     URGENT_EMAIL_NOTIFICATION_TYPES,
     DigestEmailItem,
     build_digest_email_message,
+    localize_activity_label,
 )
 from .UserNotificationSettingService import UserNotificationSettingService
 
@@ -469,11 +470,21 @@ class NotificationService(BaseDomainService):
             if len(group) == 1:
                 delivery = group[0]
                 try:
+                    render_formats = dict(delivery.formats)
+                    if delivery.template_name == "project_activity_updated":
+                        render_formats["activity_name"] = escape(
+                            localize_activity_label(
+                                delivery.notification_type.value,
+                                delivery.preferred_lang,
+                                column_name=render_formats.get("to_column") or None,
+                                stage_key=render_formats.get("stage_key") or None,
+                            )
+                        )
                     message = email_service.prepare_template_message(
                         delivery.preferred_lang,
                         delivery.recipient_email,
                         delivery.template_name,
-                        delivery.formats,
+                        render_formats,
                     )
                     EmailService.attach_attempt_metadata(message, source="notification", source_uid=delivery.get_uid())
                 except Exception:
@@ -515,9 +526,11 @@ class NotificationService(BaseDomainService):
                         or d.formats.get("project_name")
                         or "Langboard"
                     ),
-                    action_summary=str(
-                        d.formats.get("activity_name")
-                        or d.notification_type.value.replace("_", " ")
+                    action_summary=localize_activity_label(
+                        d.notification_type.value,
+                        d.preferred_lang,
+                        column_name=str(d.formats.get("to_column") or "") or None,
+                        stage_key=str(d.formats.get("stage_key") or "") or None,
                     ),
                     sender_name=str(d.formats.get("sender") or ""),
                     url=str(d.formats.get("url") or ""),
@@ -955,6 +968,7 @@ class NotificationService(BaseDomainService):
             "activity_name": escape(activity_label),
             "target_name": escape(card.title),
             "url": self.create_redirect_url(project, card),
+            **({} if comment else {"to_column": new_column.name}),
         }
         count = 0
         after_id = 0
@@ -1012,6 +1026,8 @@ class NotificationService(BaseDomainService):
             {
                 "project_name": escape(project.title),
                 "activity_name": escape(f"moved to {column.name} ({stage_key})"),
+                "to_column": column.name,
+                "stage_key": stage_key,
                 "target_name": escape(card.title),
                 "url": self.create_redirect_url(project, card),
             },
