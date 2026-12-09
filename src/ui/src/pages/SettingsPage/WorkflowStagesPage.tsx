@@ -69,7 +69,11 @@ export default function WorkflowStagesPage({ currentUser }: { currentUser: AuthU
     const [conflict, setConflict] = useState(false);
     const [confirmation, setConfirmation] = useState<{ kind: "deactivate" | "close" } | { kind: "select"; stage?: IWorkflowStage } | null>(null);
     const [error, setError] = useState(false);
-    const [language, setLanguage] = useState("en");
+    const defaultEditorLanguage = (() => {
+        const base = (i18n.resolvedLanguage ?? i18n.language ?? "en").split("-")[0]?.toLowerCase() ?? "en";
+        return base in LANGUAGES ? base : "en";
+    })();
+    const [language, setLanguage] = useState(defaultEditorLanguage);
     const [newLanguage, setNewLanguage] = useState("");
     const writingRef = useRef(false);
     const busy = save.isPending || deactivate.isPending;
@@ -123,7 +127,7 @@ export default function WorkflowStagesPage({ currentUser }: { currentUser: AuthU
             rules: structuredClone(rules),
             translations: { ...blank().translations, ...translations, en: { name, description } },
         });
-        setLanguage("en");
+        setLanguage(defaultEditorLanguage);
         setTab("settings");
         setDirty(false);
         setConflict(false);

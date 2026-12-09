@@ -54,6 +54,7 @@ const blankDraft = (): IRelationshipDraft => ({
 const SEMANTIC_LABEL: Record<string, string> = {
     contains: "포함 · 계층",
     blocks: "선행 · 차단",
+    references: "참고 · 연관",
     relates: "참고 · 연관",
 };
 
