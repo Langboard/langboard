@@ -43,6 +43,8 @@ EXTERNAL_UNSUPPORTED_TOOLS = frozenset(
         "get_card_bot_scopes",
         "get_column_bot_scopes",
         "get_secret_reference_metadata",
+        "list_secret_references",
+        "invoke_http_with_secret_binding",
         "request_secret_input",
         "get_secret_input_status",
         "request_secret_rotation_input",

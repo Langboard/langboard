@@ -9,6 +9,7 @@ from mcp.types import InputRequiredResult
 from pydantic import Field
 from ..mcp_integration import McpTool
 from ..secrets.McpSecretInput import request_input
+from ..secrets.OpaqueSecretRuntime import OpaqueSecretBinding, execute_http_with_opaque_secrets
 from ..secrets.SecretInput import begin_input, begin_rotation, input_status
 
 
@@ -86,6 +87,52 @@ def request_secret_rotation_input(
         )
     except (SecretReferenceUnavailable, ValueError):
         raise ValueError("Secret input unavailable") from None
+
+
+@McpTool.add(
+    "user",
+    description="List active opaque secret references within an authorized personal, project, or workspace scope. Returns metadata and canonical secret:// URIs only; never returns secret values or vault locators.",
+)
+def list_secret_references(
+    scope: Annotated[str, Field(pattern=r"^(personal|project|workspace)$")],
+    scope_uid: Annotated[str, Field(min_length=1, max_length=11)],
+    user: User,
+    service: DomainService,
+    limit: Annotated[int, Field(strict=True, ge=1, le=50)] = 25,
+    cursor: Annotated[str | None, Field(max_length=11)] = None,
+) -> dict[str, Any]:
+    try:
+        return service.secret_reference.list_references(
+            user, scope, scope_uid, limit=limit, cursor=cursor
+        )
+    except (SecretReferenceUnavailable, ValueError):
+        raise ValueError("Secret references unavailable") from None
+
+
+@McpTool.add(
+    "user",
+    description="Execute one outbound HTTPS request through Langboard's trusted runtime by binding opaque secret:// URIs into headers, query params, or JSON fields at execution time. Never accepts plaintext secrets; live authorization is verified and all echoed secret material is redacted from the response.",
+)
+def invoke_http_with_secret_binding(
+    method: Annotated[str, Field(pattern=r"^(GET|POST|PUT|PATCH|DELETE|HEAD|get|post|put|patch|delete|head)$")],
+    url: Annotated[str, Field(min_length=9, max_length=2048)],
+    bindings: Annotated[list[OpaqueSecretBinding], Field(min_length=1, max_length=4)],
+    user: User,
+    service: DomainService,
+    headers: dict[str, str] | None = None,
+    query: dict[str, str] | None = None,
+    json_body: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    return execute_http_with_opaque_secrets(
+        service,
+        user,
+        method=method,
+        url=url,
+        bindings=bindings,
+        headers=headers,
+        query=query,
+        json_body=json_body,
+    )
 
 
 @McpTool.add(

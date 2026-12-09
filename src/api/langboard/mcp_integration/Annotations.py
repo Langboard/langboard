@@ -25,6 +25,7 @@ READ_ONLY_TOOLS = frozenset(
         "read_project_document",
         "search_project_document",
         "get_secret_reference_metadata",
+        "list_secret_references",
         "get_secret_input_status",
         "list_secret_reference_history",
         "diagnose_connection",

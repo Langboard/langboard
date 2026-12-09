@@ -474,6 +474,52 @@ class SecretReferenceService(BaseDomainService):
         with DbSession.atomic():
             return self._find(actor, uri).metadata()
 
+    def list_references(
+        self,
+        actor: User,
+        scope: str,
+        scope_uid: str,
+        *,
+        limit: int = 25,
+        cursor: str | None = None,
+    ) -> dict:
+        """List authorized secret metadata within one scope; never returns values or vault locators."""
+        if scope not in {"personal", "project", "workspace"}:
+            raise SecretReferenceUnavailable()
+        if type(limit) is not int or not 1 <= limit <= 50:
+            raise ValueError("Invalid secret list limit")
+        if cursor is not None and (not isinstance(cursor, str) or not re.fullmatch(r"[A-Za-z0-9]{1,11}", cursor)):
+            raise ValueError("Invalid secret list cursor")
+        if scope == "personal":
+            if not isinstance(actor, User) or scope_uid not in {"me", actor.get_uid()}:
+                raise SecretReferenceUnavailable()
+            scope_id = actor.id
+        else:
+            if not isinstance(scope_uid, str) or not re.fullmatch(r"[A-Za-z0-9]{1,11}", scope_uid):
+                raise SecretReferenceUnavailable()
+            scope_id = InfraHelper.convert_id(scope_uid)
+
+        with DbSession.atomic() as db:
+            if not self._authorize(actor, scope, scope_id):
+                raise SecretReferenceUnavailable()
+            query = (
+                SqlBuilder.select.table(SecretReference)
+                .where(
+                    SecretReference.scope == scope,
+                    SecretReference.scope_id == scope_id,
+                    SecretReference.state == "active",
+                )
+                .order_by(SecretReference.id.desc())
+                .limit(limit + 1)
+            )
+            if cursor is not None:
+                query = query.where(SecretReference.id < InfraHelper.convert_id(cursor))
+            rows = db.exec(query).all()
+            return {
+                "items": [row.metadata() for row in rows[:limit]],
+                "next_cursor": rows[limit - 1].get_uid() if len(rows) > limit else None,
+            }
+
     def _visible_card_sources(
         self, actor: User, rows: Sequence[SecretReferenceAudit], channel: CollaborationChannel
     ) -> dict[str, str]:
