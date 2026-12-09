@@ -623,6 +623,14 @@ class Env:
         return int(self.__get_from_cache("NOTIFICATION_EMAIL_OUTBOX_RETENTION_DAYS", "90"))
 
     @property
+    def NOTIFICATION_EMAIL_DIGEST_WINDOW_SECONDS(self) -> int:
+        return max(0, int(self.__get_from_cache("NOTIFICATION_EMAIL_DIGEST_WINDOW_SECONDS", "300")))
+
+    @property
+    def NOTIFICATION_EMAIL_DIGEST_MAX_WAIT_SECONDS(self) -> int:
+        return max(0, int(self.__get_from_cache("NOTIFICATION_EMAIL_DIGEST_MAX_WAIT_SECONDS", "900")))
+
+    @property
     def WORKER(self) -> str:
         return self.__get_from_cache("WORKER", "main")
 

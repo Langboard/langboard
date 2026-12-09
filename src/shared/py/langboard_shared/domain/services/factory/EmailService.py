@@ -142,6 +142,12 @@ class EmailService(BaseDomainService):
         return EmailService.effective_smtp_config()
 
     @staticmethod
+    def smtp_configured() -> bool:
+        """Return True when effective SMTP config (DB override or env) has server and sender."""
+        cfg = EmailService._resolved_smtp_settings()
+        return bool(cfg["server"] and cfg["sender"])
+
+    @staticmethod
     def effective_smtp_config() -> dict:
         """Expose operator-owned configuration without credential values."""
         cfg = EmailService._resolved_smtp_settings()

@@ -46,6 +46,11 @@ from ...models.UserNotification import NotificationInboxState, NotificationType
 from ...models.UserNotificationUnsubscription import NotificationChannel
 from ..CardChangeTransaction import dispatch_after_commit
 from .EmailService import EmailService
+from ..EmailDigestHelper import (
+    URGENT_EMAIL_NOTIFICATION_TYPES,
+    DigestEmailItem,
+    build_digest_email_message,
+)
 from .UserNotificationSettingService import UserNotificationSettingService
 
 
@@ -410,11 +415,24 @@ class NotificationService(BaseDomainService):
         stale_cutoff = SafeDateTime.now() - timedelta(minutes=10)
         self.repo.notification_email_delivery.mark_stale_preparing_pending(stale_cutoff, limit)
         self.repo.notification_email_delivery.mark_stale_uncertain(stale_cutoff, limit)
-        if not Env.MAIL_SERVER or not Env.MAIL_FROM:
+        if not EmailService.smtp_configured():
             return 0
 
-        deliveries = self.repo.notification_email_delivery.claim_pending(limit)
-        completed = 0
+        window_seconds = Env.NOTIFICATION_EMAIL_DIGEST_WINDOW_SECONDS
+        max_wait_seconds = Env.NOTIFICATION_EMAIL_DIGEST_MAX_WAIT_SECONDS
+        if window_seconds > 0 and hasattr(self.repo.notification_email_delivery, "claim_due_pending"):
+            deliveries = self.repo.notification_email_delivery.claim_due_pending(
+                limit,
+                now=SafeDateTime.now(),
+                window_seconds=window_seconds,
+                max_wait_seconds=max_wait_seconds,
+                urgent_types=URGENT_EMAIL_NOTIFICATION_TYPES,
+            )
+        else:
+            deliveries = self.repo.notification_email_delivery.claim_pending(limit)
+
+        email_service = self._get_service(EmailService)
+        valid_by_recipient: dict[str, list[NotificationEmailDelivery]] = {}
         for delivery in deliveries:
             try:
                 recipient = InfraHelper.get_by_id_like(User, delivery.receiver_id)
@@ -444,38 +462,89 @@ class NotificationService(BaseDomainService):
                     delivery, NotificationEmailDeliveryStatus.Failed, "Invalid email template"
                 )
                 continue
+            valid_by_recipient.setdefault(delivery.recipient_email.casefold(), []).append(delivery)
 
-            try:
-                email_service = self._get_service(EmailService)
-                message = email_service.prepare_template_message(
-                    delivery.preferred_lang,
-                    delivery.recipient_email,
-                    delivery.template_name,
-                    delivery.formats,
+        completed = 0
+        for group in valid_by_recipient.values():
+            if len(group) == 1:
+                delivery = group[0]
+                try:
+                    message = email_service.prepare_template_message(
+                        delivery.preferred_lang,
+                        delivery.recipient_email,
+                        delivery.template_name,
+                        delivery.formats,
+                    )
+                    EmailService.attach_attempt_metadata(message, source="notification", source_uid=delivery.get_uid())
+                except Exception:
+                    _logger.exception("Cannot render notification email %s", delivery.id)
+                    self.repo.notification_email_delivery.complete_preparing(
+                        delivery, NotificationEmailDeliveryStatus.Failed, "Email template rendering failed"
+                    )
+                    continue
+
+                if not self.repo.notification_email_delivery.begin_sending(delivery):
+                    continue
+                try:
+                    accepted = email_service.send_message(message, strict=True)
+                except Exception:
+                    _logger.exception("Cannot confirm notification SMTP outcome %s", delivery.id)
+                    accepted = False
+
+                self.repo.notification_email_delivery.complete_sending(
+                    delivery,
+                    NotificationEmailDeliveryStatus.Sent if accepted else NotificationEmailDeliveryStatus.Uncertain,
+                    None if accepted else "SMTP acceptance could not be confirmed",
                 )
-                EmailService.attach_attempt_metadata(message, source="notification", source_uid=delivery.get_uid())
-            except Exception:
-                _logger.exception("Cannot render notification email %s", delivery.id)
-                self.repo.notification_email_delivery.complete_preparing(
-                    delivery, NotificationEmailDeliveryStatus.Failed, "Email template rendering failed"
-                )
+                if accepted:
+                    completed += 1
                 continue
 
-            if not self.repo.notification_email_delivery.begin_sending(delivery):
+            # Coalesce 2+ due notifications for the same recipient into one digest email.
+            sending_group = [d for d in group if self.repo.notification_email_delivery.begin_sending(d)]
+            if not sending_group:
                 continue
+            first = sending_group[0]
+            digest_items = [
+                DigestEmailItem(
+                    project_name=str(d.formats.get("project_name") or "Langboard"),
+                    target_name=str(
+                        d.formats.get("target_name")
+                        or d.formats.get("card_name")
+                        or d.formats.get("wiki_name")
+                        or d.formats.get("project_name")
+                        or "Langboard"
+                    ),
+                    action_summary=str(
+                        d.formats.get("activity_name")
+                        or d.notification_type.value.replace("_", " ")
+                    ),
+                    sender_name=str(d.formats.get("sender") or ""),
+                    url=str(d.formats.get("url") or ""),
+                )
+                for d in sending_group
+            ]
+            cfg = EmailService._resolved_smtp_settings()
+            message = build_digest_email_message(
+                recipient_email=first.recipient_email,
+                preferred_lang=first.preferred_lang,
+                sender_email=cfg["sender"],
+                from_name=cfg["from_name"],
+                items=digest_items,
+            )
+            EmailService.attach_attempt_metadata(message, source="notification_digest", source_uid=first.get_uid())
             try:
                 accepted = email_service.send_message(message, strict=True)
             except Exception:
-                _logger.exception("Cannot confirm notification SMTP outcome %s", delivery.id)
+                _logger.exception("Cannot confirm digest notification SMTP outcome %s", first.id)
                 accepted = False
 
-            self.repo.notification_email_delivery.complete_sending(
-                delivery,
-                NotificationEmailDeliveryStatus.Sent if accepted else NotificationEmailDeliveryStatus.Uncertain,
-                None if accepted else "SMTP acceptance could not be confirmed",
-            )
+            status = NotificationEmailDeliveryStatus.Sent if accepted else NotificationEmailDeliveryStatus.Uncertain
+            reason = None if accepted else "SMTP acceptance could not be confirmed"
+            for d in sending_group:
+                self.repo.notification_email_delivery.complete_sending(d, status, reason)
             if accepted:
-                completed += 1
+                completed += len(sending_group)
         return completed
 
     def get_email_deliveries_for_review(self, limit: int = 20) -> list[NotificationEmailDelivery]:
@@ -880,6 +949,13 @@ class NotificationService(BaseDomainService):
         message_vars = (
             {} if comment else {"from_column": old_column.name if old_column else "", "to_column": new_column.name}
         )
+        activity_label = "commented on" if comment else f"moved to {new_column.name}"
+        email_formats = {
+            "project_name": escape(project.title),
+            "activity_name": escape(activity_label),
+            "target_name": escape(card.title),
+            "url": self.create_redirect_url(project, card),
+        }
         count = 0
         after_id = 0
         while True:
@@ -908,6 +984,8 @@ class NotificationService(BaseDomainService):
                         [project, card],
                         references,
                         message_vars,
+                        "project_activity_updated",
+                        dict(email_formats),
                         defer_delivery=True,
                     )
                 )
@@ -930,6 +1008,13 @@ class NotificationService(BaseDomainService):
             [project, column, card],
             [project, card],
             {"stage_key": stage_key, "column_name": column.name},
+            "project_activity_updated",
+            {
+                "project_name": escape(project.title),
+                "activity_name": escape(f"moved to {column.name} ({stage_key})"),
+                "target_name": escape(card.title),
+                "url": self.create_redirect_url(project, card),
+            },
             defer_delivery=True,
         )
 
