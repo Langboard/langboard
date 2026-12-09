@@ -1,5 +1,6 @@
 from fastapi import File, Query, Request, UploadFile, status
 from fastmcp.exceptions import AuthorizationError
+from pydantic import BaseModel, ConfigDict, Field
 from langboard_shared.core.db import EditorContentModel
 from langboard_shared.core.filter import AuthFilter
 from langboard_shared.core.routing import (
@@ -26,9 +27,14 @@ from langboard_shared.domain.services.factory.ProjectWikiService import (
     WikiSecretSelectionError,
     WikiSecretSelectionForm,
 )
+from langboard_shared.domain.services.factory.SecretReferenceService import (
+    SecretReferenceConflict,
+    SecretReferenceUnavailable,
+)
 from langboard_shared.filter import RoleFilter
 from langboard_shared.helpers import InfraHelper
 from langboard_shared.security import Auth, RoleFinder
+from ...secrets.SecretInput import begin_input, begin_rotation
 from ...wiki_workspace.infrastructure import NativeWikiRepository
 from ..editor.EditorSyncApi import check_wiki_conversion_owner
 from .forms import (
@@ -75,6 +81,133 @@ def convert_wiki_selection_to_secret(
             content={"error": error.code}, status_code=codes.get(error.code, 503), headers={"Cache-Control": "no-store"}
         )
     return JsonResponse(content=result, headers={"Cache-Control": "no-store"})
+
+
+class BoardSecretInputForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(strict=True, min_length=1, max_length=256)
+
+
+class BoardSecretRevisionForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int = Field(strict=True, ge=0)
+
+
+@AppRouter.schema(permission=ApiPermission.Read)
+@AppRouter.api.get(
+    "/board/{project_uid}/secrets",
+    tags=["Board.Wiki"],
+    description="List active project secret references (metadata only, never plaintext).",
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+@AuthFilter.add("user")
+def list_board_secrets(
+    project_uid: str,
+    limit: int = Query(default=50, ge=1, le=50),
+    cursor: str | None = Query(default=None, max_length=256),
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    try:
+        payload = service.secret_reference.list_references(
+            user,
+            "project",
+            project_uid,
+            limit=limit,
+            cursor=cursor,
+        )
+    except SecretReferenceUnavailable:
+        raise ApiException.Forbidden_403() from None
+    except ValueError:
+        raise ApiException.BadRequest_400() from None
+    return JsonResponse(content=payload, headers={"Cache-Control": "no-store"})
+
+
+@AppRouter.schema(form=BoardSecretInputForm, permission=ApiPermission.Create)
+@AppRouter.api.post(
+    "/board/{project_uid}/secrets/input",
+    tags=["Board.Wiki"],
+    description="Begin an out-of-band browser input session for a new project secret.",
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+@AuthFilter.add("user")
+def begin_board_secret_input(
+    project_uid: str,
+    form: BoardSecretInputForm,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    try:
+        payload = begin_input(service, user, "project", project_uid, form.name)
+    except SecretReferenceUnavailable:
+        raise ApiException.Forbidden_403() from None
+    except ValueError:
+        raise ApiException.BadRequest_400() from None
+    return JsonResponse(content=payload, status_code=status.HTTP_201_CREATED, headers={"Cache-Control": "no-store"})
+
+
+@AppRouter.schema(form=BoardSecretRevisionForm, permission=ApiPermission.Edit)
+@AppRouter.api.post(
+    "/board/{project_uid}/secrets/{reference_uid}/rotate-input",
+    tags=["Board.Wiki"],
+    description="Begin an out-of-band browser input session to rotate an active project secret.",
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+@AuthFilter.add("user")
+def begin_board_secret_rotation_input(
+    project_uid: str,
+    reference_uid: str,
+    form: BoardSecretRevisionForm,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    if not 1 <= len(reference_uid) <= 11:
+        raise ApiException.NotFound_404()
+    uri = f"secret://ref/{reference_uid}"
+    try:
+        metadata = service.secret_reference.get_metadata(user, uri)
+        if metadata.get("scope") != "project" or metadata.get("scope_uid") != project_uid:
+            raise ApiException.NotFound_404()
+        payload = begin_rotation(service, user, uri, form.expected_revision)
+    except ApiException:
+        raise
+    except SecretReferenceUnavailable:
+        raise ApiException.NotFound_404() from None
+    except ValueError:
+        raise ApiException.BadRequest_400() from None
+    return JsonResponse(content=payload, status_code=status.HTTP_201_CREATED, headers={"Cache-Control": "no-store"})
+
+
+@AppRouter.schema(form=BoardSecretRevisionForm, permission=ApiPermission.Delete)
+@AppRouter.api.post(
+    "/board/{project_uid}/secrets/{reference_uid}/revoke",
+    tags=["Board.Wiki"],
+    description="Revoke an active project secret reference.",
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+@AuthFilter.add("user")
+def revoke_board_secret(
+    project_uid: str,
+    reference_uid: str,
+    form: BoardSecretRevisionForm,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    if not 1 <= len(reference_uid) <= 11:
+        raise ApiException.NotFound_404()
+    uri = f"secret://ref/{reference_uid}"
+    try:
+        metadata = service.secret_reference.get_metadata(user, uri)
+        if metadata.get("scope") != "project" or metadata.get("scope_uid") != project_uid:
+            raise ApiException.NotFound_404()
+        revoked = service.secret_reference.revoke(user, uri, form.expected_revision)
+    except ApiException:
+        raise
+    except SecretReferenceConflict:
+        raise ApiException.Conflict_409() from None
+    except (SecretReferenceUnavailable, ValueError):
+        raise ApiException.NotFound_404() from None
+    return JsonResponse(content={"reference": revoked}, headers={"Cache-Control": "no-store"})
 
 
 @AppRouter.schema(permission=ApiPermission.Read)

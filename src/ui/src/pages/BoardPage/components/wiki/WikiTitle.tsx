@@ -220,9 +220,9 @@ const WikiTitle = memo(({ wiki }: IWikiTitleProps) => {
     }, [isEditing, isWikiEditing]);
 
     return (
-        <Box p="2">
+        <Box className="px-2 pb-2 pt-1">
             {!isEditing ? (
-                <h1 className="min-h-8 border-b border-border text-xl md:text-2xl">
+                <h1 className="min-h-10 border-b border-border/70 pb-3 text-2xl font-bold tracking-tight md:text-3xl">
                     <Flex className="min-w-0">
                         <span
                             className={cn(

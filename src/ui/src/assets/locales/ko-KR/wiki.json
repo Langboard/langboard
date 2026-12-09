@@ -32,5 +32,42 @@
   },
   "Linked card": "연결된 카드",
   "Reference only; not active work": "참조 전용 · 진행 업무 아님",
-  "Source unavailable explanation": "현재 접근 범위에서 원본 내용을 사용할 수 없습니다. 이 참조를 열어 사용 가능한 복구 작업을 확인하세요."
+  "Source unavailable explanation": "현재 접근 범위에서 원본 내용을 사용할 수 없습니다. 이 참조를 열어 사용 가능한 복구 작업을 확인하세요.",
+  "tabs": {
+    "sections": "위키 섹션",
+    "docs": "문서",
+    "secrets": "시크릿"
+  },
+  "secrets": {
+    "listTitle": "프로젝트 시크릿",
+    "newSecret": "새 시크릿",
+    "nameLabel": "시크릿 이름 (예: prod/api-key)",
+    "openInput": "입력창 열기",
+    "createHint": "실제 시크릿 값은 일회용 보안 페이지에서 직접 입력되며 채팅이나 목록에 노출되지 않습니다.",
+    "searchPlaceholder": "시크릿 이름 또는 URI 검색...",
+    "loadFailed": "시크릿 목록을 불러오지 못했습니다.",
+    "emptyTitle": "등록된 시크릿이 없습니다",
+    "noMatch": "검색 결과가 없습니다",
+    "emptyHelp": "위키 본문에서 텍스트를 드래그해 시크릿으로 변환하거나, 상단의 '새 시크릿' 버튼으로 등록하세요.",
+    "selectPrompt": "좌측에서 시크릿을 선택하세요",
+    "selectHint": "시크릿 참조 URI, 위키 마크다운 링크, 값 교체(Rotate), 복제 및 감사 이력을 한눈에 관리할 수 있습니다.",
+    "zeroPlaintextNote": "보안을 위해 평문 값은 화면이나 AI(MCP)에 노출되지 않습니다. 아래 참조 URI를 위키 문서나 AI HTTP 바인딩에 사용하세요.",
+    "rotate": "값 교체",
+    "duplicate": "참조 복제",
+    "revoke": "폐기",
+    "confirmRevoke": "정말 폐기?",
+    "canonicalUri": "시크릿 참조 URI (MCP / AI 바인딩용)",
+    "wikiMarkdown": "위키 마크다운 참조",
+    "openFullHistory": "전체 이력 보기",
+    "copied": "복사되었습니다.",
+    "copyFailed": "클립보드 복사에 실패했습니다.",
+    "inputOpened": "새 탭에서 안전한 시크릿 입력 창을 열었습니다. 저장 후 새로고침하세요.",
+    "createFailed": "시크릿 입력 세션을 시작하지 못했습니다. 이름 형식(영소문자/숫자/-/_/슬래시)을 확인하세요.",
+    "rotateOpened": "새 탭에서 시크릿 값 교체 창을 열었습니다. 저장 후 새로고침하세요.",
+    "rotateFailed": "시크릿 교체 세션을 시작하지 못했습니다.",
+    "revoked": "시크릿이 폐기되었습니다.",
+    "revokeFailed": "시크릿 폐기에 실패했습니다.",
+    "pendingBanner": "일회용 안전 입력 창이 준비되었습니다:",
+    "openInputPage": "입력 페이지 열기"
+  }
 }

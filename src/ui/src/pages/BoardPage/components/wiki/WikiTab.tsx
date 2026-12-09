@@ -117,7 +117,10 @@ const WikiTabDisplay = memo(({ wiki, draggableRef }: IWikiTabDisplayProps) => {
                 value={wiki.uid}
                 id={`board-wiki-${wiki.uid}-tab`}
                 disabled={forbidden}
-                className={cn("cursor-pointer ring-primary", modeType === "delete" && "pr-1")}
+                className={cn(
+                    "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium ring-primary transition-colors data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm",
+                    modeType === "delete" && "pr-1"
+                )}
                 onClick={handleTriggerClick}
                 ref={draggableRef}
             >
