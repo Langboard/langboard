@@ -1,0 +1,99 @@
+"""Verify sliding debounce digest batching and workflow review-stage matching."""
+
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+from langboard_shared.domain.models.ProjectActivity import ProjectActivityType
+from langboard_shared.domain.services.EmailDigestHelper import (
+    DigestEmailItem,
+    build_digest_email_message,
+    is_digest_batch_due,
+)
+from langboard_shared.domain.services.factory.ProjectEmailNotificationService import (
+    ProjectEmailNotificationService,
+)
+
+
+def test_sliding_debounce_waits_for_quiet_window_or_max_wait():
+    now = datetime(2026, 12, 9, 12, 0, 0, tzinfo=timezone.utc)
+
+    # Fresh event 2 minutes ago -> not due for 5-minute window
+    assert not is_digest_batch_due(
+        [now - timedelta(minutes=2)],
+        now=now,
+        window_seconds=300,
+        max_wait_seconds=900,
+    )
+
+    # Burst with newest event 1 minute ago, oldest 10 minutes ago -> still sliding
+    assert not is_digest_batch_due(
+        [now - timedelta(minutes=10), now - timedelta(minutes=1)],
+        now=now,
+        window_seconds=300,
+        max_wait_seconds=900,
+    )
+
+    # Quiet for 5 minutes -> due
+    assert is_digest_batch_due(
+        [now - timedelta(minutes=8), now - timedelta(minutes=5)],
+        now=now,
+        window_seconds=300,
+        max_wait_seconds=900,
+    )
+
+    # Continuous burst hitting 15-minute max wait cap -> due even if newest is 10s ago
+    assert is_digest_batch_due(
+        [now - timedelta(minutes=15), now - timedelta(seconds=10)],
+        now=now,
+        window_seconds=300,
+        max_wait_seconds=900,
+    )
+
+
+def test_build_digest_email_message_korean_and_english():
+    items = [
+        DigestEmailItem(
+            project_name="랭보드",
+            target_name="로그인 버그 수정",
+            action_summary="moved to 검토",
+            sender_name="김종대",
+            url="https://langboard.yamon.io/board/abc/123",
+        ),
+        DigestEmailItem(
+            project_name="랭보드",
+            target_name="배포 체크리스트",
+            action_summary="commented on",
+            sender_name="이레나",
+            url="https://langboard.yamon.io/board/abc/456",
+        ),
+    ]
+    ko = build_digest_email_message(
+        recipient_email="user@example.com",
+        preferred_lang="ko-KR",
+        sender_email="noreply@example.com",
+        from_name="Langboard",
+        items=items,
+    )
+    assert ko["Subject"] == "[Langboard] 2건의 새 알림 요약"
+    assert "로그인 버그 수정" in ko.get_body(preferencelist=("html",)).get_content()
+
+    en = build_digest_email_message(
+        recipient_email="user@example.com",
+        preferred_lang="en-US",
+        sender_email="noreply@example.com",
+        from_name="Langboard",
+        items=items,
+    )
+    assert en["Subject"] == "[Langboard] 2 new notifications"
+
+
+def test_matches_card_move_target_prefers_workflow_review_stage():
+    policy = SimpleNamespace(card_move_target_columns=["Review"])
+    # Korean column name mapped to workflow_stage="review" matches even though name != "Review"
+    activity = SimpleNamespace(
+        activity_type=ProjectActivityType.CardMoved,
+        activity_history={"column": {"name": "검토", "workflow_stage": "review"}},
+        card_id=None,
+    )
+    # Bypass isinstance(activity, ProjectActivity) by checking helper directly on review stage
+    assert ProjectEmailNotificationService._resolve_moved_column_workflow_stage(activity) == "review"

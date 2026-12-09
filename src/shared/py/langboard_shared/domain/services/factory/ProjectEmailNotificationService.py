@@ -12,7 +12,7 @@ from ....core.utils.String import concat
 from ....Env import UI_QUERY_NAMES, Env
 from ....helpers import InfraHelper
 from ....tasks.activities import ProjectActivityTask
-from ...models import Bot, Project, ProjectActivity, ProjectActivityEmailDelivery, ProjectWikiActivity, User
+from ...models import Bot, Card, Project, ProjectActivity, ProjectActivityEmailDelivery, ProjectColumn, ProjectWikiActivity, User
 from ...models.NotificationEmailDelivery import NotificationEmailDeliveryStatus
 from ...models.ProjectActivity import ProjectActivityType
 from ...models.ProjectEmailNotificationPolicy import (
@@ -20,6 +20,7 @@ from ...models.ProjectEmailNotificationPolicy import (
     ProjectEmailNotificationPolicy,
 )
 from ...models.ProjectWikiActivity import ProjectWikiActivityType
+from ..EmailDigestHelper import DigestEmailItem
 from .EmailService import EmailService
 
 
@@ -356,6 +357,33 @@ class ProjectEmailNotificationService(BaseDomainService):
             reply_to=self._project_owner_email(project),
         )
 
+    def prepare_activity_digest_item(
+        self,
+        activity: ProjectActivity | ProjectWikiActivity,
+        recipient_email: str,
+    ) -> tuple[DigestEmailItem, ProjectEmailDeliveryRecipient, str | None] | None:
+        """Build one digest item for a coalesced board activity email batch."""
+        recipient = self._get_delivery_recipient(activity, recipient_email)
+        if recipient is None:
+            return None
+
+        project = cast(Project | None, InfraHelper.get_by_id_like(Project, activity.project_id))
+        notifier = self._get_activity_notifier(activity)
+        if not project or not notifier:
+            return None
+
+        history = activity.activity_history
+        target_name = self._activity_target_name(history, project.title)
+        action_name = activity.activity_type.value.replace("_", " ").capitalize()
+        item = DigestEmailItem(
+            project_name=project.title,
+            target_name=target_name,
+            action_summary=action_name,
+            sender_name=notifier.get_fullname() if isinstance(notifier, User) else notifier.name,
+            url=self._create_redirect_url(project, activity),
+        )
+        return item, recipient, self._project_owner_email(project)
+
     def _get_delivery_recipient(
         self,
         activity: ProjectActivity | ProjectWikiActivity,
@@ -426,7 +454,7 @@ class ProjectEmailNotificationService(BaseDomainService):
     def smtp_available() -> bool:
         """Report whether the existing SMTP transport has its required public configuration."""
 
-        return bool(Env.MAIL_SERVER and Env.MAIL_FROM and Env.MAIL_PORT)
+        return EmailService.smtp_configured()
 
     @staticmethod
     def _normalize_external_emails(emails: list[str]) -> list[str]:
@@ -456,15 +484,41 @@ class ProjectEmailNotificationService(BaseDomainService):
         return _ACTIVITY_CATEGORY.get(activity_type)
 
     @staticmethod
+    def _resolve_moved_column_workflow_stage(activity: ProjectActivity) -> str | None:
+        column = activity.activity_history.get("column")
+        if isinstance(column, dict):
+            stage = column.get("workflow_stage")
+            if isinstance(stage, str) and stage.strip():
+                return stage.strip().lower()
+            for key in ("id", "uid"):
+                col_ref = column.get(key)
+                if col_ref:
+                    col_model = cast(ProjectColumn | None, InfraHelper.get_by_id_like(ProjectColumn, col_ref))
+                    if col_model and col_model.workflow_stage:
+                        return col_model.workflow_stage.strip().lower()
+        if activity.card_id:
+            card_model = cast(Card | None, InfraHelper.get_by_id_like(Card, activity.card_id))
+            if card_model and card_model.project_column_id:
+                col_model = cast(
+                    ProjectColumn | None, InfraHelper.get_by_id_like(ProjectColumn, card_model.project_column_id)
+                )
+                if col_model and col_model.workflow_stage:
+                    return col_model.workflow_stage.strip().lower()
+        return None
+
+    @staticmethod
     def _matches_card_move_target(
         activity: ProjectActivity | ProjectWikiActivity,
         policy: ProjectEmailNotificationPolicy,
     ) -> bool:
-        """Apply an optional target-column gate without turning it into a rule engine."""
+        """Match cards entering the workflow review/check stage first, falling back to explicit column names."""
 
+        if not isinstance(activity, ProjectActivity) or activity.activity_type != ProjectActivityType.CardMoved:
+            return True
         if not policy.card_move_target_columns:
             return True
-        if not isinstance(activity, ProjectActivity) or activity.activity_type != ProjectActivityType.CardMoved:
+        workflow_stage = ProjectEmailNotificationService._resolve_moved_column_workflow_stage(activity)
+        if workflow_stage == "review":
             return True
         column = activity.activity_history.get("column")
         return isinstance(column, dict) and column.get("name") in policy.card_move_target_columns
