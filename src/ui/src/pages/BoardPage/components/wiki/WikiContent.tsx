@@ -490,180 +490,205 @@ const WikiContent = memo(({ wiki }: IWikiContentProps) => {
     }, [cancelDirtySections, setIsWikiEditing]);
 
     return (
-        <Box className="max-h-[calc(100vh_-_theme(spacing.36))] overflow-y-auto pb-20 md:pb-0">
-            <WikiPrivateOption wiki={wiki} changeTab={changeTab} />
-            <WikiTitle wiki={wiki} />
-            <Box
-                ref={viewerContentRef}
-                onPointerDown={handleStartEditing}
-                position="relative"
-                data-wiki-content
-                className={cn(canStartEditing && !isEditing && "cursor-text rounded-md transition-colors hover:bg-accent/20")}
-            >
-                {!isEditing && canStartEditing && viewerSelection && (
-                    <div
-                        ref={viewerSecretBarRef}
-                        data-testid="wiki-viewer-secret-toolbar"
-                        style={{ top: `${viewerSelection.top}px`, left: `${viewerSelection.left}px` }}
-                        className="fixed z-50 -translate-x-1/2 flex items-center gap-1.5 rounded-lg border bg-popover px-2.5 py-1.5 text-popover-foreground shadow-lg"
-                        onMouseDown={(e) => {
-                            if (!viewerSecretPromptOpen) e.preventDefault();
-                        }}
+        <Box className="flex max-h-[calc(100vh_-_theme(spacing.40))] flex-col overflow-hidden rounded-xl border bg-card/70 shadow-sm">
+            {/* Modern Top Document Action Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/25 px-4 py-2.5">
+                <WikiPrivateOption wiki={wiki} changeTab={changeTab} />
+                <Flex items="center" justify="end" gap="1.5" className="flex-wrap">
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => navigate(ROUTES.BOARD.WIKI_ACTIVITY(project.uid, wiki.uid))}
                     >
-                        {!viewerSecretPromptOpen ? (
-                            <button
-                                type="button"
-                                disabled={secretPending}
-                                onClick={() => setViewerSecretPromptOpen(true)}
-                                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium hover:bg-accent hover:text-accent-foreground disabled:opacity-50"
-                            >
-                                <LockIcon className="h-3.5 w-3.5 text-primary" />
-                                {t("wiki.secretSelection.convert")}
-                            </button>
-                        ) : (
-                            <form
-                                className="flex items-center gap-1.5"
-                                onSubmit={(e) => {
-                                    e.preventDefault();
-                                    if (viewerSecretName.trim()) {
-                                        void convertViewerSecretSelection(viewerSecretName, viewerSelection.selection);
+                        {t("board.Activity")}
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => navigate(ROUTES.BOARD.WIKI_METADATA(project.uid, wiki.uid))}
+                    >
+                        {t("metadata.Metadata")}
+                    </Button>
+                    {linkedCardUID ? (
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => navigate(ROUTES.BOARD.CARD(project.uid, linkedCardUID))}
+                        >
+                            {t("wiki.View on board")}
+                        </Button>
+                    ) : (
+                        canCreateLinkedCard && (
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={isCreatingLinkedCard}
+                                onClick={async () => {
+                                    const promise = createLinkedCard({ project_uid: project.uid, wiki_uid: wiki.uid });
+                                    Toast.Add.promise(promise, {
+                                        loading: t("common.Creating..."),
+                                        error: (error) => {
+                                            const messageRef = { message: "" };
+                                            const { handle } = setupApiErrorHandler({}, messageRef);
+                                            handle(error);
+                                            return messageRef.message;
+                                        },
+                                        success: ({ created }) =>
+                                            created ? t("wiki.Linked card created") : t("wiki.Linked card already exists"),
+                                    });
+                                    try {
+                                        const { card } = await promise;
+                                        wiki.linked_card_uid = card.uid;
+                                        navigate(ROUTES.BOARD.CARD(project.uid, card.uid));
+                                    } catch {
+                                        // The toast above owns the error presentation.
                                     }
                                 }}
                             >
-                                <input
-                                    type="text"
-                                    autoFocus
-                                    value={viewerSecretName}
-                                    onChange={(e) => setViewerSecretName(e.target.value)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === "Escape") {
-                                            setViewerSecretPromptOpen(false);
-                                            setViewerSecretName("");
-                                        }
-                                    }}
-                                    placeholder={t("wiki.secretSelection.name")}
-                                    className="h-7 w-44 rounded border bg-background px-2 text-xs text-foreground outline-none focus:border-primary"
-                                />
-                                <Button type="submit" size="sm" variant="default" disabled={secretPending || !viewerSecretName.trim()} className="h-7 px-2 text-xs">
-                                    {t("common.Save")}
-                                </Button>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="secondary"
-                                    disabled={secretPending}
-                                    onClick={() => {
-                                        setViewerSecretPromptOpen(false);
-                                        setViewerSecretName("");
-                                        setViewerSelection(null);
-                                    }}
-                                    className="h-7 px-2 text-xs"
-                                >
-                                    {t("common.Cancel")}
-                                </Button>
-                            </form>
-                        )}
-                    </div>
-                )}
-                <PlateEditor
-                    key={`${wiki.uid}:${generation}:${secretReload}`}
-                    wikiSecretSelection={{
-                        selectionChanged,
-                        disabled: !isEditing || isSaving || secretPending || getHasUnsavedChanges(),
-                        isSupported: (editor) => !getHasUnsavedChanges() && !!mapWikiSecretSelection(editor, wiki.content?.content ?? ""),
-                        convert: convertSecretSelection,
-                    }}
-                    value={content}
-                    currentUser={currentUser}
-                    mentionables={mentionables}
-                    linkables={wikis}
-                    className={cn(
-                        "h-full px-6 py-3",
-                        isEditing
-                            ? cn(
-                                  "max-h-[calc(100vh_-_theme(spacing.72)_-_theme(spacing.6)_-_theme(spacing.20)_-_1px)]",
-                                  "min-h-[calc(100vh_-_theme(spacing.72)_-_theme(spacing.6)_-_theme(spacing.20)_-_1px)]"
-                              )
-                            : cn(
-                                  "max-h-[calc(100vh_-_theme(spacing.64)_-_theme(spacing.5)_-_theme(spacing.20))]",
-                                  "min-h-[calc(100vh_-_theme(spacing.64)_-_theme(spacing.5)_-_theme(spacing.20))]"
-                              )
-                    )}
-                    readOnly={!isEditing}
-                    editorType={EEditorType.WikiContent}
-                    form={{
-                        project_uid: project.uid,
-                        wiki_uid: wiki.uid,
-                        editor_generation: generation,
-                    }}
-                    placeholder={!isEditing ? t("wiki.No content") : undefined}
-                    setValue={() => {}}
-                    onEditorChange={handleEditorChange}
-                    serializeOnChange={false}
-                    editorRef={editorRef}
-                    focusOnReady={isEditing}
-                />
-            </Box>
-            <Flex items="center" justify="start" pt="2" mx="2" gap="2" className="border-t">
-                {canStartEditing && (
-                    <>
-                        {!isWikiEditing ? (
-                            <Button variant="default" onClick={enterEditMode}>
-                                {t("common.Edit")}
+                                {t("wiki.Show on board")}
                             </Button>
-                        ) : (
-                            <>
-                                <Button variant="secondary" onClick={handleCancelEditing}>
-                                    {t("common.Cancel")}
+                        )
+                    )}
+                    {canStartEditing && (
+                        <>
+                            {!isWikiEditing ? (
+                                <Button size="sm" variant="default" onClick={enterEditMode}>
+                                    {t("common.Edit")}
                                 </Button>
-                                <Button variant="default" disabled={isSaving} onClick={handleSaveEditing}>
-                                    {t("common.Save")}
-                                </Button>
-                            </>
+                            ) : (
+                                <>
+                                    <Button size="sm" variant="secondary" onClick={handleCancelEditing}>
+                                        {t("common.Cancel")}
+                                    </Button>
+                                    <Button size="sm" variant="default" disabled={isSaving} onClick={handleSaveEditing}>
+                                        {t("common.Save")}
+                                    </Button>
+                                </>
+                            )}
+                        </>
+                    )}
+                </Flex>
+            </div>
+
+            {/* Scrollable Document Canvas */}
+            <div className="flex-1 overflow-y-auto px-4 pb-16 pt-4 sm:px-8 md:pb-8">
+                <div className="mx-auto w-full max-w-4xl">
+                    <WikiTitle wiki={wiki} />
+                    <Box
+                        ref={viewerContentRef}
+                        onPointerDown={handleStartEditing}
+                        position="relative"
+                        data-wiki-content
+                        className={cn(
+                            "mt-2",
+                            canStartEditing && !isEditing && "cursor-text rounded-lg transition-colors hover:bg-accent/15"
                         )}
-                    </>
-                )}
-                <Button variant="secondary" onClick={() => navigate(ROUTES.BOARD.WIKI_ACTIVITY(project.uid, wiki.uid))}>
-                    {t("board.Activity")}
-                </Button>
-                <Button variant="secondary" onClick={() => navigate(ROUTES.BOARD.WIKI_METADATA(project.uid, wiki.uid))}>
-                    {t("metadata.Metadata")}
-                </Button>
-                {linkedCardUID ? (
-                    <Button variant="secondary" onClick={() => navigate(ROUTES.BOARD.CARD(project.uid, linkedCardUID))}>
-                        {t("wiki.View on board")}
-                    </Button>
-                ) : (
-                    canCreateLinkedCard && (
-                        <Button
-                            variant="secondary"
-                            disabled={isCreatingLinkedCard}
-                            onClick={async () => {
-                                const promise = createLinkedCard({ project_uid: project.uid, wiki_uid: wiki.uid });
-                                Toast.Add.promise(promise, {
-                                    loading: t("common.Creating..."),
-                                    error: (error) => {
-                                        const messageRef = { message: "" };
-                                        const { handle } = setupApiErrorHandler({}, messageRef);
-                                        handle(error);
-                                        return messageRef.message;
-                                    },
-                                    success: ({ created }) => (created ? t("wiki.Linked card created") : t("wiki.Linked card already exists")),
-                                });
-                                try {
-                                    const { card } = await promise;
-                                    wiki.linked_card_uid = card.uid;
-                                    navigate(ROUTES.BOARD.CARD(project.uid, card.uid));
-                                } catch {
-                                    // The toast above owns the error presentation.
-                                }
+                    >
+                        {!isEditing && canStartEditing && viewerSelection && (
+                            <div
+                                ref={viewerSecretBarRef}
+                                data-testid="wiki-viewer-secret-toolbar"
+                                style={{ top: `${viewerSelection.top}px`, left: `${viewerSelection.left}px` }}
+                                className="fixed z-50 -translate-x-1/2 flex items-center gap-1.5 rounded-lg border bg-popover px-2.5 py-1.5 text-popover-foreground shadow-lg"
+                                onMouseDown={(e) => {
+                                    if (!viewerSecretPromptOpen) e.preventDefault();
+                                }}
+                            >
+                                {!viewerSecretPromptOpen ? (
+                                    <button
+                                        type="button"
+                                        disabled={secretPending}
+                                        onClick={() => setViewerSecretPromptOpen(true)}
+                                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium hover:bg-accent hover:text-accent-foreground disabled:opacity-50"
+                                    >
+                                        <LockIcon className="h-3.5 w-3.5 text-primary" />
+                                        {t("wiki.secretSelection.convert")}
+                                    </button>
+                                ) : (
+                                    <form
+                                        className="flex items-center gap-1.5"
+                                        onSubmit={(e) => {
+                                            e.preventDefault();
+                                            if (viewerSecretName.trim()) {
+                                                void convertViewerSecretSelection(viewerSecretName, viewerSelection.selection);
+                                            }
+                                        }}
+                                    >
+                                        <input
+                                            type="text"
+                                            autoFocus
+                                            value={viewerSecretName}
+                                            onChange={(e) => setViewerSecretName(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === "Escape") {
+                                                    setViewerSecretPromptOpen(false);
+                                                    setViewerSecretName("");
+                                                }
+                                            }}
+                                            placeholder={t("wiki.secretSelection.name")}
+                                            className="h-7 w-44 rounded border bg-background px-2 text-xs text-foreground outline-none focus:border-primary"
+                                        />
+                                        <Button
+                                            type="submit"
+                                            size="sm"
+                                            variant="default"
+                                            disabled={secretPending || !viewerSecretName.trim()}
+                                            className="h-7 px-2 text-xs"
+                                        >
+                                            {t("common.Save")}
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="secondary"
+                                            disabled={secretPending}
+                                            onClick={() => {
+                                                setViewerSecretPromptOpen(false);
+                                                setViewerSecretName("");
+                                                setViewerSelection(null);
+                                            }}
+                                            className="h-7 px-2 text-xs"
+                                        >
+                                            {t("common.Cancel")}
+                                        </Button>
+                                    </form>
+                                )}
+                            </div>
+                        )}
+                        <PlateEditor
+                            key={`${wiki.uid}:${generation}:${secretReload}`}
+                            wikiSecretSelection={{
+                                selectionChanged,
+                                disabled: !isEditing || isSaving || secretPending || getHasUnsavedChanges(),
+                                isSupported: (editor) =>
+                                    !getHasUnsavedChanges() && !!mapWikiSecretSelection(editor, wiki.content?.content ?? ""),
+                                convert: convertSecretSelection,
                             }}
-                        >
-                            {t("wiki.Show on board")}
-                        </Button>
-                    )
-                )}
-            </Flex>
+                            value={content}
+                            currentUser={currentUser}
+                            mentionables={mentionables}
+                            linkables={wikis}
+                            className={cn(
+                                "min-h-[24rem] px-2 py-3",
+                                isEditing && "rounded-lg border bg-background/60 px-4 py-4"
+                            )}
+                            readOnly={!isEditing}
+                            editorType={EEditorType.WikiContent}
+                            form={{
+                                project_uid: project.uid,
+                                wiki_uid: wiki.uid,
+                                editor_generation: generation,
+                            }}
+                            placeholder={!isEditing ? t("wiki.No content") : undefined}
+                            setValue={() => {}}
+                            onEditorChange={handleEditorChange}
+                            serializeOnChange={false}
+                            editorRef={editorRef}
+                            focusOnReady={isEditing}
+                        />
+                    </Box>
+                </div>
+            </div>
         </Box>
     );
 });

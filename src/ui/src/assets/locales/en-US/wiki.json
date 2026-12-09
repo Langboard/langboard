@@ -32,5 +32,42 @@
   },
   "Linked card": "Linked card",
   "Reference only; not active work": "Reference only; not active work",
-  "Source unavailable explanation": "Original content is unavailable in your current access context. Open this reference to view the recovery actions available to you."
+  "Source unavailable explanation": "Original content is unavailable in your current access context. Open this reference to view the recovery actions available to you.",
+  "tabs": {
+    "sections": "Wiki sections",
+    "docs": "Docs",
+    "secrets": "Secrets"
+  },
+  "secrets": {
+    "listTitle": "Project secrets",
+    "newSecret": "New secret",
+    "nameLabel": "Secret name (e.g. prod/api-key)",
+    "openInput": "Open input",
+    "createHint": "The secret value is entered on a one-time secure page and is never exposed in chat or listings.",
+    "searchPlaceholder": "Search secret name or URI...",
+    "loadFailed": "Failed to load secrets.",
+    "emptyTitle": "No secrets registered",
+    "noMatch": "No matching secrets",
+    "emptyHelp": "Drag text in a Wiki page to convert it to a secret, or click 'New secret' above.",
+    "selectPrompt": "Select a secret on the left",
+    "selectHint": "Inspect canonical URIs, copy Wiki markdown links, rotate or duplicate references, and review audit history.",
+    "zeroPlaintextNote": "For security, plaintext values are never shown in the UI or exposed to AI/MCP. Use the reference URI below in Wiki docs or opaque HTTP bindings.",
+    "rotate": "Rotate",
+    "duplicate": "Duplicate",
+    "revoke": "Revoke",
+    "confirmRevoke": "Revoke?",
+    "canonicalUri": "Secret reference URI (for MCP / AI binding)",
+    "wikiMarkdown": "Wiki markdown reference",
+    "openFullHistory": "Open full history",
+    "copied": "Copied.",
+    "copyFailed": "Failed to copy to clipboard.",
+    "inputOpened": "Opened a secure one-time secret input page in a new tab. Refresh after saving.",
+    "createFailed": "Failed to start secret input session. Check the name format (lowercase, digits, -, _, /).",
+    "rotateOpened": "Opened a secure secret rotation page in a new tab. Refresh after saving.",
+    "rotateFailed": "Failed to start secret rotation session.",
+    "revoked": "Secret revoked.",
+    "revokeFailed": "Failed to revoke secret.",
+    "pendingBanner": "One-time secure input session is ready:",
+    "openInputPage": "Open input page"
+  }
 }
