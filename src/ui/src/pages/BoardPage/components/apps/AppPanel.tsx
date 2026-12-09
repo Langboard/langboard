@@ -22,6 +22,8 @@ const PanelInteractionDialog = lazy(() => import("./PanelInteractionDialog"));
 import { BOARD_CARD_FOCUS_EVENT, type IBoardCardFocusEventDetail } from "../board/BoardConstants";
 import Toast from "@/components/base/Toast";
 import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
+import AppPanelWorkflowGate from "./AppPanelWorkflowGate";
+import NativeAppPanel from "./NativeAppPanel";
 
 interface Props {
     app: CatalogApp;
@@ -404,17 +406,29 @@ export function useAppPanel({ app, projectUID, userUID, onClose }: Props) {
 }
 
 export default function AppPanel(props: Props) {
+    if (props.app.panel?.mode === "native") {
+        return <NativeAppPanel app={props.app} projectUID={props.projectUID} onClose={props.onClose} />;
+    }
+    return <IframeAppPanel {...props} />;
+}
+
+function IframeAppPanel(props: Props) {
     const [t] = useTranslation();
     const { container, status, interaction, resourceTarget, closeResources, runtimeTarget, closeRuntime, closeInteraction, denyPanel, retry } =
         useAppPanel(props);
     return (
-        <div className="flex h-full min-h-0 flex-col" role="region" aria-label={props.app.panel?.name ?? props.app.name}>
+        <div className="flex h-full min-h-0 flex-col" role="region" data-app-panel-mode="iframe" aria-label={props.app.panel?.name ?? props.app.name}>
             <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
                 <span className="truncate text-sm font-medium">{props.app.panel?.name ?? props.app.name}</span>
                 <Button size="icon" variant="ghost" onClick={props.onClose} aria-label={t("project.Close App panel")}>
                     ×
                 </Button>
             </div>
+            <AppPanelWorkflowGate
+                projectUID={props.projectUID}
+                appKey={props.app.key}
+                hasRequirements={Boolean(props.app.workflow_requirements)}
+            />
             {status === "loading" && (
                 <p className="p-3 text-sm" role="status">
                     {t("common.Loading...")}
