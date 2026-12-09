@@ -171,12 +171,14 @@ def authorize_socket_subscriptions(
     form: SocketSubscriptionAuthorizationForm,
     service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
-    user = _authenticate_socket_user(request)
-    if form.card_uids is not None and not all(
-        can_receive_card_event(service, user, uid, form.card_operation) for uid in form.card_uids
-    ):
-        return JsonResponse({"authorized": [], "card_authorization_applied": True})
-    authorized = authorized_subscription_items(service, user, form.subscriptions)
+    # Use the primary/master DB connection for socket role checks to avoid read-replica lag.
+    with DbSession.use(readonly=False):
+        user = _authenticate_socket_user(request)
+        if form.card_uids is not None and not all(
+            can_receive_card_event(service, user, uid, form.card_operation) for uid in form.card_uids
+        ):
+            return JsonResponse({"authorized": [], "card_authorization_applied": True})
+        authorized = authorized_subscription_items(service, user, form.subscriptions)
     result = {"authorized": authorized}
     if form.card_uids is not None:
         result["card_authorization_applied"] = True

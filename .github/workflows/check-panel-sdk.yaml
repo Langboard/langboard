@@ -33,7 +33,7 @@ jobs:
   protocol:
     if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository)
     timeout-minutes: 10
-    runs-on: fractalops-ci-native
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
     defaults:
       run:
         shell: bash
@@ -54,7 +54,7 @@ jobs:
   consumer-types:
     if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository)
     timeout-minutes: 20
-    runs-on: fractalops-ci-native
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
     env:
       NODE_OPTIONS: --max-old-space-size=2048
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"

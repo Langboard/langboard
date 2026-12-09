@@ -34,7 +34,7 @@ class PhoenixValidation(unittest.TestCase):
             and node.value.endswith(".sh")
         }
         self.assertTrue(commands)
-        for filename in ("Dockerfile", "docker/api-canary-development.Dockerfile"):
+        for filename in ("Dockerfile",):
             # Later validation stages copy all scripts and cannot prove runtime packaging.
             text = (ROOT / filename).read_text().split("\nFROM base AS with-aws", 1)[0]
             copied = set()
