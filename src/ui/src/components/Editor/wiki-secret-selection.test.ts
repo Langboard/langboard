@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createSlateEditor } from "platejs";
 import { MarkdownPlugin } from "@platejs/markdown";
-import { mapWikiSecretSelection, wikiMarkdownRevision } from "./wiki-secret-selection.ts";
+import { mapViewerTextSelection, mapWikiSecretSelection, wikiMarkdownRevision } from "./wiki-secret-selection.ts";
 
 function fixture(source: string, start: number, end: number) {
     const editor = createSlateEditor({ plugins: [MarkdownPlugin], value: [{ type: "p", children: [{ text: source }] }] });
@@ -37,4 +37,20 @@ test("revision hashes exact UTF8, including Unicode and terminal newline", async
     const { createHash } = await import("node:crypto");
     for (const source of ["한글😀", "한글😀\n"])
         assert.equal(await wikiMarkdownRevision(source), createHash("sha256").update(source, "utf8").digest("hex"));
+});
+test("viewer text selection maps unique literal span and disambiguates duplicates by context", () => {
+    const source = "API Key: sk-live-12345\nBackup Key: sk-live-12345\nUnique: tok-999";
+    assert.deepEqual(mapViewerTextSelection("tok-999", source), { start_utf16: 57, end_utf16: 64 });
+    // Duplicate without context fails closed
+    assert.equal(mapViewerTextSelection("sk-live-12345", source), null);
+    // Duplicate with context disambiguates exact match
+    assert.deepEqual(
+        mapViewerTextSelection("sk-live-12345", source, { before: "Backup Key: ", after: "" }),
+        { start_utf16: 35, end_utf16: 48 }
+    );
+    // Rejects headings, formatting lines, multiline, and existing secret links
+    assert.equal(mapViewerTextSelection("secret", "# secret heading"), null);
+    assert.equal(mapViewerTextSelection("secret", "**secret**"), null);
+    assert.equal(mapViewerTextSelection("a\nb", "a\nb"), null);
+    assert.equal(mapViewerTextSelection("masked", "[masked](secret://ref/abc)"), null);
 });

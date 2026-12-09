@@ -6,7 +6,13 @@ import Toast from "@/components/base/Toast";
 import { TEditor } from "@/components/Editor/editor-kit";
 import { PlateEditor } from "@/components/Editor/lazy-plate-editor";
 import { sanitizeEditorContent } from "@/components/Editor/utils";
-import { mapWikiSecretSelection, wikiMarkdownRevision } from "@/components/Editor/wiki-secret-selection";
+import {
+    mapViewerTextSelection,
+    mapWikiSecretSelection,
+    type WikiSecretSelection,
+    wikiMarkdownRevision,
+} from "@/components/Editor/wiki-secret-selection";
+import { LockIcon } from "lucide-react";
 import useConvertWikiSelectionToSecret from "@/controllers/api/wiki/useConvertWikiSelectionToSecret";
 import useChangeWikiDetails from "@/controllers/api/wiki/useChangeWikiDetails";
 import useCreateWikiLinkedCard from "@/controllers/api/wiki/useCreateWikiLinkedCard";
@@ -92,10 +98,19 @@ const WikiContent = memo(({ wiki }: IWikiContentProps) => {
     const canStartEditing = canEditWiki(wiki.uid);
     const canCreateLinkedCard = hasRoleAction(ProjectRole.EAction.CardUpdate);
     const editorRef = useRef<TEditor>(null);
+    const viewerContentRef = useRef<HTMLDivElement>(null);
+    const viewerSecretBarRef = useRef<HTMLDivElement>(null);
     const [isEditing, setIsEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [secretReload, setSecretReload] = useState(0);
     const [secretPending, setSecretPending] = useState(false);
+    const [viewerSelection, setViewerSelection] = useState<{
+        selection: WikiSecretSelection;
+        top: number;
+        left: number;
+    } | null>(null);
+    const [viewerSecretPromptOpen, setViewerSecretPromptOpen] = useState(false);
+    const [viewerSecretName, setViewerSecretName] = useState("");
     const secretPendingRef = useRef(false);
     const editEpoch = useRef(0);
     const selectionChanged = useCallback(() => {
@@ -111,6 +126,111 @@ const WikiContent = memo(({ wiki }: IWikiContentProps) => {
     const secretContext = useRef({ wiki, project, isEditing, isSaving, canStartEditing });
     secretContext.current = { wiki, project, isEditing, isSaving, canStartEditing };
     const { mutateAsync: convertSelection } = useConvertWikiSelectionToSecret();
+    const convertViewerSecretSelection = useCallback(
+        async (name: string, selection: WikiSecretSelection) => {
+            const trimmed = name.trim();
+            if (!trimmed || secretPendingRef.current || isEditing || isSaving || !canStartEditing) {
+                return;
+            }
+            const source = wiki.content?.content ?? "";
+            const auth = useAuthStore.getState();
+            const actor = auth.currentUser?.uid;
+            const session = auth.getSessionVersion();
+            const identity = auth.getIdentityVersion();
+            const token = auth.getToken();
+            const isCurrent = () =>
+                useAuthStore.getState().currentUser?.uid === actor &&
+                useAuthStore.getState().getSessionVersion() === session &&
+                useAuthStore.getState().getIdentityVersion() === identity &&
+                useAuthStore.getState().getToken() === token &&
+                alive.current &&
+                secretContext.current.wiki === wiki &&
+                secretContext.current.project === project &&
+                !secretContext.current.isEditing &&
+                !secretContext.current.isSaving &&
+                secretContext.current.canStartEditing;
+
+            secretPendingRef.current = true;
+            setSecretPending(true);
+            try {
+                const expected_revision = await wikiMarkdownRevision(source);
+                if (!isCurrent() || wiki.content?.content !== source) return;
+                const authoritativeContent = await convertSelection({
+                    form: { project_uid: project.uid, wiki_uid: wiki.uid, expected_revision, name: trimmed, selection },
+                    isCurrent,
+                });
+                if (!isCurrent() || (wiki.content?.content !== source && wiki.content?.content !== authoritativeContent.content.content)) return;
+                wiki.content = authoritativeContent.content;
+                wiki.editor_generation = authoritativeContent.editor_generation;
+                window.getSelection()?.removeAllRanges();
+                setViewerSelection(null);
+                setViewerSecretPromptOpen(false);
+                setViewerSecretName("");
+                setSecretReload((value) => value + 1);
+                Toast.Add.success(t("wiki.secretSelection.success"));
+            } catch {
+                if (alive.current) Toast.Add.error(t("wiki.secretSelection.failed"));
+            } finally {
+                secretPendingRef.current = false;
+                if (alive.current) setSecretPending(false);
+            }
+        },
+        [wiki, project, isEditing, isSaving, canStartEditing, convertSelection, t]
+    );
+
+    useEffect(() => {
+        if (isEditing || !canStartEditing) {
+            setViewerSelection(null);
+            setViewerSecretPromptOpen(false);
+            setViewerSecretName("");
+            return;
+        }
+        const updateViewerSelection = () => {
+            if (viewerSecretPromptOpen || secretPendingRef.current) return;
+            const container = viewerContentRef.current;
+            const domSelection = window.getSelection();
+            if (!container || !domSelection || domSelection.isCollapsed || domSelection.rangeCount === 0) {
+                setViewerSelection(null);
+                return;
+            }
+            const range = domSelection.getRangeAt(0);
+            if (!container.contains(range.startContainer) || !container.contains(range.endContainer)) {
+                setViewerSelection(null);
+                return;
+            }
+            const selectedText = domSelection.toString();
+            const source = wiki.content?.content ?? "";
+            let before = "";
+            let after = "";
+            if (range.startContainer.nodeType === Node.TEXT_NODE) {
+                before = (range.startContainer.textContent ?? "").slice(0, range.startOffset);
+            }
+            if (range.endContainer.nodeType === Node.TEXT_NODE) {
+                after = (range.endContainer.textContent ?? "").slice(range.endOffset);
+            }
+            const mapped = mapViewerTextSelection(selectedText, source, { before, after });
+            if (!mapped) {
+                setViewerSelection(null);
+                return;
+            }
+            const rect = range.getBoundingClientRect();
+            if (!rect || (rect.width === 0 && rect.height === 0)) {
+                setViewerSelection(null);
+                return;
+            }
+            const clampedLeft = Math.max(120, Math.min(window.innerWidth - 140, rect.left + rect.width / 2));
+            const clampedTop = Math.max(56, rect.top - 44);
+            setViewerSelection({ selection: mapped, top: clampedTop, left: clampedLeft });
+        };
+
+        document.addEventListener("selectionchange", updateViewerSelection);
+        window.addEventListener("scroll", updateViewerSelection, true);
+        return () => {
+            document.removeEventListener("selectionchange", updateViewerSelection);
+            window.removeEventListener("scroll", updateViewerSelection, true);
+        };
+    }, [isEditing, canStartEditing, viewerSecretPromptOpen, wiki, content]);
+
     const convertSecretSelection = useCallback(
         async (name: string) => {
             const editor = editorRef.current;
@@ -374,11 +494,77 @@ const WikiContent = memo(({ wiki }: IWikiContentProps) => {
             <WikiPrivateOption wiki={wiki} changeTab={changeTab} />
             <WikiTitle wiki={wiki} />
             <Box
+                ref={viewerContentRef}
                 onPointerDown={handleStartEditing}
                 position="relative"
                 data-wiki-content
                 className={cn(canStartEditing && !isEditing && "cursor-text rounded-md transition-colors hover:bg-accent/20")}
             >
+                {!isEditing && canStartEditing && viewerSelection && (
+                    <div
+                        ref={viewerSecretBarRef}
+                        data-testid="wiki-viewer-secret-toolbar"
+                        style={{ top: `${viewerSelection.top}px`, left: `${viewerSelection.left}px` }}
+                        className="fixed z-50 -translate-x-1/2 flex items-center gap-1.5 rounded-lg border bg-popover px-2.5 py-1.5 text-popover-foreground shadow-lg"
+                        onMouseDown={(e) => {
+                            if (!viewerSecretPromptOpen) e.preventDefault();
+                        }}
+                    >
+                        {!viewerSecretPromptOpen ? (
+                            <button
+                                type="button"
+                                disabled={secretPending}
+                                onClick={() => setViewerSecretPromptOpen(true)}
+                                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium hover:bg-accent hover:text-accent-foreground disabled:opacity-50"
+                            >
+                                <LockIcon className="h-3.5 w-3.5 text-primary" />
+                                {t("wiki.secretSelection.convert")}
+                            </button>
+                        ) : (
+                            <form
+                                className="flex items-center gap-1.5"
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    if (viewerSecretName.trim()) {
+                                        void convertViewerSecretSelection(viewerSecretName, viewerSelection.selection);
+                                    }
+                                }}
+                            >
+                                <input
+                                    type="text"
+                                    autoFocus
+                                    value={viewerSecretName}
+                                    onChange={(e) => setViewerSecretName(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Escape") {
+                                            setViewerSecretPromptOpen(false);
+                                            setViewerSecretName("");
+                                        }
+                                    }}
+                                    placeholder={t("wiki.secretSelection.name")}
+                                    className="h-7 w-44 rounded border bg-background px-2 text-xs text-foreground outline-none focus:border-primary"
+                                />
+                                <Button type="submit" size="sm" variant="default" disabled={secretPending || !viewerSecretName.trim()} className="h-7 px-2 text-xs">
+                                    {t("common.Save")}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="secondary"
+                                    disabled={secretPending}
+                                    onClick={() => {
+                                        setViewerSecretPromptOpen(false);
+                                        setViewerSecretName("");
+                                        setViewerSelection(null);
+                                    }}
+                                    className="h-7 px-2 text-xs"
+                                >
+                                    {t("common.Cancel")}
+                                </Button>
+                            </form>
+                        )}
+                    </div>
+                )}
                 <PlateEditor
                     key={`${wiki.uid}:${generation}:${secretReload}`}
                     wikiSecretSelection={{
