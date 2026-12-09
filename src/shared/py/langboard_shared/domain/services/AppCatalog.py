@@ -7,7 +7,7 @@ from ...core.types import SnowflakeID
 from ..models import AppComposition, AppCompositionMember, AppDefinition
 from ..models.ProjectRole import ProjectRoleAction
 from .AppGovernance import _actor, _authorized_board, current_policy
-from .AppManifest import APP_MANIFESTS
+from .AppManifest import APP_MANIFESTS, normalize_panel_declaration, resolve_app_kind
 from .AppPackage import APP_STORE_CATEGORIES
 
 
@@ -219,8 +219,12 @@ def _entry(row, catalog_categories):
     if source != "registered" and re.fullmatch(r"[0-9a-f]{64}", package.get("sha256", "")):
         installation = {"kind": source, "sha256": package["sha256"],
                         "store": {key: store[key] for key in ("icon", "icon_dark", "screenshots") if key in store}}
+    panel = normalize_panel_declaration(row.declaration.get("panel"))
+    app_kind = row.declaration.get("app_kind") or resolve_app_kind(row.declaration["capabilities"], panel)
     return {"key": row.key, "name": row.declaration["name"], "version": row.declaration["version"],
             "app_revision": row.edit_revision(),
+            "app_kind": app_kind,
+            "panel": panel,
             "description": row.declaration["description"], "capabilities": row.declaration["capabilities"],
             "resource_types": row.declaration["resource_types"], "is_installed": True,
             "source": source, "installation": installation,
