@@ -117,3 +117,28 @@ def test_attach_attempt_metadata_accepts_digest_sources_and_long_recipient_colum
         None,
     )
     assert max_len is not None and max_len >= 255
+
+
+def test_email_i18n_templates_and_activity_labels():
+    from pathlib import Path
+    from langboard_shared.domain.services.EmailDigestHelper import (
+        localize_activity_label,
+        normalize_email_lang,
+    )
+
+    assert normalize_email_lang("ko") == "ko-KR"
+    assert normalize_email_lang("ko_KR") == "ko-KR"
+    assert normalize_email_lang("ja-JP") == "ja-JP"
+    assert normalize_email_lang("zh-CN") == "zh-CN"
+    assert normalize_email_lang("fr-FR") == "en-US"
+
+    assert localize_activity_label("card_comment_added", "ko-KR") == "댓글 작성"
+    assert localize_activity_label("card_moved", "ko-KR", column_name="검토", stage_key="review") == "'검토'(검토) 단계로 이동"
+    assert localize_activity_label("card_comment_added", "ja-JP") == "コメント追加"
+    assert localize_activity_label("card_comment_added", "zh-CN") == "添加评论"
+
+    locales_root = Path(__file__).resolve().parents[3] / "resources" / "locales"
+    for locale in ("en-US", "ko-KR", "ja-JP", "zh-CN"):
+        assert (locales_root / locale / "lang.json").is_file()
+        assert (locales_root / locale / "project_activity_updated_email.html").is_file()
+        assert (locales_root / locale / "assigned_to_card_email.html").is_file()

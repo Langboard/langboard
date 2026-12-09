@@ -20,7 +20,7 @@ from ...models.ProjectEmailNotificationPolicy import (
     ProjectEmailNotificationPolicy,
 )
 from ...models.ProjectWikiActivity import ProjectWikiActivityType
-from ..EmailDigestHelper import DigestEmailItem
+from ..EmailDigestHelper import DigestEmailItem, localize_activity_label
 from .EmailService import EmailService
 
 
@@ -342,7 +342,7 @@ class ProjectEmailNotificationService(BaseDomainService):
 
         history = activity.activity_history
         target_name = self._activity_target_name(history, project.title)
-        action_name = activity.activity_type.value.replace("_", " ").capitalize()
+        action_name = localize_activity_label(activity.activity_type.value, recipient.language)
         return self._get_service(EmailService).prepare_template_message(
             recipient.language,
             recipient.email,
@@ -374,7 +374,7 @@ class ProjectEmailNotificationService(BaseDomainService):
 
         history = activity.activity_history
         target_name = self._activity_target_name(history, project.title)
-        action_name = activity.activity_type.value.replace("_", " ").capitalize()
+        action_name = localize_activity_label(activity.activity_type.value, recipient.language)
         item = DigestEmailItem(
             project_name=project.title,
             target_name=target_name,
