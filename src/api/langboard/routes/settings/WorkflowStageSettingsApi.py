@@ -29,6 +29,18 @@ def get_workflow_bot_options(
     return JsonResponse(content=service.workflow_stage.get_bot_options(user), headers={"Cache-Control": "no-store"})
 
 
+@AppRouter.api.get("/settings/workflow-stages/rule-catalog", tags=["AppSettings.WorkflowStage"])
+@RoleFilter.add(SettingRole, [SettingRoleAction.WorkflowStageRead], RoleFinder.setting, allowed_all_admin=False)
+@AuthFilter.add("admin")
+def get_workflow_rule_catalog(
+    locale: Annotated[str, Query(pattern=r"^[a-z]{2}(?:-[A-Za-z0-9]{2,8})?$")] = "ko",
+) -> JsonResponse:
+    from langboard_shared.domain.services.WorkflowRuleRegistry import build_rule_catalog
+
+    lang = locale.split("-")[0].lower()
+    return JsonResponse(content=build_rule_catalog(locale=lang), headers={"Cache-Control": "no-store"})
+
+
 @AppRouter.api.get("/settings/workflow-stages/{stage_uid}/history", tags=["AppSettings.WorkflowStage"])
 @RoleFilter.add(SettingRole, [SettingRoleAction.WorkflowStageRead], RoleFinder.setting, allowed_all_admin=False)
 @AuthFilter.add("admin")

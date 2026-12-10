@@ -1014,15 +1014,19 @@ class NotificationService(BaseDomainService):
     def recent_workflow_stage_notified_user_ids(self, card: Card, column: ProjectColumn) -> set[int]:
         """Return users who just received a WorkflowStageEntered alert for this card/column move."""
         from datetime import timedelta
+        from sqlalchemy.exc import OperationalError
 
         cutoff = SafeDateTime.now() - timedelta(seconds=60)
-        with DbSession.use(readonly=False) as db:
-            rows = db.exec(
-                SqlBuilder.select.table(UserNotification).where(
-                    UserNotification.notification_type == NotificationType.WorkflowStageEntered,
-                    UserNotification.created_at >= cutoff,
-                )
-            ).all()
+        try:
+            with DbSession.use(readonly=False) as db:
+                rows = db.exec(
+                    SqlBuilder.select.table(UserNotification).where(
+                        UserNotification.notification_type == NotificationType.WorkflowStageEntered,
+                        UserNotification.created_at >= cutoff,
+                    )
+                ).all()
+        except OperationalError:
+            return set()
         matched: set[int] = set()
         for row in rows:
             if row.message_vars.get("column_name") != column.name:
@@ -1066,18 +1070,23 @@ class NotificationService(BaseDomainService):
         }
         count = 0
         after_id = 0
+        from sqlalchemy.exc import OperationalError
+
         while True:
-            with DbSession.use(readonly=False) as db:
-                rows = db.exec(
-                    SqlBuilder.select.table(UserColumnNotificationPreference)
-                    .where(
-                        UserColumnNotificationPreference.project_column_id == column.id,
-                        UserColumnNotificationPreference.mode.in_(modes),
-                        UserColumnNotificationPreference.id > after_id,
-                    )
-                    .order_by(UserColumnNotificationPreference.id)
-                    .limit(100)
-                ).all()
+            try:
+                with DbSession.use(readonly=False) as db:
+                    rows = db.exec(
+                        SqlBuilder.select.table(UserColumnNotificationPreference)
+                        .where(
+                            UserColumnNotificationPreference.project_column_id == column.id,
+                            UserColumnNotificationPreference.mode.in_(modes),
+                            UserColumnNotificationPreference.id > after_id,
+                        )
+                        .order_by(UserColumnNotificationPreference.id)
+                        .limit(100)
+                    ).all()
+            except OperationalError:
+                break
             if not rows:
                 break
             after_id = rows[-1].id
@@ -1132,6 +1141,73 @@ class NotificationService(BaseDomainService):
             },
             defer_delivery=True,
         )
+
+    def notify_workflow_rule_stakeholders(
+        self,
+        project: Project,
+        card: Card,
+        column: ProjectColumn,
+        stage_key: str,
+        *,
+        notifier: TUserOrBot | None = None,
+        include_author: bool = True,
+        include_subscribers: bool = True,
+        rule_name: str = "",
+    ) -> dict[str, int]:
+        recipient_ids: set[int] = set()
+        if include_author and card.created_by_user_id is not None:
+            recipient_ids.add(int(card.created_by_user_id))
+        if include_subscribers:
+            with DbSession.use(readonly=False) as db:
+                prefs = db.exec(
+                    SqlBuilder.select.table(UserCardNotificationPreference).where(
+                        UserCardNotificationPreference.card_id == card.id,
+                        UserCardNotificationPreference.mode != "off",
+                    )
+                ).all()
+            for pref in prefs:
+                recipient_ids.add(int(pref.user_id))
+        if not recipient_ids:
+            return {"notified": 0, "recipient_count": 0}
+        effective_notifier: TUserOrBot | None = notifier
+        if effective_notifier is None and project.owner_id is not None:
+            with DbSession.use(readonly=False) as db:
+                effective_notifier = db.exec(
+                    SqlBuilder.select.table(User).where(User.id == project.owner_id)
+                ).first()
+        if effective_notifier is None:
+            return {"notified": 0, "recipient_count": len(recipient_ids)}
+        activity_label = rule_name or f"stayed in {column.name} ({stage_key})"
+        count = 0
+        for uid_int in sorted(recipient_ids):
+            sent = bool(
+                self.__notify(
+                    effective_notifier,
+                    uid_int,
+                    NotificationType.WorkflowStageEntered,
+                    [project, column, card],
+                    [project, card],
+                    {
+                        "stage_key": stage_key,
+                        "column_name": column.name,
+                        **({"rule_name": rule_name} if rule_name else {}),
+                    },
+                    "project_activity_updated",
+                    {
+                        "project_name": escape(project.title),
+                        "activity_name": escape(activity_label),
+                        "to_column": column.name,
+                        "stage_key": stage_key,
+                        "target_name": escape(card.title),
+                        "url": self.create_redirect_url(project, card),
+                    },
+                    allow_self=True,
+                    defer_delivery=True,
+                )
+            )
+            if sent:
+                count += 1
+        return {"notified": count, "recipient_count": len(recipient_ids)}
 
     def notify_reacted_to_comment(
         self,

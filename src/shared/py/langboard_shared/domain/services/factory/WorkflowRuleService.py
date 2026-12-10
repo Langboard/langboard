@@ -26,12 +26,18 @@ from ...models import (
 )
 
 
+from ..WorkflowRuleRegistry import (
+    ACTION_KINDS,
+    ACTION_SPECS,
+    BOOLEAN_CONDITIONS,
+    COMPACTION_CONDITIONS,
+    CONDITION_SPECS,
+    NATIVE_ACTIONS,
+    NUMERIC_CONDITIONS,
+)
+
+
 CAUSE_RUN = ContextVar("workflow_cause_run", default=None)
-NUMERIC_CONDITIONS = {"stage_residency_seconds", "uncompacted_characters", "uncompacted_comments", "uncompacted_turns"}
-BOOLEAN_CONDITIONS = {"actor_is_not_author", "has_unfinished_items", "timers_stopped", "approvals_clear", "dependencies_clear"}
-COMPACTION_CONDITIONS = {"uncompacted_characters", "uncompacted_comments", "uncompacted_turns"}
-NATIVE_ACTIONS = {"checkitems.complete", "timers.stop", "author.notify"}
-ACTION_KINDS = NATIVE_ACTIONS | {"bot.invoke", "comments.compact", "card.archive"}
 SUPPORTED_CARD_EVENTS = {event.value for event in DomainEventType if event.value.startswith("card_") and event != DomainEventType.CardDeleted}
 UID = re.compile(r"^[A-Za-z0-9]{11}$")
 
@@ -89,17 +95,19 @@ def validate_rules(value):
             if kind in kinds:
                 raise ValueError("Duplicate workflow condition")
             kinds.add(kind)
-            if kind in NUMERIC_CONDITIONS:
-                upper = 31536000 if kind == "stage_residency_seconds" else 500000 if kind == "uncompacted_characters" else 100000
-                if operator != "gte" or type(item) is not int or not 1 <= item <= upper:
+            spec = CONDITION_SPECS.get(kind)
+            if spec is None:
+                raise ValueError("Unsupported workflow condition")
+            if spec.value_type == "int":
+                if operator != spec.operator or type(item) is not int or not 1 <= item <= (spec.upper or 1):
                     raise ValueError("Invalid numeric workflow condition")
-            elif kind not in BOOLEAN_CONDITIONS or operator != "eq" or type(item) is not bool:
+            elif operator != spec.operator or type(item) is not bool:
                 raise ValueError("Invalid boolean workflow condition")
         if rule["condition_match"] == "any" and not rule["conditions"]:
             raise ValueError("An OR rule needs conditions")
         if not isinstance(rule["actions"], list) or not 1 <= len(rule["actions"]) <= 20:
             raise ValueError("Workflow rules require actions")
-        compact_seen = False
+        strict_compact_seen = False
         for index, action in enumerate(rule["actions"]):
             _keys(action, {"uid", "kind", "executor", "config", "requires_previous_success"}, {"kind", "executor", "config", "requires_previous_success"})
             if "uid" in action:
@@ -107,15 +115,20 @@ def validate_rules(value):
                     raise ValueError("Invalid or duplicate action UID")
                 action_ids.add(action["uid"])
             kind = action["kind"]
-            if kind not in ACTION_KINDS or type(action["requires_previous_success"]) is not bool or (index == 0 and action["requires_previous_success"]):
+            spec = ACTION_SPECS.get(kind)
+            if spec is None or type(action["requires_previous_success"]) is not bool or (index == 0 and action["requires_previous_success"]):
                 raise ValueError("Invalid workflow action or predecessor")
-            if compact_seen and not action["requires_previous_success"]:
+            if trigger["kind"] not in spec.allowed_triggers:
+                raise ValueError(f"Action {kind} is not supported for trigger {trigger['kind']}")
+            if strict_compact_seen and not action["requires_previous_success"]:
                 raise ValueError("An action after compaction requires confirmed predecessor success")
             executor = action["executor"]
             _keys(executor, {"kind", "uid"}, {"kind"})
+            if executor["kind"] not in spec.allowed_executors:
+                raise ValueError(f"Unsupported executor for action {kind}")
             config = action["config"]
+            _keys(config, spec.allowed_config_keys, spec.required_config_keys)
             if kind == "bot.invoke":
-                _keys(config, {"bot_uid", "schedule_uid"}, {"bot_uid"})
                 if executor != {"kind": "bot", "uid": config["bot_uid"]} or not isinstance(config["bot_uid"], str) or not UID.fullmatch(config["bot_uid"]):
                     raise ValueError("Bot action requires its explicit matching executor")
                 if trigger["kind"] == "interval":
@@ -123,20 +136,43 @@ def validate_rules(value):
                         raise ValueError("An interval bot requires an existing card schedule")
                 elif "schedule_uid" in config:
                     raise ValueError("A schedule is valid only on an interval rule")
-            elif kind in {"comments.compact", "card.archive"}:
+            elif kind == "comments.compact":
                 if executor != {"kind": "compactor"}:
-                    raise ValueError("Compaction/archive requires the dedicated compactor")
-                _keys(config, {"archive_after_seconds"} if kind == "card.archive" else set())
-                if kind == "card.archive" and (type(config.get("archive_after_seconds")) is not int or not 0 <= config["archive_after_seconds"] <= 31536000):
-                    raise ValueError("Archive requires an explicit grace period")
-                if kind == "comments.compact":
+                    raise ValueError("Compaction requires the dedicated compactor")
+                best_effort = config.get("best_effort", False)
+                if type(best_effort) is not bool:
+                    raise ValueError("Compaction best_effort must be a boolean")
+                if not best_effort:
                     if not kinds.intersection(COMPACTION_CONDITIONS) or kinds - COMPACTION_CONDITIONS or rule["condition_match"] != "any":
                         raise ValueError("Compaction requires enabled OR volume conditions")
-                    compact_seen = True
+                    strict_compact_seen = True
+            elif kind == "card.archive":
+                if executor not in ({"kind": "compactor"}, {"kind": "system"}):
+                    raise ValueError("Archive requires compactor or system executor")
+                if type(config.get("archive_after_seconds")) is not int or not 0 <= config["archive_after_seconds"] <= 31536000:
+                    raise ValueError("Archive requires an explicit grace period")
+                if "require_verification" in config and type(config["require_verification"]) is not bool:
+                    raise ValueError("Archive require_verification must be a boolean")
+            elif kind == "stakeholders.notify":
+                if executor not in ({"kind": "system"}, {"kind": "event_actor"}):
+                    raise ValueError("Stakeholder notification requires system or event_actor executor")
+                if trigger["kind"] == "interval" and executor != {"kind": "system"}:
+                    raise ValueError("Interval stakeholder notification requires system executor")
+                include_author = config.get("include_author", True)
+                include_subscribers = config.get("include_subscribers", True)
+                if type(include_author) is not bool or type(include_subscribers) is not bool or not (include_author or include_subscribers):
+                    raise ValueError("Stakeholder notification requires at least one audience")
+            elif kind == "card.complete":
+                if executor not in ({"kind": "system"}, {"kind": "event_actor"}):
+                    raise ValueError("Card completion requires system or event_actor executor")
+                if trigger["kind"] == "interval" and executor != {"kind": "system"}:
+                    raise ValueError("Interval card completion requires system executor")
+                for flag in ("move_to_closed_stage", "complete_checkitems"):
+                    if flag in config and type(config[flag]) is not bool:
+                        raise ValueError(f"Invalid boolean config for {flag}")
             else:
                 if executor != {"kind": "event_actor"} or trigger["kind"] == "interval":
                     raise ValueError("Native actions require the event actor")
-                _keys(config, set())
         result.append(rule)
     return result
 
@@ -265,7 +301,7 @@ def admit(db, actor, card, event_type, *, event_id, occurred_at=None, context=No
             key = hashlib.sha256(f"{event_id}:{rule.id}:{action.id}:{residency}".encode()).hexdigest()
             db.insert(WorkflowActionRun(rule_run_id=run.id, action_id=action.id, kind=action.kind,
                 executor_id=action.executor_id if action.executor_kind == "bot" else run.actor_id if action.executor_kind == "event_actor" else None,
-                executor_type={"event_actor": "user", "bot": "bot", "compactor": "profile"}[action.executor_kind], idempotency_key=key))
+                executor_type={"event_actor": "user", "bot": "bot", "compactor": "profile", "system": "system"}[action.executor_kind], idempotency_key=key))
         admitted.append(run.id)
     return admitted
 
@@ -338,6 +374,10 @@ def compaction_threshold_for_rule(db, rule_id):
         if condition.kind in keys:
             result[keys[condition.kind]] = condition.value
     if not any(result.values()):
+        compact_action = next((a for a in rows(db, WorkflowRuleAction, rule_id=rule_id) if a.kind == "comments.compact"), None)
+        if compact_action is not None and bool((compact_action.config or {}).get("best_effort", False)):
+            result["compact_after_comments"] = 1
+            return result
         raise ValueError("Compaction needs an enabled threshold")
     return result
 

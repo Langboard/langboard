@@ -4240,6 +4240,144 @@ class CardService(BaseDomainService):
             db.insert(effect_run)
             return {"status": "completed", "legacy_effect_run_uid": effect_run.get_uid()}
 
+    def archive_by_workflow_rule(
+        self, project_id, card_id, *, rule_id, now=None
+    ) -> dict[str, str | int]:
+        """Archive a card via a system-executed workflow rule (does not require compactor profile)."""
+        now = now or SafeDateTime.now()
+        now = now.replace(tzinfo=timezone.utc) if now.tzinfo is None else now.astimezone(timezone.utc)
+        with DbSession.atomic() as db:
+            project = db.exec(
+                SqlBuilder.select.table(Project).where(Project.id == project_id, Project.deleted_at.is_(None))
+            ).first()
+            card = db.exec(
+                SqlBuilder.select.table(Card)
+                .where(Card.id == card_id, Card.project_id == project_id, Card.deleted_at.is_(None))
+                .execution_options(populate_existing=True)
+                .with_for_update()
+            ).first()
+            if project is None or card is None:
+                return {"status": "skipped", "reason": "not_found"}
+            if card.archived_at:
+                return {"status": "skipped", "reason": "already_archived"}
+            column = db.exec(
+                SqlBuilder.select.table(ProjectColumn)
+                .where(
+                    ProjectColumn.id == card.project_column_id,
+                    ProjectColumn.project_id == project.id,
+                    ProjectColumn.deleted_at.is_(None),
+                    ProjectColumn.is_archive.is_(False),
+                )
+                .execution_options(populate_existing=True)
+                .with_for_update()
+            ).first()
+            stage = (
+                db.exec(
+                    SqlBuilder.select.table(WorkflowStageDefinition)
+                    .where(WorkflowStageDefinition.key == column.workflow_stage)
+                    .execution_options(populate_existing=True)
+                    .with_for_update()
+                ).first()
+                if column
+                else None
+            )
+            if stage is None or not stage.is_active:
+                return {"status": "skipped", "reason": "policy_changed"}
+            from .WorkflowRuleService import action_policy, originating_run_is_current
+
+            policy = action_policy(db, stage, rule_id, "card.archive")
+            if policy is None:
+                return {"status": "skipped", "reason": "policy_changed"}
+            if not originating_run_is_current(db, policy[0], stage, card):
+                return {"status": "skipped", "reason": "workflow_context_changed"}
+            delay = policy[1].config.get("archive_after_seconds", 0)
+            if type(delay) is not int or not 0 <= delay <= 31_536_000:
+                return {"status": "skipped", "reason": "policy_changed"}
+            entered = card.workflow_stage_entered_at
+            if entered is None or card.workflow_stage_entered_key != stage.key:
+                return {"status": "skipped", "reason": "entry_evidence_missing"}
+            entered = entered.replace(tzinfo=timezone.utc) if entered.tzinfo is None else entered.astimezone(timezone.utc)
+            if now < entered + timedelta(seconds=delay):
+                return {"status": "skipped", "reason": "not_due"}
+            if bool(policy[1].config.get("require_verification", False)):
+                verification = db.exec(
+                    SqlBuilder.select.table(CardVerificationRecord)
+                    .where(CardVerificationRecord.card_id == card.id)
+                    .order_by(CardVerificationRecord.id.desc())
+                    .limit(1)
+                    .with_for_update()
+                ).first()
+                if (
+                    verification is None
+                    or verification.decision != "verified"
+                    or not verification.evidence
+                    or verification.source_change_seq != card.last_change_seq
+                ):
+                    return {"status": "skipped", "reason": "verification_required"}
+            owner = (
+                db.exec(SqlBuilder.select.table(User).where(User.id == project.owner_id)).first()
+                if project.owner_id is not None
+                else None
+            )
+            if owner is None:
+                return {"status": "skipped", "reason": "project_owner_missing"}
+            archive = self.repo.project_column.get_or_create_archive_if_not_exists(project.id)
+            if not self._change_order(owner, project, card, 0, archive):
+                raise ValueError("System archive movement failed")
+            return {"status": "completed", "archived": 1}
+
+    def complete_by_workflow_rule(
+        self,
+        db,
+        project: Project,
+        card: Card,
+        *,
+        actor: User | None = None,
+        move_to_closed_stage: bool = True,
+        complete_checkitems: bool = True,
+    ) -> dict[str, object]:
+        """Complete a card via a workflow rule: mark completed and move to the board's closed-mapped column if present."""
+        effective_actor = actor
+        if effective_actor is None and project.owner_id is not None:
+            effective_actor = db.exec(SqlBuilder.select.table(User).where(User.id == project.owner_id)).first()
+        if effective_actor is None:
+            raise ValueError("workflow_actor_missing")
+
+        completed_check_card = False
+        completed_checkitems_result: dict = {}
+        if complete_checkitems:
+            if self.is_check_card(card):
+                completed_check_card = bool(self.set_card_completed(effective_actor, project, card, True))
+            checkitem_service = self._get_service(CheckitemService)
+            completed_checkitems_result = checkitem_service.complete_unchecked_by_card(
+                effective_actor, project, card, complete=True
+            )
+
+        moved_to_column_uid: str | None = None
+        if move_to_closed_stage:
+            closed_col = db.exec(
+                SqlBuilder.select.table(ProjectColumn)
+                .where(
+                    ProjectColumn.project_id == project.id,
+                    ProjectColumn.workflow_stage == "closed",
+                    ProjectColumn.deleted_at.is_(None),
+                    ProjectColumn.is_archive.is_(False),
+                )
+                .order_by(ProjectColumn.order, ProjectColumn.id)
+                .limit(1)
+            ).first()
+            if closed_col is not None and card.project_column_id != closed_col.id:
+                if self._change_order(effective_actor, project, card, 0, closed_col):
+                    moved_to_column_uid = closed_col.get_uid()
+
+        return {
+            "moved_to_column_uid": moved_to_column_uid,
+            "completed_check_card": completed_check_card,
+            "completed_checkitems": completed_checkitems_result.get("completed", 0)
+            if isinstance(completed_checkitems_result, dict)
+            else 0,
+        }
+
     @guard_card_app_mutation
     def archive(self, user_or_bot: TUserOrBot, project: TProjectParam | None, card: TCardParam | None) -> bool | None:
         params = InfraHelper.get_records_with_foreign_by_params((Project, project), (Card, card))

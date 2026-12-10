@@ -18,7 +18,13 @@ import { AuthUser } from "@/core/models";
 import { SettingRole } from "@/core/models/roles";
 import useRoleActionFilter from "@/core/hooks/useRoleActionFilter";
 import { usePageHeader } from "@/core/providers/PageHeaderProvider";
-import { IWorkflowStage, IWorkflowBotOptions, TWorkflowInput, useWorkflowStages } from "@/controllers/api/settings/workflowStages/useWorkflowStages";
+import {
+    IWorkflowStage,
+    IWorkflowBotOptions,
+    IWorkflowRuleCatalog,
+    TWorkflowInput,
+    useWorkflowStages,
+} from "@/controllers/api/settings/workflowStages/useWorkflowStages";
 
 const LANGUAGES: Record<string, string> = { en: "English", ko: "한국어", ja: "日本語", zh: "中文" };
 const blank = (): TWorkflowInput => ({
@@ -42,6 +48,22 @@ export default function WorkflowStagesPage({ currentUser }: { currentUser: AuthU
     const { load, save, deactivate } = useWorkflowStages();
     const [botOptions, setBotOptions] = useState<IWorkflowBotOptions>({ bots: [], schedules: [] });
     const [botOptionsError, setBotOptionsError] = useState(false);
+    const [ruleCatalog, setRuleCatalog] = useState<IWorkflowRuleCatalog | null>(null);
+    useEffect(() => {
+        if (!hasRoleAction(SettingRole.EAction.WorkflowStageRead)) return;
+        let disposed = false;
+        const lang = (i18n.resolvedLanguage ?? i18n.language ?? "ko").split("-")[0]?.toLowerCase() ?? "ko";
+        api.get<IWorkflowRuleCatalog>("/settings/workflow-stages/rule-catalog", { params: { locale: lang } })
+            .then((response) => {
+                if (!disposed && Array.isArray(response.data?.presets)) setRuleCatalog(response.data);
+            })
+            .catch(() => {
+                // Non-fatal: manual editing still works without catalog presets
+            });
+        return () => {
+            disposed = true;
+        };
+    }, [currentUser.uid, i18n.resolvedLanguage, i18n.language]);
     useEffect(() => {
         if (!hasRoleAction(SettingRole.EAction.BotRead)) return;
         let disposed = false;
@@ -634,6 +656,13 @@ export default function WorkflowStagesPage({ currentUser }: { currentUser: AuthU
                                         botOptions={botOptions}
                                         botOptionsError={botOptionsError}
                                         canReadBots={hasRoleAction(SettingRole.EAction.BotRead)}
+                                        stageKey={draft.key}
+                                        stageName={
+                                            selected
+                                                ? metadataDisplay(selected, selected.translations, i18n.resolvedLanguage ?? i18n.language).name
+                                                : draft.name
+                                        }
+                                        catalog={ruleCatalog}
                                     />
                                     {conflict && (
                                         <div

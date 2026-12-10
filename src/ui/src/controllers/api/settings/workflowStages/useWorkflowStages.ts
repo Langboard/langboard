@@ -24,13 +24,46 @@ export type TNumericConditionKind = Extract<
 export type TWorkflowCondition =
     | { kind: TNumericConditionKind; operator: "gte"; value: number }
     | { kind: Exclude<TConditionKind, TNumericConditionKind>; operator: "eq"; value: boolean };
-export type TActionKind = "bot.invoke" | "comments.compact" | "card.archive" | "checkitems.complete" | "timers.stop" | "author.notify";
+export type TActionKind =
+    | "bot.invoke"
+    | "comments.compact"
+    | "card.archive"
+    | "checkitems.complete"
+    | "timers.stop"
+    | "author.notify"
+    | "stakeholders.notify"
+    | "card.complete";
 export type TWorkflowAction = { uid?: string; requires_previous_success: boolean } & (
     | { kind: "bot.invoke"; executor: { kind: "bot"; uid: string }; config: { bot_uid: string; schedule_uid?: string } }
-    | { kind: "comments.compact"; executor: { kind: "compactor" }; config: Record<string, never> }
-    | { kind: "card.archive"; executor: { kind: "compactor" }; config: { archive_after_seconds: number } }
+    | { kind: "comments.compact"; executor: { kind: "compactor" }; config: { best_effort?: boolean } }
+    | {
+          kind: "card.archive";
+          executor: { kind: "compactor" | "system" };
+          config: { archive_after_seconds: number; require_verification?: boolean };
+      }
+    | {
+          kind: "stakeholders.notify";
+          executor: { kind: "system" | "event_actor" };
+          config: { include_author?: boolean; include_subscribers?: boolean };
+      }
+    | {
+          kind: "card.complete";
+          executor: { kind: "system" | "event_actor" };
+          config: { move_to_closed_stage?: boolean; complete_checkitems?: boolean };
+      }
     | { kind: "checkitems.complete" | "timers.stop" | "author.notify"; executor: { kind: "event_actor" }; config: Record<string, never> }
 );
+export interface IWorkflowRulePreset {
+    id: string;
+    name: Record<string, string>;
+    description: Record<string, string>;
+    recommended_stages: string[];
+    rule: IWorkflowRule;
+}
+export interface IWorkflowRuleCatalog {
+    presets: IWorkflowRulePreset[];
+    stage_defaults: Record<string, IWorkflowRule[]>;
+}
 export interface IWorkflowRule {
     uid?: string;
     revision?: number;

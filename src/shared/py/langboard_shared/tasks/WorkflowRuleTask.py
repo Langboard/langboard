@@ -131,7 +131,29 @@ def _finish_action(db, claim, status, result=None, error=None):
 
 
 def _native(db, service, action, context):
-    _, stage, project, card, column, actor = context
+    rule, stage, project, card, column, actor = context
+    if action.kind == "stakeholders.notify":
+        config = action.config or {}
+        return service.notification.notify_workflow_rule_stakeholders(
+            project,
+            card,
+            column,
+            stage.key,
+            notifier=actor,
+            include_author=bool(config.get("include_author", True)),
+            include_subscribers=bool(config.get("include_subscribers", True)),
+            rule_name=rule.name,
+        )
+    if action.kind == "card.complete":
+        config = action.config or {}
+        return service.card.complete_by_workflow_rule(
+            db,
+            project,
+            card,
+            actor=actor,
+            move_to_closed_stage=bool(config.get("move_to_closed_stage", True)),
+            complete_checkitems=bool(config.get("complete_checkitems", True)),
+        )
     if actor is None:
         raise ValueError("workflow_actor_missing")
     if action.kind in {"checkitems.complete", "timers.stop"}:
@@ -340,24 +362,39 @@ async def run_rule(run_id, *, now=None):
                 previous_status = claim.status
                 continue
         status, result, error_code = "uncertain", {}, None
+        best_effort_compact = action.kind == "comments.compact" and bool((action.config or {}).get("best_effort", False))
         token = CAUSE_RUN.set(run.id)
         try:
             if action.kind == "bot.invoke":
                 status, result = await _bot(service, run, action, context, claim)
             elif action.kind == "comments.compact":
                 result = await service.card_comment_compaction.generate_automatic(run.project_id, claim.executor_id, run.card_id, rule_id=run.rule_id, retry=True)
-                status = ("succeeded" if result["status"] == "completed" else "skipped" if result["status"] == "skipped"
-                          else "retryable" if result.get("error_code") == "generation_failed"
-                          else "uncertain" if result.get("error_code") == "provider_error" else "failed")
+                if result["status"] == "completed":
+                    status = "succeeded"
+                elif result["status"] == "skipped":
+                    status = "skipped"
+                elif best_effort_compact:
+                    status = "skipped"
+                    error_code = str(result.get("error_code") or result.get("reason") or "compaction_skipped_best_effort")[:64]
+                else:
+                    status = ("retryable" if result.get("error_code") == "generation_failed"
+                              else "uncertain" if result.get("error_code") == "provider_error" else "failed")
             elif action.kind == "card.archive":
-                result = service.card.archive_automatically(run.project_id, claim.executor_id, run.card_id, rule_id=run.rule_id)
+                if action.executor_kind == "system":
+                    result = service.card.archive_by_workflow_rule(run.project_id, run.card_id, rule_id=run.rule_id, now=evaluation_now)
+                else:
+                    result = service.card.archive_automatically(run.project_id, claim.executor_id, run.card_id, rule_id=run.rule_id)
                 status = "succeeded" if result["status"] == "completed" else "skipped"
         except asyncio.CancelledError:
             error_code = "dispatch_cancelled"
             raise
         except Exception as error:
-            # Exceptions after external I/O are ambiguous, not automatic retries.
-            error_code = getattr(error, "code", "dispatch_uncertain")[:64]
+            if best_effort_compact:
+                status = "skipped"
+                error_code = getattr(error, "code", str(error) or "compaction_skipped_best_effort")[:64]
+            else:
+                # Exceptions after external I/O are ambiguous, not automatic retries.
+                error_code = getattr(error, "code", "dispatch_uncertain")[:64]
         finally:
             CAUSE_RUN.reset(token)
             with DbSession.atomic() as db:
@@ -381,7 +418,8 @@ async def run_rule(run_id, *, now=None):
     with DbSession.atomic() as db:
         run = db.exec(SqlBuilder.select.table(WorkflowRuleRun).where(WorkflowRuleRun.id == run_id).with_for_update()).first()
         statuses = {claim.status for claim in rows(db, WorkflowActionRun, rule_run_id=run.id)}
-        run.status = next((status for status in ("uncertain", "failed", "accepted", "cancelled", "skipped") if status in statuses), "succeeded")
+        run.status = next((status for status in ("uncertain", "failed", "accepted", "cancelled") if status in statuses),
+                          "succeeded" if "succeeded" in statuses else "skipped")
         run.finished_at = SafeDateTime.now()
         db.update(run)
 
@@ -417,11 +455,18 @@ def _admit_intervals(now, limit):
                 WorkflowStageDefinition.is_active.is_(True))).first()
             if stage is None:
                 continue
+            rule_conditions = rows(db, WorkflowRuleCondition, rule_id=rule.id)
+            rule_actions = rows(db, WorkflowRuleAction, rule_id=rule.id)
+            residency_thresholds = [c.value for c in rule_conditions if c.kind == "stage_residency_seconds"]
+            min_residency = max(residency_thresholds) if (residency_thresholds and rule.condition_match == "all") else 0
+            one_shot_residency = bool(residency_thresholds) and not any(a.kind == "bot.invoke" for a in rule_actions)
             cards = (SqlBuilder.select.table(Card).join(ProjectColumn, ProjectColumn.id == Card.project_column_id)
                 .where(ProjectColumn.workflow_stage == stage.key, Card.workflow_stage_entered_at.is_not(None),
                     Card.deleted_at.is_(None), Card.archived_at.is_(None)))
             for card in _interval_candidates(db, Card, cards):
                 elapsed = (utc(now) - utc(card.workflow_stage_entered_at)).total_seconds()
+                if min_residency and elapsed < min_residency:
+                    continue
                 slot = int(elapsed // rule.interval_seconds)
                 if slot < 1:
                     continue
@@ -432,10 +477,11 @@ def _admit_intervals(now, limit):
                 # Native recurring schedules have no execution-completion receipt;
                 # later slots remain eligible while the accepted slot stays immutable.
                 # Queued/running dispatches and ambiguous outcomes still block admission.
+                blocking_statuses = ["queued", "running", "uncertain", "succeeded"] if one_shot_residency else ["queued", "running", "uncertain"]
                 outstanding = db.exec(SqlBuilder.select.table(WorkflowRuleRun).where(
                     WorkflowRuleRun.rule_id == rule.id, WorkflowRuleRun.card_id == card.id,
                     WorkflowRuleRun.residency == utc(card.workflow_stage_entered_at).isoformat(),
-                    WorkflowRuleRun.status.in_(["queued", "running", "uncertain"]))).first()
+                    WorkflowRuleRun.status.in_(blocking_statuses))).first()
                 exhausted = db.exec(SqlBuilder.select.table(WorkflowActionRun)
                     .join(WorkflowRuleRun, WorkflowRuleRun.id == WorkflowActionRun.rule_run_id).where(
                         WorkflowRuleRun.rule_id == rule.id, WorkflowRuleRun.rule_revision == rule.revision,
