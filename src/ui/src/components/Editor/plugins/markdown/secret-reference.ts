@@ -4,11 +4,11 @@ import { visit } from "unist-util-visit";
 import { secretReferenceHistoryHref } from "@/core/utils/SecretReferenceLink";
 import { SECRET_REFERENCE_KEY, sanitizeSecretLabel, type TSecretReferenceElement } from "../secret-reference-base";
 
+const INLINE_ELEMENT_TYPES = new Set(["a", SECRET_REFERENCE_KEY, "mention", "internal_link", "inline_equation"]);
+
 /**
- * Keep canonical secret links as standard MDAST `link` nodes during remark parsing so
- * `@platejs/markdown`'s `tableCell` deserializer always treats them as inline nodes
- * (never splitting or dropping them when mixed with text in a table cell).
- * Sanitize captions here so non-logical text can never enter the Slate AST.
+ * Keep canonical secret links as standard MDAST `link` nodes during remark parsing and
+ * sanitize captions so non-logical text can never enter the Slate AST.
  */
 export const remark: Plugin = function () {
     return (tree: Node) => {
@@ -23,7 +23,53 @@ export const remark: Plugin = function () {
     };
 };
 
-/** Post-deserialize Slate tree pass: convert canonical secret `a` nodes into void `secretReference` elements. */
+function isInlineSlateNode(node: unknown): boolean {
+    if (!node || typeof node !== "object") return false;
+    const el = node as Record<string, unknown>;
+    return !el.type || (typeof el.type === "string" && INLINE_ELEMENT_TYPES.has(el.type));
+}
+
+/**
+ * Work around `@platejs/markdown`'s `table` deserializer which places inline elements
+ * (`a`, `secretReference`, etc.) directly under `td`/`th` alongside `<p>` siblings,
+ * causing Slate's normalizer to strip the inline elements.
+ * When a `td`/`th` contains any inline element directly, merge contiguous `<p>` + inline
+ * children into a single valid `<p>` (preserving explicit `<br>` breaks).
+ */
+function repairTableCellChildren(children: unknown[]): unknown[] {
+    if (!children.some((child) => child && typeof child === "object" && isInlineSlateNode(child))) {
+        return children;
+    }
+    const merged: unknown[] = [];
+    let currentInlines: unknown[] = [];
+
+    const flush = () => {
+        if (currentInlines.length > 0) {
+            merged.push({ type: "p", children: currentInlines });
+            currentInlines = [];
+        }
+    };
+
+    for (const child of children) {
+        if (isInlineSlateNode(child)) {
+            currentInlines.push(child);
+        } else if (
+            child &&
+            typeof child === "object" &&
+            (child as Record<string, unknown>).type === "p" &&
+            Array.isArray((child as Record<string, unknown>).children)
+        ) {
+            currentInlines.push(...((child as Record<string, unknown>).children as unknown[]));
+        } else {
+            flush();
+            merged.push(child);
+        }
+    }
+    flush();
+    return merged.length > 0 ? merged : [{ type: "p", children: [{ text: "" }] }];
+}
+
+/** Post-deserialize Slate tree pass: convert canonical secret `a` nodes into void `secretReference` elements and repair table cells. */
 export function normalizeSecretReferenceNodes<T>(nodes: T): T {
     if (!Array.isArray(nodes)) return nodes;
     return nodes.map((node) => {
@@ -48,7 +94,10 @@ export function normalizeSecretReferenceNodes<T>(nodes: T): T {
             };
         }
         if (Array.isArray(el.children)) {
-            return { ...el, children: normalizeSecretReferenceNodes(el.children) };
+            const normalizedChildren = normalizeSecretReferenceNodes(el.children);
+            const finalChildren =
+                el.type === "td" || el.type === "th" ? repairTableCellChildren(normalizedChildren) : normalizedChildren;
+            return { ...el, children: finalChildren };
         }
         return node;
     }) as T;
