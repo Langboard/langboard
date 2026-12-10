@@ -57,3 +57,26 @@ test("splitMarkdownAndA2uiSegments ignores a2ui fences nested inside outer markd
     const nested = "````markdown\n```a2ui\n<a2ui>example</a2ui>\n```\n````";
     assert.deepEqual(splitMarkdownAndA2uiSegments(nested), [{ type: "markdown", content: nested }]);
 });
+
+test("parseA2uiPayload normalizes legacy heading Text variants (h1..h6) to body with markdown heading prefix", () => {
+    const raw = JSON.stringify([
+        {
+            version: "1.0",
+            createSurface: {
+                surfaceId: "s1",
+                catalogId: "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                components: [
+                    { id: "root", component: "Column", children: ["head", "sub"] },
+                    { id: "head", component: "Text", variant: "h5", text: "**Title**" },
+                    { id: "sub", component: "Text", variant: "caption", text: "Sub" },
+                ],
+            },
+        },
+    ]);
+    const parsed = parseA2uiPayload(raw) as Array<{
+        createSurface: { components: Array<{ id: string; variant?: string; text?: string }> };
+    }>;
+    assert.equal(parsed[0].createSurface.components[1].variant, "body");
+    assert.equal(parsed[0].createSurface.components[1].text, "##### **Title**");
+    assert.equal(parsed[0].createSurface.components[2].variant, "caption");
+});

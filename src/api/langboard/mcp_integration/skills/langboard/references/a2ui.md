@@ -15,7 +15,7 @@ Langboard natively renders **A2UI v1.0** (`basicCatalog`) fenced blocks (```` ``
 2. Keep each block under **64 KiB**.
 3. Use `version: "1.0"` and `catalogId: "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"`.
 4. Every `createSurface` needs a unique `surfaceId`, a `components` list containing a `"root"` component, and **zero dangling child IDs** (every ID referenced in `children` or `child` must exist in `components`).
-5. Supported `basicCatalog` components: `Column`, `Row`, `Card`, `Text` (`variant`: `"h1"`..`"h5"`, `"body"`, `"caption"`; supports inline Markdown like `**bold**`, `` `code` ``, `[links](url)`), `Divider`, `Tabs`, `List`, `Icon`, `Image`, `Button`.
+5. Supported `basicCatalog` components: `Column`, `Row`, `Card`, `Text` (`variant`: `"body"` or `"caption"` ONLY — use Markdown `### Heading` or `**bold**` inside `text` for headings; do NOT use `"h1"`..`"h5"`), `Divider`, `Tabs`, `List`, `Icon`, `Image`, `Button`.
 
 ## Template 1: Task / Project Overview Card (Recommended Default)
 
@@ -30,7 +30,7 @@ Langboard natively renders **A2UI v1.0** (`basicCatalog`) fenced blocks (```` ``
       "components": [
         { "id": "root", "component": "Column", "children": ["header", "metrics", "divider", "details"] },
         { "id": "header", "component": "Column", "children": ["title", "summary"] },
-        { "id": "title", "component": "Text", "variant": "h3", "text": "**Objective / Summary**" },
+        { "id": "title", "component": "Text", "variant": "body", "text": "### **Objective / Summary**" },
         { "id": "summary", "component": "Text", "variant": "body", "text": "Concise 1-2 line context and target outcome." },
         { "id": "metrics", "component": "Row", "children": ["kpi1", "kpi2", "kpi3"] },
         { "id": "kpi1", "component": "Card", "child": "kpi1-col" },
@@ -49,11 +49,11 @@ Langboard natively renders **A2UI v1.0** (`basicCatalog`) fenced blocks (```` ``
         { "id": "details", "component": "Row", "children": ["scope-card", "criteria-card"] },
         { "id": "scope-card", "component": "Card", "child": "scope-col" },
         { "id": "scope-col", "component": "Column", "children": ["scope-h", "scope-b"] },
-        { "id": "scope-h", "component": "Text", "variant": "h5", "text": "**Key Decisions**" },
+        { "id": "scope-h", "component": "Text", "variant": "body", "text": "**Key Decisions**" },
         { "id": "scope-b", "component": "Text", "variant": "body", "text": "- Decision 1\n- Decision 2" },
         { "id": "criteria-card", "component": "Card", "child": "criteria-col" },
         { "id": "criteria-col", "component": "Column", "children": ["criteria-h", "criteria-b"] },
-        { "id": "criteria-h", "component": "Text", "variant": "h5", "text": "**Acceptance Criteria**" },
+        { "id": "criteria-h", "component": "Text", "variant": "body", "text": "**Acceptance Criteria**" },
         { "id": "criteria-b", "component": "Text", "variant": "body", "text": "- Criterion 1\n- Criterion 2" }
       ]
     }
@@ -75,7 +75,7 @@ Langboard natively renders **A2UI v1.0** (`basicCatalog`) fenced blocks (```` ``
       "components": [
         { "id": "root", "component": "Card", "child": "body" },
         { "id": "body", "component": "Column", "children": ["head", "row", "note"] },
-        { "id": "head", "component": "Text", "variant": "h5", "text": "**Verification Summary**" },
+        { "id": "head", "component": "Text", "variant": "body", "text": "**Verification Summary**" },
         { "id": "row", "component": "Row", "children": ["c1", "c2"] },
         { "id": "c1", "component": "Text", "variant": "caption", "text": "**Build:** Passed" },
         { "id": "c2", "component": "Text", "variant": "caption", "text": "**Tests:** 12/12 passed" },
