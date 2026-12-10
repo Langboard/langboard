@@ -44,12 +44,22 @@ function Redirect(): React.JSX.Element {
                     delete to.search;
                     break;
                 case QUERY_NAMES.BOARD_CARD: {
-                    const board = params.get(QUERY_NAMES.BOARD_CARD_CHUNK);
+                    const board = params.get(QUERY_NAMES.BOARD_CARD_CHUNK) ?? params.get("BpCC");
                     if (!board) {
                         continue;
                     }
 
-                    to.pathname = ROUTES.BOARD.CARD(board, param);
+                    to.pathname = ROUTES.BOARD.CARD(board, paramValue);
+                    delete to.search;
+                    break;
+                }
+                case QUERY_NAMES.BOARD_WIKI: {
+                    const board = params.get(QUERY_NAMES.BOARD_WIKI_CHUNK) ?? params.get("BpWC");
+                    if (!board) {
+                        continue;
+                    }
+
+                    to.pathname = ROUTES.BOARD.WIKI.DETAIL(board, paramValue);
                     delete to.search;
                     break;
                 }
