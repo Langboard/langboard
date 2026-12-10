@@ -612,7 +612,7 @@ def _create_native_card(
     )
     if column is None:
         raise CardInputRejected("Destination column is not active in the project")
-    from langboard_shared.domain.models.Card import CardVisibility
+    from langboard_shared.domain.services.CardVisibilityPolicy import CardVisibility
 
     if normalized_users and service.card.default_creation_visibility(project, user_or_bot) == CardVisibility.Private:
         raise CardInputRejected(
