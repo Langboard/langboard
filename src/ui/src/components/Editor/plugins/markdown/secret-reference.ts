@@ -1,46 +1,65 @@
-import type { Link, Node, Parent, RootContent } from "mdast";
+import type { Link, Node } from "mdast";
 import type { Plugin } from "unified";
 import { visit } from "unist-util-visit";
 import { secretReferenceHistoryHref } from "@/core/utils/SecretReferenceLink";
 import { SECRET_REFERENCE_KEY, sanitizeSecretLabel, type TSecretReferenceElement } from "../secret-reference-base";
 
-interface SecretReferenceNode extends Node {
-    type: typeof SECRET_REFERENCE_KEY;
-    uri: string;
-    label?: string;
-}
-
-declare module "mdast" {
-    interface RootContentMap {
-        secretReference: SecretReferenceNode;
-    }
-}
-
-/** A canonical reference becomes metadata-only; only valid public logical names are preserved as labels. */
+/**
+ * Keep canonical secret links as standard MDAST `link` nodes during remark parsing so
+ * `@platejs/markdown`'s `tableCell` deserializer always treats them as inline nodes
+ * (never splitting or dropping them when mixed with text in a table cell).
+ * Sanitize captions here so non-logical text can never enter the Slate AST.
+ */
 export const remark: Plugin = function () {
     return (tree: Node) => {
-        visit(tree, "link", (node: Link, index: number | undefined, parent: Parent | undefined) => {
-            if (!parent || index === undefined || !secretReferenceHistoryHref(node.url)) return;
+        visit(tree, "link", (node: Link) => {
+            if (!secretReferenceHistoryHref(node.url)) return;
             const rawText = (node.children ?? [])
                 .map((child) => ("value" in child && typeof child.value === "string" ? child.value : ""))
                 .join("");
             const label = sanitizeSecretLabel(rawText);
-            const replacement: SecretReferenceNode = {
-                type: SECRET_REFERENCE_KEY,
-                uri: node.url,
-                ...(label ? { label } : {}),
-            };
-            parent.children.splice(index, 1, replacement as RootContent);
+            node.children = [{ type: "text", value: label ?? "••••" }];
         });
     };
 };
 
+/** Post-deserialize Slate tree pass: convert canonical secret `a` nodes into void `secretReference` elements. */
+export function normalizeSecretReferenceNodes<T>(nodes: T): T {
+    if (!Array.isArray(nodes)) return nodes;
+    return nodes.map((node) => {
+        if (!node || typeof node !== "object") return node;
+        const el = node as Record<string, unknown>;
+        if (el.type === "a" && secretReferenceHistoryHref(el.url)) {
+            const rawText = Array.isArray(el.children)
+                ? el.children
+                      .map((c: unknown) =>
+                          c && typeof c === "object" && "text" in c && typeof (c as { text?: unknown }).text === "string"
+                              ? (c as { text: string }).text
+                              : ""
+                      )
+                      .join("")
+                : "";
+            const label = sanitizeSecretLabel(rawText);
+            return {
+                type: SECRET_REFERENCE_KEY,
+                uri: el.url as string,
+                ...(label ? { label } : {}),
+                children: [{ text: "" }],
+            };
+        }
+        if (Array.isArray(el.children)) {
+            return { ...el, children: normalizeSecretReferenceNodes(el.children) };
+        }
+        return node;
+    }) as T;
+}
+
 export const rules = {
     secretReference: {
-        deserialize: (node: SecretReferenceNode): TSecretReferenceElement => ({
+        deserialize: (node: { uri: string; label?: string }): TSecretReferenceElement => ({
             type: SECRET_REFERENCE_KEY,
             uri: node.uri,
-            ...(node.label ? { label: node.label } : {}),
+            ...(sanitizeSecretLabel(node.label) ? { label: sanitizeSecretLabel(node.label) } : {}),
             children: [{ text: "" }],
         }),
         serialize: (node: TSecretReferenceElement): Link => ({

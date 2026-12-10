@@ -4,6 +4,7 @@ import type { DeserializeMdOptions } from "@platejs/markdown";
 import { preserveListNumbers } from "./list-number.ts";
 import { escapeAngleOpenings } from "./escape-angles.ts";
 import { normalizeBreakTags } from "./normalize-break-tags.ts";
+import { normalizeSecretReferenceNodes } from "./secret-reference.ts";
 
 const escapeNonHtmlAngles = (str: string): string => {
     const htmlTagRegex = /^<\/?[a-zA-Z][\w:-]*(\s+[a-zA-Z_:][\w:.-]*(\s*=\s*(".*?"|'.*?'|[^'"<>\s]+))?)*\s*\/?>/;
@@ -212,7 +213,9 @@ export const deserialize = (isInline: bool) => (editor: SlateEditor, text: strin
     const processed = segments.map(({ isProtected, content }) => (isProtected ? content : escapeNonMathContent(content))).join("");
 
     const deserializeInput = (input: string) =>
-        isInline ? deserializeInlineMd(editor, input, options) : preserveListNumbers(editor, input, deserializeMd(editor, input, options), options);
+        normalizeSecretReferenceNodes(
+            isInline ? deserializeInlineMd(editor, input, options) : preserveListNumbers(editor, input, deserializeMd(editor, input, options), options)
+        );
 
     try {
         return deserializeInput(processed);
