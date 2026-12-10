@@ -16,7 +16,7 @@ export const MarkdownKit = [
             remarkPlugins: [
                 remarkMath,
                 CodeDrawingMarkdown.remark,
-                remarkGfm,
+                [remarkGfm, { singleTilde: false }],
                 remarkMdx,
                 InternalLinkMarkdown.remark,
                 SecretReferenceMarkdown.remark,

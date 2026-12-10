@@ -31,15 +31,19 @@ class MutationReceipt(BaseModel):
     next_action: Literal["none", "read_resource", "read_and_review"]
 
 
-def _caused_by(error: Exception, types: tuple[type[Exception], ...]) -> bool:
+def _find_cause(error: Exception, types: tuple[type[Exception], ...]) -> Exception | None:
     seen = set()
-    current = error
+    current: Exception | None = error
     while current is not None and id(current) not in seen:
         seen.add(id(current))
         if isinstance(current, types):
-            return True
+            return current
         current = current.__cause__
-    return False
+    return None
+
+
+def _caused_by(error: Exception, types: tuple[type[Exception], ...]) -> bool:
+    return _find_cause(error, types) is not None
 
 
 def is_card_query_cursor_rejected(error: Exception) -> bool:
@@ -95,7 +99,8 @@ class MutationReceiptMiddleware(Middleware):
             conflict = is_revision_conflict(error)
             timer_conflict = name == "change_card_checkitem_work" and is_active_work_timer_conflict(error)
             visibility_rejected = is_visibility_input_rejected(error)
-            card_rejected = is_card_input_rejected(error)
+            card_rejected_cause = _find_cause(error, (CardInputRejected,))
+            card_rejected = card_rejected_cause is not None
             rejected = is_verification_rejected(error) or visibility_rejected or card_rejected or timer_conflict
             receipt = MutationReceipt(
                 request_id=request_id,
@@ -104,6 +109,7 @@ class MutationReceiptMiddleware(Middleware):
                 revision_conflict=conflict,
                 next_action="read_and_review" if conflict or rejected else "read_resource",
             )
+            card_rejected_detail = str(card_rejected_cause).strip() if card_rejected_cause else ""
             return ToolResult(
                 content="Revision conflict; read and review a new request."
                 if conflict
@@ -111,7 +117,11 @@ class MutationReceiptMiddleware(Middleware):
                 if timer_conflict
                 else "Visibility input rejected; read the card and review the confirmation."
                 if visibility_rejected
-                else "Card input rejected; read the card and review the details."
+                else (
+                    f"Card input rejected: {card_rejected_detail}"
+                    if card_rejected_detail
+                    else "Card input rejected; read the card and review the details."
+                )
                 if card_rejected
                 else "Verification input rejected; read the card and review the submission."
                 if rejected

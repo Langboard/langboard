@@ -83,7 +83,7 @@ export function MarkdownSourceSurface({ editor, children, initialSource, disable
     }, [draftKey, markdown]);
     const map = useMemo(() => {
         try {
-            const ast = markdownToAstProcessor(editor, source, { remarkPlugins: [remarkGfm, remarkMath] });
+            const ast = markdownToAstProcessor(editor, source, { remarkPlugins: [[remarkGfm, { singleTilde: false }], remarkMath] });
             return mapSource(source, ast as AstNode, editor.children as DocumentNode[]);
         } catch {
             return [];

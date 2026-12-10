@@ -490,7 +490,7 @@ const Markdown = memo(({ message, ...mdProps }: IMarkdownProps): React.JSX.Eleme
             )}
         >
             <BaseMarkdown
-                remarkPlugins={[remarkGfm, remarkMath, remarkCodeDrawing]}
+                remarkPlugins={[[remarkGfm, { singleTilde: false }], remarkMath, remarkCodeDrawing]}
                 rehypePlugins={[rehypeRaw, rehypeMathjax]}
                 components={components}
                 {...mdProps}

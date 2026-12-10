@@ -347,9 +347,13 @@ class WorkPlanService:
             try:
                 service.card_relationship.preview_graph_patch(self.actor, *graph)
             except ValueError as error:
-                raise WorkPlanRejected(
-                    "WORK_PLAN_INVALID", "Work plan relationships conflict with the current graph.", "read_and_review"
-                ) from error
+                message = (
+                    "Every new card in a work plan must connect to the anchor card via add_edges; "
+                    "for standalone cards without relationships, use create_card instead."
+                    if str(error) == "Every new card must connect to the anchor card"
+                    else "Work plan relationships conflict with the current graph."
+                )
+                raise WorkPlanRejected("WORK_PLAN_INVALID", message, "read_and_review") from error
         snapshot = {
             "relationship_types": [t.api_response() for _, t in sorted(types.items())],
             "cardification_items": cardification_items,

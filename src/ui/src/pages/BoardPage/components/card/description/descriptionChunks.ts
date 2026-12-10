@@ -161,7 +161,7 @@ export function buildDescriptionChunks(content: string): IDescriptionChunk[] {
         return [createEmptyChunk()];
     }
 
-    const root = unified().use(remarkParse).use(remarkGfm).parse(content) as { children?: IMarkdownNode[] };
+    const root = unified().use(remarkParse).use(remarkGfm, { singleTilde: false }).parse(content) as { children?: IMarkdownNode[] };
     const children = Array.isArray(root.children) ? root.children : [];
 
     if (!children.length) {

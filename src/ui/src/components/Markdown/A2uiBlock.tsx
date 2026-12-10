@@ -4,14 +4,17 @@ import { MessageProcessor } from "@a2ui/web_core";
 import { basicCatalog as basicCatalogV1 } from "@a2ui/web_core/catalogs/basic/v1";
 import { basicCatalog as basicCatalogV09 } from "@a2ui/web_core/v0_9/basic_catalog";
 import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import MarkdownCodeBlock from "@/components/Markdown/CodeBlock";
 import { parseA2uiPayload } from "@/components/Markdown/a2ui-parser";
 import Box from "@/components/base/Box";
 import "./A2uiBlock.css";
 
+const A2UI_REMARK_PLUGINS = [[remarkGfm, { singleTilde: false }]] as never;
+
 const A2uiInlineMarkdown = ({ markdown }: MarkdownComponentProps) => (
     <div className="a2ui-md">
-        <Markdown>{markdown}</Markdown>
+        <Markdown remarkPlugins={A2UI_REMARK_PLUGINS}>{markdown}</Markdown>
     </div>
 );
 

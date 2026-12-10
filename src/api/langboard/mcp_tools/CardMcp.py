@@ -531,7 +531,8 @@ def create_wiki_from_card(
     description=(
         "Create a card in an active project column; use column_uid='leftmost' for the first active column. "
         "Prefer structured A2UI v1.0 fenced blocks (```a2ui) in description for scannable layouts (overview, "
-        "KPI/status rows, decision cards) rather than plain prose walls; see skill://langboard/references/a2ui.md."
+        "KPI/status rows, decision cards) rather than plain prose walls; see skill://langboard/references/a2ui.md. "
+        "On solo/PRIVATE boards, pass assign_user_uids=null (PRIVATE cards are owned by the creator and do not support assignees)."
     ),
     modern_only=("request_uuid",),
 )
@@ -611,17 +612,26 @@ def _create_native_card(
     )
     if column is None:
         raise CardInputRejected("Destination column is not active in the project")
-    result = service.card.create(
-        user_or_bot,
-        project,
-        column["uid"],
-        title.strip(),
-        EditorContentModel(content=description or ""),
-        normalized_users,
-        next_action=next_action,
-        channel=CollaborationChannel.Mcp,
-        **({"priority": priority} if priority != "P2" else {}),
-    )
+    from langboard_shared.domain.models.Card import CardVisibility
+
+    if normalized_users and service.card.default_creation_visibility(project, user_or_bot) == CardVisibility.Private:
+        raise CardInputRejected(
+            "Private cards do not support assignees. Omit assign_user_uids (pass null) when creating a card on a private board."
+        )
+    try:
+        result = service.card.create(
+            user_or_bot,
+            project,
+            column["uid"],
+            title.strip(),
+            EditorContentModel(content=description or ""),
+            normalized_users,
+            next_action=next_action,
+            channel=CollaborationChannel.Mcp,
+            **({"priority": priority} if priority != "P2" else {}),
+        )
+    except PermissionError as exc:
+        raise CardInputRejected(str(exc)) from exc
     if result is None:
         raise RuntimeError("Failed to create card")
     return result
