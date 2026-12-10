@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { A2uiSurface, MarkdownComponentContext, type MarkdownComponentProps } from "@a2ui/react";
 import { MessageProcessor } from "@a2ui/web_core";
-import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
+import { basicCatalog as basicCatalogV1 } from "@a2ui/web_core/catalogs/basic/v1";
+import { basicCatalog as basicCatalogV09 } from "@a2ui/web_core/v0_9/basic_catalog";
 import Markdown from "react-markdown";
 import MarkdownCodeBlock from "@/components/Markdown/CodeBlock";
 import { parseA2uiPayload } from "@/components/Markdown/a2ui-parser";
@@ -30,9 +31,7 @@ const A2uiBlock = ({ code, onAction }: A2uiBlockProps) => {
         let processor: MessageProcessor | undefined;
         try {
             const messages = parseA2uiPayload(code);
-            processor = new MessageProcessor([basicCatalog], onAction, {
-                reportErrorsOnly: true,
-            });
+            processor = new MessageProcessor([basicCatalogV1, basicCatalogV09], onAction);
             const created = processor.onSurfaceCreated(() =>
                 setState((prev) => ({ ...prev, version: prev.version + 1 })),
             );
@@ -60,7 +59,7 @@ const A2uiBlock = ({ code, onAction }: A2uiBlockProps) => {
     if (state.error) {
         return (
             <Box className="my-2 min-w-0" data-a2ui-fallback="true">
-                <p className="mb-1 text-xs text-error">A2UI를 표시할 수 없습니다. 원문을 확인하세요.</p>
+                <p className="mb-1 text-xs text-error">A2UI를 표시할 수 없습니다: {state.error}</p>
                 <MarkdownCodeBlock language="a2ui" code={code} />
             </Box>
         );

@@ -103,55 +103,6 @@ export function splitMarkdownAndA2uiSegments(content: string): TMarkdownA2uiSegm
     return segments;
 }
 
-const HEADING_VARIANT_PREFIX: Record<string, string> = {
-    h1: "# ",
-    h2: "## ",
-    h3: "### ",
-    h4: "#### ",
-    h5: "##### ",
-    h6: "###### ",
-};
-
-function normalizeA2uiComponent(raw: unknown): unknown {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-        return raw;
-    }
-    const comp = { ...(raw as Record<string, unknown>) };
-    if (comp.component === "Text" && typeof comp.variant === "string") {
-        const lower = comp.variant.trim().toLowerCase();
-        if (lower !== "body" && lower !== "caption") {
-            const prefix = HEADING_VARIANT_PREFIX[lower];
-            comp.variant = "body";
-            if (prefix && typeof comp.text === "string" && !/^\s*#{1,6}\s/.test(comp.text)) {
-                comp.text = `${prefix}${comp.text}`;
-            }
-        }
-    }
-    return comp;
-}
-
-export function normalizeA2uiPayload(payload: unknown): unknown {
-    const messages = Array.isArray(payload) ? payload : [payload];
-    const normalized = messages.map((entry) => {
-        if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
-            return entry;
-        }
-        const msg = { ...(entry as Record<string, unknown>) };
-        for (const opKey of ["createSurface", "updateComponents"] as const) {
-            const op = msg[opKey];
-            if (op && typeof op === "object" && !Array.isArray(op)) {
-                const opObj = { ...(op as Record<string, unknown>) };
-                if (Array.isArray(opObj.components)) {
-                    opObj.components = opObj.components.map(normalizeA2uiComponent);
-                }
-                msg[opKey] = opObj;
-            }
-        }
-        return msg;
-    });
-    return Array.isArray(payload) ? normalized : normalized[0];
-}
-
 export function parseA2uiPayload(code: string, maxBytes: number = MAX_A2UI_BYTES): unknown {
     if (new TextEncoder().encode(code).byteLength > maxBytes) {
         throw new Error("A2UI section exceeds the 64 KiB limit");
@@ -163,7 +114,7 @@ export function parseA2uiPayload(code: string, maxBytes: number = MAX_A2UI_BYTES
     }
 
     try {
-        return normalizeA2uiPayload(JSON.parse(trimmed));
+        return JSON.parse(trimmed);
     } catch {
         const lines = trimmed
             .split(/\r?\n/)
@@ -172,7 +123,7 @@ export function parseA2uiPayload(code: string, maxBytes: number = MAX_A2UI_BYTES
         if (lines.length > 1) {
             const parsedLines = lines.map((line) => JSON.parse(line) as unknown);
             if (parsedLines.every((entry) => entry !== null && typeof entry === "object" && !Array.isArray(entry))) {
-                return normalizeA2uiPayload(parsedLines);
+                return parsedLines;
             }
         }
         throw new Error("Invalid A2UI payload");
