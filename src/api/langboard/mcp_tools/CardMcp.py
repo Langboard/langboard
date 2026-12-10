@@ -681,7 +681,7 @@ def set_card_completed(
 ) -> dict[str, bool]:
     _require_task_card(project_uid, card_uid, user_or_bot, service)
     if not service.card.set_card_completed(user_or_bot, project_uid, card_uid, completed):
-        raise ValueError("Card completion checkbox is unavailable; read the card bundle")
+        raise CardInputRejected("Card completion checkbox is unavailable; read the card bundle")
     return {"completed": completed}
 
 

@@ -59,6 +59,7 @@ class NativeCardCreationOutput(CommandOutput):
     completed: bool
     is_check_card: bool
     visibility: Literal["INTERNAL", "SHARED", "PRIVATE"]
+    can_cross_board: bool | None = None
 
 
 class CardifiedCardOutput(PublicCardOutput):

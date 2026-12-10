@@ -343,7 +343,7 @@ class ProjectEmailNotificationService(BaseDomainService):
                         UserCardNotificationPreference.mode == "comments_and_moves",
                     )
                 ).all()
-                excluded.update(int(uid) for uid in card_rows)
+                excluded.update(int(uid[0]) if hasattr(uid, "__getitem__") else int(uid) for uid in card_rows)
             if card.project_column_id is not None:
                 modes = (
                     ["card_created", "card_created_and_arrived"]
@@ -356,7 +356,7 @@ class ProjectEmailNotificationService(BaseDomainService):
                         UserColumnNotificationPreference.mode.in_(modes),
                     )
                 ).all()
-                excluded.update(int(uid) for uid in col_rows)
+                excluded.update(int(uid[0]) if hasattr(uid, "__getitem__") else int(uid) for uid in col_rows)
         return excluded
 
     def send_activity_email(
