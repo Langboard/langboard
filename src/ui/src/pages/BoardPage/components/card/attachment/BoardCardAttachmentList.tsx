@@ -2,8 +2,11 @@ import { useLocation } from "react-router";
 import Button from "@/components/base/Button";
 import Collapsible from "@/components/base/Collapsible";
 import Flex from "@/components/base/Flex";
+import IconComponent from "@/components/base/IconComponent";
+import Toast from "@/components/base/Toast";
 import ImagePreviewDialog from "@/components/ImagePreviewDialog";
 import useChangeCardAttachmentOrder from "@/controllers/api/card/attachment/useChangeCardAttachmentOrder";
+import { useDeletedCardAttachments, useRestoreCardAttachment } from "@/controllers/api/card/attachment/useDeleteCardAttachment";
 import { singleDndHelpers } from "@/core/helpers/dnd";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import useColumnReordered from "@/core/hooks/useColumnReordered";
@@ -52,6 +55,42 @@ function BoardCardAttachmentList(): React.JSX.Element {
         updater,
     });
     const [isOpened, setIsOpened] = useState(false);
+    const [isDeletedOpened, setIsDeletedOpened] = useState(false);
+    const [restoringUID, setRestoringUID] = useState<string | null>(null);
+    const { data: deletedAttachments = [], refetch: refetchDeletedAttachments } = useDeletedCardAttachments({
+        project_uid: projectUID,
+        card_uid: card.uid,
+    });
+    const { mutateAsync: restoreCardAttachmentMutateAsync } = useRestoreCardAttachment({ interceptToast: true });
+
+    useEffect(() => {
+        void refetchDeletedAttachments();
+    }, [flatAttachments.length, refetchDeletedAttachments]);
+
+    const handleRestoreAttachment = (attachmentUID: string) => {
+        setRestoringUID(attachmentUID);
+        const promise = restoreCardAttachmentMutateAsync({
+            project_uid: projectUID,
+            card_uid: card.uid,
+            attachment_uid: attachmentUID,
+        });
+
+        Toast.Add.promise(promise, {
+            loading: t("common.Restoring...", { defaultValue: "복구 중..." }),
+            error: (error) => {
+                const messageRef = { message: "" };
+                const { handle } = setupApiErrorHandler({}, messageRef);
+                handle(error);
+                return messageRef.message;
+            },
+            success: () => {
+                return t("card.attachment.File restored successfully.", { defaultValue: "파일이 복구되었습니다." });
+            },
+            finally: () => {
+                setRestoringUID(null);
+            },
+        });
+    };
     const location = useLocation();
     const targetUID = new URLSearchParams(location.search).get("attachment");
     useEffect(() => {
@@ -131,6 +170,47 @@ function BoardCardAttachmentList(): React.JSX.Element {
                             </Button>
                         </Collapsible.Trigger>
                     </Flex>
+                </Collapsible.Root>
+            )}
+
+            {deletedAttachments.length > 0 && (
+                <Collapsible.Root open={isDeletedOpened} onOpenChange={setIsDeletedOpened} className="mt-3">
+                    <Collapsible.Trigger asChild>
+                        <Button size="sm" variant="ghost" className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground">
+                            <IconComponent icon={isDeletedOpened ? "chevron-down" : "chevron-right"} size="3.5" />
+                            <span>{t("card.attachment.Deleted files", { defaultValue: "삭제된 파일" })}</span>
+                            <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                {deletedAttachments.length}
+                            </span>
+                        </Button>
+                    </Collapsible.Trigger>
+                    <Collapsible.Content asChild>
+                        <Flex direction="col" gap="1.5" mt="1.5" className="rounded-lg border border-dashed bg-muted/30 p-2">
+                            {deletedAttachments.map((item) => (
+                                <Flex
+                                    key={`board-card-${card.uid}-deleted-attachment-${item.uid}`}
+                                    items="center"
+                                    justify="between"
+                                    gap="2"
+                                    className="rounded-md px-2 py-1 text-xs hover:bg-muted/60"
+                                >
+                                    <span className="min-w-0 flex-1 truncate text-muted-foreground line-through" title={item.name}>
+                                        {item.name}
+                                    </span>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-6 shrink-0 gap-1 px-2 text-[11px]"
+                                        disabled={restoringUID === item.uid}
+                                        onClick={() => handleRestoreAttachment(item.uid)}
+                                    >
+                                        <IconComponent icon="rotate-ccw" size="3" />
+                                        {t("common.Restore", { defaultValue: "복구" })}
+                                    </Button>
+                                </Flex>
+                            ))}
+                        </Flex>
+                    </Collapsible.Content>
                 </Collapsible.Root>
             )}
 

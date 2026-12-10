@@ -156,6 +156,9 @@ const API = {
                 CHANGE_NAME: "/board/{uid}/card/{card_uid}/attachment/{attachment_uid}/name",
                 CHANGE_ORDER: "/board/{uid}/card/{card_uid}/attachment/{attachment_uid}/order",
                 DELETE: "/board/{uid}/card/{card_uid}/attachment/{attachment_uid}",
+                DELETE_IMPACT: "/board/{uid}/card/{card_uid}/attachment/{attachment_uid}/delete-impact",
+                DELETED_LIST: "/board/{uid}/card/{card_uid}/attachments/deleted",
+                RESTORE: "/board/{uid}/card/{card_uid}/attachment/{attachment_uid}/restore",
             },
             COMMENT: {
                 GET_LIST: "/board/{uid}/card/{card_uid}/comments",

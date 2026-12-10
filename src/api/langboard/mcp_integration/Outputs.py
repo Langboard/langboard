@@ -77,6 +77,20 @@ class WikiRevisionOutput(CommandOutput):
     revision: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
+class WikiReorderOutput(CommandOutput):
+    wiki_uid: str
+    order: int = Field(ge=0)
+    revision: str | None = None
+
+
+class AttachmentDeleteOutput(CommandOutput):
+    deleted: bool
+    recoverable: bool | None = None
+    attachment_uid: str | None = None
+    confirmation_required: bool | None = None
+    impact: dict | None = None
+
+
 COMMAND_OUTPUTS = {
     "set_card_completed": CardCompletionOutput,
     "patch_card_description": DescriptionPatchOutput,
@@ -89,6 +103,8 @@ COMMAND_OUTPUTS = {
     "append_wiki_content": WikiRevisionOutput,
     "patch_wiki_content": WikiRevisionOutput,
     "replace_wiki_content": WikiRevisionOutput,
+    "reorder_project_wiki": WikiReorderOutput,
+    "delete_card_attachment": AttachmentDeleteOutput,
     "change_column_name": ColumnNameOutput,
     "move_card_content_block": MovedOutput,
     **dict.fromkeys(
@@ -96,7 +112,6 @@ COMMAND_OUTPUTS = {
             "delete_project_wiki",
             "delete_card_checklist",
             "delete_card_checkitem",
-            "delete_card_attachment",
             "delete_public_card_metadata",
             "delete_card_content_block",
         },

@@ -114,3 +114,35 @@ test("GFM checklist state survives next to arbitrary numeric markers", () => {
     assert.match(saved, /\[ \] Pending/);
     assert.match(saved, /3\. Three\n9\. Nine\n2\. Two/);
 });
+
+test("headings inside table cells serialize as bold text without raw markdown hashes", () => {
+    const editor = createSlateEditor({
+        plugins: [MarkdownPlugin.configure({ options: { remarkPlugins: [remarkGfm] } })],
+        value: [
+            {
+                type: "table",
+                children: [
+                    {
+                        type: "tr",
+                        children: [
+                            { type: "th", children: [{ type: "p", children: [{ text: "Col A" }] }] },
+                            { type: "th", children: [{ type: "h2", children: [{ text: "Col B" }] }] },
+                        ],
+                    },
+                    {
+                        type: "tr",
+                        children: [
+                            { type: "td", children: [{ type: "h3", children: [{ text: "Cell Heading" }] }] },
+                            { type: "td", children: [{ type: "p", children: [{ text: "Plain" }] }] },
+                        ],
+                    },
+                ],
+            },
+        ],
+    });
+    const saved = serializeListNumbers(editor);
+    assert.doesNotMatch(saved, /###/);
+    assert.doesNotMatch(saved, /##/);
+    assert.match(saved, /\*\*Cell Heading\*\*/);
+    assert.match(saved, /\*\*Col B\*\*/);
+});

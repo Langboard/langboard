@@ -554,6 +554,160 @@ class CardAttachmentService(BaseDomainService):
 
         return True
 
+    def get_delete_impact(self, card: Card, card_attachment: CardAttachment) -> dict[str, Any]:
+        """Inspect card description and comments referencing this attachment before deletion."""
+        from ...models import CardComment, CardContentBlock
+
+        attachment_uid = card_attachment.get_uid()
+        stored_filename = card_attachment.file.filename if card_attachment.file else ""
+        expected_url = card_attachment.file.path if card_attachment.file else ""
+
+        def _count_refs(text: str | None) -> int:
+            if not text:
+                return 0
+            count = 0
+            if expected_url and expected_url in text:
+                count += text.count(expected_url)
+            elif stored_filename and stored_filename in text:
+                count += text.count(stored_filename)
+            return count
+
+        description_references = 0
+        with DbSession.use(readonly=True) as db:
+            blocks = db.exec(
+                SqlBuilder.select.table(CardContentBlock).where(
+                    (CardContentBlock.card_id == card.id) & (CardContentBlock.block_type == "rich_text")
+                )
+            ).all()
+            if blocks:
+                for block in blocks:
+                    payload = block.payload if isinstance(block.payload, dict) else {}
+                    description_references += _count_refs(payload.get("text"))
+            elif card.description and card.description.content:
+                description_references += _count_refs(card.description.content)
+
+            comments = db.exec(
+                SqlBuilder.select.table(CardComment).where(
+                    (CardComment.card_id == card.id) & CardComment.column("deleted_at").is_(None)
+                )
+            ).all()
+
+            user_ids = {c.user_id for c in comments if c.user_id is not None}
+            bot_ids = {c.bot_id for c in comments if c.bot_id is not None}
+            users_by_id: dict[Any, User] = {}
+            bots_by_id: dict[Any, Bot] = {}
+            if user_ids:
+                for u in db.exec(SqlBuilder.select.table(User).where(User.id.in_(user_ids))).all():
+                    users_by_id[u.id] = u
+            if bot_ids:
+                for b in db.exec(SqlBuilder.select.table(Bot).where(Bot.id.in_(bot_ids))).all():
+                    bots_by_id[b.id] = b
+
+        comment_references: list[dict[str, Any]] = []
+        image_anchor_count = 0
+        for comment in comments:
+            body_text = comment.content.content if comment.content else ""
+            has_body_ref = _count_refs(body_text) > 0
+            anchor = comment.anchor if isinstance(comment.anchor, dict) else None
+            has_anchor_ref = (
+                anchor is not None
+                and anchor.get("type") == "ImageRegionSelector"
+                and isinstance(anchor.get("source"), dict)
+                and anchor["source"].get("type") == "card_attachment"
+                and anchor["source"].get("attachment_uid") == attachment_uid
+            )
+            if not has_body_ref and not has_anchor_ref:
+                continue
+            if has_anchor_ref:
+                image_anchor_count += 1
+            author_name = "Unknown"
+            if comment.user_id and comment.user_id in users_by_id:
+                u = users_by_id[comment.user_id]
+                author_name = f"{u.firstname or ''} {u.lastname or ''}".strip() or u.username or "User"
+            elif comment.bot_id and comment.bot_id in bots_by_id:
+                author_name = bots_by_id[comment.bot_id].name or "Bot"
+            preview = " ".join((body_text or "").split())[:120]
+            via = "both" if (has_body_ref and has_anchor_ref) else ("image_anchor" if has_anchor_ref else "body")
+            comment_references.append(
+                {
+                    "comment_uid": comment.get_uid(),
+                    "author_name": author_name,
+                    "preview": preview,
+                    "via": via,
+                }
+            )
+
+        total_references = description_references + len(comment_references)
+        return {
+            "attachment_uid": attachment_uid,
+            "attachment_name": card_attachment.name,
+            "referenced": total_references > 0,
+            "total_references": total_references,
+            "description_references": description_references,
+            "comment_references": comment_references,
+            "image_anchor_count": image_anchor_count,
+        }
+
+    def list_deleted_by_card(self, card: TCardParam, limit: int = 50) -> list[dict[str, Any]]:
+        """List soft-deleted attachments on a card that can be restored."""
+        card_record = InfraHelper.get_by_id_like(Card, card)
+        if not card_record:
+            return []
+        with DbSession.use(readonly=True) as db:
+            rows = db.exec(
+                SqlBuilder.select.table(CardAttachment, with_deleted=True)
+                .where(
+                    (CardAttachment.card_id == card_record.id)
+                    & CardAttachment.column("deleted_at").is_not(None)
+                    & CardAttachment.column("replaced_by_id").is_(None)
+                )
+                .order_by(CardAttachment.column("deleted_at").desc())
+                .limit(limit)
+            ).all()
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            item = row.api_response()
+            item["deleted_at"] = row.deleted_at.isoformat() if row.deleted_at else None
+            items.append(item)
+        return items
+
+    @guard_card_app_mutation
+    @card_change_transaction
+    def restore(
+        self,
+        user: User,
+        project: TProjectParam | None,
+        card: TCardParam | None,
+        attachment_uid: str,
+    ) -> CardAttachment | None:
+        """Restore a soft-deleted card attachment preserving its original UID, URL, and comment links."""
+        params = InfraHelper.get_records_with_foreign_by_params((Project, project), (Card, card))
+        if not params:
+            return None
+        project, card = params
+
+        attachment_id = InfraHelper.convert_id(attachment_uid)
+        with DbSession.use(readonly=False) as db:
+            card_attachment = db.exec(
+                SqlBuilder.select.table(CardAttachment, with_deleted=True).where(
+                    (CardAttachment.id == attachment_id)
+                    & (CardAttachment.card_id == card.id)
+                    & CardAttachment.column("deleted_at").is_not(None)
+                    & CardAttachment.column("replaced_by_id").is_(None)
+                )
+            ).first()
+            if not card_attachment:
+                return None
+
+        with DbSession.atomic():
+            card_attachment.deleted_at = None
+            card_attachment.order = self.repo.card_attachment.get_next_order(card)
+            self.repo.card_attachment.update(card_attachment)
+
+        dispatch_after_commit(CardAttachmentPublisher.uploaded, user, card, card_attachment)
+        self._mark_card_changed_for_unread(card, "attachment", card_attachment.id)
+        return card_attachment
+
     def _queue_docling_index_task(self, card_attachment: CardAttachment) -> None:
         document = self._get_service(DoclingMetadataService).get_document_by_attachment_uid(
             CardMetadata, InfraHelper.get_by_id_like(Card, card_attachment.card_id), card_attachment.get_uid()

@@ -53,10 +53,21 @@ export function preserveListNumbers(editor: SlateEditor, source: string, value: 
     return value;
 }
 
+const HEADING_TYPES = new Set<string>([KEYS.h1, KEYS.h2, KEYS.h3, KEYS.h4, KEYS.h5, KEYS.h6]);
+
+function boldTextChildren(children: Descendant[]): Descendant[] {
+    return children.map((child) => {
+        if (ElementApi.isElement(child)) {
+            return { ...child, children: boldTextChildren(child.children) };
+        }
+        return { ...child, bold: true };
+    });
+}
+
 /** Let the native handler calculate indentation using each actual marker. */
 export function serializeListNumbers(editor: SlateEditor, options?: Parameters<typeof serializeMd>[1]): string {
     const merged = getMergedOptionsSerialize(editor, options);
-    const prepare = (value: Descendant[]): Descendant[] =>
+    const prepare = (value: Descendant[], inTableCell = false): Descendant[] =>
         value.map((node) => {
             if (!ElementApi.isElement(node)) return node;
             if (node.type === KEYS.img && node.listStyleType === "decimal") {
@@ -64,7 +75,11 @@ export function serializeListNumbers(editor: SlateEditor, options?: Parameters<t
                 const { indent, listStart, listRestart, listStyleType, ...image } = node;
                 return { type: KEYS.p, indent, listStart, listRestart, listStyleType, children: [image] };
             }
-            return { ...node, children: prepare(node.children) };
+            if (inTableCell && HEADING_TYPES.has(node.type)) {
+                return { ...node, type: KEYS.p, children: boldTextChildren(prepare(node.children, true)) };
+            }
+            const nextInTableCell = inTableCell || node.type === KEYS.td || node.type === KEYS.th;
+            return { ...node, children: prepare(node.children, nextInTableCell) };
         });
     const value = prepare(merged.value ?? editor.children);
     const nodes = orderedNodes(value);

@@ -116,12 +116,27 @@ class NativeWikiRepository(WikiRepository):
         project = self.service.project.get_by_id_like(project_uid)
         if project is None:
             raise ValueError("Project not found")
-        columns = [ProjectWiki.column("id"), ProjectWiki.column("title"), ProjectWiki.column("is_public")]
+        columns = [
+            ProjectWiki.column("id"),
+            ProjectWiki.column("title"),
+            ProjectWiki.column("is_public"),
+            ProjectWiki.column("order"),
+        ]
         if query:
             columns.append(ProjectWiki.column("content"))
         statement = self._readable_list_statement(project, self.user, columns)
         if after_uid:
-            statement = statement.where(ProjectWiki.column("id") > InfraHelper.convert_id(after_uid))
+            after_id = InfraHelper.convert_id(after_uid)
+            after_wiki = self.service.project_wiki.get_by_id_like(after_uid)
+            if after_wiki is not None and after_wiki.project_id == project.id:
+                statement = statement.where(
+                    or_(
+                        ProjectWiki.column("order") > after_wiki.order,
+                        (ProjectWiki.column("order") == after_wiki.order) & (ProjectWiki.column("id") > after_id),
+                    )
+                )
+            else:
+                statement = statement.where(ProjectWiki.column("id") > after_id)
         if query:
             # Native ModelColumnType stores a JSON string containing the model JSON.
             # Decode that wrapper before searching; do not search escaped serialization.
@@ -139,12 +154,14 @@ class NativeWikiRepository(WikiRepository):
         # Body searches and snippets must observe the committed secrecy fence.
         # Metadata-only enumeration may continue to use the readonly engine.
         with DbSession.use(readonly=not bool(query)) as db:
-            rows = db.exec(statement.order_by(ProjectWiki.column("id").asc()).limit(limit + 1)).all()
+            rows = db.exec(
+                statement.order_by(ProjectWiki.column("order").asc(), ProjectWiki.column("id").asc()).limit(limit + 1)
+            ).all()
         items = []
         for row in rows[:limit]:
-            item = {"wiki_uid": row[0].to_short_code(), "title": row[1], "is_public": row[2]}
+            item = {"wiki_uid": row[0].to_short_code(), "title": row[1], "is_public": row[2], "order": row[3]}
             if query:
-                text = row[3].content
+                text = row[4].content
                 index = text.find(query)
                 start = max(0, index - 100)
                 item.update(
@@ -190,6 +207,7 @@ class NativeWikiRepository(WikiRepository):
             user, project, _ = authority
             scope = ["wiki-summaries:1", user.get_uid(), project.get_uid()]
             after = None
+            after_order = None
             if cursor is not None:
                 try:
                     if not cursor or len(cursor) > 2048:
@@ -200,18 +218,45 @@ class NativeWikiRepository(WikiRepository):
                     after = InfraHelper.convert_id(payload["after"])
                     if after <= 0 or after.to_short_code() != payload["after"]:
                         raise ValueError("Invalid cursor position")
+                    if "after_order" in payload:
+                        if type(payload["after_order"]) is not int:
+                            raise ValueError("Invalid cursor order")
+                        after_order = payload["after_order"]
                 except (ValueError, TypeError, KeyError, UnicodeError, AttributeError):
                     raise ValueError("Invalid wiki summary cursor") from None
             statement = self._readable_list_statement(
-                project, user, [ProjectWiki.column("id"), ProjectWiki.column("title"), ProjectWiki.column("is_public")]
+                project,
+                user,
+                [
+                    ProjectWiki.column("id"),
+                    ProjectWiki.column("title"),
+                    ProjectWiki.column("is_public"),
+                    ProjectWiki.column("order"),
+                ],
             )
             if after is not None:
-                statement = statement.where(ProjectWiki.column("id") > after)
-            rows = db.exec(statement.order_by(ProjectWiki.column("id").asc()).limit(limit + 1)).all()
-        items = [{"wiki_uid": row[0].to_short_code(), "title": row[1], "is_public": row[2]} for row in rows[:limit]]
+                if after_order is not None:
+                    statement = statement.where(
+                        or_(
+                            ProjectWiki.column("order") > after_order,
+                            (ProjectWiki.column("order") == after_order) & (ProjectWiki.column("id") > after),
+                        )
+                    )
+                else:
+                    statement = statement.where(ProjectWiki.column("id") > after)
+            rows = db.exec(
+                statement.order_by(ProjectWiki.column("order").asc(), ProjectWiki.column("id").asc()).limit(limit + 1)
+            ).all()
+        items = [
+            {"wiki_uid": row[0].to_short_code(), "title": row[1], "is_public": row[2], "order": row[3]}
+            for row in rows[:limit]
+        ]
         next_cursor = None
         if len(rows) > limit:
-            next_cursor = Encryptor.encrypt(dumps({"scope": scope, "after": items[-1]["wiki_uid"]}), Env.JWT_SECRET_KEY)
+            next_cursor = Encryptor.encrypt(
+                dumps({"scope": scope, "after": items[-1]["wiki_uid"], "after_order": items[-1]["order"]}),
+                Env.JWT_SECRET_KEY,
+            )
         return {"items": items, "next_cursor": next_cursor, "limit": limit}
 
     def revisions(self, project_uid: str, wiki_uid: str, before_uid: str | None, limit: int) -> dict[str, Any]:

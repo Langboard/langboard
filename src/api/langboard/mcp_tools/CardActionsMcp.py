@@ -139,6 +139,12 @@ class UpdateCardAttachment(CardAction):
 class DeleteCardAttachment(CardAction):
     action: Literal["attachment_delete"]
     attachment_uid: Uid
+    force: bool = False
+
+
+class RestoreCardAttachment(CardAction):
+    action: Literal["attachment_restore"]
+    attachment_uid: Uid
 
 
 class UploadCardAttachment(CardAction):
@@ -166,6 +172,7 @@ CardChange = Annotated[
     | DeleteCard
     | UpdateCardAttachment
     | DeleteCardAttachment
+    | RestoreCardAttachment
     | UploadCardAttachment,
     Field(discriminator="action"),
 ]
@@ -185,6 +192,7 @@ CARD_ACTION_COMMANDS = {
     "delete": "delete_card",
     "attachment_update": "update_card_attachment",
     "attachment_delete": "delete_card_attachment",
+    "attachment_restore": "restore_card_attachment",
     "attachment_upload": "upload_card_attachment",
 }
 
@@ -334,13 +342,22 @@ def update_card(
     if not params:
         raise ValueError("Card not found in project")
     project, card = params
+    if isinstance(change, RestoreCardAttachment):
+        restored = service.card_attachment.restore(user_or_bot, project, card, change.attachment_uid)
+        if restored is None:
+            raise ValueError("Deleted attachment not found in card")
+        return {"restored": True, "attachment": public_attachment(restored.api_response())}
     attachment = service.card_attachment.get_by_id_like(change.attachment_uid)
     if attachment is None or attachment.card_id != card.id:
         raise ValueError("Attachment not found in card")
     if isinstance(change, DeleteCardAttachment):
+        if not change.force:
+            impact = service.card_attachment.get_delete_impact(card, attachment)
+            if impact["referenced"]:
+                return {"deleted": False, "confirmation_required": True, "impact": impact}
         if not service.card_attachment.delete(user_or_bot, project, card, attachment):
             raise ValueError("Attachment not found in card")
-        return {"deleted": True}
+        return {"deleted": True, "recoverable": True, "attachment_uid": change.attachment_uid}
     if change.name is not None and not service.card_attachment.change_name(
         user_or_bot, project, card, attachment, change.name
     ):

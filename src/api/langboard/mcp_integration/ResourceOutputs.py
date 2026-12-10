@@ -41,6 +41,12 @@ class AttachmentUploadOutput(CommandOutput):
     card_uid: str
     name: str
     url: str
+    inline_url: str | None = None
+    mime_type: str | None = None
+    is_image: bool = False
+    image_revision: str | None = None
+    markdown_image: str | None = None
+    markdown_link: str | None = None
     order: int = Field(ge=0)
     request_uid: str
     replayed: bool = False

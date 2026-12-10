@@ -162,6 +162,76 @@ def change_card_attachment_name(
     return JsonResponse()
 
 
+@AppRouter.api.get(
+    "/board/{project_uid}/card/{card_uid}/attachment/{attachment_uid}/delete-impact",
+    tags=["Board.Card.Attachment"],
+    responses=OpenApiSchema().auth().forbidden().err(404, ApiErrorCode.NF2009).get(),
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+@AuthFilter.add("user")
+def get_card_attachment_delete_impact(
+    project_uid: str,
+    card_uid: str,
+    request: Request,
+    attachment_uid: str,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    card = require_visible_card(project_uid, card_uid, request, user, service)
+    require_card_child(card, CardAttachment, attachment_uid)
+    card_attachment = service.card_attachment.get_by_id_like(attachment_uid)
+    if not card_attachment:
+        raise ApiException.NotFound_404(ApiErrorCode.NF2009)
+    return JsonResponse(service.card_attachment.get_delete_impact(card, card_attachment))
+
+
+@AppRouter.api.get(
+    "/board/{project_uid}/card/{card_uid}/attachments/deleted",
+    tags=["Board.Card.Attachment"],
+    responses=OpenApiSchema().auth().forbidden().get(),
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+@AuthFilter.add("user")
+def list_deleted_card_attachments(
+    project_uid: str,
+    card_uid: str,
+    request: Request,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    card = require_visible_card(project_uid, card_uid, request, user, service)
+    return JsonResponse({"items": service.card_attachment.list_deleted_by_card(card)})
+
+
+@AppRouter.api.post(
+    "/board/{project_uid}/card/{card_uid}/attachment/{attachment_uid}/restore",
+    tags=["Board.Card.Attachment"],
+    responses=OpenApiSchema().auth().forbidden().err(403, ApiErrorCode.PE2002).err(404, ApiErrorCode.NF2009).get(),
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+@AuthFilter.add("user")
+def restore_card_attachment(
+    project_uid: str,
+    card_uid: str,
+    request: Request,
+    attachment_uid: str,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    card = require_visible_card(project_uid, card_uid, request, user, service)
+    if not user.is_admin:
+        role_filter = RoleSecurity(ProjectRole)
+        if not role_filter.is_authorized(
+            user.id, {"project_uid": project_uid}, [ProjectRoleAction.CardUpdate.value], RoleFinder.project
+        ):
+            raise ApiException.Forbidden_403(ApiErrorCode.PE2002)
+
+    restored = service.card_attachment.restore(user, project_uid, card, attachment_uid)
+    if not restored:
+        raise ApiException.NotFound_404(ApiErrorCode.NF2009)
+    return JsonResponse(restored.api_response())
+
+
 @collaborative_edit(
     collaborative_block(
         create_editor_collaboration_document_id(
@@ -181,6 +251,7 @@ def delete_card_attachment(
     card_uid: str,
     request: Request,
     attachment_uid: str,
+    force: bool = False,
     user: User = Auth.scope("user"),
     service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
@@ -197,11 +268,16 @@ def delete_card_attachment(
         ):
             raise ApiException.Forbidden_403(ApiErrorCode.PE2002)
 
+    if not force:
+        impact = service.card_attachment.get_delete_impact(card, card_attachment)
+        if impact["referenced"]:
+            return JsonResponse({"confirmation_required": True, "impact": impact}, status_code=409)
+
     result = service.card_attachment.delete(user, project_uid, card_uid, card_attachment)
     if not result:
         raise ApiException.NotFound_404(ApiErrorCode.NF2009)
 
-    return JsonResponse()
+    return JsonResponse({"deleted": True, "recoverable": True, "attachment_uid": attachment_uid})
 
 
 @AppRouter.api.post(

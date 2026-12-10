@@ -18,6 +18,7 @@ import { YjsPlugin } from "@platejs/yjs/react";
 import { HocuspocusProviderWrapper } from "@platejs/yjs";
 import { reconnectEditorTransport } from "@/components/Editor/reconnectEditorTransport";
 import { BlockSelectionPlugin } from "@platejs/selection/react";
+import { PlaceholderPlugin } from "@platejs/media/react";
 import { PlateEditor as TPlateEditor } from "platejs/react";
 import { MarkdownPlugin } from "@platejs/markdown";
 import { useSocket } from "@/core/providers/SocketProvider";
@@ -152,7 +153,7 @@ function EditorWrapper({
         editor.setOption(BlockSelectionPlugin, "disableSelectAll", true);
     }, [editor]);
     const mounted = useMounted();
-    const { documentID, form, currentUser, editorType } = useEditorData();
+    const { documentID, form, currentUser, editorType, uploadPath } = useEditorData();
     const projectUID = Utils.Type.isString(form?.project_uid) ? form.project_uid : undefined;
     const isWaitingForCollaborativeReady = !readOnly && !!documentID && !isCollaborativeReady;
     const valueRef = useRef(value);
@@ -548,6 +549,49 @@ function EditorWrapper({
         }
     }, [editor]);
 
+    const handlePaste = useCallback(
+        (event: React.ClipboardEvent<HTMLDivElement>) => {
+            if (readOnly || isWaitingForCollaborativeReady || !uploadPath) {
+                return;
+            }
+
+            const clipboardData = event.clipboardData;
+            if (!clipboardData) {
+                return;
+            }
+
+            const imageFiles: File[] = [];
+            if (clipboardData.items?.length) {
+                for (const item of Array.from(clipboardData.items)) {
+                    if (item.kind === "file" && item.type.startsWith("image/")) {
+                        const file = item.getAsFile();
+                        if (file) {
+                            imageFiles.push(file);
+                        }
+                    }
+                }
+            }
+
+            if (imageFiles.length === 0 && clipboardData.files?.length) {
+                for (const file of Array.from(clipboardData.files)) {
+                    if (file.type.startsWith("image/")) {
+                        imageFiles.push(file);
+                    }
+                }
+            }
+
+            if (imageFiles.length === 0) {
+                return;
+            }
+
+            event.preventDefault();
+            const transfer = new DataTransfer();
+            imageFiles.forEach((file) => transfer.items.add(file));
+            editor.getTransforms(PlaceholderPlugin).insert.media(transfer.files);
+        },
+        [editor, isWaitingForCollaborativeReady, readOnly, uploadPath]
+    );
+
     const setEditorComponentRefs = useCallback(
         (node: HTMLDivElement | null) => {
             internalEditorComponentRef.current = node;
@@ -596,6 +640,7 @@ function EditorWrapper({
                                     readOnly={readOnly || isWaitingForCollaborativeReady || split}
                                     ref={setEditorComponentRefs}
                                     onPasteCapture={syncPasteSelection}
+                                    onPaste={handlePaste}
                                 />
                             </EditorContainer>
                         )}

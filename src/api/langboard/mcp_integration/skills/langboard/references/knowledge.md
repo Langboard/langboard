@@ -1,6 +1,6 @@
 # Permission-scoped wiki knowledge
 
-- `list_project_wikis(query=...)` performs literal search in readable wikis. Snippets are not full documents. Use `read_wiki(view="content")` for exact Markdown and current revision; follow `next_cursor`. If revision changes while paging, restart instead of mixing versions.
+- `list_project_wikis(query=...)` returns readable wikis sorted by project `order` (including each wiki's 0-based `order`) and performs literal search. To reorder a wiki page across the project without losing UID/URL/history, call `update_wiki(action="reorder", order=N)`. Snippets are not full documents. Use `read_wiki(view="content")` for exact Markdown and current revision; follow `next_cursor`. If revision changes while paging, restart instead of mixing versions.
 - `read_wiki(view="history")` lists up to 50 history entries. Choose a returned revision for `view="revision"`, with its UID and `side="before"|"after"`. Respect `content_sides`; missing snapshots or pending asynchronous history must not be invented. Historical reads still require current access.
 
 For “archive this card and save useful knowledge”:

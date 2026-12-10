@@ -809,25 +809,37 @@ def _decode_attachment_data(file_data_base64: str) -> bytes:
 
 def _public_upload_result(result: dict) -> dict:
     # Preserve the native actionable contract, excluding actor and storage internals.
-    fields = (
-        ("confirmation_required", "confirmation_token", "request_uid", "conflicts")
-        if result.get("confirmation_required")
-        else (
-            ("cancelled", "request_uid")
-            if result.get("cancelled")
-            else ("uid", "created_at", "updated_at", "card_uid", "name", "url", "order", "request_uid", "replayed")
-        )
-    )
-    return {key: result[key] for key in fields if key in result}
+    if result.get("confirmation_required"):
+        fields = ("confirmation_required", "confirmation_token", "request_uid", "conflicts")
+        return {key: result[key] for key in fields if key in result}
+    if result.get("cancelled"):
+        fields = ("cancelled", "request_uid")
+        return {key: result[key] for key in fields if key in result}
+    fields = ("uid", "created_at", "updated_at", "card_uid", "name", "url", "order", "request_uid", "replayed")
+    payload = {key: result[key] for key in fields if key in result}
+    url = payload.get("url")
+    name = str(payload.get("name") or "attachment")
+    mime_type = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    is_image = mime_type.startswith("image/")
+    safe_name = name.replace("[", "\\[").replace("]", "\\]")
+    payload["inline_url"] = url
+    payload["mime_type"] = mime_type
+    payload["is_image"] = is_image
+    if result.get("image_revision"):
+        payload["image_revision"] = result["image_revision"]
+    if url:
+        payload["markdown_image"] = f"![{safe_name}]({url})" if is_image else None
+        payload["markdown_link"] = f"[{safe_name}]({url})"
+    return payload
 
 
 @McpTool.add(
     "user",
     modern_only=("request_uid", "duplicate_action", "confirmation_token", "replacement_uid"),
     description=(
-        "Upload base64 file data with a caller-generated request UUID. Duplicate files require explicit add, "
-        "replace of an allowed target, or cancel using the returned current token. Retry an ambiguous result "
-        "with the exact same file, request UUID and chosen action/token; never switch actions automatically."
+        "Upload base64 file data with a caller-generated request UUID. Returns url, inline_url, image_revision, "
+        "markdown_image (for images), and markdown_link so agents can immediately embed uploaded files inline via "
+        "patch_card_description or change_card_comment. Duplicate files require explicit add, replace, or cancel."
     ),
 )
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.CardUpdate], RoleFinder.project)
@@ -1741,7 +1753,14 @@ def update_card_attachment(
     }
 
 
-@McpTool.add("user", description="Delete a card attachment without exposing file bytes.")
+@McpTool.add(
+    "user",
+    description=(
+        "Delete a card attachment without exposing file bytes. Checks description and comment references first; "
+        "if referenced and force is false, returns confirmation_required and impact details instead of deleting. "
+        "Deleted attachments remain recoverable via restore_card_attachment."
+    ),
+)
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.CardUpdate], RoleFinder.project)
 def delete_card_attachment(
     project_uid: str,
@@ -1749,8 +1768,9 @@ def delete_card_attachment(
     attachment_uid: str,
     user: User,
     service: DomainService,
-) -> dict[str, bool]:
-    """Delete a native card attachment after ancestry validation."""
+    force: bool = False,
+) -> dict[str, Any]:
+    """Delete a native card attachment after ancestry and reference-impact validation."""
 
     params = _get_card_in_project(project_uid, card_uid)
     if not params:
@@ -1759,9 +1779,36 @@ def delete_card_attachment(
     attachment = service.card_attachment.get_by_id_like(attachment_uid)
     if attachment is None or attachment.card_id != card.id:
         raise ValueError("Attachment not found in card")
+    if not force:
+        impact = service.card_attachment.get_delete_impact(card, attachment)
+        if impact["referenced"]:
+            return {"deleted": False, "confirmation_required": True, "impact": impact}
     if not service.card_attachment.delete(user, project, card, attachment):
         raise ValueError("Attachment not found in card")
-    return {"deleted": True}
+    return {"deleted": True, "recoverable": True, "attachment_uid": attachment_uid}
+
+
+@McpTool.add(
+    "user",
+    description="Restore a soft-deleted card attachment, preserving its original UID, URL, and comment references.",
+)
+@McpRoleFilter.add(ProjectRole, [ProjectRoleAction.CardUpdate], RoleFinder.project)
+def restore_card_attachment(
+    project_uid: str,
+    card_uid: str,
+    attachment_uid: str,
+    user: User,
+    service: DomainService,
+) -> dict[str, Any]:
+    """Restore a soft-deleted card attachment preserving original URL and anchors."""
+    params = _get_card_in_project(project_uid, card_uid)
+    if not params:
+        raise ValueError("Card not found in project")
+    project, card = params
+    restored = service.card_attachment.restore(user, project, card, attachment_uid)
+    if restored is None:
+        raise ValueError("Deleted attachment not found in card")
+    return {"restored": True, "attachment": public_attachment(restored.api_response())}
 
 
 @McpTool.add(description="List bounded public card metadata; reserved and secret-like keys are hidden.")

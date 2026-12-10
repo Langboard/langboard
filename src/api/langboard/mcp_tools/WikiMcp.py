@@ -169,6 +169,34 @@ def create_project_wiki(
 
 @McpTool.add(
     "user",
+    description="Reorder a readable project wiki page to a 0-based position shared across the project, preserving UID, URL, content, permissions, and history.",
+)
+@McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+def reorder_project_wiki(
+    project_uid: str,
+    wiki_uid: str,
+    order: Annotated[int, Field(ge=0, strict=True)],
+    user: User,
+    service: DomainService,
+    expected_revision: str | None = None,
+) -> dict[str, Any]:
+    """Verify wiki visibility before reordering so inaccessible wikis are never disclosed or mutated."""
+    try:
+        NativeWikiRepository(user, service)._wiki(project_uid, wiki_uid)
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from exc
+    result = service.project_wiki.change_order(project_uid, wiki_uid, order)
+    if result is None:
+        raise ValidationError("Wiki not found")
+    _, updated = result
+    response: dict[str, Any] = {"wiki_uid": updated.get_uid(), "order": updated.order}
+    if expected_revision is not None:
+        response["revision"] = expected_revision
+    return response
+
+
+@McpTool.add(
+    "user",
     description="Convert an exact reviewed stored Markdown UTF16 range into a masked project secret reference. Metadata only; never submit selected text. Current wiki and secret authority required.",
 )
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)

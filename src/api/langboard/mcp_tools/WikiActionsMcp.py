@@ -82,6 +82,11 @@ class SecretSelectionWiki(WikiChange):
     selection: WikiSecretSelection
 
 
+class ReorderWiki(WikiChange):
+    action: Literal["reorder"]
+    order: Annotated[int, Field(ge=0, strict=True)]
+
+
 class WikiSecretReferenceMetadata(BaseModel):
     model_config = ConfigDict(extra="forbid")
     uri: str
@@ -93,7 +98,7 @@ class WikiSecretReferenceMetadata(BaseModel):
 
 
 WikiMutation = Annotated[
-    AppendWiki | PatchWiki | ReplaceWiki | DeleteWiki | SecretSelectionWiki, Field(discriminator="action")
+    AppendWiki | PatchWiki | ReplaceWiki | DeleteWiki | SecretSelectionWiki | ReorderWiki, Field(discriminator="action")
 ]
 WIKI_ACTION_COMMANDS = {
     "append": "append_wiki_content",
@@ -101,6 +106,7 @@ WIKI_ACTION_COMMANDS = {
     "replace": "replace_wiki_content",
     "delete": "delete_project_wiki",
     "secret_selection": "convert_wiki_selection_to_secret",
+    "reorder": "reorder_project_wiki",
 }
 
 
@@ -108,12 +114,13 @@ class WikiActionOutput(CommandOutput):
     wiki_uid: str | None = None
     revision: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
     deleted: Literal[True] | None = None
+    order: Annotated[int, Field(ge=0)] | None = None
     reference: WikiSecretReferenceMetadata | None = None
     editor_generation: Annotated[int, Field(ge=0)] | None = None
 
     @model_validator(mode="after")
     def require_one_result(self):
-        changed = self.wiki_uid is not None and self.revision is not None and self.deleted is None
+        changed = self.wiki_uid is not None and (self.revision is not None or self.order is not None) and self.deleted is None
         deleted = self.deleted is True and self.wiki_uid is None and self.revision is None
         if not (changed or deleted):
             raise ValueError("Expected one wiki mutation result")
@@ -153,7 +160,7 @@ async def update_wiki(
         expected_revision=expected_revision,
         **arguments,
     )
-    if change.action == "secret_selection":
+    if change.action in ("secret_selection", "reorder"):
         return WikiActionOutput.model_validate(result)
     output = DeletedOutput if change.action == "delete" else WikiRevisionOutput
     return WikiActionOutput.model_validate(output.model_validate(result).model_dump())

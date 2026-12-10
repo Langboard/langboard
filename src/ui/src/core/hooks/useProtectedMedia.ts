@@ -12,10 +12,16 @@ export function protectedMediaPath(src: string | undefined): string | null {
         const prefix = root.pathname.replace(/\/$/, "");
         if (url.origin !== root.origin || url.username || url.password || url.search || url.hash) return null;
         const path = url.pathname;
-        if (!path.startsWith(`${prefix}/file/`)) return null;
-        const segments = path.slice(prefix.length).split("/").map(decodeURIComponent);
+        let relativePath: string | null = null;
+        if (prefix && path.startsWith(`${prefix}/file/`)) {
+            relativePath = path.slice(prefix.length);
+        } else if (path.startsWith("/file/")) {
+            relativePath = path;
+        }
+        if (!relativePath) return null;
+        const segments = relativePath.split("/").map(decodeURIComponent);
         if (segments.length !== 5 || !["card_attachment", "project_attachment", "wiki"].includes(segments[3])) return null;
-        return path.slice(prefix.length);
+        return relativePath;
     } catch {
         return null;
     }

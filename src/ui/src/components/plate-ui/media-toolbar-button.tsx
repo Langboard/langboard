@@ -24,7 +24,7 @@ import Floating from "@/components/base/Floating";
 import Toast from "@/components/base/Toast";
 import { useTranslation } from "react-i18next";
 
-const MEDIA_CONFIG: Record<
+export const MEDIA_CONFIG: Record<
     string,
     {
         accept: string[];
@@ -129,7 +129,7 @@ export function MediaToolbarButton({ nodeType, ...props }: DropdownMenuProps & {
     );
 }
 
-function MediaUrlDialogContent({
+export function MediaUrlDialogContent({
     currentConfig,
     nodeType,
     isOpened,
