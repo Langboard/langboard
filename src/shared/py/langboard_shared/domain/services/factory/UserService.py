@@ -736,10 +736,53 @@ class UserService(BaseDomainService):
         if owned is not None:
             raise UserOwnershipError("Transfer organization ownership before deactivating or deleting its owner.")
 
+    def _scrub_profile_for_offboarded_users(self, user_ids: list[SnowflakeID], db: DbSession) -> None:
+        if not user_ids:
+            return
+        from ...models import UserWebPushSubscription
+
+        now = SafeDateTime.now()
+        db.exec(
+            SqlBuilder.update.table(UserProfile)
+            .where(UserProfile.column("user_id").in_(user_ids))
+            .values(
+                {
+                    UserProfile.column("industry"): "",
+                    UserProfile.column("purpose"): "",
+                    UserProfile.column("affiliation"): None,
+                    UserProfile.column("position"): None,
+                    UserProfile.column("contact"): None,
+                    UserProfile.column("bio"): None,
+                    UserProfile.column("working_hours"): None,
+                    UserProfile.column("updated_at"): now,
+                }
+            )
+        )
+        db.exec(
+            SqlBuilder.update.table(User)
+            .where(User.column("id").in_(user_ids))
+            .values(
+                {
+                    User.column("avatar"): None,
+                    User.column("previous_avatar"): None,
+                    User.column("activated_at"): None,
+                    User.column("auth_version"): User.column("auth_version") + 1,
+                    User.column("updated_at"): now,
+                }
+            )
+        )
+        db.exec(SqlBuilder.delete.table(UserEmail).where(UserEmail.column("user_id").in_(user_ids)))
+        db.exec(
+            SqlBuilder.delete.table(UserWebPushSubscription).where(
+                UserWebPushSubscription.column("user_id").in_(user_ids)
+            )
+        )
+
     def delete(self, user: User) -> None:
         with DbSession.atomic() as db:
             db.exec(SqlBuilder.select.table(User).where(User.id == user.id).with_for_update()).first()
             self._assert_no_organization_ownership([user.id], db)
+            self._scrub_profile_for_offboarded_users([user.id], db)
             self.repo.user.delete(user)
 
             def publish():
@@ -757,6 +800,7 @@ class UserService(BaseDomainService):
         with DbSession.atomic() as db:
             db.exec(SqlBuilder.select.table(User).where(User.id.in_(ids)).order_by(User.id).with_for_update()).all()
             self._assert_no_organization_ownership(ids, db)
+            self._scrub_profile_for_offboarded_users(ids, db)
             self.repo.user.delete(users)
 
             def publish():

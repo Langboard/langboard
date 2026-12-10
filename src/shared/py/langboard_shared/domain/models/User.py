@@ -58,7 +58,11 @@ class User(SoftDeleteModel, table=True):
 
     def api_response(self) -> dict[str, Any]:
         if self.deleted_at is not None:
-            return User.create_unknown_user_api_response(self.get_uid())
+            return User.create_unknown_user_api_response(
+                self.get_uid(),
+                firstname=self.firstname,
+                lastname=self.lastname,
+            )
 
         return {
             **super().api_response(),
@@ -69,12 +73,12 @@ class User(SoftDeleteModel, table=True):
         return self.api_response()
 
     @staticmethod
-    def create_unknown_user_api_response(uid: str) -> dict[str, Any]:
+    def create_unknown_user_api_response(uid: str, firstname: str = "", lastname: str = "") -> dict[str, Any]:
         return {
             "type": User.UNKNOWN_USER_TYPE,
             "uid": uid,
-            "firstname": "",
-            "lastname": "",
+            "firstname": firstname,
+            "lastname": lastname,
             "email": "",
             "username": "",
             "avatar": None,

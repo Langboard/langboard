@@ -346,7 +346,8 @@ function BoardCommentUserHeader({ user }: { user: User.TModel }): React.JSX.Elem
     const lastname = user.useField("lastname");
 
     if (user.isDeletedUser(type)) {
-        return <>{t("common.Unknown User")}</>;
+        const preservedName = `${firstname ?? ""} ${lastname ?? ""}`.trim();
+        return <>{preservedName || t("common.Unknown User")}</>;
     }
 
     return (

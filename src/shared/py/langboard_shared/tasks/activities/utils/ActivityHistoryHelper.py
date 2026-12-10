@@ -31,8 +31,8 @@ class ActivityHistoryHelper:
             if user_or_bot.deleted_at:
                 return {
                     "type": User.UNKNOWN_USER_TYPE,
-                    "firstname": "",
-                    "lastname": "",
+                    "firstname": user_or_bot.firstname,
+                    "lastname": user_or_bot.lastname,
                     "avatar": None,
                 }
             return {

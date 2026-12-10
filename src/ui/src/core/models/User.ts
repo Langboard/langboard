@@ -184,8 +184,6 @@ class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & 
     public setDeleted() {
         this.update({
             type: User.UNKNOWN_TYPE,
-            firstname: "",
-            lastname: "",
             email: "",
             username: "",
             avatar: undefined,

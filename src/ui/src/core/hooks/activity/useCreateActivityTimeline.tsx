@@ -220,11 +220,12 @@ const useCreateActivityTimeline = (currentUser: AuthUser.TModel, viewType: TActi
                 initials = Utils.String.getInitials(userOrBot.name, "");
                 names = userOrBot.name;
                 break;
-            case "unknown":
+            case "unknown": {
                 fallback = <IconComponent icon="user" className="size-[80%]" />;
-                initials = "";
-                names = t("common.Unknown User");
+                initials = Utils.String.getInitials(userOrBot.firstname ?? "", userOrBot.lastname ?? "");
+                names = `${userOrBot.firstname ?? ""} ${userOrBot.lastname ?? ""}`.trim() || t("common.Unknown User");
                 break;
+            }
             case "user":
                 fallback = initials = Utils.String.getInitials(userOrBot.firstname, userOrBot.lastname);
                 names = `${userOrBot.firstname} ${userOrBot.lastname}`;

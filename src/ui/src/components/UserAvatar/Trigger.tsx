@@ -45,7 +45,7 @@ function UserTrigger({ user, children, ...props }: Omit<IBaseTriggerProps, "user
 
     let names: string;
     if (isDeletedUser) {
-        names = t("common.Unknown User");
+        names = `${firstname ?? ""} ${lastname ?? ""}`.trim() || t("common.Unknown User");
     } else if (isPresentableUnknownUser) {
         names = firstname;
     } else {
