@@ -210,6 +210,67 @@ def revoke_board_secret(
     return JsonResponse(content={"reference": revoked}, headers={"Cache-Control": "no-store"})
 
 
+@AppRouter.schema(permission=ApiPermission.Edit)
+@AppRouter.api.post(
+    "/board/{project_uid}/secrets/{reference_uid}/reveal",
+    tags=["Board.Wiki"],
+    description="Audited plaintext reveal for authorized human users only (never exposed to bots/MCP).",
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
+@AuthFilter.add("user")
+def reveal_board_secret_for_human(
+    project_uid: str,
+    reference_uid: str,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    if not 1 <= len(reference_uid) <= 11:
+        raise ApiException.NotFound_404()
+    uri = f"secret://ref/{reference_uid}"
+    try:
+        from langboard_shared.domain.services.factory.SecretReferenceService import SecretAuditSource
+
+        metadata = service.secret_reference.get_metadata(user, uri)
+        if metadata.get("scope") != "project" or metadata.get("scope_uid") != project_uid:
+            raise ApiException.NotFound_404()
+        secret_value, updated_meta = service.secret_reference.reveal_for_human(
+            user,
+            uri,
+            source=SecretAuditSource("api", project_uid, reason_code="human_reveal"),
+        )
+    except ApiException:
+        raise
+    except (SecretReferenceUnavailable, ValueError):
+        raise ApiException.NotFound_404() from None
+    return JsonResponse(
+        content={"value": secret_value.get_secret_value(), "reference": updated_meta},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@AppRouter.schema(permission=ApiPermission.Edit)
+@AppRouter.api.post(
+    "/board/{project_uid}/wiki/{wiki_uid}/redact-history",
+    tags=["Board.Wiki"],
+    description="Scrub active project secret values from this wiki's historical activity snapshots.",
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
+@AuthFilter.add("user")
+def redact_board_wiki_history(
+    project_uid: str,
+    wiki_uid: str,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    try:
+        result = service.secret_reference.redact_project_wiki_history(user, project_uid, wiki_uid=wiki_uid)
+    except SecretReferenceUnavailable:
+        raise ApiException.Forbidden_403() from None
+    except ValueError:
+        raise ApiException.BadRequest_400() from None
+    return JsonResponse(content=result, headers={"Cache-Control": "no-store"})
+
+
 @AppRouter.schema(permission=ApiPermission.Read)
 @AppRouter.api.get(
     "/board/{project_uid}/wikis/search", tags=["Board.Wiki"], description="Search readable wiki summaries."

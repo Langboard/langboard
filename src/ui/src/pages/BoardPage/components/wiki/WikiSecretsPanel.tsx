@@ -9,6 +9,8 @@ import {
     CheckIcon,
     CopyIcon,
     ExternalLinkIcon,
+    EyeIcon,
+    EyeOffIcon,
     HistoryIcon,
     KeyRoundIcon,
     LockIcon,
@@ -78,6 +80,8 @@ export default function WikiSecretsPanel({ projectUID, onCountChange }: WikiSecr
     const [revokeConfirm, setRevokeConfirm] = useState(false);
     const [revokeBusy, setRevokeBusy] = useState(false);
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
+    const [revealedValue, setRevealedValue] = useState<string | null>(null);
+    const [revealBusy, setRevealBusy] = useState(false);
 
     const loadSecrets = useCallback(async () => {
         setLoading(true);
@@ -135,12 +139,46 @@ export default function WikiSecretsPanel({ projectUID, onCountChange }: WikiSecr
     useEffect(() => {
         setCopyOpen(false);
         setRevokeConfirm(false);
+        setRevealedValue(null);
         if (!selectedUID) {
             setHistory([]);
             return;
         }
         void loadHistory(selectedUID);
     }, [selectedUID, loadHistory]);
+
+    useEffect(() => {
+        if (revealedValue === null) return;
+        const timer = window.setTimeout(() => setRevealedValue(null), 30000);
+        return () => window.clearTimeout(timer);
+    }, [revealedValue]);
+
+    const handleReveal = async (copyImmediately = false) => {
+        if (!selected || !selectedUID || revealBusy) return;
+        setRevealBusy(true);
+        try {
+            const { data } = await api.post(`/board/${projectUID}/secrets/${selectedUID}/reveal`);
+            const value = typeof data?.value === "string" ? data.value : null;
+            if (!value) throw new Error("Empty secret value");
+            if (copyImmediately) {
+                await navigator.clipboard.writeText(value);
+                setCopiedKey("plaintext");
+                Toast.Add.success(
+                    t("wiki.secrets.plaintextCopied", { defaultValue: "평문 값이 클립보드에 복사되었습니다 (감사 이력 기록됨)." })
+                );
+                window.setTimeout(() => setCopiedKey((c) => (c === "plaintext" ? null : c)), 1800);
+            } else {
+                setRevealedValue(value);
+            }
+            void loadHistory(selectedUID);
+        } catch {
+            Toast.Add.error(
+                t("wiki.secrets.revealFailed", { defaultValue: "시크릿 값을 열람할 권한이 없거나 불러오지 못했습니다." })
+            );
+        } finally {
+            setRevealBusy(false);
+        }
+    };
 
     const handleCopyText = useCallback(
         async (key: string, value: string) => {
@@ -327,10 +365,17 @@ export default function WikiSecretsPanel({ projectUID, onCountChange }: WikiSecr
                                 </Button>
                             </div>
                             <p className="text-[11px] text-muted-foreground">
-                                {t("wiki.secrets.createHint", {
-                                    defaultValue: "실제 시크릿 값은 일회용 보안 페이지에서 직접 입력되며 채팅이나 목록에 노출되지 않습니다.",
+                                {t("wiki.secrets.nameRuleHint", {
+                                    defaultValue: "이름 규칙: 영문 소문자(a-z), 숫자(0-9), -, _, / 만 허용 (대문자·공백 불가). 실제 값은 일회용 보안 페이지에서 입력됩니다.",
                                 })}
                             </p>
+                            {createName.trim() && !/^[a-z0-9_-]+(?:\/[a-z0-9_-]+){0,7}$/.test(createName.trim()) && (
+                                <p className="text-[11px] font-medium text-destructive">
+                                    {t("wiki.secrets.nameInvalidInline", {
+                                        defaultValue: "영문 소문자, 숫자, -, _, / 만 사용할 수 있습니다 (예: prod/api-key).",
+                                    })}
+                                </p>
+                            )}
                         </form>
                     )}
 
@@ -448,11 +493,39 @@ export default function WikiSecretsPanel({ projectUID, onCountChange }: WikiSecr
                                     <p className="text-xs text-muted-foreground">
                                         {t("wiki.secrets.zeroPlaintextNote", {
                                             defaultValue:
-                                                "보안을 위해 평문 값은 화면이나 AI(MCP)에 노출되지 않습니다. 아래 참조 URI를 위키 문서나 AI HTTP 바인딩에 사용하세요.",
+                                                "AI(MCP) 및 봇에는 평문이 절대 노출되지 않습니다. 편집 권한이 있는 팀원은 감사 이력을 남기고 값을 열람하거나 복사할 수 있습니다.",
                                         })}
                                     </p>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-1.5">
+                                    <Button
+                                        size="sm"
+                                        variant="default"
+                                        disabled={revealBusy}
+                                        onClick={() => (revealedValue !== null ? setRevealedValue(null) : void handleReveal(false))}
+                                    >
+                                        {revealedValue !== null ? (
+                                            <EyeOffIcon className="mr-1.5 h-3.5 w-3.5" />
+                                        ) : (
+                                            <EyeIcon className="mr-1.5 h-3.5 w-3.5" />
+                                        )}
+                                        {revealedValue !== null
+                                            ? t("wiki.secrets.hideValue", { defaultValue: "값 숨기기" })
+                                            : t("wiki.secrets.revealValue", { defaultValue: "값 보기" })}
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        disabled={revealBusy}
+                                        onClick={() => void handleReveal(true)}
+                                    >
+                                        {copiedKey === "plaintext" ? (
+                                            <CheckIcon className="mr-1.5 h-3.5 w-3.5" />
+                                        ) : (
+                                            <CopyIcon className="mr-1.5 h-3.5 w-3.5" />
+                                        )}
+                                        {t("wiki.secrets.copyPlaintext", { defaultValue: "평문 복사" })}
+                                    </Button>
                                     <Button size="sm" variant="secondary" disabled={rotateBusy} onClick={() => void handleRotate()}>
                                         <RotateCcwIcon className="mr-1.5 h-3.5 w-3.5" />
                                         {t("wiki.secrets.rotate", { defaultValue: "값 교체" })}
@@ -502,6 +575,33 @@ export default function WikiSecretsPanel({ projectUID, onCountChange }: WikiSecr
                                     )}
                                 </div>
                             </div>
+
+                            {revealedValue !== null && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-500/10 px-5 py-3">
+                                    <div className="min-w-0 flex-1 space-y-0.5">
+                                        <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                                            {t("wiki.secrets.revealedBanner", {
+                                                defaultValue: "열람된 시크릿 값 (30초 후 자동 숨김 · 감사 이력 기록됨)",
+                                            })}
+                                        </span>
+                                        <code className="block break-all rounded bg-background px-2.5 py-1.5 font-mono text-xs text-foreground">
+                                            {revealedValue}
+                                        </code>
+                                    </div>
+                                    <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        onClick={() => void handleCopyText("revealed", revealedValue)}
+                                    >
+                                        {copiedKey === "revealed" ? (
+                                            <CheckIcon className="mr-1 h-3.5 w-3.5" />
+                                        ) : (
+                                            <CopyIcon className="mr-1 h-3.5 w-3.5" />
+                                        )}
+                                        {t("common.Copy", { defaultValue: "복사" })}
+                                    </Button>
+                                </div>
+                            )}
 
                             {/* Canonical URI & Wiki Markdown Snippets */}
                             <div className="grid grid-cols-1 gap-3 bg-muted/20 p-5 md:grid-cols-2">

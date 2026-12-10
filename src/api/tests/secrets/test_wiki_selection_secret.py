@@ -106,7 +106,7 @@ def state(fixture):
 def test_success_masks_selected_content_and_only_dispatches_safe_after_commit(conversion):
     result = call(conversion)
     stored, refs, audits = state(conversion)
-    assert stored == "앞😀: [••••](" + result["reference"]["uri"] + ") suffix"
+    assert stored == f"앞😀: [{result['reference']['name']}]({result['reference']['uri']}) suffix"
     material = conversion[6]
     assert material[refs[0].locator] == "fixture-sensitive-value"
     assert set(material) == {refs[0].locator, refs[0].protection_locator}
@@ -373,7 +373,7 @@ def test_uncertain_provider_write_is_reported_without_false_atomicity(conversion
 
 @pytest.mark.parametrize("board", ["sqlite://"], indirect=True)
 @pytest.mark.parametrize(
-    "source,start,end", [("~~credential~~", 2, 12), ("| credential |", 2, 12), ("x\rcredential", 2, 12)]
+    "source,start,end", [("~~credential~~", 0, 14), ("| cred|ential |", 2, 13), ("x\rcredential", 2, 12)]
 )
 def test_unsupported_literal_lines_rejected_before_vault_storage(conversion, monkeypatch, source, start, end):
     service, board, _, wiki, _, _, material, events = conversion

@@ -12,7 +12,9 @@ import {
     type WikiSecretSelection,
     wikiMarkdownRevision,
 } from "@/components/Editor/wiki-secret-selection";
-import { LockIcon } from "lucide-react";
+import { SECRET_REFERENCE_KEY } from "@/components/Editor/plugins/secret-reference-base";
+import { api } from "@/core/helpers/Api";
+import { KeyRoundIcon, LockIcon, ShieldCheckIcon } from "lucide-react";
 import useConvertWikiSelectionToSecret from "@/controllers/api/wiki/useConvertWikiSelectionToSecret";
 import useChangeWikiDetails from "@/controllers/api/wiki/useChangeWikiDetails";
 import useCreateWikiLinkedCard from "@/controllers/api/wiki/useCreateWikiLinkedCard";
@@ -104,6 +106,62 @@ const WikiContent = memo(({ wiki }: IWikiContentProps) => {
     const [isSaving, setIsSaving] = useState(false);
     const [secretReload, setSecretReload] = useState(0);
     const [secretPending, setSecretPending] = useState(false);
+    const [insertSecretOpen, setInsertSecretOpen] = useState(false);
+    const [boardSecrets, setBoardSecrets] = useState<Array<{ name: string; uri: string }>>([]);
+    const [boardSecretsLoading, setBoardSecretsLoading] = useState(false);
+    const [redactBusy, setRedactBusy] = useState(false);
+
+    const openInsertSecretPicker = useCallback(async () => {
+        if (insertSecretOpen) {
+            setInsertSecretOpen(false);
+            return;
+        }
+        setInsertSecretOpen(true);
+        setBoardSecretsLoading(true);
+        try {
+            const { data } = await api.get(`/board/${project.uid}/secrets`, { params: { limit: 50 } });
+            const items = Array.isArray(data?.items)
+                ? data.items
+                      .filter((it: { state?: string; uri?: string; name?: string }) => it?.state === "active" && it?.uri && it?.name)
+                      .map((it: { name: string; uri: string }) => ({ name: it.name, uri: it.uri }))
+                : [];
+            setBoardSecrets(items);
+        } catch {
+            setBoardSecrets([]);
+        } finally {
+            setBoardSecretsLoading(false);
+        }
+    }, [insertSecretOpen, project.uid]);
+
+    const handleInsertSecret = useCallback((item: { name: string; uri: string }) => {
+        const editor = editorRef.current;
+        if (!editor) return;
+        editor.tf.insertNodes({
+            type: SECRET_REFERENCE_KEY,
+            uri: item.uri,
+            label: item.name,
+            children: [{ text: "" }],
+        });
+        setInsertSecretOpen(false);
+    }, []);
+
+    const handleRedactHistory = useCallback(async () => {
+        if (redactBusy) return;
+        setRedactBusy(true);
+        try {
+            const { data } = await api.post(`/board/${project.uid}/wiki/${wiki.uid}/redact-history`);
+            const redacted = Number(data?.redacted_activities ?? 0);
+            Toast.Add.success(
+                redacted > 0
+                    ? `과거 활동 이력 ${redacted}건의 시크릿 평문을 마스킹했습니다.`
+                    : "과거 활동 이력에 노출된 시크릿 평문이 없습니다."
+            );
+        } catch {
+            Toast.Add.error("과거 이력 민감정보 정리에 실패했습니다.");
+        } finally {
+            setRedactBusy(false);
+        }
+    }, [project.uid, redactBusy, wiki.uid]);
     const [viewerSelection, setViewerSelection] = useState<{
         selection: WikiSecretSelection;
         top: number;
@@ -234,7 +292,7 @@ const WikiContent = memo(({ wiki }: IWikiContentProps) => {
     const convertSecretSelection = useCallback(
         async (name: string) => {
             const editor = editorRef.current;
-            if (!editor || secretPendingRef.current || !isEditing || isSaving || !canStartEditing || getHasUnsavedChanges()) {
+            if (!editor || secretPendingRef.current || !isEditing || isSaving || !canStartEditing) {
                 Toast.Add.error(t("wiki.secretSelection.saveFirst"));
                 return;
             }
@@ -552,11 +610,78 @@ const WikiContent = memo(({ wiki }: IWikiContentProps) => {
                     {canStartEditing && (
                         <>
                             {!isWikiEditing ? (
-                                <Button size="sm" variant="default" onClick={enterEditMode}>
-                                    {t("common.Edit")}
-                                </Button>
+                                <>
+                                    <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        disabled={redactBusy}
+                                        title="등록된 프로젝트 시크릿 평문을 이 위키의 과거 활동 이력에서 마스킹합니다."
+                                        onClick={() => void handleRedactHistory()}
+                                    >
+                                        <ShieldCheckIcon className="mr-1 h-3.5 w-3.5" />
+                                        {t("wiki.secrets.redactHistory", { defaultValue: "이력 정리" })}
+                                    </Button>
+                                    <Button size="sm" variant="default" onClick={enterEditMode}>
+                                        {t("common.Edit")}
+                                    </Button>
+                                </>
                             ) : (
                                 <>
+                                    <div className="relative">
+                                        <Button
+                                            size="sm"
+                                            variant="secondary"
+                                            type="button"
+                                            onMouseDown={(e) => e.preventDefault()}
+                                            onClick={() => void openInsertSecretPicker()}
+                                        >
+                                            <KeyRoundIcon className="mr-1 h-3.5 w-3.5" />
+                                            {t("wiki.secrets.insertSecret", { defaultValue: "시크릿 삽입" })}
+                                        </Button>
+                                        {insertSecretOpen && (
+                                            <div className="absolute right-0 top-full z-50 mt-1.5 w-72 rounded-lg border bg-popover p-2 text-popover-foreground shadow-lg">
+                                                <div className="mb-1.5 flex items-center justify-between px-1">
+                                                    <span className="text-xs font-semibold">
+                                                        {t("wiki.secrets.pickToInsert", { defaultValue: "삽입할 시크릿 선택" })}
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        className="text-[11px] text-muted-foreground hover:text-foreground"
+                                                        onClick={() => setInsertSecretOpen(false)}
+                                                    >
+                                                        {t("common.Close", { defaultValue: "닫기" })}
+                                                    </button>
+                                                </div>
+                                                {boardSecretsLoading ? (
+                                                    <p className="px-2 py-3 text-xs text-muted-foreground">
+                                                        {t("common.Loading...", { defaultValue: "불러오는 중..." })}
+                                                    </p>
+                                                ) : boardSecrets.length === 0 ? (
+                                                    <p className="px-2 py-3 text-xs text-muted-foreground">
+                                                        {t("wiki.secrets.noneToInsert", {
+                                                            defaultValue: "등록된 활성 시크릿이 없습니다. 시크릿 탭에서 먼저 등록하세요.",
+                                                        })}
+                                                    </p>
+                                                ) : (
+                                                    <ul className="max-h-56 space-y-1 overflow-y-auto">
+                                                        {boardSecrets.map((item) => (
+                                                            <li key={item.uri}>
+                                                                <button
+                                                                    type="button"
+                                                                    onMouseDown={(e) => e.preventDefault()}
+                                                                    onClick={() => handleInsertSecret(item)}
+                                                                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent"
+                                                                >
+                                                                    <LockIcon className="h-3 w-3 shrink-0 text-primary" />
+                                                                    <span className="truncate font-mono font-medium">{item.name}</span>
+                                                                </button>
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
                                     <Button size="sm" variant="secondary" onClick={handleCancelEditing}>
                                         {t("common.Cancel")}
                                     </Button>
@@ -659,9 +784,8 @@ const WikiContent = memo(({ wiki }: IWikiContentProps) => {
                             key={`${wiki.uid}:${generation}:${secretReload}`}
                             wikiSecretSelection={{
                                 selectionChanged,
-                                disabled: !isEditing || isSaving || secretPending || getHasUnsavedChanges(),
-                                isSupported: (editor) =>
-                                    !getHasUnsavedChanges() && !!mapWikiSecretSelection(editor, wiki.content?.content ?? ""),
+                                disabled: !isEditing || isSaving || secretPending,
+                                isSupported: (editor) => !!mapWikiSecretSelection(editor, wiki.content?.content ?? ""),
                                 convert: convertSecretSelection,
                             }}
                             value={content}

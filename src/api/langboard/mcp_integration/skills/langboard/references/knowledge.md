@@ -13,3 +13,10 @@ For “archive this card and save useful knowledge”:
 Archive is not delete. Preserve the source card, attachments, comments and wiki history. A timeout is an unknown outcome, not permission to repeat a write.
 
 For an accidental wiki, read its UID and revision, show the target, then use `update_wiki(action="delete")`. Never delete by title. A changed revision requires review again.
+
+## Wiki Secrets (`secret://ref/...`)
+
+- Never write plaintext passwords, API keys, or tokens into wiki bodies or A2UI blocks. Use canonical masked references `[logical-name](secret://ref/<uid>)`.
+- Logical secret names must match `^[a-z0-9_-]+(?:/[a-z0-9_-]+){0,7}$` (lowercase letters, digits, `_`, `-`, `/`) and must never contain the secret value itself.
+- To convert an existing literal plaintext span in a wiki into a masked project secret reference (and automatically scrub that plaintext from historical wiki snapshots), call `update_wiki(project_uid, wiki_uid, expected_revision, change={"action": "secret_selection", "name": "service/key", "selection": {"start_utf16": ..., "end_utf16": ...}})`.
+- Agents/MCP tools never read plaintext secret material; use `secret://ref/<uid>` for opaque runtime/app credential bindings. Authorized human users can view or copy values with an audit record in the web UI's `시크릿` tab.

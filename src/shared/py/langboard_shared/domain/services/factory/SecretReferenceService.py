@@ -154,6 +154,7 @@ class SecretAuditSource:
             "value_rotated",
             "reference_bound",
             "provider_migrated",
+            "human_reveal",
         ]
         | None
     ) = None
@@ -185,6 +186,7 @@ class SecretAuditSource:
             "value_rotated",
             "reference_bound",
             "provider_migrated",
+            "human_reveal",
         }:
             raise ValueError("Invalid secret audit reason code")
 
@@ -216,6 +218,7 @@ class SecretReferenceService(BaseDomainService):
                     "rotated": "value_rotated",
                     "bound": "reference_bound",
                     "migrated": "provider_migrated",
+                    "revealed": "human_reveal",
                 }[action],
             )
         )
@@ -297,6 +300,15 @@ class SecretReferenceService(BaseDomainService):
                 reference.locator = locator
                 db.insert(reference)
                 self._audit(db, actor, reference, "created", source)
+                if scope == "project":
+                    from sqlalchemy.exc import OperationalError
+
+                    try:
+                        ProjectWikiService.redact_wiki_activities_for_material(
+                            db, scope_id, value.get_secret_value(), min_length=4
+                        )
+                    except OperationalError:
+                        pass
                 return reference.metadata()
         except Exception:
             _delete_vault_objects(KeyVault.provider, locator, protection_locator)
@@ -369,7 +381,7 @@ class SecretReferenceService(BaseDomainService):
                     db.insert(reference)
                     self._audit(db, current, reference, "created", SecretAuditSource("wiki", wiki.get_uid()))
                     metadata = reference.metadata()
-                    after = before[:start] + "[••••](" + metadata["uri"] + ")" + before[end:]
+                    after = before[:start] + f"[{name}](" + metadata["uri"] + ")" + before[end:]
                     wiki_service.persist_secret_selection(db, current, project, wiki, before, after, selected)
                     result = {
                         "wiki_uid": wiki.get_uid(),
@@ -887,6 +899,15 @@ class SecretReferenceService(BaseDomainService):
                 reference.revision += 1
                 db.update(reference)
                 self._audit(db, actor, reference, "rotated", source)
+                if reference.scope == "project":
+                    from sqlalchemy.exc import OperationalError
+
+                    try:
+                        ProjectWikiService.redact_wiki_activities_for_material(
+                            db, reference.scope_id, value.get_secret_value(), min_length=4
+                        )
+                    except OperationalError:
+                        pass
                 # Commit the new reference before retiring old material. Callback
                 # failure leaves a valid new reference and a cleanup obligation.
                 db.after_commit(lambda: provider.delete_key(old_locator))
@@ -986,3 +1007,56 @@ class SecretReferenceService(BaseDomainService):
             self._audit(db, actor, reference, "revoked", source)
             # Deny immediately in host storage, even when KMS cannot erase ciphertext.
             return reference.metadata()
+
+    def reveal_for_human(
+        self, actor: User, uri: str, *, source: SecretAuditSource = SecretAuditSource("api", reason_code="human_reveal")
+    ) -> tuple[SecretStr, dict]:
+        """Audited plaintext reveal strictly for authorized human users (never bots/MCP)."""
+        if not isinstance(actor, User):
+            raise SecretReferenceUnavailable()
+        with DbSession.atomic(sensitive=True) as db:
+            reference = self._find(actor, uri, lock=True)
+            if reference.state != "active" or reference.provider != KeyVault.provider.name():
+                raise SecretReferenceUnavailable()
+            try:
+                material = KeyVault.get_key(reference.locator)
+            except KeyError:
+                raise SecretReferenceUnavailable() from None
+            if not isinstance(material, str) or not material:
+                raise SecretReferenceUnavailable()
+            self._audit(db, actor, reference, "revealed", source)
+            return SecretStr(material), reference.metadata()
+
+    def redact_project_wiki_history(
+        self, actor: User, project_uid: str, *, wiki_uid: str | None = None
+    ) -> dict[str, int]:
+        """Retroactively scrub all active project secret values from wiki activity snapshots."""
+        if not isinstance(actor, User):
+            raise SecretReferenceUnavailable()
+        project_id = InfraHelper.convert_id(project_uid)
+        wiki_id = InfraHelper.convert_id(wiki_uid) if wiki_uid else None
+        with DbSession.atomic(sensitive=True) as db:
+            if not self._authorize(actor, "project", project_id):
+                raise SecretReferenceUnavailable()
+            references = db.exec(
+                SqlBuilder.select.table(SecretReference).where(
+                    SecretReference.scope == "project",
+                    SecretReference.scope_id == project_id,
+                    SecretReference.state == "active",
+                    SecretReference.provider == KeyVault.provider.name(),
+                )
+            ).all()
+            checked = 0
+            redacted = 0
+            for ref in references:
+                try:
+                    material = KeyVault.get_key(ref.locator)
+                except Exception:
+                    continue
+                if not isinstance(material, str) or len(material) < 4:
+                    continue
+                checked += 1
+                redacted += ProjectWikiService.redact_wiki_activities_for_material(
+                    db, project_id, material, wiki_id=wiki_id, min_length=4
+                )
+            return {"checked_secrets": checked, "redacted_activities": redacted}

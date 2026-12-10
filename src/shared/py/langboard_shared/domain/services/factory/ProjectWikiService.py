@@ -71,21 +71,26 @@ def wiki_secret_selection_bounds(content: str, selection: WikiSecretSelection) -
     ):
         raise WikiSecretSelectionError("invalid_selection")
     start, end = offsets[selection.start_utf16], offsets[selection.end_utf16]
+    selected = content[start:end]
     # A masked reference must never become credential material, even partially.
     for match in re.finditer(r"\[[^\]\n]*\]\(secret://[^)\n]*\)", content):
         if start < match.end() and end > match.start():
             raise WikiSecretSelectionError("unsupported_selection")
-    # This increment supports one literal Markdown text span. Formatting delimiters,
-    # links, code, escapes and block boundaries require a serializer-aware selector.
+    # Support literal single-line spans inside paragraphs, table cells, list items,
+    # and lines that already contain other secret references, while rejecting selections
+    # that cross newlines, table cell pipes, link brackets, or Markdown block/formatting syntax.
     line_start = content.rfind("\n", 0, start) + 1
     line_end = content.find("\n", end)
     line_end = len(content) if line_end < 0 else line_end
     line = content[line_start:line_end]
     if (
-        "\n" in content[start:end]
-        or re.search(r"[\r\[\]`*_~<>|\\]", line)
-        or re.match(r"\s*(?:#{1,6} |>|[-+] |\d+[.)] |~~~|---)", line)
-        or "secret://" in content[start:end]
+        "\n" in selected
+        or "\r" in line
+        or "secret://" in selected
+        or re.search(r"[\r\[\]`|~<>\\]", selected)
+        or re.match(r"^\s*(?:#{1,6} |>|~~~|---)", selected)
+        or (selected.startswith("**") and selected.endswith("**"))
+        or (selected.startswith("__") and selected.endswith("__"))
     ):
         raise WikiSecretSelectionError("unsupported_selection")
     return start, end
@@ -145,28 +150,24 @@ class ProjectWikiService(BaseDomainService):
         start, end = wiki_secret_selection_bounds(content, selection)
         return current, project, wiki, start, end
 
-    def persist_secret_selection(
-        self, db, actor: User, project: Project, wiki: ProjectWiki, before: str, after: str, selected: str
-    ) -> None:
-        """Mask proven historical content and commit the secrecy fence with the replacement."""
-        wiki.content = EditorContentModel(content=after)
-        if not self.repo.project_wiki.update_content_if_current(
-            wiki, before, expected_generation=wiki.editor_generation, advance_generation=True
-        ):
-            raise WikiSecretSelectionError("stale_revision")
-        # Keep historical bodies bounded while retaining the owner lock and atomic secrecy fence.
+    @staticmethod
+    def redact_wiki_activities_for_material(
+        db, project_id: int, material: str, *, wiki_id: int | None = None, min_length: int = 1
+    ) -> int:
+        """Scrub exact secret material from stored ProjectWikiActivity before/after snapshots."""
+        if not isinstance(material, str) or len(material) < min_length:
+            return 0
+        redacted_count = 0
         after_id = 0
         while True:
+            query = SqlBuilder.select.table(ProjectWikiActivity).where(
+                ProjectWikiActivity.project_id == project_id,
+                ProjectWikiActivity.id > after_id,
+            )
+            if wiki_id is not None:
+                query = query.where(ProjectWikiActivity.project_wiki_id == wiki_id)
             histories = db.exec(
-                SqlBuilder.select.table(ProjectWikiActivity)
-                .where(
-                    ProjectWikiActivity.project_wiki_id == wiki.id,
-                    ProjectWikiActivity.project_id == project.id,
-                    ProjectWikiActivity.id > after_id,
-                )
-                .order_by(ProjectWikiActivity.id)
-                .limit(100)
-                .with_for_update()
+                query.order_by(ProjectWikiActivity.id).limit(100).with_for_update()
             ).all()
             if not histories:
                 break
@@ -184,19 +185,32 @@ class ProjectWikiService(BaseDomainService):
                     content = values.get("content")
                     if isinstance(content, dict) and isinstance(content.get("content"), str):
                         original = content["content"]
-                        content["content"] = original.replace(selected, "[••••]")
+                        content["content"] = original.replace(material, "[••••]")
                         changed |= original != content["content"]
                     elif isinstance(content, str):
-                        values["content"] = content.replace(selected, "[••••]")
+                        values["content"] = content.replace(material, "[••••]")
                         changed |= content != values["content"]
                 if changed:
                     history["secret_redacted"] = True
-                    # Retain the historical actor and timestamps while explicitly masking content.
                     db.exec(
                         update(ProjectWikiActivity)
                         .where(ProjectWikiActivity.id == activity.id)
                         .values(activity_history=history, updated_at=activity.updated_at)
                     )
+                    redacted_count += 1
+        return redacted_count
+
+    def persist_secret_selection(
+        self, db, actor: User, project: Project, wiki: ProjectWiki, before: str, after: str, selected: str
+    ) -> None:
+        """Mask proven historical content and commit the secrecy fence with the replacement."""
+        wiki.content = EditorContentModel(content=after)
+        if not self.repo.project_wiki.update_content_if_current(
+            wiki, before, expected_generation=wiki.editor_generation, advance_generation=True
+        ):
+            raise WikiSecretSelectionError("stale_revision")
+        # Keep historical bodies bounded while retaining the owner lock and atomic secrecy fence.
+        self.redact_wiki_activities_for_material(db, project.id, selected, wiki_id=wiki.id)
         NotificationService.redact_wiki_mentions(db, wiki, selected)
         # This native event is the durable fence for older queued activity tasks.
         ProjectWikiActivityTask.record_wiki_secretized(actor, project, wiki)
