@@ -126,7 +126,7 @@ class WikiActionOutput(CommandOutput):
 
 @McpTool.add(
     "user",
-    description="Append, patch, replace, delete, or convert a literal stored Markdown UTF16 selection to a masked project secret reference on one revision-reviewed wiki. Preserve content; deletion requires explicit user intent.",
+    description="Append, patch, replace, delete, or convert a literal stored Markdown UTF16 selection to a masked project secret reference on one revision-reviewed wiki. Prefer A2UI v1.0 fenced blocks (```a2ui; see skill://langboard/references/a2ui.md) for structured content. Preserve content; deletion requires explicit user intent.",
 )
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
 async def update_wiki(

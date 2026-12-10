@@ -73,7 +73,8 @@ def read_wiki_revision(
 
 
 @McpTool.add(
-    "user", description="Append reviewed Markdown to a wiki, preserving existing text and rejecting stale revisions."
+    "user",
+    description="Append reviewed Markdown or A2UI v1.0 fenced blocks (```a2ui; prefer A2UI for structured sections, see skill://langboard/references/a2ui.md) to a wiki, preserving existing text and rejecting stale revisions.",
 )
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
 def append_wiki_content(
@@ -110,7 +111,10 @@ def patch_wiki_content(
         raise ValidationError(str(exc)) from exc
 
 
-@McpTool.add("user", description="Replace a complete wiki after reviewing its current content revision.")
+@McpTool.add(
+    "user",
+    description="Replace a complete wiki after reviewing its current content revision. Prefer structured A2UI v1.0 fenced blocks (```a2ui; see skill://langboard/references/a2ui.md) for guides, dashboards, and summaries.",
+)
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
 def replace_wiki_content(
     project_uid: str,
@@ -145,7 +149,10 @@ def delete_project_wiki(
         raise ValidationError(str(exc)) from exc
 
 
-@McpTool.add("user", description="Create a new project-visible wiki with reviewed title and Markdown content.")
+@McpTool.add(
+    "user",
+    description="Create a new project-visible wiki with reviewed title and Markdown/A2UI content. Prefer structured A2UI v1.0 fenced blocks (```a2ui; see skill://langboard/references/a2ui.md) for guides, status dashboards, and structured documentation.",
+)
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
 def create_project_wiki(
     project_uid: str, title: str, content: str, user: User, service: DomainService

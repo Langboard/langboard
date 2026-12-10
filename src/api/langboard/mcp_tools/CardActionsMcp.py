@@ -190,7 +190,7 @@ CARD_ACTION_COMMANDS = {
 
 
 @McpTool.add(
-    description="Change one card field, lifecycle state or attachment. Pass one action-specific change; body replacement requires its reviewed revision. Labels select existing labels only. Visibility requires expected_visibility. PRIVATE transitions require the current owner; PRIVATE or sharing confirmation requires explicit approval and exact timezone-aware expected_updated_at. Unconfirmed sharing returns the existing human confirmation handoff."
+    description="Change one card field, lifecycle state or attachment. Pass one action-specific change; body replacement (description_replace) requires its reviewed revision and prefers structured A2UI v1.0 fenced blocks (```a2ui; see skill://langboard/references/a2ui.md) over plain prose walls. Labels select existing labels only. Visibility requires expected_visibility. PRIVATE transitions require the current owner; PRIVATE or sharing confirmation requires explicit approval and exact timezone-aware expected_updated_at. Unconfirmed sharing returns the existing human confirmation handoff."
 )
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
 def update_card(

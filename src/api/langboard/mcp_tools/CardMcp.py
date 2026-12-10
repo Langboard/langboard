@@ -528,7 +528,11 @@ def create_wiki_from_card(
 
 
 @McpTool.add(
-    description="Create a card in an active project column; use column_uid='leftmost' for the first active column.",
+    description=(
+        "Create a card in an active project column; use column_uid='leftmost' for the first active column. "
+        "Prefer structured A2UI v1.0 fenced blocks (```a2ui) in description for scannable layouts (overview, "
+        "KPI/status rows, decision cards) rather than plain prose walls; see skill://langboard/references/a2ui.md."
+    ),
     modern_only=("request_uuid",),
 )
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.CardWrite], RoleFinder.project)
@@ -1310,9 +1314,10 @@ def list_project_cards(
 
 @McpTool.add(
     description=(
-        "Atomically apply one or more exact edits to Plate-compatible Markdown. Pass edits for a multi-hunk patch, "
-        "or old_text/new_text for backwards compatibility. Fails without writing when the revision or any reviewed "
-        "fragment is stale or ambiguous."
+        "Atomically apply one or more exact edits to Plate-compatible Markdown (including ```a2ui v1.0 blocks; "
+        "prefer A2UI for structured sections, see skill://langboard/references/a2ui.md). Pass edits for a "
+        "multi-hunk patch, or old_text/new_text for backwards compatibility. Fails without writing when the "
+        "revision or any reviewed fragment is stale or ambiguous."
     )
 )
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.CardUpdate], RoleFinder.project)

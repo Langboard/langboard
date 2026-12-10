@@ -85,7 +85,7 @@ class CommentActionOutput(CommandOutput):
 
 
 @McpTool.add(
-    description="Add, edit, delete or toggle a comment reaction. Edit/delete use the current native author or administrator policy; reactions do not approve workflows."
+    description="Add, edit, delete or toggle a comment reaction. Prefer A2UI v1.0 fenced blocks (```a2ui; see skill://langboard/references/a2ui.md) for structured progress reports, verification summaries, and status updates. Edit/delete use the current native author or administrator policy; reactions do not approve workflows."
 )
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
 def change_card_comment(
