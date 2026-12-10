@@ -1,5 +1,5 @@
 from re import fullmatch
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 from fastmcp.exceptions import ValidationError
 from langboard_shared.core.security.CollaborationChannel import CollaborationChannel
@@ -326,12 +326,18 @@ def update_project_members(
     return {"message": "Updated"}
 
 
-@McpTool.add(description="Invite up to 10 project members without removing existing members.")
+@McpTool.add(
+    description=(
+        "Invite up to 10 project members without removing existing members. Idempotent for already-assigned or "
+        "already-invited emails, and returns per-email outcomes (invited, assigned, already_member, already_invited), "
+        "invitation_uid, and SMTP mail_outcome (accepted, failed, skipped)."
+    )
+)
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
 def invite_project_members(
     project_uid: str, user_or_bot: User | Bot, emails: list[str], service: DomainService
-) -> dict[str, int | str]:
-    """Add project invitations idempotently and return no recipient data."""
+) -> dict[str, Any]:
+    """Add project invitations idempotently and return structured per-email readback."""
 
     if not isinstance(user_or_bot, User):
         raise ValueError("Only users can access this endpoint")
@@ -339,6 +345,29 @@ def invite_project_members(
     if result is None:
         raise ValueError("Project not found")
     return result
+
+
+@McpTool.add(
+    description=(
+        "List pending project invitations (optionally filtered by email) with stored status, user_exists flag, "
+        "and latest SMTP MailDeliveryAttempt outcome without exposing invitation tokens."
+    )
+)
+@McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
+def list_project_invitations(
+    project_uid: str,
+    user_or_bot: User | Bot,
+    service: DomainService,
+    email: str | None = None,
+) -> dict[str, Any]:
+    """Read pending project invitations and latest SMTP delivery outcomes for one project."""
+    if not isinstance(user_or_bot, User):
+        raise ValueError("Only users can list project invitations")
+    project = service.project.get_by_id_like(project_uid)
+    if project is None:
+        raise ValueError("Project not found")
+    invitations = service.project_invitation.list_project_invitation_statuses(project, email_filter=email)
+    return {"project_uid": project.get_uid(), "invitations": invitations}
 
 
 def _compact_member(member: User | dict[str, object]) -> dict[str, str] | None:

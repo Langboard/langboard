@@ -137,10 +137,34 @@ class LabelCatalogOutput(CommandOutput):
     next_offset: int | None = Field(ge=0)
 
 
+class InvitationEmailResultOutput(CommandOutput):
+    email: str
+    outcome: Literal["invited", "assigned", "already_member", "already_invited"]
+    invitation_uid: str | None = None
+    mail_outcome: Literal["accepted", "failed", "skipped"]
+
+
 class MembershipChangeOutput(CommandOutput):
     requested_count: int = Field(ge=0)
     changed_count: int = Field(ge=0)
     status: Literal["updated", "unchanged"]
+    results: list[InvitationEmailResultOutput] | None = None
+
+
+class ProjectInvitationStatusOutput(CommandOutput):
+    invitation_uid: str
+    email: str
+    status: Literal["pending"]
+    created_at: str | None = None
+    user_exists: bool
+    mail_outcome: str
+    mail_attempted_at: str | None = None
+    mail_error_code: str | None = None
+
+
+class ProjectInvitationsOutput(CommandOutput):
+    project_uid: str
+    invitations: list[ProjectInvitationStatusOutput]
 
 
 class PeopleAndLabelsOutput(ProjectionOutput):
@@ -189,6 +213,7 @@ WORK_OUTPUTS = {
     "change_card_label": CardLabelChangeOutput,
     "get_project_label_catalog": LabelCatalogOutput,
     "invite_project_members": MembershipChangeOutput,
+    "list_project_invitations": ProjectInvitationsOutput,
     "add_project_people": MembershipChangeOutput,
     "set_card_people_and_labels": PeopleAndLabelsOutput,
     "set_card_relationships": RelationshipsOutput,

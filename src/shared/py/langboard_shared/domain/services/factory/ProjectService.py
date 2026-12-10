@@ -526,7 +526,7 @@ class ProjectService(BaseDomainService):
 
     def invite_assigned_users(
         self, user: User, project: TProjectParam | None, emails: list[str]
-    ) -> dict[str, int | str] | None:
+    ) -> dict[str, Any] | None:
         """Invite new project members without removing existing relationships."""
 
         project = InfraHelper.get_by_id_like(Project, project)
@@ -535,14 +535,49 @@ class ProjectService(BaseDomainService):
 
         invitation_service: "ProjectInvitationService" = self._get_service_by_name("project_invitation")
         invitation_data = invitation_service.get_additive_invitation_related_data(project, emails)
+
+        def _build_results() -> list[dict[str, Any]]:
+            items: list[dict[str, Any]] = []
+            for email in emails:
+                if email in invitation_data.already_assigned_emails:
+                    items.append(
+                        {"email": email, "outcome": "already_member", "invitation_uid": None, "mail_outcome": "skipped"}
+                    )
+                elif email in invitation_data.already_sent_user_emails:
+                    existing = invitation_data.already_sent_invitations.get(email)
+                    items.append(
+                        {
+                            "email": email,
+                            "outcome": "already_invited",
+                            "invitation_uid": existing.get_uid() if existing else None,
+                            "mail_outcome": "skipped",
+                        }
+                    )
+                elif email in invitation_data.direct_assigned_emails:
+                    items.append(
+                        {"email": email, "outcome": "assigned", "invitation_uid": None, "mail_outcome": "skipped"}
+                    )
+                elif email in invitation_data.created_invitations:
+                    inv = invitation_data.created_invitations[email]
+                    accepted = invitation_data.mail_accepted_by_email.get(email, False)
+                    items.append(
+                        {
+                            "email": email,
+                            "outcome": "invited",
+                            "invitation_uid": inv.get_uid(),
+                            "mail_outcome": "accepted" if accepted else "failed",
+                        }
+                    )
+            return items
+
         if not invitation_data.emails_should_invite:
-            return {"requested_count": len(emails), "changed_count": 0, "status": "unchanged"}
+            return {"requested_count": len(emails), "changed_count": 0, "status": "unchanged", "results": _build_results()}
 
         old_assigned_users = self.repo.project_assigned_user.get_all_by_project(project)
         invitation_service.invite_emails(user, project, invitation_data)
         changed_count = invitation_data.applied_count
         if not changed_count:
-            return {"requested_count": len(emails), "changed_count": 0, "status": "unchanged"}
+            return {"requested_count": len(emails), "changed_count": 0, "status": "unchanged", "results": _build_results()}
 
         new_assigned_users = self.repo.project_assigned_user.get_all_by_project(project)
         self.repo.project_user_relationship.ensure_project_relationships(
@@ -570,6 +605,7 @@ class ProjectService(BaseDomainService):
             "requested_count": len(emails),
             "changed_count": changed_count,
             "status": "updated" if changed_count else "unchanged",
+            "results": _build_results(),
         }
 
     def add_existing_assigned_users(

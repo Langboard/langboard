@@ -22,12 +22,18 @@ from .ProjectService import ProjectService
 class InvitationRelatedResult:
     def __init__(self):
         self.already_assigned_ids: set[SnowflakeID] = set()
+        self.already_assigned_emails: set[str] = set()
         self.already_sent_user_emails: set[str] = set()
+        self.already_sent_invitations: dict[str, ProjectInvitation] = {}
         self.emails_should_invite: set[str] = set()
         self.emails_should_remove: dict[str, tuple[ProjectInvitation, User | None]] = {}
         self.users_by_email: dict[str, User] = {}
         self.user_ids_should_delete: set[SnowflakeID] = set()
         self.assigned_ids_should_delete: set[SnowflakeID] = set()
+        self.applied_count: int = 0
+        self.created_invitations: dict[str, ProjectInvitation] = {}
+        self.direct_assigned_emails: set[str] = set()
+        self.mail_accepted_by_email: dict[str, bool] = {}
 
 
 class ProjectInvitationService(BaseDomainService):
@@ -117,11 +123,13 @@ class ProjectInvitationService(BaseDomainService):
                 assigned_user = self.repo.project_assigned_user.get_by_user_and_project(user, project)
                 if assigned_user:
                     invitation_result.already_assigned_ids.add(assigned_user.id)
+                    invitation_result.already_assigned_emails.add(email)
                     continue
 
             invitation = self.repo.project_invitation.get_by_project_and_email(project, email)
             if invitation:
                 invitation_result.already_sent_user_emails.add(email)
+                invitation_result.already_sent_invitations[email] = invitation
                 continue
 
             if user:
@@ -171,17 +179,21 @@ class ProjectInvitationService(BaseDomainService):
                     self.__assign_project_user(project, target_user, defer_effects=True)
                 else:
                     self.__assign_project_user(project, target_user)
+                invitation_result.direct_assigned_emails.add(email)
+                invitation_result.applied_count += 1
                 continue
 
             invitation = ProjectInvitation(project_id=project.id, email=email, token=generate_random_string(32))
             self.repo.project_invitation.insert(invitation)
+            invitation_result.created_invitations[email] = invitation
+            invitation_result.applied_count += 1
 
             if target_user:
                 preferred_lang = target_user.preferred_lang
                 notification_service.notify_project_invited(user, target_user, project, invitation)
 
             token_url = self.__create_invitation_token_url(invitation)
-            email_service.send_template(
+            sent = email_service.send_template(
                 preferred_lang,
                 email,
                 "project_invitation",
@@ -192,8 +204,52 @@ class ProjectInvitationService(BaseDomainService):
                     "url": token_url,
                 },
             )
+            invitation_result.mail_accepted_by_email[email] = bool(sent)
 
         return True
+
+    def list_project_invitation_statuses(
+        self, project: Project, email_filter: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Read pending project invitations with user-existence and latest SMTP attempt status."""
+        from ....core.db import SqlBuilder
+        from ...models import MailDeliveryAttempt
+
+        invitations = self.repo.project_invitation.get_all_by_project(project)
+        normalized_filter = email_filter.strip().lower() if email_filter else None
+        if normalized_filter:
+            invitations = [inv for inv in invitations if inv.email.lower() == normalized_filter]
+
+        results: list[dict[str, Any]] = []
+        with DbSession.use(readonly=True) as db:
+            for inv in invitations:
+                target_user, _ = self.repo.user.get_by_email(inv.email)
+                attempt = db.exec(
+                    SqlBuilder.select.table(MailDeliveryAttempt)
+                    .where(
+                        (MailDeliveryAttempt.trigger == "project_invitation")
+                        & MailDeliveryAttempt.recipient_masked.ilike(inv.email)
+                    )
+                    .order_by(MailDeliveryAttempt.id.desc())
+                    .limit(1)
+                ).first()
+                results.append(
+                    {
+                        "invitation_uid": inv.get_uid(),
+                        "email": inv.email,
+                        "status": "pending",
+                        "created_at": inv.created_at.isoformat() if inv.created_at else None,
+                        "user_exists": target_user is not None,
+                        "mail_outcome": attempt.outcome if attempt else "unknown",
+                        "mail_attempted_at": (
+                            attempt.completed_at.isoformat()
+                            if attempt and attempt.completed_at
+                            else (attempt.created_at.isoformat() if attempt and attempt.created_at else None)
+                        ),
+                        "mail_error_code": attempt.safe_error_code if attempt else None,
+                    }
+                )
+        return results
 
     def _is_federated_active_user(self, user: User) -> bool:
         """Return whether an active account is managed by a federated identity provider."""

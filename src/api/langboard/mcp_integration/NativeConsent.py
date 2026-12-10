@@ -138,6 +138,7 @@ EXTERNAL_SUPPORTED_TOOLS = frozenset(
         "list_card_signal_resources",
         "list_my_work",
         "list_project_cards",
+        "list_project_invitations",
         "list_project_members",
         "list_project_wikis",
         "list_wiki_revisions",
