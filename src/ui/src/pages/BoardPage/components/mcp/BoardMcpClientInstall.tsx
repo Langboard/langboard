@@ -48,10 +48,23 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
     const [t] = useTranslation();
     const [search, setSearch] = useState("");
     const [client, setClient] = useState<Client | null>(null);
+    const [chatgptVariant, setChatgptVariant] = useState<"internal" | "customer">("internal");
     const [copyStatusKey, setCopyStatusKey] = useState("");
     const [copiedTarget, setCopiedTarget] = useState<string | null>(null);
     const searchInput = useRef<HTMLInputElement>(null);
     const backButton = useRef<HTMLButtonElement>(null);
+
+    const customerUrl = (() => {
+        if (/\/mcp\/oauth\/stream\/?$/.test(url)) {
+            return url.replace(/\/mcp\/oauth\/stream\/?$/, "/mcp/customer/stream");
+        }
+        try {
+            return new URL("/mcp/customer/stream", url).href;
+        } catch {
+            return `${url.replace(/\/+$/, "")}/customer`;
+        }
+    })();
+    const activeChatgptUrl = chatgptVariant === "customer" ? customerUrl : url;
 
     const manual = JSON.stringify({ mcpServers: { [name]: { url } } }, null, 2);
     const antigravityConfig = JSON.stringify({ mcpServers: { [name]: { serverUrl: url } } }, null, 2);
@@ -59,7 +72,7 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
     const prompt = t("mcp.Install prompt", { name, url });
 
     const snippets: Record<Client, string> = {
-        ChatGPT: url,
+        ChatGPT: activeChatgptUrl,
         Claude: url,
         "Claude Code": `claude mcp add --transport http ${shell(name)} ${shell(url)}`,
         Antigravity: antigravityConfig,
@@ -179,12 +192,65 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
                         </Button>
                     )}
                     {client === "ChatGPT" && (
-                        <Button size="sm" variant="outline" className="w-full justify-center gap-1.5" asChild>
-                            <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">
-                                <IconComponent icon="external-link" size="4" />
-                                {t("mcp.Open ChatGPT Connectors")}
-                            </a>
-                        </Button>
+                        <div className="space-y-2 rounded-lg border bg-muted/30 p-2.5">
+                            <div className="grid grid-cols-2 gap-1.5" role="tablist" aria-label="ChatGPT plugin variation">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={chatgptVariant === "internal" ? "default" : "outline"}
+                                    className="h-7 px-2 text-xs"
+                                    onClick={() => {
+                                        setChatgptVariant("internal");
+                                        setCopiedTarget(null);
+                                    }}
+                                >
+                                    Langboard (내부)
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={chatgptVariant === "customer" ? "default" : "outline"}
+                                    className="h-7 gap-1 px-2 text-xs"
+                                    onClick={() => {
+                                        setChatgptVariant("customer");
+                                        setCopiedTarget(null);
+                                    }}
+                                >
+                                    <img
+                                        src="/images/langboard-customer-icon.png"
+                                        alt=""
+                                        aria-hidden="true"
+                                        className="size-3.5 rounded-xs"
+                                    />
+                                    Customer (공개)
+                                </Button>
+                            </div>
+                            {chatgptVariant === "customer" ? (
+                                <div className="flex items-start gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 text-[11px] text-emerald-800 dark:text-emerald-200">
+                                    <img
+                                        src="/images/langboard-customer-icon.png"
+                                        alt="Langboard Customer"
+                                        className="mt-0.5 size-8 shrink-0 rounded-md"
+                                    />
+                                    <div className="min-w-0 space-y-0.5">
+                                        <p className="font-semibold">Langboard Customer (외부·고객 공개용)</p>
+                                        <p className="leading-snug opacity-90">
+                                            조직 외부 계정도 사용 가능하며, 공유(Shared) 카드와 일반 위키만 노출됩니다. 내부·개인·귓속말 카드는 서버에서 원천 차단됩니다.
+                                        </p>
+                                    </div>
+                                </div>
+                            ) : (
+                                <p className="text-[11px] text-muted-foreground">
+                                    조직 내부 멤버용 기본 커넥터입니다. 외부 고객 배포에는 Customer (공개) 바리에이션을 사용하세요.
+                                </p>
+                            )}
+                            <Button size="sm" variant="outline" className="w-full justify-center gap-1.5" asChild>
+                                <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">
+                                    <IconComponent icon="external-link" size="4" />
+                                    {t("mcp.Open ChatGPT Connectors")}
+                                </a>
+                            </Button>
+                        </div>
                     )}
                     {code(snippets[client], `client:${client}`)}
                     {client === "Hermes" && (

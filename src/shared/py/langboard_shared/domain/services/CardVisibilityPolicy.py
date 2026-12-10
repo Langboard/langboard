@@ -5,10 +5,26 @@ this context. A User reached through MCP or an API key is not a human UI actor.
 """
 
 from collections.abc import Collection
+from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import Enum
 from sqlalchemy import and_, false, or_, select
 from ...core.security.CollaborationChannel import CollaborationChannel as CollaborationChannel
+
+
+_customer_only_audience: ContextVar[bool] = ContextVar("langboard_customer_only_audience", default=False)
+
+
+def is_customer_only_audience() -> bool:
+    return _customer_only_audience.get()
+
+
+def set_customer_only_audience(enabled: bool):
+    return _customer_only_audience.set(enabled)
+
+
+def reset_customer_only_audience(token) -> None:
+    _customer_only_audience.reset(token)
 
 
 class PrivateCardAssignmentDenied(PermissionError):
@@ -44,9 +60,13 @@ class CardVisibilityContext:
 
     @property
     def can_read_internal(self) -> bool:
+        if _customer_only_audience.get():
+            return False
         return self.active is True and self.project_member is True and self.internal_member is True
 
     def is_private_owner(self, owner_user_id: int | None) -> bool:
+        if _customer_only_audience.get():
+            return False
         return (
             self.channel in (CollaborationChannel.HumanUI, CollaborationChannel.Mcp)
             and self.owns_private_card(owner_user_id)
@@ -73,6 +93,8 @@ class CardVisibilityContext:
 
     @property
     def can_use_whisper(self) -> bool:
+        if _customer_only_audience.get():
+            return False
         return self.channel == CollaborationChannel.HumanUI and self.can_read_internal
 
     def can_use_card_whisper(self, visibility: CardVisibility) -> bool:
@@ -148,6 +170,8 @@ def default_card_visibility(actor_user_id: int | None, participant_user_ids: Col
     Unknown membership never creates an ownerless personal vault. Existing
     cards must not be passed through this default when participants change.
     """
+    if _customer_only_audience.get():
+        return CardVisibility.Shared
     if (
         _valid_user_id(actor_user_id)
         and participant_user_ids is not None

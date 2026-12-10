@@ -792,6 +792,54 @@ def create_oauth_provider(*, client_storage=None):
     )
 
 
+def create_customer_oauth_provider(*, client_storage=None):
+    """Public native OAuth 2.1 provider for Langboard Customer (/mcp/customer).
+
+    Uses pure native Langboard email/password authentication so external customers
+    outside the organization's internal SSO can sign in directly.
+    """
+    if not Env.MCP_OAUTH_ENABLED:
+        return None
+    base_parsed = urlsplit(Env.MCP_OAUTH_BASE_URL)
+    if base_parsed.scheme != "https" or not base_parsed.netloc or base_parsed.username or base_parsed.password:
+        raise ValueError("Native MCP OAuth requires an HTTPS public base URL")
+    if len(Env.MCP_OAUTH_SIGNING_KEY) < 32:
+        raise ValueError("Native MCP OAuth requires a stable signing key of at least 32 characters")
+    valid_scopes = get_oauth_scopes()
+    required_scopes = get_required_oauth_scopes()
+    if not valid_scopes or not set(required_scopes).issubset(valid_scopes):
+        raise ValueError(
+            f"Native MCP OAuth scopes must include all required scopes: {', '.join(required_scopes)}"
+        )
+    expiry_seconds = int(
+        getattr(Env, "MCP_OAUTH_ACCESS_TOKEN_EXPIRY_SECONDS", DEFAULT_ACCESS_TOKEN_EXPIRY_SECONDS)
+    )
+    if expiry_seconds < 300:
+        raise ValueError("Native MCP OAuth access token expiry must be at least 300 seconds")
+    allowed_redirect_uris = _split_tokens(getattr(Env, "MCP_OAUTH_ALLOWED_REDIRECT_URIS", None)) or None
+
+    raw_base = Env.MCP_OAUTH_BASE_URL.rstrip("/")
+    if raw_base.endswith("/mcp/oauth"):
+        customer_base = raw_base[: -len("/mcp/oauth")] + "/mcp/customer"
+    else:
+        customer_base = f"{base_parsed.scheme}://{base_parsed.netloc}/mcp/customer"
+
+    return LangboardLocalOAuthProxy(
+        upstream_authorization_endpoint=f"{customer_base}/_local_unused_authorize",
+        upstream_token_endpoint=f"{customer_base}/_local_unused_token",
+        upstream_client_id="langboard-customer-native",
+        upstream_client_secret=None,
+        token_verifier=_NativeOnlyTokenVerifier(required_scopes=required_scopes),
+        base_url=customer_base,
+        jwt_signing_key=Env.MCP_OAUTH_SIGNING_KEY,
+        fastmcp_access_token_expiry_seconds=expiry_seconds,
+        valid_scopes=valid_scopes,
+        allowed_client_redirect_uris=allowed_redirect_uris,
+        require_authorization_consent=True,
+        client_storage=client_storage,
+    )
+
+
 def resolve_principal(access_token, service):
     """Resolve verified native or OIDC claims; never infer identity from names or email."""
     claims = access_token.claims if access_token else None

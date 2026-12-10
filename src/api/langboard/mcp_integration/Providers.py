@@ -123,6 +123,31 @@ OAUTH_DISCOVERY_TOOLS = AGENT_CORE_TOOLS - {
     "get_shared_user_activities",
 }
 
+# Focused, customer-safe tool surface for public Langboard Customer (/mcp/customer).
+# Strictly excludes raw tool discovery, card deletion/visibility mutations, admin/settings,
+# and wiki secret write/reveal tools.
+CUSTOMER_AGENT_TOOLS = frozenset(
+    {
+        "diagnose_connection",
+        "get_projects",
+        "get_project_identity",
+        "list_project_cards",
+        "search_project_cards",
+        "get_card_bundle",
+        "get_card_timeline",
+        "create_card",
+        "change_card_comment",
+        "patch_card_description",
+        "list_project_members",
+        "search_project_people",
+        "get_project_label_catalog",
+        "list_my_work",
+        "list_project_wikis",
+        "read_wiki_content",
+        "read_wiki",
+    }
+)
+
 
 def create_native_tool(name, metadata, wrap_tool, *, modern_annotations: bool = True) -> Tool:
     """Build the same authorized native command for core and explicit extensions."""
@@ -251,6 +276,18 @@ def create_native_agent_provider(wrap_tool: Callable[[str, Callable[..., Any]], 
             call_tool_name="call_raw_tool",
         )
     )
+    provider.add_transform(ToolAnnotationTransform())
+    return provider
+
+
+def create_customer_agent_provider(wrap_tool: Callable[[str, Callable[..., Any]], Callable[..., Any]]) -> LocalProvider:
+    """Public customer-only provider: exposes only shared-card collaboration and wiki reads."""
+    provider = LocalProvider(on_duplicate="error")
+    tools = McpTool.get_tools()
+    for name in sorted(CUSTOMER_AGENT_TOOLS):
+        metadata = tools.get(name)
+        if metadata is not None:
+            provider.add_tool(create_native_tool(name, metadata, wrap_tool, modern_annotations=True))
     provider.add_transform(ToolAnnotationTransform())
     return provider
 

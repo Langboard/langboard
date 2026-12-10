@@ -7,12 +7,16 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import AuthorizationError
 from fastmcp.server.auth import require_scopes
 from fastmcp.server.dependencies import resolve_dependencies
-from fastmcp.server.middleware import AuthMiddleware
+from fastmcp.server.middleware import AuthMiddleware, Middleware
 from fastmcp.server.transforms.search import RegexSearchTransform
 from fastmcp.utilities.async_utils import call_sync_fn_in_threadpool
 from langboard_shared.core.utils.decorators import class_instance
 from langboard_shared.domain.models import Bot, User
 from langboard_shared.domain.services import DomainService
+from langboard_shared.domain.services.CardVisibilityPolicy import (
+    reset_customer_only_audience,
+    set_customer_only_audience,
+)
 from langboard_shared.Env import Env
 from mcp.types import Icon
 from starlette.responses import JSONResponse
@@ -23,10 +27,16 @@ from .AgentPolicy import AGENT_POLICY
 from .Annotations import ToolAnnotationTransform
 from .Dependencies import with_native_dependencies
 from .ExecutionHistory import execution_scope, safe_scope
-from .OAuth import NativeOAuthMiddleware, create_oauth_provider, get_required_oauth_scopes
+from .OAuth import (
+    NativeOAuthMiddleware,
+    create_customer_oauth_provider,
+    create_oauth_provider,
+    get_required_oauth_scopes,
+)
 from .Providers import (
     create_agent_core_provider,
     create_compatibility_provider,
+    create_customer_agent_provider,
     create_native_agent_provider,
     create_native_domain_provider,
     create_native_skill_provider,
@@ -40,6 +50,26 @@ from .ToolGroupMiddleware import ToolGroupMiddleware
 
 
 RAW_DISCOVERY_TOOLS = frozenset({"search_raw_tools", "call_raw_tool"})
+
+CUSTOMER_AGENT_POLICY = (
+    "Langboard Customer MCP workspace.\n"
+    "1. Only customer-shared (SHARED) cards and readable project wikis are accessible here.\n"
+    "2. Internal, private, and whisper cards/comments are strictly hidden by server policy.\n"
+    "3. Cards created through this endpoint are automatically created with SHARED visibility.\n"
+    "4. Follow server workflow_stage and column metadata from get_project_identity before creating cards.\n"
+    "5. Prefer clean Markdown or A2UI blocks when drafting structured cards and comments."
+)
+
+
+class CustomerAudienceMiddleware(Middleware):
+    """Hard-enforce customer-only (SHARED) visibility for every request on /mcp/customer."""
+
+    async def on_request(self, context, call_next):
+        token = set_customer_only_audience(True)
+        try:
+            return await call_next(context)
+        finally:
+            reset_customer_only_audience(token)
 
 
 def _create_fastmcp(discovery_tools: frozenset[str] = frozenset(), *, profile: str | None = None) -> FastMCP:
@@ -60,6 +90,7 @@ class McpServer:
         self._modern_command_mcp: FastMCP | None = None
         self._streamable_http_app = None
         self.oauth_discovery_routes = []
+        self.customer_oauth_discovery_routes = []
 
     def get_modern_command_server(self) -> FastMCP:
         """Reuse native validation and middleware for versioned JSON command fields."""
@@ -149,6 +180,49 @@ class McpServer:
 
         hosts, origins = _get_transport_security_allowlists()
         self.oauth_discovery_routes = auth.get_well_known_routes(mcp_path="/stream")
+        return app.http_app(path="/stream", stateless_http=True, allowed_hosts=hosts, allowed_origins=origins)
+
+    def get_customer_oauth_http_app(self):
+        """Expose the public Langboard Customer OAuth MCP endpoint (/mcp/customer)."""
+        if not Env.MCP_OAUTH_ENABLED:
+            self.customer_oauth_discovery_routes = []
+            return None
+
+        auth = create_customer_oauth_provider()
+        if auth is None:
+            self.customer_oauth_discovery_routes = []
+            return None
+        required_scopes = getattr(auth, "required_scopes", None) or get_required_oauth_scopes()
+        app = FastMCP(
+            f"{Env.PROJECT_NAME} Customer",
+            instructions=CUSTOMER_AGENT_POLICY,
+            icons=[Icon(src=f"{Env.PUBLIC_UI_URL}/images/langboard-customer-icon.png")],
+            website_url=Env.PUBLIC_UI_URL,
+            auth=auth,
+            strict_input_validation=True,
+            mask_error_details=True,
+            middleware=[
+                AuthMiddleware(auth=require_scopes(*required_scopes)),
+                NativeOAuthMiddleware(),
+                CustomerAudienceMiddleware(),
+                ToolTelemetryMiddleware("customer_oauth"),
+                MutationReceiptMiddleware(),
+                ReadResponseBudgetMiddleware(),
+            ],
+        )
+        app.add_provider(create_customer_agent_provider(self._wrap_tool))
+
+        @app.custom_route("/readyz", methods=["GET"])
+        async def customer_oauth_readiness(request):
+            result = await auth.storage_readiness()
+            return JSONResponse(
+                result,
+                status_code=200 if result["status"] == "ready" else 503,
+                headers={"Cache-Control": "no-store"},
+            )
+
+        hosts, origins = _get_transport_security_allowlists()
+        self.customer_oauth_discovery_routes = auth.get_well_known_routes(mcp_path="/stream")
         return app.http_app(path="/stream", stateless_http=True, allowed_hosts=hosts, allowed_origins=origins)
 
     def _wrap_tool(self, tool_name: str, handler: Callable[..., Any]):
