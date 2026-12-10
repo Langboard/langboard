@@ -2,10 +2,13 @@ import useColumnCardSort from "./useColumnCardSort";
 import { useIsMobile } from "@/core/hooks/useIsMobile";
 import { COLUMN_CARD_SORT_MODES } from "./columnCardSort";
 import Box from "@/components/base/Box";
+import Button from "@/components/base/Button";
 import DropdownMenu from "@/components/base/DropdownMenu";
+import IconComponent from "@/components/base/IconComponent";
+import Popover from "@/components/base/Popover";
 import Toast from "@/components/base/Toast";
 import MoreMenu from "@/components/MoreMenu";
-import NotificationSetting from "@/components/NotificationSetting";
+import ColumnActivitySettings, { useColumnActivityMode } from "@/components/NotificationSetting/ColumnActivitySettings";
 import { DISABLE_DRAGGING_ATTR } from "@/constants";
 import useDeleteProjectColumn from "@/controllers/api/board/useDeleteProjectColumn";
 import useReplaceProjectColumnDock from "@/controllers/api/board/useReplaceProjectColumnDock";
@@ -28,6 +31,8 @@ const BoardColumnMoreMenu = memo(({ column, onRenameStart }: IBoardColumnMoreMen
     const { project, currentUser, hasRoleAction } = useBoard();
     const [t] = useTranslation();
     const { mode, setMode } = useColumnCardSort(project.uid, column.uid);
+    const [columnNotifMode] = useColumnActivityMode(project.uid, column.uid);
+    const isColumnNotifActive = columnNotifMode !== "off";
     const isMobile = useIsMobile();
     const canEdit = hasRoleAction(ProjectRole.EAction.Update) && !column.is_archive;
     const isAdmin = currentUser.useField("is_admin");
@@ -78,26 +83,30 @@ const BoardColumnMoreMenu = memo(({ column, onRenameStart }: IBoardColumnMoreMen
                     <DropdownMenu.SubContent>{sortOptions}</DropdownMenu.SubContent>
                 </DropdownMenu.Sub>
             )}
-            <NotificationSetting.SpecificScopedPopover
-                type="column"
-                currentUser={currentUser}
-                specificUID={column.uid}
-                modal
-                form={{
-                    project_uid: project.uid,
-                    project_column_uid: column.uid,
-                }}
-                triggerProps={{
-                    variant: "ghost",
-                    className: "w-full justify-start rounded-none px-2 py-1.5 font-normal",
-                    role: "menuitem",
-                }}
-                iconProps={{
-                    className: "hidden",
-                }}
-                showTriggerText
-                onlyPopover
-            />
+            <Popover.Root modal>
+                <Popover.Trigger asChild>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        role="menuitem"
+                        data-testid={`column-more-notification-${column.uid}`}
+                        className="w-full justify-between rounded-none px-2 py-1.5 font-normal"
+                        {...{ [DISABLE_DRAGGING_ATTR]: "" }}
+                    >
+                        <span className="inline-flex items-center gap-2">
+                            <IconComponent
+                                icon={isColumnNotifActive ? "bell-ring" : "bell"}
+                                className={isColumnNotifActive ? "size-4 text-primary" : "size-4 text-muted-foreground"}
+                            />
+                            <span>{t("notification.settings.Notification settings")}</span>
+                        </span>
+                        {isColumnNotifActive && <span className="size-1.5 rounded-full bg-primary" />}
+                    </Button>
+                </Popover.Trigger>
+                <Popover.Content className="w-auto p-3" {...{ [DISABLE_DRAGGING_ATTR]: "" }}>
+                    <ColumnActivitySettings projectUID={project.uid} columnUID={column.uid} />
+                </Popover.Content>
+            </Popover.Root>
             {canEdit && <BoardColumnMoreMenuRename onRenameStart={handleRenameStart} />}
             {canPin && <BoardColumnMoreMenuDock column={column} />}
             {hasRoleAction(ProjectRole.EAction.Update) && <BoardColumnMoreMenuBotScope column={column} />}

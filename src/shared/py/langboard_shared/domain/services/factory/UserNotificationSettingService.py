@@ -6,6 +6,7 @@ from ....core.types.ParamTypes import TCardParam, TColumnParam, TProjectParam, T
 from ....helpers import InfraHelper
 from ...models import Card, Project, ProjectColumn, ProjectWiki, User, UserNotificationUnsubscription
 from ...models.UserCardNotificationPreference import CardActivityMode, UserCardNotificationPreference
+from ...models.UserColumnNotificationPreference import ColumnActivityMode, UserColumnNotificationPreference
 from ...models.UserNotification import NotificationType
 from ...models.UserNotificationUnsubscription import NotificationChannel, NotificationScope
 
@@ -13,6 +14,10 @@ from ...models.UserNotificationUnsubscription import NotificationChannel, Notifi
 class CardActivityPreference(TypedDict):
     mode: CardActivityMode
     reasons: list[str]
+
+
+class ColumnActivityPreference(TypedDict):
+    mode: ColumnActivityMode
 
 
 class UserNotificationSettingService(BaseDomainService):
@@ -76,6 +81,75 @@ class UserNotificationSettingService(BaseDomainService):
                     preference.reasons = [*preference.reasons, "direct"]
                 db.update(preference)
             return {"mode": mode, "reasons": list(preference.reasons)}
+
+    def column_activity_preference(
+        self,
+        user: User,
+        project: TProjectParam,
+        column: TColumnParam,
+        mode: ColumnActivityMode | None = None,
+    ) -> ColumnActivityPreference:
+        if mode is not None and mode not in ("off", "card_created", "card_created_and_arrived"):
+            raise ValueError("Invalid column activity mode")
+        with DbSession.atomic() as db:
+            current = db.exec(
+                SqlBuilder.select.table(User).where(User.id == user.id).with_for_update(key_share=True)
+            ).first()
+            if current is None or current.deleted_at or not current.activated_at:
+                raise PermissionError("Column unavailable")
+            params = InfraHelper.get_records_with_foreign_by_params((Project, project), (ProjectColumn, column))
+            if not params:
+                raise PermissionError("Column unavailable")
+            _, target_column = params
+            preference = db.exec(
+                SqlBuilder.select.table(UserColumnNotificationPreference).where(
+                    UserColumnNotificationPreference.user_id == current.id,
+                    UserColumnNotificationPreference.project_column_id == target_column.id,
+                )
+            ).first()
+            if mode is None:
+                return {"mode": cast(ColumnActivityMode, preference.mode if preference else "off")}
+            if preference is None:
+                preference = UserColumnNotificationPreference(
+                    user_id=current.id,
+                    project_column_id=target_column.id,
+                    mode=mode,
+                )
+                db.insert(preference)
+            elif preference.mode != mode:
+                preference.mode = mode
+                db.update(preference)
+            return {"mode": mode}
+
+    def project_column_activity_preferences(
+        self,
+        user: User,
+        project: TProjectParam,
+    ) -> dict[str, ColumnActivityMode]:
+        project_record = InfraHelper.get_by_id_like(Project, project)
+        if project_record is None:
+            return {}
+        with DbSession.use(readonly=False) as db:
+            rows = db.exec(
+                SqlBuilder.select.columns(ProjectColumn.id, UserColumnNotificationPreference.mode)
+                .join(
+                    UserColumnNotificationPreference,
+                    UserColumnNotificationPreference.project_column_id == ProjectColumn.id,
+                )
+                .where(
+                    ProjectColumn.project_id == project_record.id,
+                    ProjectColumn.deleted_at.is_(None),
+                    UserColumnNotificationPreference.user_id == user.id,
+                    UserColumnNotificationPreference.mode != "off",
+                )
+            ).all()
+        from ....core.types import SnowflakeID
+
+        result: dict[str, ColumnActivityMode] = {}
+        for col_id, col_mode in rows:
+            if col_mode in ("card_created", "card_created_and_arrived"):
+                result[SnowflakeID(col_id).to_short_code()] = cast(ColumnActivityMode, col_mode)
+        return result
 
     def record_card_participation(
         self,

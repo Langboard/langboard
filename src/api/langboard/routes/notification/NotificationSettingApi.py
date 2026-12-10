@@ -9,7 +9,12 @@ from langboard_shared.domain.models.UserNotification import NotificationType
 from langboard_shared.domain.services import DomainService
 from langboard_shared.filter import RoleFilter
 from langboard_shared.security import Auth, RoleFinder
-from .NotificationSettingForm import CardActivityNotificationForm, NotificationSettingForm, NotificationSettingTypeForm
+from .NotificationSettingForm import (
+    CardActivityNotificationForm,
+    ColumnActivityNotificationForm,
+    NotificationSettingForm,
+    NotificationSettingTypeForm,
+)
 
 
 @AppRouter.api.put(
@@ -234,4 +239,57 @@ def set_card_activity_notification_mode(
         )
     except PermissionError:
         raise HTTPException(status_code=403, detail="Card unavailable") from None
+    return JsonResponse(content=preference)
+
+
+@AppRouter.api.get("/notification/settings/project/{project_uid}/columns/activity", tags=["Notification"])
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+@AuthFilter.add("user")
+def get_project_column_activity_notification_modes(
+    project_uid: str,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    preferences = service.user_notification_setting.project_column_activity_preferences(user, project_uid)
+    return JsonResponse(content={"preferences": preferences})
+
+
+@AppRouter.api.get(
+    "/notification/settings/project/{project_uid}/column/{column_uid}/activity",
+    tags=["Notification"],
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+@AuthFilter.add("user")
+def get_column_activity_notification_mode(
+    project_uid: str,
+    column_uid: str,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    try:
+        preference = service.user_notification_setting.column_activity_preference(user, project_uid, column_uid)
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Column unavailable") from None
+    return JsonResponse(content=preference)
+
+
+@AppRouter.api.put(
+    "/notification/settings/project/{project_uid}/column/{column_uid}/activity",
+    tags=["Notification"],
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+@AuthFilter.add("user")
+def set_column_activity_notification_mode(
+    project_uid: str,
+    column_uid: str,
+    form: ColumnActivityNotificationForm,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    try:
+        preference = service.user_notification_setting.column_activity_preference(
+            user, project_uid, column_uid, form.mode
+        )
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Column unavailable") from None
     return JsonResponse(content=preference)

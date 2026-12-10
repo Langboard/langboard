@@ -36,6 +36,7 @@ from .ProjectLabel import ProjectLabel
 from .SecretReference import SecretReference
 from .SecretReferenceAudit import SecretReferenceAudit
 from .UserCardNotificationPreference import UserCardNotificationPreference
+from .UserColumnNotificationPreference import UserColumnNotificationPreference
 from .UserCardReadState import UserCardReadState
 
 
@@ -332,6 +333,9 @@ CardCreationReceipt.__table__.append_constraint(
 
 UserCardNotificationPreference.__table__.append_constraint(
     CheckConstraint("mode IN ('ignore','comments','comments_and_moves')", name=conv("ck_card_notification_mode"))
+)
+UserColumnNotificationPreference.__table__.append_constraint(
+    CheckConstraint("mode IN ('off','card_created','card_created_and_arrived')", name=conv("ck_column_notification_mode"))
 )
 
 # Register the notification consent constraints after their native models.

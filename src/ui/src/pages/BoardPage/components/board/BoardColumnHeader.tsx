@@ -1,4 +1,6 @@
 import Card from "@/components/base/Card";
+import Popover from "@/components/base/Popover";
+import ColumnActivitySettings, { useColumnActivityMode } from "@/components/NotificationSetting/ColumnActivitySettings";
 import BoardColumnDescription from "@/pages/BoardPage/components/board/BoardColumnDescription";
 import { ProjectColumn } from "@/core/models";
 import BoardColumnMoreMenu from "@/pages/BoardPage/components/board/BoardColumnMoreMenu";
@@ -27,6 +29,8 @@ const BoardColumnHeader = memo(({ isDragging, column, headerProps }: IBoardColum
     const visibleDays = project.useField("archive_visible_days") ?? 3;
     const isArchive = column.useField("is_archive");
     const [archiveOpen, setArchiveOpen] = useState(false);
+    const [columnNotifMode] = useColumnActivityMode(column.project_uid, column.uid);
+    const isColumnNotifActive = columnNotifMode !== "off";
 
     const handleRenameStart = useCallback(() => {
         columnNameRef.current?.startEditing();
@@ -37,8 +41,35 @@ const BoardColumnHeader = memo(({ isDragging, column, headerProps }: IBoardColum
             className="flex flex-row items-start justify-between space-y-0 pb-1 pr-3 pt-4 text-left font-semibold"
             {...headerProps}
         >
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5">
                 <BoardColumnName ref={columnNameRef} isDragging={isDragging} column={column} />
+                {isColumnNotifActive && (
+                    <Popover.Root modal>
+                        <Popover.Trigger asChild>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                data-testid={`column-notification-bell-${column.uid}`}
+                                aria-label={t("notification.settings.Column activity", { defaultValue: "칼럼 알림" })}
+                                title={
+                                    columnNotifMode === "card_created_and_arrived"
+                                        ? t("notification.settings.ColumnCardCreatedAndArrived", {
+                                              defaultValue: "카드 추가 + 카드 도착",
+                                          })
+                                        : t("notification.settings.ColumnCardCreated", { defaultValue: "카드 추가" })
+                                }
+                                className="size-6 shrink-0 text-primary hover:text-primary"
+                                {...{ [DISABLE_DRAGGING_ATTR]: "" }}
+                            >
+                                <IconComponent icon="bell-ring" className="size-3.5" />
+                            </Button>
+                        </Popover.Trigger>
+                        <Popover.Content className="w-auto p-3" {...{ [DISABLE_DRAGGING_ATTR]: "" }}>
+                            <ColumnActivitySettings projectUID={column.project_uid} columnUID={column.uid} />
+                        </Popover.Content>
+                    </Popover.Root>
+                )}
                 <BoardColumnDescription column={column} />
                 <BoardGraphApprovalTargetBadge
                     projectUID={column.project_uid}

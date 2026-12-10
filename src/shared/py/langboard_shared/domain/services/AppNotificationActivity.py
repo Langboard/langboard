@@ -20,6 +20,7 @@ from ..models import (
     NotificationScheduleRule,
     Project,
     UserCardNotificationPreference,
+    UserColumnNotificationPreference,
     UserNotification,
 )
 from ..models.AppNotificationSubscription import (
@@ -117,7 +118,24 @@ def _source(db, notification, subscription, service, *, receipt_only=False):
         UserCardNotificationPreference.user_id == user.id, UserCardNotificationPreference.card_id == card.id)).first()
     if notification.notification_type in {NotificationType.CardCommentAdded, NotificationType.CardMoved}:
         mode = preference.mode if preference else "ignore"
-        if mode != "comments_and_moves" and not (mode == "comments" and notification.notification_type == NotificationType.CardCommentAdded):
+        card_allowed = mode == "comments_and_moves" or (
+            mode == "comments" and notification.notification_type == NotificationType.CardCommentAdded
+        )
+        column_allowed = False
+        if not card_allowed and notification.notification_type == NotificationType.CardMoved and card.project_column_id is not None:
+            col_pref = db.exec(
+                SqlBuilder.select.table(UserColumnNotificationPreference).where(
+                    UserColumnNotificationPreference.user_id == user.id,
+                    UserColumnNotificationPreference.project_column_id == card.project_column_id,
+                )
+            ).first()
+            col_event = notification.message_vars.get("column_event")
+            if col_pref is not None:
+                if col_event == "card_created":
+                    column_allowed = col_pref.mode in {"card_created", "card_created_and_arrived"}
+                else:
+                    column_allowed = col_pref.mode == "card_created_and_arrived"
+        if not card_allowed and not column_allowed:
             raise AppGovernanceDenied()
     source = {"notification_uid": notification.get_uid(), "type": notification.notification_type.value,
               "project_uid": project.get_uid(), "card_uid": card.get_uid()}

@@ -2885,10 +2885,21 @@ class CardService(BaseDomainService):
         dispatch_after_commit(CardActivityTask.card_created, user_or_bot, project, card)
         if include_bot:
             dispatch_after_commit(CardBotTask.card_created, user_or_bot, project, card)
-        if include_notifications and users:
+        if include_notifications:
             notification_service = self._get_service(NotificationService)
-            for user in users:
-                notification_service.notify_assigned_to_card(user_or_bot, user, project, card)
+            assigned_user_ids: set[int] = set()
+            if users:
+                for user in users:
+                    notification_service.notify_assigned_to_card(user_or_bot, user, project, card)
+                    assigned_user_ids.add(int(user.id))
+            notification_service.notify_column_activity(
+                user_or_bot,
+                project,
+                card,
+                column,
+                event="card_created",
+                exclude_user_ids=assigned_user_ids,
+            )
 
     @guard_card_app_mutation
     def cardify_selection(
@@ -3840,8 +3851,26 @@ class CardService(BaseDomainService):
                 if prepare is not None:
                     prepare(user_or_bot, project, card, old_column, False)
             if new_column is not None:
-                self._get_service(NotificationService).notify_card_activity(
-                    user_or_bot, project, card, old_column=old_column, new_column=new_column
+                notification_service = self._get_service(NotificationService)
+                already_notified = notification_service.recent_workflow_stage_notified_user_ids(card, new_column)
+                card_notified: set[int] = set()
+                notification_service.notify_card_activity(
+                    user_or_bot,
+                    project,
+                    card,
+                    old_column=old_column,
+                    new_column=new_column,
+                    exclude_user_ids=already_notified,
+                    notified_user_ids=card_notified,
+                )
+                notification_service.notify_column_activity(
+                    user_or_bot,
+                    project,
+                    card,
+                    new_column,
+                    event="card_arrived",
+                    old_column=old_column,
+                    exclude_user_ids=already_notified | card_notified,
                 )
             execution.db.after_commit(
                 lambda: self.notify_order_changed(user_or_bot, project, card, old_column, new_column)

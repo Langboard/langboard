@@ -20,3 +20,8 @@ class NotificationSettingTypeForm(BaseFormModel):
 @form_model
 class CardActivityNotificationForm(BaseFormModel):
     mode: Literal["ignore", "comments", "comments_and_moves"]
+
+
+@form_model
+class ColumnActivityNotificationForm(BaseFormModel):
+    mode: Literal["off", "card_created", "card_created_and_arrived"]

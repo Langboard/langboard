@@ -295,10 +295,12 @@ class ProjectEmailNotificationService(BaseDomainService):
 
         actor = cast(User | None, InfraHelper.get_by_id_like(User, activity.user_id)) if activity.user_id else None
         actor_email = actor.email.casefold() if actor and actor.email else None
+        dedup_user_ids = self._already_notified_by_direct_subscription(activity)
         resolved: dict[str, ProjectEmailDeliveryRecipient] = {}
         for recipient in recipients:
             if (
                 recipient.id == activity.user_id
+                or int(recipient.id) in dedup_user_ids
                 or recipient.deleted_at is not None
                 or recipient.activated_at is None
                 or not recipient.email
@@ -312,6 +314,50 @@ class ProjectEmailNotificationService(BaseDomainService):
             if normalized != actor_email:
                 resolved.setdefault(normalized, ProjectEmailDeliveryRecipient(email=normalized, language="en-US"))
         return list(resolved.values())
+
+    def _already_notified_by_direct_subscription(
+        self,
+        activity: ProjectActivity | ProjectWikiActivity,
+    ) -> set[int]:
+        """Avoid duplicate project-email alerts for members already notified via card/column/workflow subscriptions."""
+        if not isinstance(activity, ProjectActivity):
+            return set()
+        act_type = activity.activity_type.value
+        if act_type not in {"card_moved", "card_created"}:
+            return set()
+        card_id = getattr(activity, "card_id", None)
+        if not card_id:
+            return set()
+        from ....core.db import DbSession, SqlBuilder
+        from ...models import Card, UserCardNotificationPreference, UserColumnNotificationPreference
+
+        excluded: set[int] = set()
+        with DbSession.use(readonly=False) as db:
+            card = db.exec(SqlBuilder.select.table(Card).where(Card.id == card_id)).first()
+            if card is None:
+                return set()
+            if act_type == "card_moved":
+                card_rows = db.exec(
+                    SqlBuilder.select.columns(UserCardNotificationPreference.user_id).where(
+                        UserCardNotificationPreference.card_id == card.id,
+                        UserCardNotificationPreference.mode == "comments_and_moves",
+                    )
+                ).all()
+                excluded.update(int(uid) for uid in card_rows)
+            if card.project_column_id is not None:
+                modes = (
+                    ["card_created", "card_created_and_arrived"]
+                    if act_type == "card_created"
+                    else ["card_created_and_arrived"]
+                )
+                col_rows = db.exec(
+                    SqlBuilder.select.columns(UserColumnNotificationPreference.user_id).where(
+                        UserColumnNotificationPreference.project_column_id == card.project_column_id,
+                        UserColumnNotificationPreference.mode.in_(modes),
+                    )
+                ).all()
+                excluded.update(int(uid) for uid in col_rows)
+        return excluded
 
     def send_activity_email(
         self,

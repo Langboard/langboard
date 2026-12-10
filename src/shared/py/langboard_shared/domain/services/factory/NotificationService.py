@@ -38,6 +38,7 @@ from ...models import (
     ProjectWikiAssignedUser,
     User,
     UserCardNotificationPreference,
+    UserColumnNotificationPreference,
     UserNotification,
 )
 from ...models.BaseNotificationScheduleModel import BaseNotificationScheduleModel
@@ -953,6 +954,7 @@ class NotificationService(BaseDomainService):
         old_column: ProjectColumn | None = None,
         new_column: ProjectColumn | None = None,
         exclude_user_ids: set[int] | None = None,
+        notified_user_ids: set[int] | None = None,
     ) -> int:
         if not isinstance(notifier, (User, Bot)) or (comment is None and new_column is None):
             return 0
@@ -988,9 +990,9 @@ class NotificationService(BaseDomainService):
                 break
             after_id = rows[-1].id
             for preference in rows:
-                if exclude_user_ids and preference.user_id in exclude_user_ids:
+                if exclude_user_ids and int(preference.user_id) in exclude_user_ids:
                     continue
-                count += bool(
+                sent = bool(
                     self.__notify(
                         notifier,
                         preference.user_id,
@@ -1003,6 +1005,103 @@ class NotificationService(BaseDomainService):
                         defer_delivery=True,
                     )
                 )
+                if sent:
+                    count += 1
+                    if notified_user_ids is not None:
+                        notified_user_ids.add(int(preference.user_id))
+        return count
+
+    def recent_workflow_stage_notified_user_ids(self, card: Card, column: ProjectColumn) -> set[int]:
+        """Return users who just received a WorkflowStageEntered alert for this card/column move."""
+        from datetime import timedelta
+
+        cutoff = SafeDateTime.now() - timedelta(seconds=60)
+        with DbSession.use(readonly=False) as db:
+            rows = db.exec(
+                SqlBuilder.select.table(UserNotification).where(
+                    UserNotification.notification_type == NotificationType.WorkflowStageEntered,
+                    UserNotification.created_at >= cutoff,
+                )
+            ).all()
+        matched: set[int] = set()
+        for row in rows:
+            if row.message_vars.get("column_name") != column.name:
+                continue
+            if any(table == Card.__tablename__ and int(record_id) == int(card.id) for table, record_id in row.record_list):
+                matched.add(int(row.receiver_id))
+        return matched
+
+    def notify_column_activity(
+        self,
+        notifier: TUserOrBot,
+        project: Project,
+        card: Card,
+        column: ProjectColumn,
+        *,
+        event: Literal["card_created", "card_arrived"],
+        old_column: ProjectColumn | None = None,
+        exclude_user_ids: set[int] | None = None,
+        notified_user_ids: set[int] | None = None,
+    ) -> int:
+        if not isinstance(notifier, (User, Bot)):
+            return 0
+        modes = (
+            ["card_created", "card_created_and_arrived"]
+            if event == "card_created"
+            else ["card_created_and_arrived"]
+        )
+        from_col = old_column.name if old_column else ""
+        message_vars = {
+            "from_column": from_col,
+            "to_column": column.name,
+            "column_event": event,
+        }
+        activity_label = f"created in {column.name}" if event == "card_created" else f"moved to {column.name}"
+        email_formats = {
+            "project_name": escape(project.title),
+            "activity_name": escape(activity_label),
+            "target_name": escape(card.title),
+            "url": self.create_redirect_url(project, card),
+            "to_column": column.name,
+        }
+        count = 0
+        after_id = 0
+        while True:
+            with DbSession.use(readonly=False) as db:
+                rows = db.exec(
+                    SqlBuilder.select.table(UserColumnNotificationPreference)
+                    .where(
+                        UserColumnNotificationPreference.project_column_id == column.id,
+                        UserColumnNotificationPreference.mode.in_(modes),
+                        UserColumnNotificationPreference.id > after_id,
+                    )
+                    .order_by(UserColumnNotificationPreference.id)
+                    .limit(100)
+                ).all()
+            if not rows:
+                break
+            after_id = rows[-1].id
+            for preference in rows:
+                uid_int = int(preference.user_id)
+                if exclude_user_ids and uid_int in exclude_user_ids:
+                    continue
+                sent = bool(
+                    self.__notify(
+                        notifier,
+                        preference.user_id,
+                        NotificationType.CardMoved,
+                        [project, column, card],
+                        [project, card],
+                        message_vars,
+                        "project_activity_updated",
+                        dict(email_formats),
+                        defer_delivery=True,
+                    )
+                )
+                if sent:
+                    count += 1
+                    if notified_user_ids is not None:
+                        notified_user_ids.add(uid_int)
         return count
 
     def notify_workflow_stage_entered(

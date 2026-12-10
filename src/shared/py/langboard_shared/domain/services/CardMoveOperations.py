@@ -271,7 +271,25 @@ def move_card(
             excluded=excluded,
         )
         # Destination authority is rechecked per subscriber. Do not disclose the source column.
-        service._get_service(NotificationService).notify_card_activity(actor, destination, card, new_column=column)
+        notification_service = service._get_service(NotificationService)
+        already_notified = notification_service.recent_workflow_stage_notified_user_ids(card, column)
+        card_notified: set[int] = set()
+        notification_service.notify_card_activity(
+            actor,
+            destination,
+            card,
+            new_column=column,
+            exclude_user_ids=already_notified,
+            notified_user_ids=card_notified,
+        )
+        notification_service.notify_column_activity(
+            actor,
+            destination,
+            card,
+            column,
+            event="card_arrived",
+            exclude_user_ids=already_notified | card_notified,
+        )
         service._invalidate_source_card_mirrors(card)
         # Reuse the existing board visibility refresh. A delete event would erase
         # the same UID from a second board pane and requires a deleted source row.

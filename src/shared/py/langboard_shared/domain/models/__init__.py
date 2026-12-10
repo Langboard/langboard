@@ -340,6 +340,7 @@ __all__ = [
     "UserProfile",
     "CardDecisionGate",
     "UserCardNotificationPreference",
+    "UserColumnNotificationPreference",
     "UserWebPushSubscription",
     "UserAppPreference",
     "UserProjectCollection",
@@ -369,3 +370,4 @@ from .AppNotificationSubscription import AppNotificationSubscription, AppNotific
 from . import AppSchema  # noqa: E402, F401
 from .CardDecisionGate import CardDecisionGate
 from .UserCardNotificationPreference import UserCardNotificationPreference
+from .UserColumnNotificationPreference import UserColumnNotificationPreference
