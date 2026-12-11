@@ -480,7 +480,6 @@ class UserRepository(BaseRepository[User]):
             .where(User.column("id") != user_id)
             .where(User.column("deleted_at") == None)  # noqa: E711
             .where(User.column("activated_at") != None)  # noqa: E711
-            .where(self._has_organization_identity(organization_identities))
             .where(search_clause)
             .order_by(User.column("firstname").asc(), User.column("lastname").asc(), User.column("id").asc())
             .limit(limit)
@@ -528,7 +527,6 @@ class UserRepository(BaseRepository[User]):
             .where(User.column("id") != user_id)
             .where(User.column("deleted_at") == None)  # noqa: E711
             .where(User.column("activated_at") != None)  # noqa: E711
-            .where(self._has_organization_identity(organization_identities))
             .order_by(User.column("id").asc())
         )
 

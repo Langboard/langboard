@@ -146,6 +146,7 @@ EXTERNAL_SUPPORTED_TOOLS = frozenset(
         "patch_card_description",
         "patch_wiki_content",
         "preview_card_work_plan",
+        "query_langboard",
         "read_card_attachment",
         "read_card_document",
         "read_card_images",

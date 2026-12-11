@@ -106,7 +106,6 @@ OAUTH_DISCOVERY_TOOLS = AGENT_CORE_TOOLS - {
     "submit_card_execution_review",
     "get_card_execution_receipts",
     "change_card_checkitem_work",
-    "add_project_people",
     "list_project_wikis",
     "read_wiki_content",
     "read_wiki",
