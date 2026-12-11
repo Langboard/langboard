@@ -16,7 +16,7 @@ description: "Use Langboard for permission-scoped cards, people, task breakdown,
 
 | Task | Tool |
 | --- | --- |
-| Find board / cards | `get_projects(query)` → `list_project_cards` / `search_project_cards` (open by default; `include_closed=true` for history) |
+| Find board / cards | `get_projects(query)` → `query_langboard` (preferred for filtered lists, `workState`, and 1–2 hop relationships in one call) or `list_project_cards` / `search_project_cards` (open by default; `include_closed=true` for history) |
 | Inspect card | `get_card_bundle(profile=execute/review/triage/full)` |
 | Board context | `get_project_identity` (optional `include=members/connections`) |
 | Create / edit card | Confirm target → `create_card`; `update_card` (move needs `column_uid`+`order`, deadline uses offset ISO 8601) |
@@ -29,6 +29,7 @@ description: "Use Langboard for permission-scoped cards, people, task breakdown,
 ## Reference guides (read on demand)
 
 - Triage: [triage.md](references/triage.md)
+- Read-only graph queries (LangboardQL): [langboardql.md](references/langboardql.md)
 - Task breakdown / relationships: [breakdown.md](references/breakdown.md)
 - Queue / timers / verification: [work.md](references/work.md)
 - Completion / close / archive: [completion.md](references/completion.md)

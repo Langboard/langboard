@@ -42,6 +42,7 @@ READ_ONLY_TOOLS = frozenset(
         "get_card_app_mcp_tools",
         "list_project_cards",
         "search_project_cards",
+        "query_langboard",
         "get_card_bundle",
         "get_card_timeline",
         "get_card_execution_receipts",
