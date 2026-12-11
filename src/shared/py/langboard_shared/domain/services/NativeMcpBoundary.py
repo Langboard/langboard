@@ -197,6 +197,7 @@ def _current_scope(connection, scope):
     if "actor_id" not in scope:
         return scope  # Internal test harness scopes have no transport principal.
     from ..models import NativeMcpBoardConsent, NativeMcpConnection, Project, ProjectAssignedUser, ProjectRole, User
+    from .CardVisibilityPolicy import is_customer_only_audience
 
     user = User.__table__.c
     board = Project.__table__.c
@@ -211,19 +212,45 @@ def _current_scope(connection, scope):
         ).first()
         if actor is None or not actor.activated_at or actor.deleted_at:
             raise NativeMcpDenied("Current active native MCP user is required")
-        rows = connection.execute(
-            select(board.id, board.owner_id, member.id.label("member_id"), role.actions, consent.scopes)
-            .select_from(NativeMcpBoardConsent.__table__)
-            .join(NativeMcpConnection.__table__, client.id == consent.connection_id)
-            .join(Project.__table__, board.id == consent.project_id)
-            .outerjoin(ProjectAssignedUser.__table__, and_(member.project_id == board.id, member.user_id == actor.id))
-            .outerjoin(ProjectRole.__table__, and_(role.project_id == board.id, role.user_id == actor.id))
-            .where(client.id == scope["connection_id"], client.user_id == actor.id, board.deleted_at.is_(None))
-        ).all()
+        if is_customer_only_audience():
+            conn_ok = connection.execute(
+                select(client.id).where(client.id == scope["connection_id"], client.user_id == actor.id)
+            ).first()
+            if conn_ok is None:
+                raise NativeMcpDenied("Current native MCP connection is required")
+            candidate_ids = scope["read"] | scope["write"]
+            if not candidate_ids:
+                return {**scope, "read": frozenset(), "write": frozenset()}
+            rows = connection.execute(
+                select(board.id, board.owner_id, member.id.label("member_id"), role.actions, consent.scopes)
+                .select_from(Project.__table__)
+                .outerjoin(
+                    NativeMcpBoardConsent.__table__,
+                    and_(consent.connection_id == scope["connection_id"], consent.project_id == board.id),
+                )
+                .outerjoin(
+                    ProjectAssignedUser.__table__, and_(member.project_id == board.id, member.user_id == actor.id)
+                )
+                .outerjoin(ProjectRole.__table__, and_(role.project_id == board.id, role.user_id == actor.id))
+                .where(board.id.in_(candidate_ids), board.deleted_at.is_(None))
+            ).all()
+        else:
+            rows = connection.execute(
+                select(board.id, board.owner_id, member.id.label("member_id"), role.actions, consent.scopes)
+                .select_from(NativeMcpBoardConsent.__table__)
+                .join(NativeMcpConnection.__table__, client.id == consent.connection_id)
+                .join(Project.__table__, board.id == consent.project_id)
+                .outerjoin(
+                    ProjectAssignedUser.__table__, and_(member.project_id == board.id, member.user_id == actor.id)
+                )
+                .outerjoin(ProjectRole.__table__, and_(role.project_id == board.id, role.user_id == actor.id))
+                .where(client.id == scope["connection_id"], client.user_id == actor.id, board.deleted_at.is_(None))
+            ).all()
         reads, writes = set(), set()
         for row in rows:
             if not row.member_id and row.owner_id != actor.id:
                 continue
+            effective_scopes = ("read", "write") if (row.scopes is None and is_customer_only_audience()) else (row.scopes or ())
             actions = set(row.actions or [])
             owner = actor.is_admin or row.owner_id == actor.id
             read = owner or "*" in actions or "read" in actions
@@ -232,9 +259,9 @@ def _current_scope(connection, scope):
                 or "*" in actions
                 or bool(actions.intersection({"update", "card_write", "card_update", "card_delete"}))
             )
-            if read and "read" in row.scopes:
+            if read and "read" in effective_scopes:
                 reads.add(int(row.id))
-            if read and write and "write" in row.scopes:
+            if read and write and "write" in effective_scopes:
                 writes.add(int(row.id))
         return {**scope, "read": scope["read"].intersection(reads), "write": scope["write"].intersection(writes)}
     finally:
