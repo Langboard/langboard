@@ -671,11 +671,21 @@ def update_user_in_settings(
         raise ApiException.Conflict_409(ApiErrorCode.OP1005)
 
     form_dict = form.model_dump(exclude_unset=True)
+    reset_on_next_login = bool(form_dict.pop("reset_password_on_next_login", False))
     if user.id != target_user.id:
         if form.activate:
             form_dict["activated_at"] = SafeDateTime.now()
         elif form.activate is False:
             form_dict["activated_at"] = None
+        if reset_on_next_login:
+            form_dict["password"] = User.PASSWORD_SETUP_PENDING_MARKER
+            form_dict["auth_version"] = (target_user.auth_version or 0) + 1
+        elif "password" in form_dict and form_dict["password"]:
+            raw_pw = str(form_dict["password"]).strip()
+            if len(raw_pw) < 8:
+                raise ApiException.BadRequest_400(ApiErrorCode.VA1002)
+            form_dict["password"] = raw_pw
+            form_dict["auth_version"] = (target_user.auth_version or 0) + 1
 
     try:
         if not service.user.update(target_user, form_dict, from_setting=True):

@@ -35,6 +35,7 @@ class UpdateUserForm(BaseFormModel):
     firstname: str | None = None
     lastname: str | None = None
     password: str | None = None
+    reset_password_on_next_login: bool | None = None
     industry: str | None = None
     purpose: str | None = None
     affiliation: str | None = None

@@ -505,6 +505,7 @@ class UserService(BaseDomainService):
                     raise AvatarError("avatar_revision_conflict", 409)
             result = self._update_locked(current, form, from_setting, db)
             if from_setting and form.get("password"):
+                current.auth_version += 1
                 self.change_password(current, form["password"])
 
             # Keep callers holding the authenticated model consistent after commit.
