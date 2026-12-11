@@ -18,9 +18,10 @@ class CreateUserForm(BaseFormModel):
     firstname: str
     lastname: str
     email: str
-    password: str
-    industry: str
-    purpose: str
+    password: str | None = None
+    set_password_on_first_login: bool = False
+    industry: str = ""
+    purpose: str = ""
     affiliation: str | None = None
     position: str | None = None
     is_admin: bool = False

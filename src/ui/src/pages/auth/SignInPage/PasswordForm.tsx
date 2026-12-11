@@ -11,6 +11,7 @@ import Floating from "@/components/base/Floating";
 import Form from "@/components/base/Form";
 import Label from "@/components/base/Label";
 import SubmitButton from "@/components/base/SubmitButton";
+import useFirstLoginPassword from "@/controllers/api/auth/useFirstLoginPassword";
 import useSignIn from "@/controllers/api/auth/useSignIn";
 import useForm from "@/core/hooks/form/useForm";
 import { useAuth } from "@/core/providers/AuthProvider";
@@ -24,15 +25,27 @@ export interface IPasswordformProps {
     emailToken: string;
     email: string;
     setEmail: (email: string) => void;
+    requiresPasswordSetup?: boolean;
     className: string;
 }
 
-function PasswordForm({ signToken, emailToken, email, setEmail, className }: IPasswordformProps): React.JSX.Element {
+function PasswordForm({
+    signToken,
+    emailToken,
+    email,
+    setEmail,
+    requiresPasswordSetup = false,
+    className,
+}: IPasswordformProps): React.JSX.Element {
     const [t] = useTranslation();
     const location = useLocation();
     const navigate = usePageNavigateRef();
     const [shouldShowPassword, setShouldShowPassword] = useState(false);
+    const [setupPassword, setSetupPassword] = useState("");
+    const [setupPasswordConfirm, setSetupPasswordConfirm] = useState("");
+    const [setupError, setSetupError] = useState("");
     const { mutate } = useSignIn();
+    const { mutate: mutateFirstLogin, isPending: isSettingPassword } = useFirstLoginPassword();
     const { signIn } = useAuth();
     const { errors, setErrors, isValidating, handleSubmit, formRef } = useForm({
         errorLangPrefix: "auth.errors",
@@ -81,6 +94,41 @@ function PasswordForm({ signToken, emailToken, email, setEmail, className }: IPa
         useDefaultBadRequestHandler: true,
     });
 
+    const handleFirstLoginSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        setSetupError("");
+        const trimmed = setupPassword.trim();
+        if (trimmed.length < 8) {
+            setSetupError("비밀번호는 8자 이상 입력해 주세요.");
+            return;
+        }
+        if (trimmed !== setupPasswordConfirm.trim()) {
+            setSetupError("비밀번호 확인이 일치하지 않습니다.");
+            return;
+        }
+        mutateFirstLogin(
+            {
+                sign_token: signToken,
+                email_token: emailToken,
+                password: trimmed,
+            },
+            {
+                onSuccess: (data) => {
+                    if (!data.access_token) {
+                        setSetupError("비밀번호 설정에 실패했습니다. 다시 시도해 주세요.");
+                        return;
+                    }
+                    const searchParams = new URLSearchParams(location.search);
+                    const redirectUrl = searchParams.get(QUERY_NAMES.REDIRECT) ?? ROUTES.AFTER_SIGN_IN;
+                    signIn(data.access_token, () => navigate(decodeURIComponent(redirectUrl), { smooth: true }));
+                },
+                onError: () => {
+                    setSetupError("비밀번호 설정 중 오류가 발생했습니다. 이미 비밀번호가 설정된 계정이라면 일반 로그인을 이용해 주세요.");
+                },
+            }
+        );
+    };
+
     const backToEmail = () => {
         setEmail("");
         const searchParams = new URLSearchParams(location.search);
@@ -94,10 +142,17 @@ function PasswordForm({ signToken, emailToken, email, setEmail, className }: IPa
         navigate(`${ROUTES.ACCOUNT_RECOVERY.NAME}?${searchParams.toString()}`, { state: { email }, smooth: true });
     };
 
+    const busy = isValidating || isSettingPassword;
+
     return (
         <>
             <Box className={className}>
-                <h2 className="text-4xl font-normal">{t("auth.Welcome")}</h2>
+                <h2 className="text-4xl font-normal">{requiresPasswordSetup ? "최초 로그인" : t("auth.Welcome")}</h2>
+                {requiresPasswordSetup && (
+                    <p className="mt-2 text-sm text-muted-foreground">
+                        관리자가 생성한 계정입니다. 앞으로 사용할 비밀번호를 설정한 뒤 바로 로그인하세요.
+                    </p>
+                )}
                 <Button
                     type="button"
                     id="back-to-email-btn"
@@ -106,36 +161,74 @@ function PasswordForm({ signToken, emailToken, email, setEmail, className }: IPa
                     className="mt-4"
                     onClick={backToEmail}
                     title={t("common.Sign in with another email")}
-                    disabled={isValidating}
+                    disabled={busy}
                 >
                     {email}
                 </Button>
             </Box>
-            <Form.Root className={cn("mt-11 xs:mt-0", className)} onSubmit={handleSubmit} ref={formRef}>
-                <Form.Field name="password">
-                    <Floating.LabelInput
-                        type={shouldShowPassword ? "text" : "password"}
-                        label={t("user.Password")}
-                        isFormControl
-                        autoFocus
-                        autoComplete="password"
-                        disabled={isValidating}
-                    />
-                    {errors.password && <FormErrorMessage error={errors.password} icon="circle-alert" />}
-                </Form.Field>
-                <Label display="flex" mt="3" gap="2" cursor="pointer" className="select-none">
-                    <Checkbox onClick={() => setShouldShowPassword((prev) => !prev)} disabled={isValidating} />
-                    {t("auth.Show password")}
-                </Label>
-                <Flex items="center" gap="3" justify={{ initial: "between", xs: "end" }} mt="8">
-                    <Button type="button" variant="ghost" disabled={isValidating} onClick={toFindPassword}>
-                        {t("auth.Forgot password?")}
-                    </Button>
-                    <SubmitButton type="submit" isValidating={isValidating}>
-                        {t("common.Next")}
-                    </SubmitButton>
-                </Flex>
-            </Form.Root>
+            {requiresPasswordSetup ? (
+                <Form.Root className={cn("mt-11 xs:mt-0 space-y-4", className)} onSubmit={handleFirstLoginSubmit}>
+                    <Form.Field name="new-password">
+                        <Floating.LabelInput
+                            type={shouldShowPassword ? "text" : "password"}
+                            label="새 비밀번호 (8자 이상)"
+                            value={setupPassword}
+                            onChange={(e) => setSetupPassword(e.target.value)}
+                            autoFocus
+                            autoComplete="new-password"
+                            disabled={busy}
+                            required
+                        />
+                    </Form.Field>
+                    <Form.Field name="confirm-password">
+                        <Floating.LabelInput
+                            type={shouldShowPassword ? "text" : "password"}
+                            label={t("auth.Confirm password")}
+                            value={setupPasswordConfirm}
+                            onChange={(e) => setSetupPasswordConfirm(e.target.value)}
+                            autoComplete="new-password"
+                            disabled={busy}
+                            required
+                        />
+                    </Form.Field>
+                    {setupError && <p className="text-xs font-medium text-destructive">{setupError}</p>}
+                    <Label display="flex" mt="2" gap="2" cursor="pointer" className="select-none">
+                        <Checkbox onClick={() => setShouldShowPassword((prev) => !prev)} disabled={busy} />
+                        {t("auth.Show password")}
+                    </Label>
+                    <Flex items="center" gap="3" justify="end" mt="6">
+                        <SubmitButton type="submit" isValidating={busy}>
+                            비밀번호 설정 후 로그인
+                        </SubmitButton>
+                    </Flex>
+                </Form.Root>
+            ) : (
+                <Form.Root className={cn("mt-11 xs:mt-0", className)} onSubmit={handleSubmit} ref={formRef}>
+                    <Form.Field name="password">
+                        <Floating.LabelInput
+                            type={shouldShowPassword ? "text" : "password"}
+                            label={t("user.Password")}
+                            isFormControl
+                            autoFocus
+                            autoComplete="password"
+                            disabled={busy}
+                        />
+                        {errors.password && <FormErrorMessage error={errors.password} icon="circle-alert" />}
+                    </Form.Field>
+                    <Label display="flex" mt="3" gap="2" cursor="pointer" className="select-none">
+                        <Checkbox onClick={() => setShouldShowPassword((prev) => !prev)} disabled={busy} />
+                        {t("auth.Show password")}
+                    </Label>
+                    <Flex items="center" gap="3" justify={{ initial: "between", xs: "end" }} mt="8">
+                        <Button type="button" variant="ghost" disabled={busy} onClick={toFindPassword}>
+                            {t("auth.Forgot password?")}
+                        </Button>
+                        <SubmitButton type="submit" isValidating={busy}>
+                            {t("common.Next")}
+                        </SubmitButton>
+                    </Flex>
+                </Form.Root>
+            )}
         </>
     );
 }

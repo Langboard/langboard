@@ -10,7 +10,7 @@ import Input from "@/components/base/Input";
 import SubmitButton from "@/components/base/SubmitButton";
 import Switch from "@/components/base/Switch";
 import Toast from "@/components/base/Toast";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import useCreateUserInSettings from "@/controllers/api/settings/users/useCreateUserInSettings";
 import { ROUTES } from "@/core/routing/constants";
 import FormErrorMessage from "@/components/FormErrorMessage";
@@ -28,12 +28,16 @@ function UserCreateFormDialog({ opened, setOpened }: ISharedSettingsModalProps):
     const navigate = usePageNavigateRef();
     const { mutate } = useCreateUserInSettings();
     const { mutateAsync: checkExistsEmailMutateAsync } = useSignUpExistsEmail();
+    const [setPasswordOnFirstLogin, setSetPasswordOnFirstLogin] = useState(true);
     const industryRef = useRef("");
     const industryInputRef = useRef<HTMLInputElement>(null);
     const purposeRef = useRef("");
     const purposeInputRef = useRef<HTMLInputElement>(null);
     const { errors, isValidating, handleSubmit, formRef, focusComponentRef } = useForm({
         errorLangPrefix: "settings.errors.user",
+        predefineValues: setPasswordOnFirstLogin
+            ? { set_password_on_first_login: true, should_activate: true }
+            : { set_password_on_first_login: false },
         schema: {
             email: {
                 required: true,
@@ -57,16 +61,16 @@ function UserCreateFormDialog({ opened, setOpened }: ISharedSettingsModalProps):
             lastname: {
                 required: true,
             },
-            password: {
-                required: true,
-            },
-            "password-confirm": { required: true, sameWith: "password" },
-            industry: {
-                required: true,
-            },
-            purpose: {
-                required: true,
-            },
+            ...(setPasswordOnFirstLogin
+                ? {}
+                : {
+                      password: {
+                          required: true,
+                      },
+                      "password-confirm": { required: true, sameWith: "password" },
+                  }),
+            industry: {},
+            purpose: {},
             affiliation: {},
             position: {},
             is_admin: {},
@@ -165,28 +169,43 @@ function UserCreateFormDialog({ opened, setOpened }: ISharedSettingsModalProps):
                                 {errors.lastname && <FormErrorMessage error={errors.lastname} />}
                             </Form.Field>
                         </Box>
-                        <Box>
-                            <PasswordInput
-                                name="password"
-                                label={t("user.Password")}
-                                autoComplete="new-password"
-                                isFormControl
-                                isValidating={isValidating}
-                                error={errors.password}
-                                required
+                        <Box className="rounded-lg border bg-muted/30 p-3">
+                            <Switch
+                                label="최초 로그인 시 비밀번호 직접 설정"
+                                checked={setPasswordOnFirstLogin}
+                                onCheckedChange={(checked) => setSetPasswordOnFirstLogin(Boolean(checked))}
+                                disabled={isValidating}
                             />
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                임시 비밀번호 없이 계정을 활성화하며, 사용자가 처음 로그인할 때 본인의 비밀번호를 직접 설정합니다.
+                            </p>
                         </Box>
-                        <Box>
-                            <PasswordInput
-                                name="password-confirm"
-                                label={t("auth.Confirm password")}
-                                autoComplete="new-password"
-                                isFormControl
-                                isValidating={isValidating}
-                                error={errors["password-confirm"]}
-                                required
-                            />
-                        </Box>
+                        {!setPasswordOnFirstLogin && (
+                            <>
+                                <Box>
+                                    <PasswordInput
+                                        name="password"
+                                        label={t("user.Password")}
+                                        autoComplete="new-password"
+                                        isFormControl
+                                        isValidating={isValidating}
+                                        error={errors.password}
+                                        required
+                                    />
+                                </Box>
+                                <Box>
+                                    <PasswordInput
+                                        name="password-confirm"
+                                        label={t("auth.Confirm password")}
+                                        autoComplete="new-password"
+                                        isFormControl
+                                        isValidating={isValidating}
+                                        error={errors["password-confirm"]}
+                                        required
+                                    />
+                                </Box>
+                            </>
+                        )}
                         <Box>
                             <Form.Field name="industry">
                                 <Input type="hidden" name="industry" ref={industryInputRef} />

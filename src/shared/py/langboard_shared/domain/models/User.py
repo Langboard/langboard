@@ -15,6 +15,7 @@ class User(SoftDeleteModel, table=True):
     UNKNOWN_USER_TYPE: ClassVar[str] = "unknown"
     GROUP_EMAIL_TYPE: ClassVar[str] = "group_email"
     BCRYPT_HASH_PREFIXES: ClassVar[tuple[str, ...]] = ("$2a$", "$2b$", "$2x$", "$2y$")
+    PASSWORD_SETUP_PENDING_MARKER: ClassVar[str] = "!pending-first-login"
     firstname: str = Field(nullable=False, api_field=ApiField())
     lastname: str = Field(nullable=False, api_field=ApiField())
     email: str = Field(nullable=False, index=True, api_field=ApiField())
@@ -44,7 +45,13 @@ class User(SoftDeleteModel, table=True):
             }
         )
 
+    @property
+    def needs_password_setup(self) -> bool:
+        return self.password.get_secret_value() == User.PASSWORD_SETUP_PENDING_MARKER
+
     def check_password(self, password: str) -> bool:
+        if self.needs_password_setup:
+            return False
         try:
             return checkpw(password.encode(), self.password.get_secret_value().encode())
         except ValueError:
@@ -118,6 +125,8 @@ class User(SoftDeleteModel, table=True):
         else:
             raise TypeError("Password must be a string")
 
+        if password_value == cls.PASSWORD_SETUP_PENDING_MARKER:
+            return SecretStr(password_value)
         if cls.__is_password_hash(password_value):
             return SecretStr(password_value)
         return cls.__create_password(password_value)

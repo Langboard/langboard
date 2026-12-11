@@ -6,9 +6,10 @@ export interface ICreateUserInSettingsForm {
     firstname: string;
     lastname: string;
     email: string;
-    password: string;
-    industry: string;
-    purpose: string;
+    password?: string;
+    set_password_on_first_login?: bool;
+    industry?: string;
+    purpose?: string;
     affiliation?: string;
     position?: string;
     is_admin?: bool;

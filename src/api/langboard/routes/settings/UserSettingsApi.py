@@ -610,7 +610,12 @@ def create_user_in_settings(form: CreateUserForm, service: DomainService = Domai
         raise ApiException.Conflict_409(ApiErrorCode.EX1003)
 
     form_dict = form.model_dump()
-    if form.should_activate:
+    set_on_first_login = bool(form_dict.pop("set_password_on_first_login", False))
+    raw_password = (form_dict.get("password") or "").strip()
+    if set_on_first_login or not raw_password:
+        form_dict["password"] = User.PASSWORD_SETUP_PENDING_MARKER
+        form_dict["should_activate"] = True
+    if form_dict.get("should_activate"):
         now = SafeDateTime.now()
         form_dict["created_at"] = now
         form_dict["updated_at"] = now

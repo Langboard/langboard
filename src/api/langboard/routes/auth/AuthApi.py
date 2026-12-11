@@ -14,7 +14,7 @@ from langboard_shared.domain.services.WebPushSubscription import revoke_browser_
 from langboard_shared.Env import Env
 from langboard_shared.security import Auth
 from typing_extensions import Annotated
-from .forms import AuthEmailForm, AuthEmailResponse, SignInForm
+from .forms import AuthEmailForm, AuthEmailResponse, FirstLoginPasswordForm, SignInForm
 
 
 @AppRouter.api.get(
@@ -55,7 +55,11 @@ def auth_email(
         raise ApiException.NotFound_404(ApiErrorCode.NF1004)
 
     token = Encryptor.encrypt(user.email, form.sign_token)
-    return AuthEmailResponse(token=token, email=user.email)
+    return AuthEmailResponse(
+        token=token,
+        email=user.email,
+        requires_password_setup=bool(user.needs_password_setup and user.activated_at),
+    )
 
 
 @AppRouter.api.post(
@@ -217,4 +221,61 @@ def sign_out(request: Request) -> JsonResponse:
         Env.REFRESH_TOKEN_NAME, domain=Env.DOMAIN if Env.DOMAIN else None, httponly=True, secure=is_secure
     )
 
+    return response
+
+
+@AppRouter.api.post(
+    "/auth/first-login-password",
+    tags=["Auth"],
+    responses=(
+        OpenApiSchema()
+        .suc({"access_token": "string"})
+        .err(400, ApiErrorCode.VA1002)
+        .err(404, ApiErrorCode.VA1001)
+        .err(406, ApiErrorCode.AU1002)
+        .err(409, ApiErrorCode.OP1005)
+        .err(423, ApiErrorCode.AU1003)
+        .get()
+    ),
+)
+def first_login_password(
+    request: Request, form: FirstLoginPasswordForm, service: DomainService = DomainService.scope()
+) -> JsonResponse:
+    ip_address = AuthSecurity.get_client_ip(request.headers)
+    user, subemail = service.user.get_by_token(form.email_token, form.sign_token)
+    if not user:
+        raise ApiException.NotFound_404(ApiErrorCode.VA1001)
+
+    if subemail and not subemail.verified_at:
+        raise ApiException.NotAcceptable_406(ApiErrorCode.AU1002)
+
+    if not user.activated_at:
+        service.user.log_sign_in(
+            user=user, is_success=False, ip_address=ip_address, error_code=SignInErrorCode.AccountNotActivated
+        )
+        raise ApiException.Locked_423(ApiErrorCode.AU1003)
+
+    if not user.needs_password_setup:
+        raise ApiException.Conflict_409(ApiErrorCode.OP1005)
+
+    new_password = (form.password or "").strip()
+    if len(new_password) < 8:
+        raise ApiException.BadRequest_400(ApiErrorCode.VA1002)
+
+    user.set_password(new_password)
+    user.auth_version = (user.auth_version or 0) + 1
+    service.user.change_password(user, new_password)
+
+    access_token, refresh_token = AuthSecurity.authenticate(user.id, auth_version=user.auth_version)
+    service.user.log_sign_in(user=user, is_success=True, ip_address=ip_address)
+
+    response = JsonResponse(content={"access_token": access_token})
+    response.set_cookie(
+        Env.REFRESH_TOKEN_NAME,
+        refresh_token,
+        max_age=Env.JWT_RT_EXPIRATION * 60 * 60 * 24,
+        domain=Env.DOMAIN if Env.DOMAIN else None,
+        httponly=True,
+        secure=Env.PUBLIC_UI_URL.startswith("https"),
+    )
     return response
