@@ -22,7 +22,7 @@ Use `query_langboard` when you need filtered card lists, workflow/blocker states
 
 **`OrderBy`**: `PRIORITY` (default), `UPDATED_DESC`, `CREATED_DESC`, `DEADLINE_ASC`.
 
-**`Card` fields**: `uid`, `boardUid`, `title`, `priority`, `order`, `visibility`, `nextAction`, `deadlineAt`, `createdAt`, `updatedAt`, `archivedAt`, `url`, `description(maxLength: 1200)`, `commentCount`, `comments(last: 3, maxLength: 400) { uid authorName createdAt updatedAt content }`, `column { uid name workflowStage order isArchive }`, `assignees { uid name }`, `labels { uid name color }`, `checklistProgress { total completed started paused }`, `workState { workflowStage completed blockerState directBlockerUids verificationState executionState materialKind lifecycle reasonCodes }`, `relationships(types, direction, depth) { hop direction semantic relationName affectsReadiness viaCardUid card { ... } }`.
+**`Card` fields**: `uid`, `boardUid`, `title`, `priority`, `order`, `visibility`, `deadlineAt`, `createdAt`, `updatedAt`, `archivedAt`, `url`, `description(maxLength: 1200)`, `commentCount`, `comments(last: 3, maxLength: 400) { uid authorName createdAt updatedAt content }`, `column { uid name workflowStage order isArchive }`, `assignees { uid name }`, `labels { uid name color }`, `checklistProgress { total completed started paused }`, `workState { workflowStage completed blockerState directBlockerUids verificationState executionState materialKind lifecycle reasonCodes }`, `relationships(types, direction, depth) { hop direction semantic relationName affectsReadiness viaCardUid card { ... } }`.
 
 ## Copy-paste patterns
 

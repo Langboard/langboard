@@ -14,7 +14,6 @@ export interface ICardDetailsChangedRawResponse {
     can_cross_board?: boolean;
     updated_at?: string;
     title?: string;
-    next_action?: string | null;
     description?: IEditorContent;
     content_blocks?: IContentBlock[];
     description_content_source?: "blocks" | "description";
@@ -42,7 +41,6 @@ const useCardDetailsChangedHandlers = ({ callback, projectUID, cardUID }: IUseCa
                     if (data.read_state_changed) card.read_state_version = (card.read_state_version ?? 0) + 1;
                     if (data.change_count_changed || data.read_state_changed) void refreshCardChangeState(projectUID, cardUID);
                     if (data.can_cross_board !== undefined) card.can_cross_board = data.can_cross_board;
-                    if (data.next_action !== undefined) card.next_action = data.next_action;
                     if (data.title !== undefined) card.title = data.title;
                     if (data.priority !== undefined) card.priority = data.priority;
                     card.applyDescriptionSnapshot({

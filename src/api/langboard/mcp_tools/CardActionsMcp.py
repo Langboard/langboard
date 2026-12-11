@@ -74,12 +74,6 @@ class DeadlineCard(CardAction):
     deadline_at: str
 
 
-class NextActionCard(CardAction):
-    action: Literal["next_action"]
-    # Empty text explicitly clears; the native service validates and normalizes.
-    next_action: Annotated[str, Field(max_length=1000)]
-
-
 class CompleteCard(CardAction):
     action: Literal["completion"]
     completed: Annotated[bool, Field(strict=True)]
@@ -163,7 +157,6 @@ CardChange = Annotated[
     | TitleCard
     | PriorityCard
     | DeadlineCard
-    | NextActionCard
     | CompleteCard
     | ReplaceCardDescription
     | ChangeCardVisibility
@@ -183,7 +176,6 @@ CARD_ACTION_COMMANDS = {
     "title": "change_card_details",
     "deadline": "change_card_details",
     "priority": "change_card_details",
-    "next_action": "change_card_details",
     "completion": "set_card_completed",
     "description_replace": "replace_card_description",
     "visibility": "change_card_visibility",
@@ -241,7 +233,7 @@ def update_card(
         if "labels" in result:
             result["labels"] = [public_label(label) for label in result["labels"]]
         return result
-    if isinstance(change, (TitleCard, PriorityCard, DeadlineCard, NextActionCard)):
+    if isinstance(change, (TitleCard, PriorityCard, DeadlineCard)):
         try:
             fields = CardService.normalize_detail_fields(
                 **{key: value for key, value in arguments.items() if key not in {"project_uid", "card_uid"}}

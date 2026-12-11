@@ -74,7 +74,6 @@ function render(result){
   const el=element('article',undefined,'card');el.append(element('strong',c.title),label('span','Proposed card','ref'),label('span',()=>`${t('Reference')}: ${c.client_ref}`,'ref'));
   el.append(label('p',()=>`${t('Assignee UIDs')}: ${c.assign_user_uids==null?t('Not specified'):c.assign_user_uids.length?c.assign_user_uids.join(', '):t('None (explicit empty list)')}`));
   el.append(label('p',()=>`${t('Deadline')}: ${c.deadline_at??t('Not specified')}`));
-  el.append(label('p',()=>`${t('Next action')}: ${c.next_action??t('Not specified')}`));
   if(c.description!=null)detail(el,'Description',c.description,true);
   if(c.presentation!=null)detail(el,'Presentation metadata',JSON.stringify(c.presentation,null,2),true);
   cards.append(el);

@@ -283,7 +283,6 @@ def clone_card(
                 project_id=destination.id,
                 project_column_id=column.id,
                 title=source.title,
-                next_action=source.next_action,
                 priority=source.priority,
                 description=deepcopy(source.description),
                 visibility=source.visibility,

@@ -16,7 +16,6 @@ interface IBaseChangeCardDetailsForm {
 interface IDetails {
     priority?: TCardPriority;
     title?: string;
-    next_action?: string | null;
     description?: IEditorContent;
     expected_description?: string;
     deadline_at?: Date | "";
@@ -41,9 +40,6 @@ const useChangeCardDetails = (options?: TMutationOptions<TChangeCardDetailsForm,
             details.priority = params.priority;
         }
 
-        if ("next_action" in params) {
-            details.next_action = params.next_action;
-        }
         if ("title" in params) {
             details.title = params.title;
         }

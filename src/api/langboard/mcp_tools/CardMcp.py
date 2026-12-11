@@ -545,7 +545,6 @@ def create_card(
     assign_user_uids: list[str] | None,
     user_or_bot: User | Bot,
     service: DomainService,
-    next_action: Annotated[str, Field(strict=True, max_length=1000)] | None = None,
     priority: CardPriority = "P2",
     request_uuid: Annotated[
         str,
@@ -562,7 +561,7 @@ def create_card(
             user_or_bot,
             project_uid,
             request_uuid,
-            [column_uid, title, description, assign_user_uids, next_action, priority],
+            [column_uid, title, description, assign_user_uids, priority],
             lambda: _create_native_card(
                 project_uid,
                 column_uid,
@@ -571,17 +570,16 @@ def create_card(
                 assign_user_uids,
                 user_or_bot,
                 service,
-                next_action,
                 priority,
             ),
         )
     return _create_native_card(
-        project_uid, column_uid, title, description, assign_user_uids, user_or_bot, service, next_action, priority
+        project_uid, column_uid, title, description, assign_user_uids, user_or_bot, service, priority
     )[1]
 
 
 def _create_native_card(
-    project_uid, column_uid, title, description, assign_user_uids, user_or_bot, service, next_action, priority
+    project_uid, column_uid, title, description, assign_user_uids, user_or_bot, service, priority
 ):
     from ..card_workspace.domain.value_objects import validate_a2ui_markdown_blocks
 
@@ -629,7 +627,6 @@ def _create_native_card(
             title.strip(),
             EditorContentModel(content=description or ""),
             normalized_users,
-            next_action=next_action,
             channel=CollaborationChannel.Mcp,
             **({"priority": priority} if priority != "P2" else {}),
         )
@@ -641,7 +638,7 @@ def _create_native_card(
 
 
 @McpTool.add(
-    description="Change a card title, independent P0..P3 priority, deadline or authored next_action (empty string clears); use revision-bound description tools for body edits."
+    description="Change a card title, independent P0..P3 priority, or deadline; use revision-bound description tools for body edits."
 )
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.CardUpdate], RoleFinder.project)
 def change_card_details(
@@ -652,18 +649,9 @@ def change_card_details(
     title: str | None = None,
     priority: CardPriority = None,
     deadline_at: str | None = None,
-    next_action: Annotated[
-        str,
-        Field(
-            strict=True,
-            max_length=1000,
-            description="Authored next action. Omit or null preserves existing text; empty text explicitly clears it.",
-        ),
-    ]
-    | None = None,
 ) -> dict:
     try:
-        form_dict = CardService.normalize_detail_fields(title, priority, deadline_at, next_action)
+        form_dict = CardService.normalize_detail_fields(title, priority, deadline_at)
     except (TypeError, ValueError) as exc:
         raise CardInputRejected("Invalid card detail input") from exc
     _require_task_card(project_uid, card_uid, user_or_bot, service)

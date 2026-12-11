@@ -1,7 +1,6 @@
 from typing import Literal
 from langboard_shared.core.db import EditorContentModel
 from langboard_shared.core.routing import BaseFormModel, form_model
-from langboard_shared.domain.contracts.CardNextAction import NextAction
 from langboard_shared.domain.contracts.CardPriority import CardPriority
 from pydantic import AwareDatetime, Field, StrictBool
 
@@ -10,7 +9,6 @@ from pydantic import AwareDatetime, Field, StrictBool
 class CreateCardForm(BaseFormModel):
     require_private: StrictBool = False
     priority: CardPriority = "P2"
-    next_action: NextAction = None
     title: str = Field(..., title="Title of the card")
     project_column_uid: str = Field(..., title="UID of the column")
     description: EditorContentModel | None = Field(default=None, title="Description of the card")
@@ -20,7 +18,6 @@ class CreateCardForm(BaseFormModel):
 @form_model
 class ChangeCardDetailsForm(BaseFormModel):
     priority: CardPriority = "P2"
-    next_action: NextAction = None
     title: str | None = Field(default=None, title="Title of the card")
     deadline_at: str | None = Field(default=None, title="Deadline of the card")
     description: EditorContentModel | None = Field(default=None, title="Description of the card")

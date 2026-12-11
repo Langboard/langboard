@@ -366,7 +366,6 @@ CARD_SCALARS = frozenset(
         "priority",
         "order",
         "visibility",
-        "nextAction",
         "deadlineAt",
         "createdAt",
         "updatedAt",
@@ -1150,7 +1149,7 @@ def _build_sql_filter_conditions(
     search = card_filter.get("search")
     if isinstance(search, str) and search.strip():
         pattern = f"%{search.strip()}%"
-        conds.append(or_(Card.column("title").ilike(pattern), Card.column("next_action").ilike(pattern)))
+        conds.append(Card.column("title").ilike(pattern))
 
     assigned_to = card_filter.get("assignedTo")
     if assigned_to:
@@ -1311,7 +1310,6 @@ def _card_load_only(*, include_description: bool):
         Card.title,
         Card.priority,
         Card.order,
-        Card.next_action,
         Card.deadline_at,
         Card.created_at,
         Card.updated_at,
@@ -1581,8 +1579,6 @@ def _project_cards_batch(
                 item[key] = card.order
             elif name == "visibility":
                 item[key] = card.visibility
-            elif name == "nextAction":
-                item[key] = card.next_action
             elif name == "deadlineAt":
                 item[key] = _iso_dt(card.deadline_at)
             elif name == "createdAt":

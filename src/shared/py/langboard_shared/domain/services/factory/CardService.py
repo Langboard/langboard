@@ -43,7 +43,6 @@ from ....publishers import CardPublisher
 from ....tasks.activities import CardActivityTask
 from ....tasks.bots import CardBotTask
 from ....tasks.webhooks.ExecutionReadinessUow import execution_readiness_uow
-from ...contracts.CardNextAction import normalize_next_action
 from ...contracts.CardPriority import validate_card_priority
 from ...contracts.content_block_migration import extract_persistable_description_blocks
 from ...contracts.title_labels import global_label_names, parse_title_labels
@@ -2779,14 +2778,11 @@ class CardService(BaseDomainService):
         app_owned: bool = False,
         channel: CollaborationChannel = CollaborationChannel.Api,
         priority: str = "P2",
-        next_action: str | None = None,
         require_private: bool = False,
     ) -> tuple[Card, dict[str, Any]] | None:
-        from ...contracts.CardNextAction import normalize_next_action
         from ...contracts.CardPriority import validate_card_priority
 
         priority = validate_card_priority(priority)
-        next_action = normalize_next_action(next_action)
         params = InfraHelper.get_records_with_foreign_by_params((Project, project), (ProjectColumn, column))
         if not params:
             return None
@@ -2812,7 +2808,6 @@ class CardService(BaseDomainService):
                 title=title,
                 description=description or EditorContentModel(),
                 deadline_at=deadline_at,
-                next_action=next_action,
                 priority=priority,
                 order=order_override
                 if order_override is not None
@@ -3401,10 +3396,9 @@ class CardService(BaseDomainService):
             return {"visibility": current.visibility, "updated_at": current.updated_at.isoformat()}
 
     @staticmethod
-    def normalize_detail_fields(title=None, priority=None, deadline_at=None, next_action=None) -> dict[str, Any]:
-        """Validate a partial authored update; empty deadline/text explicitly clears it."""
-        # MCP uses an empty string to clear; omitted/null preserves existing text.
-        if title is None and deadline_at is None and next_action is None and priority is None:
+    def normalize_detail_fields(title=None, priority=None, deadline_at=None) -> dict[str, Any]:
+        """Validate a partial authored update; empty deadline explicitly clears it."""
+        if title is None and deadline_at is None and priority is None:
             raise ValueError("At least one card detail field is required")
         normalized_title = None
         if title is not None:
@@ -3424,8 +3418,6 @@ class CardService(BaseDomainService):
             form_dict["title"] = normalized_title
         if deadline_at is not None:
             form_dict["deadline_at"] = parsed_deadline
-        if next_action is not None:
-            form_dict["next_action"] = normalize_next_action(next_action)
         return form_dict
 
     @guard_card_app_mutation
@@ -3468,11 +3460,6 @@ class CardService(BaseDomainService):
         if isinstance(form.get("title"), str):
             self._apply_title_labels(user_or_bot, project, card, form["title"])
 
-        if "next_action" in form:
-            from ...contracts.CardNextAction import normalize_next_action
-
-            form = {**form, "next_action": normalize_next_action(form["next_action"])}
-
         if "priority" in form:
             from ...contracts.CardPriority import validate_card_priority
 
@@ -3480,7 +3467,6 @@ class CardService(BaseDomainService):
 
         validators: TMutableValidatorMap = {
             "priority": "default",
-            "next_action": "nullable",
             "title": "not_empty",
             "deadline_at": "nullable",
             "description": "default",
