@@ -762,7 +762,7 @@ def is_project_assignee(
 
 
 @AppRouter.api.post(
-    "/project/invite/details/{token}",
+    "/project/invite/details/{token:path}",
     tags=["Board"],
     responses=(
         OpenApiSchema().suc({"project": {"title": "string"}}).auth().forbidden().err(404, ApiErrorCode.NF2002).get()

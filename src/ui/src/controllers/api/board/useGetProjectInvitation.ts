@@ -17,7 +17,7 @@ const useGetProjectInvitation = (options?: TMutationOptions<IGetProjectInvitatio
     const { mutate } = useQueryMutation();
 
     const getProjectInvitation = async (form: IGetProjectInvitationForm) => {
-        const url = Utils.String.format(Routing.API.BOARD.GET_INVITATION, { token: form.token });
+        const url = Utils.String.format(Routing.API.BOARD.GET_INVITATION, { token: encodeURIComponent(form.token) });
         const res = await api.post(url, undefined, {
             env: {
                 interceptToast: options?.interceptToast,

@@ -1,6 +1,6 @@
 from json import dumps as json_dumps
 from typing import Any, Literal
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from ....core.db import DbSession
 from ....core.domain import BaseDomainService
 from ....core.types import SnowflakeID
@@ -335,7 +335,7 @@ class ProjectInvitationService(BaseDomainService):
                 "&" if url_chunks.query else "",
                 UI_QUERY_NAMES.PROJCT_INVITATION_TOKEN.value,
                 "=",
-                encrypted_token,
+                quote(encrypted_token, safe=""),
             )
         ).geturl()
 

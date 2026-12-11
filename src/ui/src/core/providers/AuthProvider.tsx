@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef } from "react";
 import { Routing } from "@langboard/core/constants";
 import { api, refresh } from "@/core/helpers/Api";
 import { AuthUser } from "@/core/models";
+import { QUERY_NAMES } from "@/constants";
 import { ROUTES } from "@/core/routing/constants";
 import { useTranslation } from "react-i18next";
 import useAuthStore from "@/core/stores/AuthStore";
@@ -36,7 +37,7 @@ export const AuthProvider = ({ children }: IAuthProviderProps): React.ReactNode 
     const [_, i18n] = useTranslation();
     const { state, currentUser, pageLoaded, updateToken, removeToken } = useAuthStore();
     const navigate = usePageNavigateRef();
-    const { pathname } = useLocation();
+    const { pathname, search } = useLocation();
     const preferredLanguageUserRef = useRef<string | null>(null);
 
     useEffect(() => {
@@ -56,7 +57,9 @@ export const AuthProvider = ({ children }: IAuthProviderProps): React.ReactNode 
             pathname.startsWith(ROUTES.SIGN_IN.EMAIL) ||
             pathname.startsWith(ROUTES.SIGN_IN.OIDC_CALLBACK) ||
             pathname.startsWith(ROUTES.SIGN_UP.ROUTE) ||
-            pathname.startsWith(ROUTES.ACCOUNT_RECOVERY.NAME);
+            pathname.startsWith(ROUTES.ACCOUNT_RECOVERY.NAME) ||
+            pathname.startsWith(ROUTES.REDIRECT) ||
+            pathname.startsWith("/error");
 
         switch (state) {
             case "initial":
@@ -64,11 +67,17 @@ export const AuthProvider = ({ children }: IAuthProviderProps): React.ReactNode 
                 return;
             case "loaded":
                 if (!currentUser && !shouldSkip) {
-                    navigate(ROUTES.SIGN_IN.EMAIL);
+                    if (pathname && pathname !== "/") {
+                        const redirectParams = new URLSearchParams();
+                        redirectParams.set(QUERY_NAMES.REDIRECT, `${pathname}${search}`);
+                        navigate(`${ROUTES.SIGN_IN.EMAIL}?${redirectParams.toString()}`, { replace: true });
+                    } else {
+                        navigate(ROUTES.SIGN_IN.EMAIL, { replace: true });
+                    }
                 }
                 return;
         }
-    }, [state, currentUser, pathname, navigate]);
+    }, [state, currentUser, pathname, search, navigate]);
 
     const updatedUser = () => {
         refresh();

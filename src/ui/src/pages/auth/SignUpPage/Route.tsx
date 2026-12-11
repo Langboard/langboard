@@ -49,11 +49,7 @@ const routes: RouteObject[] = [
     },
     {
         path: ROUTES.SIGN_UP.ACTIVATE,
-        element: (
-            <ProtectedAuthRoute>
-                <ActivatePage />
-            </ProtectedAuthRoute>
-        ),
+        element: <ActivatePage />,
     },
 ];
 

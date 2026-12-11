@@ -2,13 +2,14 @@ import { QUERY_NAMES } from "@/constants";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import { ROUTES } from "@/core/routing/constants";
 import { useEffect } from "react";
-import { To } from "react-router";
+import { To, useLocation } from "react-router";
 
 function Redirect(): React.JSX.Element {
     const navigate = usePageNavigateRef();
+    const location = useLocation();
 
     useEffect(() => {
-        const params = new URLSearchParams(window.location.search);
+        const params = new URLSearchParams(location.search);
 
         const values = Object.values(QUERY_NAMES);
         let isRedirected = false;
@@ -59,7 +60,7 @@ function Redirect(): React.JSX.Element {
                         continue;
                     }
 
-                    to.pathname = ROUTES.BOARD.WIKI.DETAIL(board, paramValue);
+                    to.pathname = ROUTES.BOARD.WIKI_PAGE(board, paramValue);
                     delete to.search;
                     break;
                 }
@@ -70,14 +71,14 @@ function Redirect(): React.JSX.Element {
             }
 
             isRedirected = true;
-            navigate(to);
+            navigate(to, { replace: true });
             break;
         }
 
         if (!isRedirected) {
-            navigate(ROUTES.SIGN_IN.EMAIL);
+            navigate(ROUTES.SIGN_IN.EMAIL, { replace: true });
         }
-    }, []);
+    }, [location.search, navigate]);
 
     return <></>;
 }

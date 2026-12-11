@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from json import dumps as json_dumps
 from json import loads as json_loads
 from typing import TYPE_CHECKING, Any, Sequence, cast
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from ....core.caching import Cache
 from ....core.db import DbSession, SqlBuilder
 from ....core.domain import BaseDomainService
@@ -422,7 +422,7 @@ class UserService(BaseDomainService):
                 "&" if url_chunks.query else "",
                 token_query_name.value,
                 "=",
-                encrypted_token,
+                quote(encrypted_token, safe=""),
             )
         ).geturl()
 

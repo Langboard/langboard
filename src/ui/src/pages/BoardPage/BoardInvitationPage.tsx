@@ -8,23 +8,28 @@ import useDeclineProjectInvitation from "@/controllers/api/board/useDeclineProje
 import useGetProjectInvitation from "@/controllers/api/board/useGetProjectInvitation";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
+import { useAuth } from "@/core/providers/AuthProvider";
 import { usePageHeader } from "@/core/providers/PageHeaderProvider";
 import { ROUTES } from "@/core/routing/constants";
 import { EHttpStatus } from "@langboard/core/enums";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
 
 function BoardInvitationPage() {
     const { setPageAliasRef } = usePageHeader();
     const [t] = useTranslation();
+    const { currentUser, signOut } = useAuth();
     const location = useLocation();
     const navigate = usePageNavigateRef();
     const searchParams = new URLSearchParams(location.search);
     const token = searchParams.get(QUERY_NAMES.PROJCT_INVITATION_TOKEN);
     const [isValidating, setIsValidating] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [projectTitle, setProjectTitle] = useState("");
-    const { mutate: getProjectInvitationMutate } = useGetProjectInvitation();
+    const fetchedTokenRef = useRef<string | null>(null);
+    const { mutate: getProjectInvitationMutate } = useGetProjectInvitation({ interceptToast: true });
     const { mutate: acceptProjectInvitation } = useAcceptProjectInvitation();
     const { mutate: declineProjectInvitation } = useDeclineProjectInvitation();
 
@@ -34,32 +39,43 @@ function BoardInvitationPage() {
 
     useEffect(() => {
         if (!token) {
-            navigate(ROUTES.ERROR(EHttpStatus.HTTP_404_NOT_FOUND));
+            setIsLoading(false);
+            setLoadFailed(true);
             return;
         }
+
+        if (fetchedTokenRef.current === token) {
+            return;
+        }
+        fetchedTokenRef.current = token;
+        setIsLoading(true);
+        setLoadFailed(false);
 
         getProjectInvitationMutate(
             { token },
             {
                 onSuccess: (data) => {
                     setProjectTitle(data.project.title);
+                    setIsLoading(false);
                 },
-                onError: (error) => {
-                    const { handle } = setupApiErrorHandler({
-                        [EHttpStatus.HTTP_404_NOT_FOUND]: {
-                            after: () => navigate(ROUTES.ERROR(EHttpStatus.HTTP_404_NOT_FOUND), { replace: true }),
-                        },
-                    });
-
-                    handle(error);
+                onError: () => {
+                    setIsLoading(false);
+                    setLoadFailed(true);
                 },
             }
         );
-    }, []);
+    }, [getProjectInvitationMutate, token]);
+
+    const switchAccount = async () => {
+        const redirectParams = new URLSearchParams();
+        redirectParams.set(QUERY_NAMES.REDIRECT, `${location.pathname}${location.search}`);
+        await signOut();
+        navigate(`${ROUTES.SIGN_IN.EMAIL}?${redirectParams.toString()}`, { replace: true, smooth: true });
+    };
 
     const accept = () => {
         if (!token) {
-            navigate(ROUTES.ERROR(EHttpStatus.HTTP_404_NOT_FOUND));
+            setLoadFailed(true);
             return;
         }
 
@@ -78,7 +94,7 @@ function BoardInvitationPage() {
                 onError: (error) => {
                     const { handle } = setupApiErrorHandler({
                         [EHttpStatus.HTTP_406_NOT_ACCEPTABLE]: {
-                            after: () => navigate(ROUTES.ERROR(EHttpStatus.HTTP_404_NOT_FOUND)),
+                            after: () => setLoadFailed(true),
                         },
                     });
 
@@ -93,7 +109,7 @@ function BoardInvitationPage() {
 
     const decline = () => {
         if (!token) {
-            navigate(ROUTES.ERROR(EHttpStatus.HTTP_404_NOT_FOUND));
+            setLoadFailed(true);
             return;
         }
 
@@ -112,7 +128,7 @@ function BoardInvitationPage() {
                 onError: (error) => {
                     const { handle } = setupApiErrorHandler({
                         [EHttpStatus.HTTP_406_NOT_ACCEPTABLE]: {
-                            after: () => navigate(ROUTES.ERROR(EHttpStatus.HTTP_404_NOT_FOUND)),
+                            after: () => setLoadFailed(true),
                         },
                     });
 
@@ -126,9 +142,32 @@ function BoardInvitationPage() {
     };
 
     return (
-        <>
-            {projectTitle && (
-                <FormOnlyLayout size="sm" useLogo>
+        <FormOnlyLayout size="sm" useLogo>
+            {isLoading && (
+                <>
+                    <h2 className="text-center text-lg font-normal xs:text-2xl">{t("project.invitations.Project invitation")}</h2>
+                    <p className="mt-6 text-center text-sm text-muted-foreground xs:text-base">초대 정보를 확인하고 있습니다...</p>
+                </>
+            )}
+
+            {!isLoading && loadFailed && (
+                <>
+                    <h2 className="text-center text-lg font-normal xs:text-2xl">초대 정보를 확인할 수 없습니다</h2>
+                    <p className="mt-6 text-center text-sm text-muted-foreground xs:text-base">
+                        이미 수락되었거나 만료된 초대일 수 있으며, 초대받은 이메일 계정과 현재 로그인된 계정(
+                        {currentUser?.email ?? "-"})이 다를 수도 있습니다.
+                    </p>
+                    <Flex justify="center" gap="2" mt="8">
+                        <Button variant="outline" onClick={() => navigate(ROUTES.DASHBOARD.PROJECTS.ALL, { smooth: true })}>
+                            대시보드로 이동
+                        </Button>
+                        <Button onClick={() => void switchAccount()}>다른 계정으로 로그인</Button>
+                    </Flex>
+                </>
+            )}
+
+            {!isLoading && !loadFailed && projectTitle && (
+                <>
                     <h2 className="text-center text-lg font-normal xs:text-2xl">
                         <Trans
                             i18nKey={"project.invitations.You have been invited to join <highlight>{projectTitle}</highlight>"}
@@ -138,14 +177,16 @@ function BoardInvitationPage() {
                     </h2>
                     <p className="mt-8 text-base xs:text-lg">{t("project.invitations.Do you want to join this project?")}&nbsp;</p>
                     <Flex justify="center" mt="8" gap="1">
-                        <Button variant="destructive" onClick={decline}>
+                        <Button variant="destructive" onClick={decline} disabled={isValidating}>
                             {t("project.invitations.Decline")}
                         </Button>
-                        <Button onClick={accept}>{t("project.invitations.Aceept")}</Button>
+                        <Button onClick={accept} disabled={isValidating}>
+                            {t("project.invitations.Aceept")}
+                        </Button>
                     </Flex>
-                </FormOnlyLayout>
+                </>
             )}
-        </>
+        </FormOnlyLayout>
     );
 }
 
