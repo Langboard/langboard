@@ -308,8 +308,13 @@ function ExplorerSidebar({ currentProject, onNavigate, active = true }: IExplore
                                         className="size-6"
                                         aria-label={t("dashboard.Add project collection")}
                                         title={t("dashboard.Add project collection")}
-                                        disabled={collections.busy || collections.error}
-                                        onClick={() => setCollectionDialog(true)}
+                                        disabled={collections.loading}
+                                        onClick={() => {
+                                            if (collections.error) {
+                                                void collections.retry();
+                                            }
+                                            setCollectionDialog(true);
+                                        }}
                                     >
                                         <IconComponent icon="plus" size="3.5" />
                                     </Button>

@@ -43,7 +43,7 @@ export default function useProjectCollections(userUID: string) {
         enabled: !!userUID,
         staleTime: 30_000,
         refetchOnWindowFocus: true,
-        retry: 0,
+        retry: 1,
     });
     const mutation = useMutation({
         mutationFn: async (input: { userUID: string; revision: number; collections: ProjectCollection[] }) => {
@@ -76,11 +76,17 @@ export default function useProjectCollections(userUID: string) {
         busy: query.isFetching || mutation.isPending || !query.data,
         retry: query.refetch,
         save: async (collections: ProjectCollection[]) => {
-            if (!userUID || lock.current || query.isFetching || !query.data) throw new Error("Project collections are not ready");
+            if (!userUID || lock.current) throw new Error("Project collections are not ready");
+            let currentData = query.data;
+            if (!currentData) {
+                const refetched = await query.refetch();
+                currentData = refetched.data;
+            }
+            if (!currentData) throw new Error("Project collections are not ready");
             lock.current = true;
             return mutation.mutateAsync({
                 userUID,
-                revision: query.data.revision,
+                revision: currentData.revision,
                 collections: collections.map((item) => ({ ...item, starred: item.starred ?? false })),
             });
         },
