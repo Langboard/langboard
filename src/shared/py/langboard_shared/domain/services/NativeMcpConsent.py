@@ -189,6 +189,8 @@ def save_native_board_consent(actor, connection_id, project_id, scopes, expected
 
 def effective_board_ids(actor, connection_id, scope):
     """Membership and roles are reread from the primary on every invocation."""
+    from .CardVisibilityPolicy import is_customer_only_audience
+
     with DbSession.use(readonly=False) as db:
         user = _current_user(db, actor)
         connection = db.exec(
@@ -201,8 +203,37 @@ def effective_board_ids(actor, connection_id, scope):
         rows = db.exec(
             SqlBuilder.select.table(NativeMcpBoardConsent).where(NativeMcpBoardConsent.connection_id == connection.id)
         ).all()
-        return frozenset(
-            int(row.project_id)
-            for row in rows
-            if scope in row.scopes and scope in available_board_scopes(db, user, row.project_id)
-        )
+        if not is_customer_only_audience():
+            return frozenset(
+                int(row.project_id)
+                for row in rows
+                if scope in row.scopes and scope in available_board_scopes(db, user, row.project_id)
+            )
+        # On /mcp/customer, the user already completed Langboard Customer OAuth consent and
+        # all data is strictly restricted to SHARED cards and non-secret wikis. Default to
+        # currently assigned boards unless a board was explicitly revoked/customized.
+        explicit_by_project = {int(row.project_id): row for row in rows}
+        assigned_ids = {
+            int(pid)
+            for pid in db.exec(
+                SqlBuilder.select.table(ProjectAssignedUser)
+                .with_only_columns(ProjectAssignedUser.column("project_id"))
+                .where(ProjectAssignedUser.user_id == user.id)
+            ).all()
+        }
+        owned_ids = {
+            int(pid)
+            for pid in db.exec(
+                SqlBuilder.select.table(Project)
+                .with_only_columns(Project.column("id"))
+                .where(Project.owner_id == user.id, Project.deleted_at.is_(None))
+            ).all()
+        }
+        allowed: set[int] = set()
+        for project_id in assigned_ids | owned_ids:
+            explicit = explicit_by_project.get(project_id)
+            if explicit is not None and scope not in explicit.scopes:
+                continue
+            if scope in available_board_scopes(db, user, project_id):
+                allowed.add(project_id)
+        return frozenset(allowed)
