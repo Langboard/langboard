@@ -12,14 +12,17 @@ Use `query_langboard` when you need filtered card lists, workflow/blocker states
 
 | Root | Arguments | Returns |
 | --- | --- | --- |
-| `board` | `boardUid: ID!` | `{ uid title columns { uid name workflowStage order isArchive } }` |
+| `boards` | `query: String, first: Int = 20` | `[{ uid title projectType starred columns { uid name workflowStage order isArchive } }]` |
+| `board` | `boardUid: ID!` | `{ uid title projectType columns { uid name workflowStage order isArchive } }` |
 | `card` | `boardUid: ID!, cardUid: ID!` | `Card` (or `null` if hidden/missing) |
-| `cards` | `boardUid: ID!, filter: CardFilter, first: Int = 20, after: String` | `{ pageInfo { endCursor hasNextPage totalCount } nodes { ...Card } }` |
-| `myWork` | `filter: CardFilter, first: Int = 20, after: String` | `{ pageInfo { endCursor hasNextPage totalCount } nodes { ...Card } }` |
+| `cards` | `boardUid: ID!, filter: CardFilter, orderBy: OrderBy = PRIORITY, first: Int = 20, after: String` | `{ pageInfo { endCursor hasNextPage totalCount } nodes { ...Card } }` |
+| `myWork` | `filter: CardFilter, orderBy: OrderBy = PRIORITY, first: Int = 20, after: String` | `{ pageInfo { endCursor hasNextPage totalCount } nodes { ...Card } }` |
 
-**`CardFilter`**: `assignedTo` (`"ME"` or UID list), `workflowStages` (`["request", "in_progress", "check", "done"]`), `priorities` (`["P0", "P1"]`), `blockerState` (`BLOCKED` | `NEEDS_APPROVAL` | `CLEAR`), `includeClosed` (default `false`), `includeArchived` (default `false`), `labelUids`, `search`.
+**`CardFilter`**: `assignedTo` (`"ME"` or UID list), `workflowStages` (`["backlog", "active", "review", "done"]`), `columnUids`, `priorities` (`["P0", "P1"]`), `blockerState` (`BLOCKED` | `NEEDS_APPROVAL` | `CLEAR`), `includeClosed` (default `false`), `includeArchived` (default `false`), `labelUids`, `search`.
 
-**`Card` fields**: `uid`, `boardUid`, `title`, `priority`, `order`, `visibility`, `nextAction`, `deadlineAt`, `createdAt`, `updatedAt`, `archivedAt`, `url`, `description(maxLength: 1200)`, `column { uid name workflowStage order isArchive }`, `assignees { uid name }`, `labels { uid name color }`, `checklistProgress { total completed started paused }`, `workState { workflowStage completed blockerState directBlockerUids verificationState executionState materialKind lifecycle reasonCodes }`, `relationships(types, direction, depth) { hop direction semantic relationName affectsReadiness viaCardUid card { ... } }`.
+**`OrderBy`**: `PRIORITY` (default), `UPDATED_DESC`, `CREATED_DESC`, `DEADLINE_ASC`.
+
+**`Card` fields**: `uid`, `boardUid`, `title`, `priority`, `order`, `visibility`, `nextAction`, `deadlineAt`, `createdAt`, `updatedAt`, `archivedAt`, `url`, `description(maxLength: 1200)`, `commentCount`, `comments(last: 3, maxLength: 400) { uid authorName createdAt updatedAt content }`, `column { uid name workflowStage order isArchive }`, `assignees { uid name }`, `labels { uid name color }`, `checklistProgress { total completed started paused }`, `workState { workflowStage completed blockerState directBlockerUids verificationState executionState materialKind lifecycle reasonCodes }`, `relationships(types, direction, depth) { hop direction semantic relationName affectsReadiness viaCardUid card { ... } }`.
 
 ## Copy-paste patterns
 
@@ -72,7 +75,7 @@ query ($boardUid: ID!) {
 
 ## Guardrails & performance tips
 
-- **Hard limits**: read-only, max query depth `4`, max `first` `25`, max `relationships.depth` `2`, max complexity `200`, max response size `32 KB`.
+- **Hard limits**: read-only, max query depth `5`, max `first` `25`, max `relationships.depth` `2`, max complexity `220`, max response size `32 KB`.
 - **Omit `description` in list queries** unless explicitly needed; keep `first` small (`10`–`15`) when including `relationships`.
 - **Permissions**: every root and nested relationship enforces native visibility (`PRIVATE` / `INTERNAL` / `SHARED` and external customer scope). Hidden cards are omitted silently.
 - **Workflow stages**: filter by `workflowStages` / `workState.workflowStage`, never by display column names.

@@ -15,16 +15,18 @@ from datetime import datetime, timezone
 from time import perf_counter
 from typing import Any
 
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import load_only
 
 from ...core.db import DbSession, SqlBuilder
 from ...core.security.CollaborationChannel import CollaborationChannel
 from ...core.types import SnowflakeID
 from ..models import (
+    Bot,
     Card,
     CardAssignedProjectLabel,
     CardAssignedUser,
+    CardComment,
     CardRelationship,
     GlobalCardRelationshipType,
     Project,
@@ -41,12 +43,18 @@ from .CardVisibilityPolicy import CardVisibility, CardVisibilityContext, card_vi
 # ---------------------------------------------------------------------------
 
 MAX_QUERY_BYTES = 8_192
-MAX_QUERY_DEPTH = 4
+MAX_QUERY_DEPTH = 5
 MAX_FIRST = 25
 DEFAULT_FIRST = 20
+MAX_BOARDS_FIRST = 50
+DEFAULT_BOARDS_FIRST = 20
+MAX_COMMENTS_LAST = 10
+DEFAULT_COMMENTS_LAST = 3
+DEFAULT_COMMENT_MAX_LENGTH = 400
+MAX_COMMENT_MAX_LENGTH = 2_000
 MAX_RELATIONSHIP_DEPTH = 2
 MAX_RELATIONSHIPS_PER_CARD = 25
-MAX_COMPLEXITY = 200
+MAX_COMPLEXITY = 220
 MAX_RESPONSE_BYTES = 32_768
 DEFAULT_DESCRIPTION_MAX_LENGTH = 1_200
 MAX_DESCRIPTION_MAX_LENGTH = 4_000
@@ -328,12 +336,14 @@ def _resolve_field_args(node: FieldNode, variables: dict[str, Any], defaults: di
 # Schema catalog & static cost / depth validation
 # ---------------------------------------------------------------------------
 
-ROOT_FIELDS = frozenset({"board", "card", "cards", "myWork"})
-BOARD_SCALARS = frozenset({"uid", "title"})
+ROOT_FIELDS = frozenset({"board", "boards", "card", "cards", "myWork"})
+BOARD_SCALARS = frozenset({"uid", "title", "projectType", "starred"})
 COLUMN_SCALARS = frozenset({"uid", "name", "workflowStage", "order", "isArchive"})
 ASSIGNEE_SCALARS = frozenset({"uid", "name"})
 LABEL_SCALARS = frozenset({"uid", "name", "color"})
 CHECKLIST_SCALARS = frozenset({"total", "completed", "started", "paused"})
+COMMENT_SCALARS = frozenset({"uid", "authorName", "createdAt", "updatedAt", "content"})
+ORDER_BY_VALUES = frozenset({"PRIORITY", "UPDATED_DESC", "CREATED_DESC", "DEADLINE_ASC"})
 WORK_STATE_SCALARS = frozenset(
     {
         "workflowStage",
@@ -363,11 +373,12 @@ CARD_SCALARS = frozenset(
         "archivedAt",
         "url",
         "description",
+        "commentCount",
     }
 )
-CARD_OBJECTS = frozenset({"column", "assignees", "labels", "checklistProgress", "workState", "relationships"})
+CARD_OBJECTS = frozenset({"column", "assignees", "labels", "checklistProgress", "workState", "relationships", "comments"})
 REL_SCALARS = frozenset({"hop", "direction", "semantic", "relationName", "affectsReadiness", "viaCardUid"})
-REL_CARD_SCALARS = CARD_SCALARS - {"description"}
+REL_CARD_SCALARS = CARD_SCALARS - {"description", "commentCount"}
 REL_CARD_OBJECTS = frozenset({"column", "assignees", "workState"})
 
 
@@ -389,6 +400,14 @@ def _validate_and_score_query(
         args = _resolve_field_args(root, variables, parsed.variable_defaults)
         if root.name == "board":
             total_complexity += _validate_board(root, depth=1)
+        elif root.name == "boards":
+            first = args.get("first", DEFAULT_BOARDS_FIRST)
+            if not isinstance(first, int) or isinstance(first, bool) or first < 1 or first > MAX_BOARDS_FIRST:
+                raise LangboardQLError(
+                    f"Argument 'first' on 'boards' must be an integer between 1 and {MAX_BOARDS_FIRST}.",
+                    code="LIMIT_EXCEEDED",
+                )
+            total_complexity += _validate_board(root, depth=1) * max(1, (first + 9) // 10)
         elif root.name == "card":
             total_complexity += _validate_card(root.selections, variables, parsed.variable_defaults, depth=2, allow_rel=True)
         elif root.name in ("cards", "myWork"):
@@ -397,6 +416,12 @@ def _validate_and_score_query(
                 raise LangboardQLError(
                     f"Argument 'first' on {root.name!r} must be an integer between 1 and {MAX_FIRST}.",
                     code="LIMIT_EXCEEDED",
+                )
+            order_by = args.get("orderBy")
+            if order_by is not None and str(order_by).upper() not in ORDER_BY_VALUES:
+                raise LangboardQLError(
+                    f"Argument 'orderBy' on {root.name!r} must be one of {', '.join(sorted(ORDER_BY_VALUES))}.",
+                    code="INVALID_ARGUMENT",
                 )
             total_complexity += _validate_connection(
                 root.selections, variables, parsed.variable_defaults, first=first
@@ -490,6 +515,21 @@ def _validate_card(
                 cost += 2 + _validate_scalar_object(child, CHECKLIST_SCALARS, "Card.checklistProgress")
             elif child.name == "workState":
                 cost += 4 + _validate_scalar_object(child, WORK_STATE_SCALARS, "Card.workState")
+            elif child.name == "comments":
+                args = _resolve_field_args(child, variables, defaults)
+                last = args.get("last", DEFAULT_COMMENTS_LAST)
+                if not isinstance(last, int) or isinstance(last, bool) or last < 1 or last > MAX_COMMENTS_LAST:
+                    raise LangboardQLError(
+                        f"'comments(last)' must be between 1 and {MAX_COMMENTS_LAST}.",
+                        code="LIMIT_EXCEEDED",
+                    )
+                max_len = args.get("maxLength", DEFAULT_COMMENT_MAX_LENGTH)
+                if not isinstance(max_len, int) or isinstance(max_len, bool) or max_len < 1 or max_len > MAX_COMMENT_MAX_LENGTH:
+                    raise LangboardQLError(
+                        f"'comments(maxLength)' must be between 1 and {MAX_COMMENT_MAX_LENGTH}.",
+                        code="LIMIT_EXCEEDED",
+                    )
+                cost += 3 + _validate_scalar_object(child, COMMENT_SCALARS, "Card.comments")
             elif child.name == "relationships":
                 args = _resolve_field_args(child, variables, defaults)
                 rel_depth = args.get("depth", 1)
@@ -665,6 +705,8 @@ def execute_langboardql(
         args = _resolve_field_args(root, vars_dict, parsed.variable_defaults)
         if root.name == "board":
             data[root.output_key] = _resolve_board_root(qctx, root, args)
+        elif root.name == "boards":
+            data[root.output_key] = _resolve_boards_root(qctx, root, args)
         elif root.name == "card":
             data[root.output_key] = _resolve_card_root(qctx, root, args, vars_dict, parsed.variable_defaults)
         elif root.name == "cards":
@@ -726,9 +768,83 @@ def _resolve_board_root(qctx: _QueryContext, node: FieldNode, args: dict[str, An
             out[child.output_key] = project.get_uid()
         elif child.name == "title":
             out[child.output_key] = project.title
+        elif child.name == "projectType":
+            out[child.output_key] = getattr(project, "project_type", None)
+        elif child.name == "starred":
+            out[child.output_key] = None
         elif child.name == "columns":
             out[child.output_key] = [_project_column(col, child.selections) for col in columns]
     return out
+
+
+def _resolve_boards_root(qctx: _QueryContext, node: FieldNode, args: dict[str, Any]) -> list[dict[str, Any]]:
+    raw_query = args.get("query")
+    query_filter = raw_query.strip().casefold() if isinstance(raw_query, str) and raw_query.strip() else None
+    first = int(args.get("first", DEFAULT_BOARDS_FIRST))
+
+    projects, _ = qctx.service.project.get_api_list(qctx.user, channel=qctx.channel)
+    qctx.query_count += 1
+    if query_filter is not None:
+        projects = [p for p in projects if query_filter in str(p.get("title") or "").casefold()]
+    projects = projects[:first]
+
+    need_columns = any(c.name == "columns" for c in node.selections)
+    cols_by_project: dict[int, list[ProjectColumn]] = {}
+    if need_columns and projects:
+        project_ids = [SnowflakeID.from_short_code(p["uid"]) for p in projects if p.get("uid")]
+        col_rows = qctx.exec_readonly(
+            SqlBuilder.select.table(ProjectColumn)
+            .options(
+                load_only(
+                    ProjectColumn.id,
+                    ProjectColumn.project_id,
+                    ProjectColumn.name,
+                    ProjectColumn.workflow_stage,
+                    ProjectColumn.order,
+                    ProjectColumn.is_archive,
+                    raiseload=True,
+                )
+            )
+            .where(
+                ProjectColumn.column("project_id").in_(project_ids),
+                ProjectColumn.column("deleted_at").is_(None),
+            )
+            .order_by(ProjectColumn.column("order").asc())
+        )
+        for col in col_rows:
+            cols_by_project.setdefault(int(col.project_id), []).append(col)
+
+    results: list[dict[str, Any]] = []
+    for proj in projects:
+        uid = proj.get("uid")
+        pid = int(SnowflakeID.from_short_code(uid)) if uid else 0
+        out: dict[str, Any] = {}
+        for child in node.selections:
+            if child.name == "uid":
+                out[child.output_key] = uid
+            elif child.name == "title":
+                out[child.output_key] = proj.get("title")
+            elif child.name == "projectType":
+                out[child.output_key] = proj.get("project_type")
+            elif child.name == "starred":
+                out[child.output_key] = bool(proj.get("starred", False))
+            elif child.name == "columns":
+                out[child.output_key] = [_project_column(col, child.selections) for col in cols_by_project.get(pid, ())]
+        results.append(out)
+    return results
+
+
+def _order_by_clauses(order_by: Any, *, default_my_work: bool = False) -> list[Any]:
+    mode = str(order_by or "PRIORITY").upper()
+    if mode == "UPDATED_DESC":
+        return [Card.column("updated_at").desc(), Card.column("id").desc()]
+    if mode == "CREATED_DESC":
+        return [Card.column("created_at").desc(), Card.column("id").desc()]
+    if mode == "DEADLINE_ASC":
+        return [Card.column("deadline_at").asc().nullslast(), Card.column("priority").asc(), Card.column("id").desc()]
+    if default_my_work:
+        return [Card.column("priority").asc(), Card.column("updated_at").desc(), Card.column("id").desc()]
+    return [Card.column("priority").asc(), Card.column("order").asc(), Card.column("id").desc()]
 
 
 def _resolve_card_root(
@@ -781,6 +897,8 @@ def _resolve_cards_root(
         raise LangboardQLError("Argument 'filter' must be an input object.", code="INVALID_ARGUMENT")
 
     nodes_field = next((c for c in node.selections if c.name == "nodes"), None)
+    page_info_field = next((c for c in node.selections if c.name == "pageInfo"), None)
+    need_total_count = bool(page_info_field and any(f.name == "totalCount" for f in page_info_field.selections))
     need_desc = _needs_description(nodes_field.selections) if nodes_field else False
 
     conditions = [
@@ -789,15 +907,56 @@ def _resolve_cards_root(
         card_visibility_scope(visibility_ctx),
     ]
     conditions.extend(_build_sql_filter_conditions(qctx, card_filter, project_ids={project_id}))
+    order_clauses = _order_by_clauses(args.get("orderBy"), default_my_work=False)
+    visibility_map = {int(project_id): visibility_ctx}
+
+    # Fast SQL pagination path when no post-filter (blockerState) is requested.
+    if not card_filter.get("blockerState"):
+        total_count: int | None = None
+        if need_total_count:
+            count_rows = qctx.exec_readonly(
+                SqlBuilder.select.table(Card)
+                .with_only_columns(func.count(Card.column("id")))
+                .where(*conditions)
+            )
+            total_count = int(count_rows[0]) if count_rows else 0
+
+        page_rows: list[Card] = (
+            qctx.exec_readonly(
+                SqlBuilder.select.table(Card)
+                .options(_card_load_only(include_description=need_desc))
+                .where(*conditions)
+                .order_by(*order_clauses)
+                .offset(offset)
+                .limit(first + 1)
+            )
+            if nodes_field is not None or (page_info_field is not None and not need_total_count)
+            else []
+        )
+        has_next_page = len(page_rows) > first
+        page_cards = page_rows[:first]
+        if total_count is None:
+            total_count = offset + len(page_cards) + (1 if has_next_page else 0)
+        return _project_connection_page(
+            qctx,
+            node,
+            page_cards,
+            total_count=total_count,
+            has_next_page=has_next_page,
+            offset=offset,
+            visibility_map=visibility_map,
+            precomputed_work_states=None,
+            variables=variables,
+            defaults=defaults,
+        )
 
     all_matching: list[Card] = qctx.exec_readonly(
         SqlBuilder.select.table(Card)
         .options(_card_load_only(include_description=need_desc))
         .where(*conditions)
-        .order_by(Card.column("priority").asc(), Card.column("order").asc(), Card.column("id").desc())
+        .order_by(*order_clauses)
     )
 
-    visibility_map = {int(project_id): visibility_ctx}
     all_matching, precomputed_ws = _apply_post_filters(qctx, all_matching, card_filter, visibility_map)
     return _paginate_and_project_connection(
         qctx,
@@ -841,18 +1000,30 @@ def _resolve_my_work_root(
         if assigned_card_ids
         else Card.column("owner_user_id") == qctx.user.id
     )
+    # Scope myWork SQL conditions without scanning all columns across the entire database.
     conditions = [
         Card.column("deleted_at").is_(None),
         ownership_clause,
     ]
-    conditions.extend(_build_sql_filter_conditions(qctx, card_filter, project_ids=None))
+    conditions.extend(_build_sql_filter_conditions(qctx, card_filter, project_ids=None, defer_column_filter=True))
+    order_clauses = _order_by_clauses(args.get("orderBy"), default_my_work=True)
 
     raw_cards: list[Card] = qctx.exec_readonly(
         SqlBuilder.select.table(Card)
         .options(_card_load_only(include_description=need_desc))
         .where(*conditions)
-        .order_by(Card.column("priority").asc(), Card.column("updated_at").desc(), Card.column("id").desc())
+        .order_by(*order_clauses)
     )
+
+    # Filter columns strictly for the candidate cards' own column IDs (never full DB scan).
+    if raw_cards:
+        allowed_col_ids = _resolve_allowed_column_ids_for_ids(
+            qctx,
+            card_filter,
+            column_ids={card.project_column_id for card in raw_cards},
+        )
+        if allowed_col_ids is not None:
+            raw_cards = [card for card in raw_cards if card.project_column_id in allowed_col_ids]
 
     project_ids = {int(c.project_id) for c in raw_cards}
     visibility_map = qctx.resolve_visibility_map(project_ids)
@@ -877,21 +1048,19 @@ def _resolve_my_work_root(
     )
 
 
-def _paginate_and_project_connection(
+def _project_connection_page(
     qctx: _QueryContext,
     conn_node: FieldNode,
-    cards: list[Card],
+    page_cards: list[Card],
     *,
+    total_count: int,
+    has_next_page: bool,
     offset: int,
-    first: int,
     visibility_map: dict[int, CardVisibilityContext],
     precomputed_work_states: dict[int, dict[str, Any]] | None,
     variables: dict[str, Any],
     defaults: dict[str, Any],
 ) -> dict[str, Any]:
-    total_count = len(cards)
-    page_cards = cards[offset : offset + first]
-    has_next_page = (offset + first) < total_count
     end_cursor = _encode_cursor(offset + len(page_cards)) if page_cards else None
 
     out: dict[str, Any] = {}
@@ -919,6 +1088,35 @@ def _paginate_and_project_connection(
     return out
 
 
+def _paginate_and_project_connection(
+    qctx: _QueryContext,
+    conn_node: FieldNode,
+    cards: list[Card],
+    *,
+    offset: int,
+    first: int,
+    visibility_map: dict[int, CardVisibilityContext],
+    precomputed_work_states: dict[int, dict[str, Any]] | None,
+    variables: dict[str, Any],
+    defaults: dict[str, Any],
+) -> dict[str, Any]:
+    total_count = len(cards)
+    page_cards = cards[offset : offset + first]
+    has_next_page = (offset + first) < total_count
+    return _project_connection_page(
+        qctx,
+        conn_node,
+        page_cards,
+        total_count=total_count,
+        has_next_page=has_next_page,
+        offset=offset,
+        visibility_map=visibility_map,
+        precomputed_work_states=precomputed_work_states,
+        variables=variables,
+        defaults=defaults,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Filter compilation (SQL + native workState post-filters)
 # ---------------------------------------------------------------------------
@@ -928,11 +1126,19 @@ def _build_sql_filter_conditions(
     card_filter: dict[str, Any],
     *,
     project_ids: set[SnowflakeID] | None,
+    defer_column_filter: bool = False,
 ) -> list[Any]:
     conds: list[Any] = []
     include_archived = bool(card_filter.get("includeArchived", False))
     if not include_archived:
         conds.append(Card.column("archived_at").is_(None))
+
+    column_uids = card_filter.get("columnUids")
+    if column_uids:
+        raw_cols = [column_uids] if isinstance(column_uids, str) else list(column_uids)
+        col_ids = [_parse_uid(uid, "filter.columnUids") for uid in raw_cols]
+        if col_ids:
+            conds.append(Card.column("project_column_id").in_(col_ids))
 
     priorities = card_filter.get("priorities")
     if priorities:
@@ -979,7 +1185,7 @@ def _build_sql_filter_conditions(
     # Workflow stage & archive-column exclusion
     workflow_stages = card_filter.get("workflowStages")
     include_closed = bool(card_filter.get("includeClosed", False))
-    if workflow_stages or not include_closed or not include_archived:
+    if not defer_column_filter and (workflow_stages or not include_closed or not include_archived):
         col_query = (
             SqlBuilder.select.tables(ProjectColumn, WorkflowStageDefinition)
             .outerjoin(WorkflowStageDefinition, ProjectColumn.workflow_stage == WorkflowStageDefinition.key)
@@ -1016,6 +1222,50 @@ def _build_sql_filter_conditions(
             conds.append(Card.column("id") == SnowflakeID(0))
 
     return conds
+
+
+def _resolve_allowed_column_ids_for_ids(
+    qctx: _QueryContext,
+    card_filter: dict[str, Any],
+    *,
+    column_ids: set[SnowflakeID],
+) -> set[SnowflakeID] | None:
+    include_archived = bool(card_filter.get("includeArchived", False))
+    workflow_stages = card_filter.get("workflowStages")
+    include_closed = bool(card_filter.get("includeClosed", False))
+    if not (workflow_stages or not include_closed or not include_archived):
+        return None
+    if not column_ids:
+        return set()
+
+    col_rows = qctx.exec_readonly(
+        SqlBuilder.select.tables(ProjectColumn, WorkflowStageDefinition)
+        .outerjoin(WorkflowStageDefinition, ProjectColumn.workflow_stage == WorkflowStageDefinition.key)
+        .options(
+            load_only(ProjectColumn.id, ProjectColumn.workflow_stage, ProjectColumn.is_archive, raiseload=True),
+            load_only(WorkflowStageDefinition.key, WorkflowStageDefinition.counts_as_completed, raiseload=True),
+        )
+        .where(
+            ProjectColumn.column("id").in_(list(column_ids)),
+            ProjectColumn.column("deleted_at").is_(None),
+        )
+    )
+    wanted_stages = (
+        {str(s).lower() for s in ([workflow_stages] if isinstance(workflow_stages, str) else workflow_stages)}
+        if workflow_stages
+        else None
+    )
+    allowed: set[SnowflakeID] = set()
+    for col, stage_def in col_rows:
+        if not include_archived and col.is_archive:
+            continue
+        stage_key = (col.workflow_stage or "").lower()
+        if wanted_stages is not None and stage_key not in wanted_stages:
+            continue
+        if not include_closed and stage_def is not None and stage_def.counts_as_completed and wanted_stages is None:
+            continue
+        allowed.add(col.id)
+    return allowed
 
 
 def _apply_post_filters(
@@ -1180,7 +1430,124 @@ def _project_cards_batch(
         else:
             work_states = _load_work_states_grouped(qctx, cards, visibility_map)
 
-    # 6. Relationships (batched 1-hop / 2-hop with cycle termination & visibility enforcement)
+    # 6. Comment counts (single batched GROUP BY)
+    comment_counts: dict[int, int] = {}
+    if "commentCount" in requested_names:
+        count_rows = qctx.exec_readonly(
+            SqlBuilder.select.table(CardComment)
+            .with_only_columns(CardComment.column("card_id"), func.count(CardComment.column("id")))
+            .where(
+                CardComment.column("card_id").in_(card_ids),
+                CardComment.column("deleted_at").is_(None),
+            )
+            .group_by(CardComment.column("card_id"))
+        )
+        for cid_val, cnt in count_rows:
+            comment_counts[int(cid_val)] = int(cnt)
+
+    # 7. Recent comments (single batched window query + batched author lookup)
+    comment_fields = [f for f in selections if f.name == "comments"]
+    comments_by_field: dict[int, dict[int, list[dict[str, Any]]]] = {}
+    if comment_fields:
+        max_last = max(
+            int(_resolve_field_args(cf, variables, defaults).get("last", DEFAULT_COMMENTS_LAST))
+            for cf in comment_fields
+        )
+        ranked_subq = (
+            SqlBuilder.select.table(CardComment)
+            .with_only_columns(
+                CardComment.column("id").label("cid"),
+                func.row_number()
+                .over(
+                    partition_by=CardComment.column("card_id"),
+                    order_by=CardComment.column("created_at").desc(),
+                )
+                .label("rn"),
+            )
+            .where(
+                CardComment.column("card_id").in_(card_ids),
+                CardComment.column("deleted_at").is_(None),
+            )
+            .subquery()
+        )
+        recent_comments: list[CardComment] = qctx.exec_readonly(
+            SqlBuilder.select.table(CardComment)
+            .join(ranked_subq, CardComment.id == ranked_subq.c.cid)
+            .options(
+                load_only(
+                    CardComment.id,
+                    CardComment.card_id,
+                    CardComment.user_id,
+                    CardComment.bot_id,
+                    CardComment.content,
+                    CardComment.created_at,
+                    CardComment.updated_at,
+                    raiseload=True,
+                )
+            )
+            .where(ranked_subq.c.rn <= max_last)
+            .order_by(CardComment.column("created_at").desc())
+        )
+        author_names_by_user: dict[int, str] = {}
+        author_names_by_bot: dict[int, str] = {}
+        need_author = any(any(sf.name == "authorName" for sf in cf.selections) for cf in comment_fields)
+        if need_author and recent_comments:
+            u_ids = {c.user_id for c in recent_comments if c.user_id is not None}
+            if u_ids:
+                u_rows = qctx.exec_readonly(
+                    SqlBuilder.select.table(User)
+                    .options(load_only(User.id, User.firstname, User.lastname, raiseload=True))
+                    .where(User.column("id").in_(list(u_ids)))
+                )
+                for u in u_rows:
+                    author_names_by_user[int(u.id)] = f"{u.firstname or ''} {u.lastname or ''}".strip() or u.get_uid()
+            b_ids = {c.bot_id for c in recent_comments if c.bot_id is not None}
+            if b_ids:
+                b_rows = qctx.exec_readonly(
+                    SqlBuilder.select.table(Bot)
+                    .options(load_only(Bot.id, Bot.name, raiseload=True))
+                    .where(Bot.column("id").in_(list(b_ids)))
+                )
+                for b in b_rows:
+                    author_names_by_bot[int(b.id)] = b.name or b.get_uid()
+
+        grouped_comments: dict[int, list[CardComment]] = {}
+        for cm in recent_comments:
+            grouped_comments.setdefault(int(cm.card_id), []).append(cm)
+
+        for cf in comment_fields:
+            cf_args = _resolve_field_args(cf, variables, defaults)
+            want_last = int(cf_args.get("last", DEFAULT_COMMENTS_LAST))
+            want_max_len = int(cf_args.get("maxLength", DEFAULT_COMMENT_MAX_LENGTH))
+            per_card: dict[int, list[dict[str, Any]]] = {}
+            for card in cards:
+                cid_int = int(card.id)
+                sliced = grouped_comments.get(cid_int, [])[:want_last]
+                projected_cms: list[dict[str, Any]] = []
+                for cm in sliced:
+                    cm_out: dict[str, Any] = {}
+                    for sf in cf.selections:
+                        if sf.name == "uid":
+                            cm_out[sf.output_key] = cm.get_uid()
+                        elif sf.name == "authorName":
+                            if cm.user_id is not None:
+                                cm_out[sf.output_key] = author_names_by_user.get(int(cm.user_id))
+                            elif cm.bot_id is not None:
+                                cm_out[sf.output_key] = author_names_by_bot.get(int(cm.bot_id))
+                            else:
+                                cm_out[sf.output_key] = None
+                        elif sf.name == "createdAt":
+                            cm_out[sf.output_key] = _iso_dt(cm.created_at)
+                        elif sf.name == "updatedAt":
+                            cm_out[sf.output_key] = _iso_dt(cm.updated_at)
+                        elif sf.name == "content":
+                            raw_cm = (cm.content.content if getattr(cm, "content", None) else "") or ""
+                            cm_out[sf.output_key] = raw_cm[:want_max_len] + ("…" if len(raw_cm) > want_max_len else "")
+                    projected_cms.append(cm_out)
+                per_card[cid_int] = projected_cms
+            comments_by_field[id(cf)] = per_card
+
+    # 8. Relationships (batched 1-hop / 2-hop with cycle termination & visibility enforcement)
     rel_fields = [f for f in selections if f.name == "relationships"]
     rel_results_by_field: dict[int, dict[int, list[dict[str, Any]]]] = {}
     for rel_field in rel_fields:
@@ -1234,6 +1601,10 @@ def _project_cards_batch(
                 max_len = int(f_args.get("maxLength", DEFAULT_DESCRIPTION_MAX_LENGTH))
                 raw_text = (card.description.content if getattr(card, "description", None) else "") or ""
                 item[key] = raw_text[:max_len] + ("…" if len(raw_text) > max_len else "")
+            elif name == "commentCount":
+                item[key] = comment_counts.get(cid, 0)
+            elif name == "comments":
+                item[key] = comments_by_field.get(id(f), {}).get(cid, [])
             elif name == "column":
                 col = columns_by_id.get(int(card.project_column_id))
                 item[key] = _project_column(col, f.selections) if col else None

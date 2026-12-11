@@ -12,11 +12,12 @@ from ..mcp_integration import McpTool
 @McpTool.add(
     "user",
     description=(
-        "Execute a read-only LangboardQL query to fetch exact card, board, workState, and 1-2 hop "
-        "relationship fields in one batched call. Prefer this over multiple list/bundle calls to "
-        "minimize round trips and token usage. Roots: board(boardUid), card(boardUid, cardUid), "
-        "cards(boardUid, filter, first, after), myWork(filter, first, after). Limits: read-only, "
-        "max depth 4, max first 25, max relationships depth 2, max 32KB response. "
+        "Execute a read-only LangboardQL query to fetch exact boards, cards, recent comments, workState, "
+        "and 1-2 hop relationship fields in one batched call. Prefer this over multiple list/bundle calls "
+        "to minimize round trips and token usage. Roots: boards(query, first), board(boardUid), "
+        "card(boardUid, cardUid), cards(boardUid, filter, orderBy, first, after), "
+        "myWork(filter, orderBy, first, after). orderBy: PRIORITY | UPDATED_DESC | CREATED_DESC | DEADLINE_ASC. "
+        "Limits: read-only, max depth 5, max first 25, max relationships depth 2, max 32KB response. "
         "See skill://langboard/references/langboardql.md for copy-paste query patterns."
     ),
 )
