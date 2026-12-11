@@ -80,6 +80,9 @@ class NativeWikiRepository(WikiRepository):
 
     def append(self, project_uid: str, wiki_uid: str, before: str, after: str) -> None:
         """Use native events/history and a locked content-only conditional save."""
+        from langboard_shared.domain.services.A2uiDoctor import assert_valid_a2ui_markdown
+
+        assert_valid_a2ui_markdown(after)
         wiki = self._wiki(project_uid, wiki_uid)
         if not self.service.project_wiki.is_assigned(self.user, wiki):
             raise AuthorizationError("Current user cannot edit this private wiki")

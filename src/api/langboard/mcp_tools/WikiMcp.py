@@ -83,7 +83,7 @@ def append_wiki_content(
     """Never truncate the existing wiki or archive a card implicitly."""
     try:
         return append_wiki(NativeWikiRepository(user, service), project_uid, wiki_uid, expected_revision, text)
-    except (WikiContentConflict, WikiValidationError) as exc:
+    except (WikiContentConflict, WikiValidationError, ValueError) as exc:
         raise ValidationError(str(exc)) from exc
 
 
@@ -160,6 +160,12 @@ def create_project_wiki(
     """Use the native wiki creation path and existing activity history."""
     if not title.strip() or len(title) > 300 or len(content) > 32000:
         raise ValidationError("title must be 1..300 characters and content at most 32000")
+    from langboard_shared.domain.services.A2uiDoctor import assert_valid_a2ui_markdown
+
+    try:
+        assert_valid_a2ui_markdown(content)
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from exc
     result = service.project_wiki.create(user, project_uid, title, EditorContentModel(content=content))
     if result is None:
         raise ValidationError("Project not found")
