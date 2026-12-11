@@ -193,24 +193,24 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
                     )}
                     {client === "ChatGPT" && (
                         <div className="space-y-2 rounded-lg border bg-muted/30 p-2.5">
-                            <div className="grid grid-cols-2 gap-1.5" role="tablist" aria-label="ChatGPT plugin variation">
+                            <div className="grid grid-cols-2 gap-1" role="tablist" aria-label="ChatGPT plugin variation">
                                 <Button
                                     type="button"
                                     size="sm"
                                     variant={chatgptVariant === "internal" ? "default" : "outline"}
-                                    className="h-7 px-2 text-xs"
+                                    className="h-7 min-w-0 truncate px-1.5 text-[11px]"
                                     onClick={() => {
                                         setChatgptVariant("internal");
                                         setCopiedTarget(null);
                                     }}
                                 >
-                                    Langboard (내부)
+                                    내부용
                                 </Button>
                                 <Button
                                     type="button"
                                     size="sm"
                                     variant={chatgptVariant === "customer" ? "default" : "outline"}
-                                    className="h-7 gap-1 px-2 text-xs"
+                                    className="h-7 min-w-0 gap-1 truncate px-1.5 text-[11px]"
                                     onClick={() => {
                                         setChatgptVariant("customer");
                                         setCopiedTarget(null);
@@ -220,9 +220,9 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
                                         src="/images/langboard-customer-icon.png"
                                         alt=""
                                         aria-hidden="true"
-                                        className="size-3.5 rounded-xs"
+                                        className="size-3.5 shrink-0 rounded-xs"
                                     />
-                                    Customer (공개)
+                                    <span className="truncate">고객용</span>
                                 </Button>
                             </div>
                             {chatgptVariant === "customer" ? (
