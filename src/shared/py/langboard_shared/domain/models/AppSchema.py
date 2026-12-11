@@ -313,7 +313,7 @@ SecretReference.__table__.append_constraint(
 
 SecretReferenceAudit.__table__.append_constraint(
     CheckConstraint(
-        "action IN ('created','resolved','renamed','moved','revoked','rotated','bound','migrated','copied')",
+        "action IN ('created','resolved','renamed','moved','revoked','rotated','bound','migrated','copied','revealed')",
         name=conv("ck_secret_reference_audit_action"),
     )
 )
