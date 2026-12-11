@@ -670,6 +670,56 @@ class UserService(BaseDomainService):
         role = self.get_setting_role(user)
         return bool(role and role.is_granted(SettingRoleAction.UserRead))
 
+    def is_internal_member(self, user: User) -> bool:
+        """Return True when the user is a verified internal organization employee."""
+        from ..CardAudience import _internal_member
+
+        if user.deleted_at is not None or not user.activated_at:
+            return False
+        with DbSession.use(readonly=True) as db:
+            return _internal_member(db, user) is True
+
+    def list_internal_directory(self, *, page: int = 1, limit: int = 50) -> dict[str, Any]:
+        """List active internal employees in OIDC issuer mode without exposing emails."""
+        if not 1 <= page <= 10000 or not 1 <= limit <= 50:
+            raise ValueError("page must be between 1 and 10000 and limit between 1 and 50")
+        issuers = [issuer.strip().rstrip("/") for issuer in Env.CARD_INTERNAL_OIDC_ISSUERS if issuer and issuer.strip()]
+        if Env.CARD_INTERNAL_ACCESS_MODE != "oidc_issuers" or not issuers:
+            return {"policy_status": "unknown", "items": [], "page": page, "limit": limit, "has_more": False}
+        from ...models import IdentityProvider, UserIdentityLink
+
+        with DbSession.use(readonly=True) as db:
+            rows = db.exec(
+                SqlBuilder.select.table(User)
+                .join(UserIdentityLink, UserIdentityLink.user_id == User.id)
+                .where(
+                    User.column("deleted_at").is_(None),
+                    User.column("activated_at").is_not(None),
+                    UserIdentityLink.column("provider") == IdentityProvider.Oidc,
+                    UserIdentityLink.column("issuer").in_(issuers),
+                )
+                .order_by(User.column("firstname").asc(), User.column("lastname").asc(), User.column("id").asc())
+                .offset((page - 1) * limit)
+                .limit(limit + 1)
+            ).all()
+        has_more = len(rows) > limit
+        page_rows = rows[:limit]
+        return {
+            "policy_status": "oidc_issuers",
+            "items": [
+                {
+                    "uid": u.get_uid(),
+                    "username": u.username,
+                    "firstname": u.firstname,
+                    "lastname": u.lastname,
+                }
+                for u in page_rows
+            ],
+            "page": page,
+            "limit": limit,
+            "has_more": has_more,
+        }
+
     def grant_setting_roles(
         self,
         user: TUserParam,

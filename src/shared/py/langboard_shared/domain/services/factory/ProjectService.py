@@ -133,10 +133,13 @@ class ProjectService(BaseDomainService):
         organization_identities = self.__organization_identities()
         if not organization_identities:
             return board_matches
+        can_search_all = user_service.can_search_all_users(user) or (
+            getattr(user_service, "is_internal_member", None) is not None and user_service.is_internal_member(user)
+        )
         users = self.repo.user.search_project_member_candidates(
             user,
             query,
-            can_search_all_users=user_service.can_search_all_users(user),
+            can_search_all_users=can_search_all,
             organization_identities=organization_identities,
         )
         merged = {member["uid"]: member for member in board_matches if member.get("uid")}
@@ -663,10 +666,13 @@ class ProjectService(BaseDomainService):
         if not organization_identities:
             raise ProjectMemberCandidatesUnavailable("Federated organization identity is not configured")
         unique_users = {user.id: user for user in users if user.id is not None}
+        can_search_all = user_service.can_search_all_users(actor) or (
+            getattr(user_service, "is_internal_member", None) is not None and user_service.is_internal_member(actor)
+        )
         eligible = self.repo.user.get_direct_project_member_candidates(
             actor,
             list(unique_users.values()),
-            can_search_all_users=user_service.can_search_all_users(actor),
+            can_search_all_users=can_search_all,
             organization_identities=organization_identities,
         )
         if {user.id for user in eligible} != unique_users.keys():

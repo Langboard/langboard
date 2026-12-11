@@ -27,12 +27,22 @@ def get_employee_status(user: User, service: DomainService) -> dict[str, bool | 
     }
 
 
-@McpTool.add("user", description="List a bounded admin-only employee directory without email addresses.")
+@McpTool.add("user", description="List a bounded internal employee directory without email addresses.")
 def list_employees(user: User, service: DomainService, page: int = 1, limit: int = 50) -> dict:
-    """A login or employee classification alone never grants directory access."""
-    if not user.is_admin:
-        raise PermissionError("Employee directory requires administrator access")
-    return service.scim_provisioning.list_employees(page=page, limit=limit)
+    """Allow verified internal employees and administrators; external users are denied."""
+    is_internal = (
+        getattr(service, "user", None) is not None
+        and getattr(service.user, "is_internal_member", None) is not None
+        and service.user.is_internal_member(user)
+    )
+    if not user.is_admin and not is_internal:
+        raise PermissionError("Employee directory requires internal employee or administrator access")
+    scim_result = service.scim_provisioning.list_employees(page=page, limit=limit)
+    if scim_result.get("policy_status") == "configured":
+        return scim_result
+    if getattr(service, "user", None) is not None and getattr(service.user, "list_internal_directory", None) is not None:
+        return service.user.list_internal_directory(page=page, limit=limit)
+    return scim_result
 
 
 NotificationTimeRange = Literal["3d", "7d", "1m", "all"]

@@ -74,6 +74,7 @@ AGENT_CORE_TOOLS = frozenset(
         "list_project_members",
         "search_project_people",
         "add_project_people",
+        "list_employees",
         "list_project_wikis",
         "read_wiki_content",
         "read_wiki",
