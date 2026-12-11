@@ -583,6 +583,9 @@ def create_card(
 def _create_native_card(
     project_uid, column_uid, title, description, assign_user_uids, user_or_bot, service, next_action, priority
 ):
+    from ..card_workspace.domain.value_objects import validate_a2ui_markdown_blocks
+
+    validate_a2ui_markdown_blocks(description)
     project = service.project.get_by_id_like(project_uid)
     if project is None:
         raise CardInputRejected("Project not found")

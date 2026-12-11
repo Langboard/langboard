@@ -5,6 +5,7 @@ from datetime import datetime
 from enum import StrEnum
 from hashlib import sha256
 from json import JSONDecodeError, dumps, loads
+import re
 from typing import Any
 
 
@@ -74,6 +75,41 @@ class WorkPlanConflict(ValueError):
 
 class ActiveWorkTimerConflict(ValueError):
     """A timer start or resume was rejected before any writes."""
+
+
+_A2UI_FENCE_RE = re.compile(r"```(?:a2ui|a2ui-json)\s*\n([\s\S]*?)```", re.IGNORECASE)
+_VALID_A2UI_VERSIONS = frozenset({"1.0", "0.9", "0.8"})
+
+
+def validate_a2ui_markdown_blocks(text: str | None) -> None:
+    """Validate any fenced ```a2ui blocks before persisting MCP writes."""
+    if not text or "```" not in text:
+        return
+    for idx, match in enumerate(_A2UI_FENCE_RE.finditer(text), start=1):
+        raw = match.group(1).strip()
+        if not raw:
+            raise ValueError(f"Invalid A2UI block #{idx}: empty ```a2ui block.")
+        messages: list[Any]
+        try:
+            parsed = loads(raw)
+            messages = parsed if isinstance(parsed, list) else [parsed]
+        except JSONDecodeError as first_err:
+            # Support NDJSON (one JSON object per line) like the frontend parser.
+            lines = [line.strip() for line in raw.splitlines() if line.strip()]
+            try:
+                messages = [loads(line) for line in lines]
+            except JSONDecodeError:
+                raise ValueError(
+                    f"Invalid A2UI block #{idx}: malformed JSON ({first_err.msg}). "
+                    "Fix the JSON inside ```a2ui before saving."
+                ) from first_err
+        for msg in messages:
+            if not isinstance(msg, dict):
+                raise ValueError(f"Invalid A2UI block #{idx}: every message must be a JSON object.")
+            if "version" in msg and msg["version"] not in _VALID_A2UI_VERSIONS:
+                raise ValueError(
+                    f"Invalid A2UI block #{idx}: 'version' must be \"1.0\" (got {msg['version']!r})."
+                )
 
 
 class DescriptionPatchConflict(ValueError):

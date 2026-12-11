@@ -30,6 +30,7 @@ from ..domain import (
     projection_revision,
     require_public_metadata_key,
 )
+from ..domain.value_objects import validate_a2ui_markdown_blocks
 from .linked_wikis import visible_linked_wikis
 
 
@@ -445,6 +446,7 @@ class NativeCardWorkspaceAdapter(CardWorkspaceQueryPort, CardWorkspaceCommandPor
         return self._save_description(project, card, current, description, "replacement")
 
     def _save_description(self, project: Any, card: Any, current: str, content: str, operation: str) -> str:
+        validate_a2ui_markdown_blocks(content)
         update_kwargs: dict[str, Any] = {"expected_description": current}
         update_fn = self._service.card.update
         if isinstance(update_fn, NonCallableMock):

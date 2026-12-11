@@ -108,12 +108,18 @@ def change_card_comment(
             raise ValueError("Card comment not found")
         return CommentActionOutput(is_reacted=reacted)
     if change.action == "edit":
+        from ..card_workspace.domain.value_objects import validate_a2ui_markdown_blocks
+
+        validate_a2ui_markdown_blocks(change.content)
         comment = service.card_comment.update(
             user_or_bot, project_uid, card_uid, change.comment_uid, EditorContentModel(content=change.content)
         )
         if comment is None:
             raise PermissionError("Comment not found or not owned by current actor")
         return CommentActionOutput(comment=public_comment(comment.api_response()))
+    from ..card_workspace.domain.value_objects import validate_a2ui_markdown_blocks
+
+    validate_a2ui_markdown_blocks(change.content)
     comment = service.card_comment.create(
         user_or_bot,
         project_uid,
