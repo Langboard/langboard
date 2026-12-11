@@ -1168,7 +1168,7 @@ def _project_cards_batch(
     # 4. Checklist progress (batched)
     checklist_counts: dict[int, tuple[int, int, int, int]] = {}
     if "checklistProgress" in requested_names:
-        raw_counts = qctx.service.repo.checkitem.get_work_state_counts(card_ids)
+        raw_counts = qctx.service.card.repo.checkitem.get_work_state_counts(card_ids)
         qctx.query_count += 1
         checklist_counts = {int(cid): vals for cid, vals in raw_counts.items()}
 
