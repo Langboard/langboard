@@ -21,6 +21,8 @@ import {
     ShieldCheckIcon,
     Trash2Icon,
 } from "lucide-react";
+import { useBoard } from "@/core/providers/BoardProvider";
+import useAuthStore from "@/core/stores/AuthStore";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -32,6 +34,9 @@ export interface BoardSecretItem {
     scope_uid: string;
     state: "active" | "revoked";
     uri: string;
+    creator_uid?: string;
+    reveal_policy?: "board_editors" | "creator_only" | "selected_users";
+    reveal_user_uids?: string[];
 }
 
 interface SecretHistoryItem {
@@ -82,6 +87,9 @@ export default function WikiSecretsPanel({ projectUID, onCountChange }: WikiSecr
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
     const [revealedValue, setRevealedValue] = useState<string | null>(null);
     const [revealBusy, setRevealBusy] = useState(false);
+    const [aclBusy, setAclBusy] = useState(false);
+    const { project } = useBoard();
+    const currentUser = useAuthStore((s) => s.currentUser);
 
     const loadSecrets = useCallback(async () => {
         setLoading(true);
@@ -152,6 +160,29 @@ export default function WikiSecretsPanel({ projectUID, onCountChange }: WikiSecr
         const timer = window.setTimeout(() => setRevealedValue(null), 30000);
         return () => window.clearTimeout(timer);
     }, [revealedValue]);
+
+    const handleUpdateRevealAccess = async (
+        policy: "board_editors" | "creator_only" | "selected_users",
+        userUids: string[]
+    ) => {
+        if (!selected || !selectedUID || aclBusy) return;
+        setAclBusy(true);
+        try {
+            const { data } = await api.patch(`/board/${projectUID}/secrets/${selectedUID}/access`, {
+                reveal_policy: policy,
+                reveal_user_uids: policy === "selected_users" ? userUids : [],
+            });
+            const updated: BoardSecretItem | undefined = data?.reference;
+            if (updated) {
+                setItems((prev) => prev.map((item) => (item.uri === updated.uri ? { ...item, ...updated } : item)));
+            }
+            Toast.Add.success(t("wiki.secrets.aclUpdated", { defaultValue: "열람 권한이 저장되었습니다." }));
+        } catch {
+            Toast.Add.error(t("wiki.secrets.aclFailed", { defaultValue: "열람 권한 변경은 등록자 또는 관리자만 가능합니다." }));
+        } finally {
+            setAclBusy(false);
+        }
+    };
 
     const handleReveal = async (copyImmediately = false) => {
         if (!selected || !selectedUID || revealBusy) return;
@@ -574,6 +605,78 @@ export default function WikiSecretsPanel({ projectUID, onCountChange }: WikiSecr
                                         </div>
                                     )}
                                 </div>
+                            </div>
+
+                            {/* Per-secret Reveal ACL */}
+                            <div className="space-y-2 px-5 py-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-xs font-medium text-muted-foreground">
+                                        {t("wiki.secrets.revealAcl", { defaultValue: "값 보기 · 평문 복사 권한" })}
+                                    </span>
+                                    {(currentUser?.is_admin || (selected.creator_uid && currentUser?.uid === selected.creator_uid)) ? (
+                                        <div className="flex flex-wrap items-center gap-1">
+                                            {(
+                                                [
+                                                    ["board_editors", "보드 편집자 전체"],
+                                                    ["creator_only", "등록자만"],
+                                                    ["selected_users", "지정 멤버"],
+                                                ] as const
+                                            ).map(([policyKey, label]) => (
+                                                <Button
+                                                    key={policyKey}
+                                                    type="button"
+                                                    size="sm"
+                                                    variant={(selected.reveal_policy ?? "board_editors") === policyKey ? "default" : "outline"}
+                                                    className="h-6 px-2 text-[11px]"
+                                                    disabled={aclBusy}
+                                                    onClick={() =>
+                                                        void handleUpdateRevealAccess(policyKey, selected.reveal_user_uids ?? [])
+                                                    }
+                                                >
+                                                    {label}
+                                                </Button>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <span className="rounded-full border bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+                                            {(selected.reveal_policy ?? "board_editors") === "creator_only"
+                                                ? "등록자만 열람 가능"
+                                                : (selected.reveal_policy ?? "board_editors") === "selected_users"
+                                                  ? `지정 멤버 ${(selected.reveal_user_uids ?? []).length}명`
+                                                  : "보드 편집자 전체"}
+                                        </span>
+                                    )}
+                                </div>
+                                {(selected.reveal_policy ?? "board_editors") === "selected_users" &&
+                                    (currentUser?.is_admin || (selected.creator_uid && currentUser?.uid === selected.creator_uid)) && (
+                                        <div className="flex flex-wrap gap-1.5 pt-1">
+                                            {(project.all_members ?? []).map((member) => {
+                                                const active = (selected.reveal_user_uids ?? []).includes(member.uid);
+                                                const memberName =
+                                                    `${member.firstname ?? ""} ${member.lastname ?? ""}`.trim() || member.username;
+                                                return (
+                                                    <Button
+                                                        key={member.uid}
+                                                        type="button"
+                                                        size="sm"
+                                                        variant={active ? "secondary" : "outline"}
+                                                        className="h-6 gap-1 px-2 text-[11px]"
+                                                        disabled={aclBusy}
+                                                        onClick={() => {
+                                                            const current = selected.reveal_user_uids ?? [];
+                                                            const next = active
+                                                                ? current.filter((u) => u !== member.uid)
+                                                                : [...current, member.uid];
+                                                            void handleUpdateRevealAccess("selected_users", next);
+                                                        }}
+                                                    >
+                                                        {active && <CheckIcon className="h-3 w-3" />}
+                                                        {memberName}
+                                                    </Button>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
                             </div>
 
                             {revealedValue !== null && (

@@ -1,3 +1,4 @@
+from typing import Literal
 from fastapi import File, Query, Request, UploadFile, status
 from fastmcp.exceptions import AuthorizationError
 from pydantic import BaseModel, ConfigDict, Field
@@ -208,6 +209,85 @@ def revoke_board_secret(
     except (SecretReferenceUnavailable, ValueError):
         raise ApiException.NotFound_404() from None
     return JsonResponse(content={"reference": revoked}, headers={"Cache-Control": "no-store"})
+
+
+class DirectBoardSecretCreateForm(BaseModel):
+    name: str
+    value: str
+
+
+class SecretRevealAccessForm(BaseModel):
+    reveal_policy: Literal["board_editors", "creator_only", "selected_users"]
+    reveal_user_uids: list[str] = Field(default_factory=list)
+
+
+@AppRouter.schema(permission=ApiPermission.Edit)
+@AppRouter.api.post(
+    "/board/{project_uid}/secrets/direct",
+    tags=["Board.Wiki"],
+    description="Create a project secret directly from human editor selection (never exposed to bots/MCP).",
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
+@AuthFilter.add("user")
+def create_board_secret_direct(
+    project_uid: str,
+    form: DirectBoardSecretCreateForm,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    from pydantic import SecretStr
+    from langboard_shared.domain.services.factory.SecretReferenceService import SecretAuditSource
+
+    if not form.value or not form.value.strip():
+        raise ApiException.BadRequest_400()
+    try:
+        reference = service.secret_reference.create(
+            user,
+            "project",
+            project_uid,
+            form.name.strip(),
+            SecretStr(form.value),
+            source=SecretAuditSource("api", project_uid),
+        )
+    except SecretReferenceUnavailable:
+        raise ApiException.Forbidden_403() from None
+    except ValueError as exc:
+        raise ApiException(status_code=status.HTTP_400_BAD_REQUEST, code=ApiErrorCode.BAD_REQUEST, detail=str(exc)) from exc
+    return JsonResponse(content={"reference": reference}, headers={"Cache-Control": "no-store"})
+
+
+@AppRouter.schema(permission=ApiPermission.Edit)
+@AppRouter.api.patch(
+    "/board/{project_uid}/secrets/{reference_uid}/access",
+    tags=["Board.Wiki"],
+    description="Update per-secret human reveal ACL (creator or admin only).",
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
+@AuthFilter.add("user")
+def update_board_secret_reveal_access(
+    project_uid: str,
+    reference_uid: str,
+    form: SecretRevealAccessForm,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    if not 1 <= len(reference_uid) <= 11:
+        raise ApiException.NotFound_404()
+    uri = f"secret://ref/{reference_uid}"
+    try:
+        metadata = service.secret_reference.get_metadata(user, uri)
+        if metadata.get("scope") != "project" or metadata.get("scope_uid") != project_uid:
+            raise ApiException.NotFound_404()
+        updated = service.secret_reference.update_reveal_access(
+            user, uri, form.reveal_policy, form.reveal_user_uids
+        )
+    except ApiException:
+        raise
+    except SecretReferenceUnavailable:
+        raise ApiException.Forbidden_403() from None
+    except ValueError as exc:
+        raise ApiException(status_code=status.HTTP_400_BAD_REQUEST, code=ApiErrorCode.BAD_REQUEST, detail=str(exc)) from exc
+    return JsonResponse(content={"reference": updated}, headers={"Cache-Control": "no-store"})
 
 
 @AppRouter.schema(permission=ApiPermission.Edit)

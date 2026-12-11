@@ -297,9 +297,45 @@ const WikiContent = memo(({ wiki }: IWikiContentProps) => {
                 return;
             }
             const source = wiki.content?.content ?? "";
-            const selection = mapWikiSecretSelection(editor, source);
+            const selection = !getHasUnsavedChanges() ? mapWikiSecretSelection(editor, source) : null;
             if (!selection) {
-                Toast.Add.error(t("wiki.secretSelection.unsupported"));
+                // Direct editor-side conversion fallback: works on unsaved edits, table cells, and special-char passwords.
+                const selectedText = editor.selection ? editor.api.string(editor.selection) : "";
+                if (!selectedText || !selectedText.trim() || /[\n\r]/.test(selectedText) || selectedText.includes("secret://")) {
+                    Toast.Add.error(t("wiki.secretSelection.unsupported"));
+                    return;
+                }
+                secretPendingRef.current = true;
+                setSecretPending(true);
+                try {
+                    const { data } = await api.post(`/board/${project.uid}/secrets/direct`, {
+                        name: name.trim(),
+                        value: selectedText,
+                    });
+                    const ref = data?.reference as { uri?: string; name?: string } | undefined;
+                    if (!ref?.uri) throw new Error("Missing created secret reference");
+                    editor.tf.delete();
+                    editor.tf.insertNodes({
+                        type: SECRET_REFERENCE_KEY,
+                        uri: ref.uri,
+                        label: ref.name ?? name.trim(),
+                        children: [{ text: "" }],
+                    } as never);
+                    Toast.Add.success(
+                        t("wiki.secretSelection.convertedInEditor", {
+                            defaultValue: "시크릿으로 변환되었습니다. 상단 저장 버튼을 눌러 위키에 반영하세요.",
+                        })
+                    );
+                } catch {
+                    Toast.Add.error(
+                        t("wiki.secretSelection.directFailed", {
+                            defaultValue: "시크릿 변환에 실패했습니다. 이름 규칙(소문자·숫자·_·-·/)을 확인하세요.",
+                        })
+                    );
+                } finally {
+                    secretPendingRef.current = false;
+                    setSecretPending(false);
+                }
                 return;
             }
             const auth = useAuthStore.getState();
@@ -785,7 +821,11 @@ const WikiContent = memo(({ wiki }: IWikiContentProps) => {
                             wikiSecretSelection={{
                                 selectionChanged,
                                 disabled: !isEditing || isSaving || secretPending,
-                                isSupported: (editor) => !!mapWikiSecretSelection(editor, wiki.content?.content ?? ""),
+                                isSupported: (editor) => {
+                                    if (!editor.selection) return false;
+                                    const text = editor.api.string(editor.selection);
+                                    return text.trim().length > 0 && !/[\n\r]/.test(text) && !text.includes("secret://");
+                                },
                                 convert: convertSecretSelection,
                             }}
                             value={content}

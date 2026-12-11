@@ -1008,6 +1008,43 @@ class SecretReferenceService(BaseDomainService):
             # Deny immediately in host storage, even when KMS cannot erase ciphertext.
             return reference.metadata()
 
+    @staticmethod
+    def _can_human_reveal(actor: User, reference: SecretReference) -> bool:
+        policy = reference.reveal_policy or "board_editors"
+        if actor.is_admin or actor.id == reference.creator_id:
+            return True
+        if policy == "creator_only":
+            return False
+        if policy == "selected_users":
+            return int(actor.id) in {int(uid) for uid in (reference.reveal_user_ids or [])}
+        return True
+
+    def update_reveal_access(
+        self,
+        actor: User,
+        uri: str,
+        reveal_policy: str,
+        reveal_user_uids: list[str] | None = None,
+    ) -> dict:
+        """Update per-secret human reveal ACL; only the secret creator or an admin may change it."""
+        if not isinstance(actor, User):
+            raise SecretReferenceUnavailable()
+        if reveal_policy not in ("board_editors", "creator_only", "selected_users"):
+            raise ValueError("reveal_policy must be board_editors, creator_only, or selected_users")
+        with DbSession.atomic(sensitive=True) as db:
+            reference = self._find(actor, uri, lock=True)
+            if not (actor.is_admin or actor.id == reference.creator_id):
+                raise SecretReferenceUnavailable()
+            allowed_ids: list[int] = []
+            if reveal_policy == "selected_users" and reveal_user_uids:
+                for raw_uid in dict.fromkeys(reveal_user_uids):
+                    if isinstance(raw_uid, str) and raw_uid.strip():
+                        allowed_ids.append(int(InfraHelper.convert_id(raw_uid.strip())))
+            reference.reveal_policy = reveal_policy
+            reference.reveal_user_ids = allowed_ids
+            db.update(reference)
+            return reference.metadata()
+
     def reveal_for_human(
         self, actor: User, uri: str, *, source: SecretAuditSource = SecretAuditSource("api", reason_code="human_reveal")
     ) -> tuple[SecretStr, dict]:
@@ -1017,6 +1054,8 @@ class SecretReferenceService(BaseDomainService):
         with DbSession.atomic(sensitive=True) as db:
             reference = self._find(actor, uri, lock=True)
             if reference.state != "active" or reference.provider != KeyVault.provider.name():
+                raise SecretReferenceUnavailable()
+            if not self._can_human_reveal(actor, reference):
                 raise SecretReferenceUnavailable()
             try:
                 material = KeyVault.get_key(reference.locator)

@@ -151,12 +151,24 @@ class ProjectWikiService(BaseDomainService):
         return current, project, wiki, start, end
 
     @staticmethod
+    def _markdown_tolerant_secret_pattern(material: str) -> re.Pattern[str]:
+        """Match exact secret material and Markdown backslash-escaped punctuation variants."""
+        escaped_chars = []
+        for ch in material:
+            if ch in r"\`*_{}[]()#+-.!|<>~&":
+                escaped_chars.append(r"\\?" + re.escape(ch))
+            else:
+                escaped_chars.append(re.escape(ch))
+        return re.compile("".join(escaped_chars))
+
+    @staticmethod
     def redact_wiki_activities_for_material(
         db, project_id: int, material: str, *, wiki_id: int | None = None, min_length: int = 1
     ) -> int:
-        """Scrub exact secret material from stored ProjectWikiActivity before/after snapshots."""
+        """Scrub exact and Markdown-escaped secret material from stored ProjectWikiActivity snapshots."""
         if not isinstance(material, str) or len(material) < min_length:
             return 0
+        pattern = ProjectWikiService._markdown_tolerant_secret_pattern(material)
         redacted_count = 0
         after_id = 0
         while True:
@@ -185,11 +197,13 @@ class ProjectWikiService(BaseDomainService):
                     content = values.get("content")
                     if isinstance(content, dict) and isinstance(content.get("content"), str):
                         original = content["content"]
-                        content["content"] = original.replace(material, "[••••]")
-                        changed |= original != content["content"]
+                        scrubbed = pattern.sub("[••••]", original.replace(material, "[••••]"))
+                        content["content"] = scrubbed
+                        changed |= original != scrubbed
                     elif isinstance(content, str):
-                        values["content"] = content.replace(material, "[••••]")
-                        changed |= content != values["content"]
+                        scrubbed = pattern.sub("[••••]", content.replace(material, "[••••]"))
+                        values["content"] = scrubbed
+                        changed |= content != scrubbed
                 if changed:
                     history["secret_redacted"] = True
                     db.exec(

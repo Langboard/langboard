@@ -59,6 +59,9 @@ function repairTableCellChildren(children: unknown[]): unknown[] {
             (child as Record<string, unknown>).type === "p" &&
             Array.isArray((child as Record<string, unknown>).children)
         ) {
+            if (currentInlines.length > 0) {
+                currentInlines.push({ text: "\n" });
+            }
             currentInlines.push(...((child as Record<string, unknown>).children as unknown[]));
         } else {
             flush();
