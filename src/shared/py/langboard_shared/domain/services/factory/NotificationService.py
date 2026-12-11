@@ -1704,6 +1704,14 @@ class NotificationService(BaseDomainService):
         return True
 
     def create_redirect_url(self, project: Project, card_or_wiki: ProjectWiki | Card | None = None):
+        base_ui = (Env.PUBLIC_UI_URL or "").strip().rstrip("/")
+        if base_ui:
+            project_uid = project.get_uid()
+            if isinstance(card_or_wiki, Card):
+                return f"{base_ui}/board/{project_uid}/{card_or_wiki.get_uid()}"
+            if isinstance(card_or_wiki, ProjectWiki):
+                return f"{base_ui}/board/{project_uid}/wiki/{card_or_wiki.get_uid()}"
+            return f"{base_ui}/board/{project_uid}"
         url_chunks = urlparse(Env.UI_REDIRECT_URL)
         query_string = ""
         if card_or_wiki:

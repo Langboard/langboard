@@ -589,6 +589,14 @@ class ProjectEmailNotificationService(BaseDomainService):
 
     @staticmethod
     def _create_redirect_url(project: Project, activity: ProjectActivity | ProjectWikiActivity) -> str:
+        base_ui = (Env.PUBLIC_UI_URL or "").strip().rstrip("/")
+        if base_ui:
+            project_uid = project.get_uid()
+            if isinstance(activity, ProjectActivity) and activity.card_id:
+                return f"{base_ui}/board/{project_uid}/{activity.card_id.to_short_code()}"
+            if isinstance(activity, ProjectWikiActivity):
+                return f"{base_ui}/board/{project_uid}/wiki/{activity.project_wiki_id.to_short_code()}"
+            return f"{base_ui}/board/{project_uid}"
         chunks = urlparse(Env.UI_REDIRECT_URL)
         query = concat(UI_QUERY_NAMES.BOARD.value, "=", project.get_uid())
         if isinstance(activity, ProjectActivity) and activity.card_id:

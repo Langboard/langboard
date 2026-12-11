@@ -872,6 +872,7 @@ function BoardCardCommentPanel({ enabled }: { enabled: boolean }): React.JSX.Ele
     const panelRef = useRef<HTMLDivElement | null>(null);
     const dragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null);
     const [width, setWidth] = useState(readCommentPanelWidth);
+    const preferredWidthRef = useRef(width);
     const widthRef = useRef(width);
     const [maxWidth, setMaxWidth] = useState(MAX_COMMENT_PANEL_WIDTH);
     const [isResizing, setIsResizing] = useState(false);
@@ -882,10 +883,16 @@ function BoardCardCommentPanel({ enabled }: { enabled: boolean }): React.JSX.Ele
         return (body?.getBoundingClientRect().width ?? 0) + (panel?.getBoundingClientRect().width ?? 0);
     }, []);
     const applyWidth = useCallback(
-        (nextWidth: number) => {
+        (nextWidth: number, { persistPreference = false }: { persistPreference?: boolean } = {}) => {
             const available = sharedWidth();
+            if (available <= 0) {
+                return;
+            }
             const bounds = getCommentPanelWidthBounds(available);
             const next = clampCommentPanelWidth(nextWidth, available);
+            if (persistPreference) {
+                preferredWidthRef.current = next;
+            }
             widthRef.current = next;
             setWidth(next);
             setMaxWidth(bounds.max);
@@ -897,9 +904,9 @@ function BoardCardCommentPanel({ enabled }: { enabled: boolean }): React.JSX.Ele
         if (!isPanelLayout || !panelRef.current?.parentElement) {
             return;
         }
-        const observer = new ResizeObserver(() => applyWidth(widthRef.current));
+        const observer = new ResizeObserver(() => applyWidth(preferredWidthRef.current));
         observer.observe(panelRef.current.parentElement);
-        applyWidth(widthRef.current);
+        applyWidth(preferredWidthRef.current);
         return () => observer.disconnect();
     }, [applyWidth, isPanelLayout]);
 
@@ -953,7 +960,7 @@ function BoardCardCommentPanel({ enabled }: { enabled: boolean }): React.JSX.Ele
             return;
         }
         event.preventDefault();
-        applyWidth(next);
+        applyWidth(next, { persistPreference: true });
         saveCommentPanelWidth(widthRef.current);
     };
 
@@ -988,7 +995,7 @@ function BoardCardCommentPanel({ enabled }: { enabled: boolean }): React.JSX.Ele
                     onPointerMove={(event) => {
                         const drag = dragRef.current;
                         if (drag?.pointerId === event.pointerId) {
-                            applyWidth(drag.startWidth + drag.startX - event.clientX);
+                            applyWidth(drag.startWidth + drag.startX - event.clientX, { persistPreference: true });
                         }
                     }}
                     onPointerUp={stopResizing}
@@ -996,7 +1003,7 @@ function BoardCardCommentPanel({ enabled }: { enabled: boolean }): React.JSX.Ele
                     onLostPointerCapture={stopResizing}
                     onKeyDown={resizeWithKeyboard}
                     onDoubleClick={() => {
-                        applyWidth(DEFAULT_COMMENT_PANEL_WIDTH);
+                        applyWidth(DEFAULT_COMMENT_PANEL_WIDTH, { persistPreference: true });
                         saveCommentPanelWidth(widthRef.current);
                     }}
                 />
