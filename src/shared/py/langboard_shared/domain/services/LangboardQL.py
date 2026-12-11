@@ -616,37 +616,28 @@ class _QueryContext:
 
     def get_project_and_visibility(self, project_id: SnowflakeID) -> tuple[Project, CardVisibilityContext]:
         pid = int(project_id)
-        if pid not in self._project_cache:
-            rows = self.exec_readonly(
-                SqlBuilder.select.table(Project).where(
-                    Project.column("id") == project_id,
-                    Project.column("deleted_at").is_(None),
-                )
-            )
-            self._project_cache[pid] = rows[0] if rows else None
-        project = self._project_cache[pid]
-        if project is None:
-            raise LangboardQLPermissionError("Board not found or access denied.")
-        if pid not in self._visibility_cache:
-            ctx = self.service.card.resolve_visibility_context(project, self.user, channel=self.channel)
+        if pid not in self._visibility_cache or pid not in self._project_cache:
+            resolved = self.service.card.resolve_visibility_context(project_id, self.user, channel=self.channel)
+            self.query_count += 1
+            if resolved is None:
+                raise LangboardQLPermissionError("Board not found or access denied.")
+            project, ctx = resolved
+            if project.deleted_at is not None:
+                raise LangboardQLPermissionError("Board not found or access denied.")
+            self._project_cache[pid] = project
             self._visibility_cache[pid] = ctx
+        project = self._project_cache[pid]
         ctx = self._visibility_cache[pid]
-        if not (ctx.active and ctx.project_member):
+        if project is None or not (ctx.active and ctx.project_member):
             raise LangboardQLPermissionError("Board not found or access denied.")
         return project, ctx
 
     def resolve_visibility_map(self, project_ids: set[int]) -> dict[int, CardVisibilityContext]:
-        missing = [SnowflakeID(pid) for pid in project_ids if pid not in self._visibility_cache]
+        missing = {pid for pid in project_ids if pid not in self._visibility_cache}
         if missing:
-            projects = self.exec_readonly(
-                SqlBuilder.select.table(Project).where(
-                    Project.column("id").in_(missing),
-                    Project.column("deleted_at").is_(None),
-                )
+            resolved = self.service.card.resolve_work_visibility_contexts(
+                self.user, self.channel, project_ids=missing
             )
-            for proj in projects:
-                self._project_cache[int(proj.id)] = proj
-            resolved = self.service.card.resolve_work_visibility_contexts(projects, self.user, channel=self.channel)
             self.query_count += 1
             for pid, ctx in resolved.items():
                 self._visibility_cache[int(pid)] = ctx
