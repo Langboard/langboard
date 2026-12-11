@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from time import perf_counter
 from typing import Any
 
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, func, or_, select as sa_select
 from sqlalchemy.orm import load_only
 
 from ...core.db import DbSession, SqlBuilder
@@ -915,11 +915,10 @@ def _resolve_cards_root(
         total_count: int | None = None
         if need_total_count:
             count_rows = qctx.exec_readonly(
-                SqlBuilder.select.table(Card)
-                .with_only_columns(func.count(Card.column("id")))
-                .where(*conditions)
+                sa_select(func.count(Card.column("id"))).where(*conditions)
             )
-            total_count = int(count_rows[0]) if count_rows else 0
+            first_row = count_rows[0] if count_rows else 0
+            total_count = int(first_row[0] if isinstance(first_row, (tuple, list)) else first_row)
 
         page_rows: list[Card] = (
             qctx.exec_readonly(
@@ -1434,8 +1433,7 @@ def _project_cards_batch(
     comment_counts: dict[int, int] = {}
     if "commentCount" in requested_names:
         count_rows = qctx.exec_readonly(
-            SqlBuilder.select.table(CardComment)
-            .with_only_columns(CardComment.column("card_id"), func.count(CardComment.column("id")))
+            sa_select(CardComment.column("card_id"), func.count(CardComment.column("id")))
             .where(
                 CardComment.column("card_id").in_(card_ids),
                 CardComment.column("deleted_at").is_(None),
@@ -1454,8 +1452,7 @@ def _project_cards_batch(
             for cf in comment_fields
         )
         ranked_subq = (
-            SqlBuilder.select.table(CardComment)
-            .with_only_columns(
+            sa_select(
                 CardComment.column("id").label("cid"),
                 func.row_number()
                 .over(
