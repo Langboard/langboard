@@ -65,6 +65,8 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
         }
     })();
     const activeChatgptUrl = chatgptVariant === "customer" ? customerUrl : url;
+    const chatgptPluginZipName = chatgptVariant === "customer" ? "langboard-customer-chatgpt-plugin.zip" : "langboard-chatgpt-plugin.zip";
+    const chatgptPluginZipUrl = `/plugins/${chatgptPluginZipName}`;
 
     const manual = JSON.stringify({ mcpServers: { [name]: { url } } }, null, 2);
     const antigravityConfig = JSON.stringify({ mcpServers: { [name]: { serverUrl: url } } }, null, 2);
@@ -244,12 +246,24 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
                                     조직 내부 멤버용 기본 커넥터입니다. 외부 고객 배포에는 Customer (공개) 바리에이션을 사용하세요.
                                 </p>
                             )}
-                            <Button size="sm" variant="outline" className="w-full justify-center gap-1.5" asChild>
-                                <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">
-                                    <IconComponent icon="external-link" size="4" />
-                                    {t("mcp.Open ChatGPT Connectors")}
-                                </a>
-                            </Button>
+                            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                                <Button size="sm" variant="outline" className="w-full justify-center gap-1.5 text-xs" asChild>
+                                    <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">
+                                        <IconComponent icon="external-link" size="4" />
+                                        {t("mcp.Open ChatGPT Connectors")}
+                                    </a>
+                                </Button>
+                                <Button size="sm" variant="secondary" className="w-full justify-center gap-1.5 text-xs" asChild>
+                                    <a href={chatgptPluginZipUrl} download={chatgptPluginZipName}>
+                                        <IconComponent icon="download" size="4" />
+                                        플러그인 ZIP 다운로드
+                                    </a>
+                                </Button>
+                            </div>
+                            <ol className="list-decimal space-y-0.5 pl-4 text-[11px] leading-snug text-muted-foreground">
+                                <li>ChatGPT 설정 → 앱 및 커넥터 → 고급 설정에서 개발자 모드를 켭니다.</li>
+                                <li>커넥터 만들기에서 아래 URL을 붙여넣고 OAuth로 연결하거나, ZIP을 직접 업로드합니다.</li>
+                            </ol>
                         </div>
                     )}
                     {code(snippets[client], `client:${client}`)}
