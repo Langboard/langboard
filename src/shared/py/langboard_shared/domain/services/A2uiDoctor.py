@@ -88,9 +88,8 @@ def extract_a2ui_blocks(markdown: str) -> list[str]:
 def _find_schema_dir() -> Path:
     here = Path(__file__).resolve()
     candidates = [
-        here.parents[5] / "resources" / "a2ui_schemas",  # src/shared/py/... -> src/resources/a2ui_schemas
-        Path("/app/src/resources/a2ui_schemas"),
-        Path.cwd() / "src" / "resources" / "a2ui_schemas",
+        here.parent / "a2ui_schemas",
+        here.parents[5] / "resources" / "a2ui_schemas",
     ]
     for candidate in candidates:
         if candidate.is_dir():
