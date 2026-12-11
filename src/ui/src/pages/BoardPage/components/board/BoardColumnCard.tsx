@@ -9,7 +9,12 @@ import useColumnCardSort from "./useColumnCardSort";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import invariant from "tiny-invariant";
-import { BOARD_CARD_TOUCH_DND_ATTR, BOARD_CARD_TOUCH_HANDLE_ATTR, BOARD_DND_SYMBOL_SET } from "@/pages/BoardPage/components/board/BoardConstants";
+import {
+    BLOCK_BOARD_PANNING_ATTR,
+    BOARD_CARD_TOUCH_DND_ATTR,
+    BOARD_CARD_TOUCH_HANDLE_ATTR,
+    BOARD_DND_SYMBOL_SET,
+} from "@/pages/BoardPage/components/board/BoardConstants";
 import { ProjectCard, ProjectCardRelationship } from "@/core/models";
 import Box from "@/components/base/Box";
 import Card from "@/components/base/Card";
@@ -196,7 +201,10 @@ function BoardColumnCardDisplay({
                 <Box
                     className={cardClassName}
                     ref={outerRef}
-                    {...{ [BOARD_CARD_TOUCH_DND_ATTR]: card.source_type === "project_card" ? undefined : card.uid }}
+                    {...{
+                        [BLOCK_BOARD_PANNING_ATTR]: true,
+                        [BOARD_CARD_TOUCH_DND_ATTR]: card.source_type === "project_card" ? undefined : card.uid,
+                    }}
                     style={relationshipSelectionActor ? ({ "--tw-ring-color": relationshipSelectionActor.color } as React.CSSProperties) : undefined}
                 >
                     {relationshipSelectionActor ? (

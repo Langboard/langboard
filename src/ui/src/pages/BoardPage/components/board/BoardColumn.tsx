@@ -159,7 +159,11 @@ function BoardColumn({ column, updateBoard, isDefaultCardColumn }: IBoardColumnP
                         )}
                     >
                         {hasRunningBot && <ShineBorder />}
-                        <BoardColumnHeader isDragging={state.type !== "idle"} column={column} headerProps={{ ref: headerRef }} />
+                        <BoardColumnHeader
+                            isDragging={state.type !== "idle"}
+                            column={column}
+                            headerProps={{ ref: headerRef, [BLOCK_BOARD_PANNING_ATTR]: true }}
+                        />
                         <ScrollArea.Root
                             className="min-h-0 flex-1"
                             viewportRef={scrollableRef}
@@ -168,7 +172,6 @@ function BoardColumn({ column, updateBoard, isDefaultCardColumn }: IBoardColumnP
                         >
                             <Card.Content
                                 className="flex min-h-0 touch-pan-y flex-col gap-2 px-4 py-3"
-                                {...{ [BLOCK_BOARD_PANNING_ATTR]: true }}
                                 ref={innerRef}
                             >
                                 <BoardColumnCardList
@@ -181,7 +184,7 @@ function BoardColumn({ column, updateBoard, isDefaultCardColumn }: IBoardColumnP
                                 <BoardColumnAddCard />
                             </Card.Content>
                         </ScrollArea.Root>
-                        <Card.Footer className="shrink-0 px-3 py-2">
+                        <Card.Footer className="shrink-0 px-3 py-2" {...{ [BLOCK_BOARD_PANNING_ATTR]: true }}>
                             <BoardColumnAddCardButton />
                         </Card.Footer>
                     </Card.Root>
