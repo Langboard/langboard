@@ -79,6 +79,7 @@ class ActiveWorkTimerConflict(ValueError):
 
 _A2UI_FENCE_RE = re.compile(r"```(?:a2ui|a2ui-json)\s*\n([\s\S]*?)```", re.IGNORECASE)
 _VALID_A2UI_VERSIONS = frozenset({"1.0", "0.9", "0.8"})
+_VALID_A2UI_V1_TEXT_VARIANTS = frozenset({"body", "caption"})
 
 
 def validate_a2ui_markdown_blocks(text: str | None) -> None:
@@ -110,6 +111,23 @@ def validate_a2ui_markdown_blocks(text: str | None) -> None:
                 raise ValueError(
                     f"Invalid A2UI block #{idx}: 'version' must be \"1.0\" (got {msg['version']!r})."
                 )
+            for container_key in ("createSurface", "updateComponents"):
+                container = msg.get(container_key)
+                if not isinstance(container, dict):
+                    continue
+                components = container.get("components")
+                if not isinstance(components, list):
+                    continue
+                for comp in components:
+                    if not isinstance(comp, dict) or comp.get("component") != "Text":
+                        continue
+                    variant = comp.get("variant")
+                    if variant is not None and variant not in _VALID_A2UI_V1_TEXT_VARIANTS:
+                        raise ValueError(
+                            f"Invalid A2UI block #{idx}: component 'Text' ({comp.get('id', '?')}) "
+                            f"variant must be 'body' or 'caption' (got {variant!r}). "
+                            "Use Markdown headings (e.g. '### Title') with variant 'body'."
+                        )
 
 
 class DescriptionPatchConflict(ValueError):
