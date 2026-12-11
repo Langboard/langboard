@@ -165,7 +165,16 @@
     "Notify me when a comment is added or the card moves.": "添加评论或移动卡片时通知我。",
     "Unable to load or save card activity settings.": "无法加载或保存卡片动态设置。",
     "Reload settings": "重新加载设置",
-    "Mentions and assignments use your existing channel settings.": "提及和负责人分配遵循现有渠道设置。"
+    "Mentions and assignments use your existing channel settings.": "提及和负责人分配遵循现有渠道设置。",
+    "Column activity": "列通知",
+    "ColumnOff": "关闭",
+    "ColumnOffHint": "此列新增或移入卡片时不发送通知。",
+    "ColumnCardCreated": "新增卡片",
+    "ColumnCardCreatedHint": "此列新增卡片时发送通知。",
+    "ColumnCardCreatedAndArrived": "新增 + 移入卡片",
+    "ColumnCardCreatedAndArrivedHint": "此列新增或移入卡片时发送通知。",
+    "Unable to load or save column activity settings.": "无法加载或保存列通知设置。",
+    "ColumnDeduplicationHint": "将自动与工作流阶段通知及卡片级通知去重。"
   },
   "webPush": {
     "settings": "桌面提醒设置",
@@ -243,5 +252,7 @@
       "mentioned": "被提及",
       "direct": "个人设置"
     }
-  }
+  },
+  "All unread notifications are cleared.": "所有未读通知已清理完毕。",
+  "Mentions, assignments, and card activity will appear here.": "提及、指派和卡片活动通知将显示在此处。"
 }

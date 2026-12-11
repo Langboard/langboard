@@ -78,7 +78,7 @@ function ActivatePage(): React.JSX.Element {
             {activateState.status === "loading" && (
                 <>
                     <h2 className="text-center text-2xl font-normal xs:text-3xl">{t("auth.Activate account")}</h2>
-                    <p className="mt-6 text-center text-sm text-muted-foreground xs:text-base">계정 인증을 처리하고 있습니다...</p>
+                    <p className="mt-6 text-center text-sm text-muted-foreground xs:text-base">{t("auth.activate.Processing activation")}</p>
                 </>
             )}
 
@@ -98,7 +98,7 @@ function ActivatePage(): React.JSX.Element {
                     <Flex justify="center" gap="2" mt="8">
                         {currentUser && (
                             <Button variant="outline" onClick={() => navigate(ROUTES.AFTER_SIGN_IN, { smooth: true })}>
-                                대시보드로 이동
+                                {t("common.Go to dashboard")}
                             </Button>
                         )}
                         <Button onClick={() => void goToSignIn()}>{t("auth.Sign in")}</Button>
@@ -108,14 +108,14 @@ function ActivatePage(): React.JSX.Element {
 
             {activateState.status === "already_active" && (
                 <>
-                    <h2 className="text-center text-2xl font-normal xs:text-3xl">이미 활성화된 계정입니다</h2>
+                    <h2 className="text-center text-2xl font-normal xs:text-3xl">{t("auth.activate.Already active title")}</h2>
                     <p className="mt-6 text-center text-sm text-muted-foreground xs:text-base">
-                        이메일 인증이 이미 완료된 계정입니다. 바로 로그인하여 이용하실 수 있습니다.
+                        {t("auth.activate.Already active description")}
                     </p>
                     <Flex justify="center" gap="2" mt="8">
                         {currentUser && (
                             <Button variant="outline" onClick={() => navigate(ROUTES.AFTER_SIGN_IN, { smooth: true })}>
-                                대시보드로 이동
+                                {t("common.Go to dashboard")}
                             </Button>
                         )}
                         <Button onClick={() => void goToSignIn()}>{t("auth.Sign in")}</Button>
@@ -125,14 +125,14 @@ function ActivatePage(): React.JSX.Element {
 
             {activateState.status === "invalid" && (
                 <>
-                    <h2 className="text-center text-2xl font-normal xs:text-3xl">인증 링크가 유효하지 않습니다</h2>
+                    <h2 className="text-center text-2xl font-normal xs:text-3xl">{t("auth.activate.Invalid link title")}</h2>
                     <p className="mt-6 text-center text-sm text-muted-foreground xs:text-base">
-                        링크가 만료되었거나 이미 사용된 인증 링크입니다. 로그인 화면에서 인증 메일을 다시 요청해 주세요.
+                        {t("auth.activate.Invalid link description")}
                     </p>
                     <Flex justify="center" gap="2" mt="8">
                         {currentUser && (
                             <Button variant="outline" onClick={() => navigate(ROUTES.AFTER_SIGN_IN, { smooth: true })}>
-                                대시보드로 이동
+                                {t("common.Go to dashboard")}
                             </Button>
                         )}
                         <Button onClick={() => void goToSignIn()}>{t("auth.Sign in")}</Button>

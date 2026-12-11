@@ -28,7 +28,9 @@
     "saveFirst": "변경 사항을 저장한 후 텍스트를 다시 선택하세요.",
     "unsupported": "한 줄의 일반 텍스트를 선택하세요. 서식, 링크, 시크릿 참조는 지원하지 않습니다.",
     "success": "선택 영역을 마스킹된 시크릿 참조로 변환했습니다.",
-    "failed": "변환 또는 새로고침에 실패했습니다. 작성 중인 내용은 유지됩니다. 서버에서 변환되었을 수 있으므로 재시도 전에 새로고침하세요."
+    "failed": "변환 또는 새로고침에 실패했습니다. 작성 중인 내용은 유지됩니다. 서버에서 변환되었을 수 있으므로 재시도 전에 새로고침하세요.",
+    "convertedInEditor": "시크릿으로 변환되었습니다. 상단 저장 버튼을 눌러 위키에 반영하세요.",
+    "directFailed": "시크릿 변환에 실패했습니다. 이름 규칙(소문자·숫자·_·-·/)을 확인하세요."
   },
   "Linked card": "연결된 카드",
   "Reference only; not active work": "참조 전용 · 진행 업무 아님",
@@ -68,6 +70,23 @@
     "revoked": "시크릿이 폐기되었습니다.",
     "revokeFailed": "시크릿 폐기에 실패했습니다.",
     "pendingBanner": "일회용 안전 입력 창이 준비되었습니다:",
-    "openInputPage": "입력 페이지 열기"
-  }
+    "openInputPage": "입력 페이지 열기",
+    "redactHistory": "이력 정리",
+    "insertSecret": "시크릿 삽입",
+    "pickToInsert": "삽입할 시크릿 선택",
+    "noneToInsert": "등록된 활성 시크릿이 없습니다. 시크릿 탭에서 먼저 등록하세요.",
+    "aclUpdated": "열람 권한이 저장되었습니다.",
+    "aclFailed": "열람 권한 변경은 등록자 또는 관리자만 가능합니다.",
+    "plaintextCopied": "평문 값이 클립보드에 복사되었습니다 (감사 이력 기록됨).",
+    "revealFailed": "시크릿 값을 열람할 권한이 없거나 불러오지 못했습니다.",
+    "nameRuleHint": "이름 규칙: 영문 소문자(a-z), 숫자(0-9), -, _, / 만 허용 (대문자·공백 불가). 실제 값은 일회용 보안 페이지에서 입력됩니다.",
+    "nameInvalidInline": "영문 소문자, 숫자, -, _, / 만 사용할 수 있습니다 (예: prod/api-key).",
+    "hideValue": "값 숨기기",
+    "revealValue": "값 보기",
+    "copyPlaintext": "평문 복사",
+    "revealAcl": "값 보기 · 평문 복사 권한",
+    "revealedBanner": "열람된 시크릿 값 (30초 후 자동 숨김 · 감사 이력 기록됨)"
+  },
+  "Move left": "왼쪽으로 이동",
+  "Move right": "오른쪽으로 이동"
 }

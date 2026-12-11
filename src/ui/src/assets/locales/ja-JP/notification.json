@@ -165,7 +165,16 @@
     "Notify me when a comment is added or the card moves.": "コメント追加またはカード移動を通知します。",
     "Unable to load or save card activity settings.": "通知設定を読み込みまたは保存できませんでした。",
     "Reload settings": "設定を再読み込み",
-    "Mentions and assignments use your existing channel settings.": "メンションと担当者の割り当ては既存の通知設定に従います。"
+    "Mentions and assignments use your existing channel settings.": "メンションと担当者の割り当ては既存の通知設定に従います。",
+    "Column activity": "カラム通知",
+    "ColumnOff": "オフ",
+    "ColumnOffHint": "このカラムにカードが追加・移動されても通知しません。",
+    "ColumnCardCreated": "カード追加",
+    "ColumnCardCreatedHint": "このカラムに新しいカードが追加されたときに通知します。",
+    "ColumnCardCreatedAndArrived": "カード追加 + 到着",
+    "ColumnCardCreatedAndArrivedHint": "このカラムにカードが追加または移動されたときに通知します。",
+    "Unable to load or save column activity settings.": "カラム通知設定の読み込みまたは保存に失敗しました。",
+    "ColumnDeduplicationHint": "ワークフローステージ通知およびカード単位の通知と自動で重複排除されます。"
   },
   "webPush": {
     "settings": "デスクトップのリマインダー設定",
@@ -243,5 +252,7 @@
       "mentioned": "メンション",
       "direct": "個人設定"
     }
-  }
+  },
+  "All unread notifications are cleared.": "未読の通知はすべて確認済みです。",
+  "Mentions, assignments, and card activity will appear here.": "メンション、担当者割り当て、カード活動通知がここに表示されます。"
 }

@@ -831,5 +831,23 @@
   "Filter by participating board": "按参与看板筛选",
   "Clear membership filter": "清除成员筛选",
   "Search boards": "搜索看板",
-  "Membership filter unavailable": "成员筛选不可用"
+  "Membership filter unavailable": "成员筛选不可用",
+  "users": {
+    "firstLoginSwitchLabel": "首次登录时由用户设置密码",
+    "firstLoginSwitchHint": "无需临时密码即可激活账号，用户首次登录时自行设置密码。",
+    "resetPassword": "重置密码",
+    "resetPasswordModeFirstLogin": "下次登录时自行设置",
+    "resetPasswordModeManual": "由管理员直接指定",
+    "resetPasswordFirstLoginHint": "将清除现有密码和活跃会话，用户下次使用邮箱登录时需自行设置新密码。",
+    "resetPasswordNewLabel": "新密码（至少 8 位）",
+    "resetPasswordNewPlaceholder": "输入新密码",
+    "resetPasswordConfirmPlaceholder": "再次输入密码",
+    "resetPasswordSubmitFirstLogin": "立即重置",
+    "resetPasswordSubmitManual": "修改密码",
+    "resetPasswordSuccessFirstLogin": "密码已重置，用户下次登录时将自行设置密码。",
+    "resetPasswordSuccessManual": "密码已修改。",
+    "resetPasswordFailed": "重置密码失败。",
+    "passwordTooShort": "密码长度不能少于 8 位。",
+    "passwordMismatch": "两次输入的密码不一致。"
+  }
 }

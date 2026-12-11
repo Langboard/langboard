@@ -146,5 +146,15 @@
   "Board pane": "보드 패널",
   "Split view": "분할 보기",
   "Open {{title}} in split view": "{{title}} 보드를 분할 보기로 열기",
-  "Apply filters": "필터 적용"
+  "Apply filters": "필터 적용",
+  "Action unavailable": "이 작업을 실행할 수 없습니다.",
+  "All": "전체",
+  "Deleted": "삭제되었습니다.",
+  "Description": "설명",
+  "Restore": "복구",
+  "Restoring...": "복구 중...",
+  "Saved": "저장되었습니다.",
+  "Go to dashboard": "대시보드로 이동",
+  "Processing...": "처리 중...",
+  "A2UI render error": "A2UI를 표시할 수 없습니다: {{error}}"
 }

@@ -48,7 +48,7 @@ const UserMoreMenu = memo(({ user }: { user: User.TModel }) => {
                             setResetOpen(true);
                         }}
                     >
-                        비밀번호 초기화
+                        {t("settings.users.resetPassword")}
                     </DropdownMenu.Item>
                 )}
                 {canDeleteUser && <UserMoreMenuDelete user={user} />}
@@ -88,11 +88,11 @@ const UserResetPasswordDialog = memo(
             if (mode === "manual") {
                 const trimmed = password.trim();
                 if (trimmed.length < 8) {
-                    setErrorText("비밀번호는 8자 이상 입력해 주세요.");
+                    setErrorText(t("settings.users.passwordTooShort"));
                     return;
                 }
                 if (trimmed !== passwordConfirm.trim()) {
-                    setErrorText("비밀번호 확인이 일치하지 않습니다.");
+                    setErrorText(t("settings.users.passwordMismatch"));
                     return;
                 }
             }
@@ -103,8 +103,8 @@ const UserResetPasswordDialog = memo(
                 await mutateAsync(payload);
                 Toast.Add.success(
                     mode === "first_login"
-                        ? "비밀번호를 초기화했습니다. 다음 로그인 시 사용자가 직접 비밀번호를 설정합니다."
-                        : "비밀번호를 변경했습니다."
+                        ? t("settings.users.resetPasswordSuccessFirstLogin")
+                        : t("settings.users.resetPasswordSuccessManual")
                 );
                 resetForm();
                 onOpenChange(false);
@@ -112,7 +112,7 @@ const UserResetPasswordDialog = memo(
                 const messageRef = { message: "" };
                 const { handle } = setupApiErrorHandler({}, messageRef);
                 handle(error);
-                setErrorText(messageRef.message || "비밀번호 초기화에 실패했습니다.");
+                setErrorText(messageRef.message || t("settings.users.resetPasswordFailed"));
             }
         };
 
@@ -121,7 +121,7 @@ const UserResetPasswordDialog = memo(
                 <Dialog.Content className="sm:max-w-md" aria-describedby="">
                     <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
                         <Dialog.Header>
-                            <Dialog.Title>비밀번호 초기화</Dialog.Title>
+                            <Dialog.Title>{t("settings.users.resetPassword")}</Dialog.Title>
                             <p className="text-xs text-muted-foreground">{email}</p>
                         </Dialog.Header>
 
@@ -137,7 +137,7 @@ const UserResetPasswordDialog = memo(
                                 }}
                                 disabled={isPending}
                             >
-                                다음 로그인 시 직접 설정
+                                {t("settings.users.resetPasswordModeFirstLogin")}
                             </Button>
                             <Button
                                 type="button"
@@ -150,24 +150,24 @@ const UserResetPasswordDialog = memo(
                                 }}
                                 disabled={isPending}
                             >
-                                관리자가 직접 지정
+                                {t("settings.users.resetPasswordModeManual")}
                             </Button>
                         </div>
 
                         {mode === "first_login" ? (
                             <Box className="rounded-lg border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
-                                기존 비밀번호와 활성 세션을 초기화합니다. 사용자가 다음에 이메일로 로그인할 때 본인의 새 비밀번호를 직접 설정하게 됩니다.
+                                {t("settings.users.resetPasswordFirstLoginHint")}
                             </Box>
                         ) : (
                             <Flex direction="col" gap="3">
                                 <div className="space-y-1">
-                                    <label className="text-xs font-medium">새 비밀번호 (8자 이상)</label>
+                                    <label className="text-xs font-medium">{t("settings.users.resetPasswordNewLabel")}</label>
                                     <Input
                                         type="password"
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}
                                         autoComplete="new-password"
-                                        placeholder="새 비밀번호 입력"
+                                        placeholder={t("settings.users.resetPasswordNewPlaceholder")}
                                         disabled={isPending}
                                         required
                                     />
@@ -179,7 +179,7 @@ const UserResetPasswordDialog = memo(
                                         value={passwordConfirm}
                                         onChange={(e) => setPasswordConfirm(e.target.value)}
                                         autoComplete="new-password"
-                                        placeholder="비밀번호 다시 입력"
+                                        placeholder={t("settings.users.resetPasswordConfirmPlaceholder")}
                                         disabled={isPending}
                                         required
                                     />
@@ -194,7 +194,11 @@ const UserResetPasswordDialog = memo(
                                 {t("common.Cancel")}
                             </Button>
                             <Button type="submit" disabled={isPending}>
-                                {isPending ? "처리 중..." : mode === "first_login" ? "초기화하기" : "비밀번호 변경"}
+                                {isPending
+                                    ? t("common.Processing...")
+                                    : mode === "first_login"
+                                      ? t("settings.users.resetPasswordSubmitFirstLogin")
+                                      : t("settings.users.resetPasswordSubmitManual")}
                             </Button>
                         </Dialog.Footer>
                     </form>

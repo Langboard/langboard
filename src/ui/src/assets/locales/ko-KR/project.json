@@ -68,7 +68,11 @@
     "Do you want to join this project?": "이 프로젝트에 참여하시겠습니까?",
     "Aceept": "수락",
     "Decline": "거절",
-    "Project invitation": "프로젝트 초대"
+    "Project invitation": "프로젝트 초대",
+    "Checking invitation": "초대 정보를 확인하고 있습니다...",
+    "Not found title": "초대 정보를 확인할 수 없습니다",
+    "Not found description": "이미 수락되었거나 만료된 초대일 수 있으며, 초대받은 이메일 계정과 현재 로그인된 계정({{email}})이 다를 수도 있습니다.",
+    "Sign in with another account": "다른 계정으로 로그인"
   },
   "types": {
     "SI": "SI",

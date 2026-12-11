@@ -223,7 +223,9 @@ const HeaderUserNotification = memo(({ currentUser }: IHeaderUserNotificationPro
                             </div>
                             <p className="text-sm font-semibold text-foreground">{t("notification.No notifications received.")}</p>
                             <p className="mt-1 text-xs text-muted-foreground">
-                                {unreadOnly ? "읽지 않은 새 알림이 모두 정리되었습니다." : "멘션, 담당자 배정, 카드 활동 알림이 여기에 표시됩니다."}
+                                {unreadOnly
+                                    ? t("notification.All unread notifications are cleared.")
+                                    : t("notification.Mentions, assignments, and card activity will appear here.")}
                             </p>
                         </div>
                     )}

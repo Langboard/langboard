@@ -146,5 +146,15 @@
   "Board pane": "ボードパネル",
   "Split view": "分割ビュー",
   "Open {{title}} in split view": "{{title}} を分割ビューで開く",
-  "Apply filters": "フィルターを適用"
+  "Apply filters": "フィルターを適用",
+  "Action unavailable": "この操作は利用できません。",
+  "All": "すべて",
+  "Deleted": "削除しました。",
+  "Description": "説明",
+  "Restore": "復元",
+  "Restoring...": "復元中...",
+  "Saved": "保存しました。",
+  "Go to dashboard": "ダッシュボードへ移動",
+  "Processing...": "処理中...",
+  "A2UI render error": "A2UIを表示できません: {{error}}"
 }

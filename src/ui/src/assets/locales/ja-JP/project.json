@@ -68,7 +68,11 @@
     "Do you want to join this project?": "このプロジェクトに参加しますか？",
     "Aceept": "承諾",
     "Decline": "辞退",
-    "Project invitation": "プロジェクトへの招待"
+    "Project invitation": "プロジェクトへの招待",
+    "Checking invitation": "招待情報を確認しています...",
+    "Not found title": "招待情報を確認できません",
+    "Not found description": "すでに承諾済みか期限切れの招待であるか、招待されたメールアドレスと現在のログインアカウント（{{email}}）が異なる可能性があります。",
+    "Sign in with another account": "別のアカウントでログイン"
   },
   "types": {
     "SI": "SI",

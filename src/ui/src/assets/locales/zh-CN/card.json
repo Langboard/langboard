@@ -841,5 +841,15 @@
     "nextRegularAt": "下次常规提醒 {{time}}",
     "save": "保存"
   },
-  "descriptionProgressHint": "请在此保留原始需求，并在评论中记录后续进展。"
+  "descriptionProgressHint": "请在此保留原始需求，并在评论中记录后续进展。",
+  "Comment": "评论",
+  "attachment": {
+    "Checking references...": "正在检查引用...",
+    "Comment references": "评论: {{count}} 处",
+    "Deleted files": "已删除的文件",
+    "Deleted files can be restored.": "已删除的文件可在下方的“已删除的文件”区域恢复。",
+    "Description references": "卡片描述: {{count}} 处",
+    "File restored successfully.": "文件已成功恢复。",
+    "Referenced warning": "此文件当前在 {{count}} 处被引用。"
+  }
 }

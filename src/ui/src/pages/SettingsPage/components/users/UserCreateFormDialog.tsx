@@ -171,13 +171,13 @@ function UserCreateFormDialog({ opened, setOpened }: ISharedSettingsModalProps):
                         </Box>
                         <Box className="rounded-lg border bg-muted/30 p-3">
                             <Switch
-                                label="최초 로그인 시 비밀번호 직접 설정"
+                                label={t("settings.users.firstLoginSwitchLabel")}
                                 checked={setPasswordOnFirstLogin}
                                 onCheckedChange={(checked) => setSetPasswordOnFirstLogin(Boolean(checked))}
                                 disabled={isValidating}
                             />
                             <p className="mt-1 text-xs text-muted-foreground">
-                                임시 비밀번호 없이 계정을 활성화하며, 사용자가 처음 로그인할 때 본인의 비밀번호를 직접 설정합니다.
+                                {t("settings.users.firstLoginSwitchHint")}
                             </p>
                         </Box>
                         {!setPasswordOnFirstLogin && (

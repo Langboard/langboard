@@ -252,5 +252,7 @@
       "mentioned": "Mentioned",
       "direct": "Personal setting"
     }
-  }
+  },
+  "All unread notifications are cleared.": "All unread notifications are cleared.",
+  "Mentions, assignments, and card activity will appear here.": "Mentions, assignments, and card activity will appear here."
 }

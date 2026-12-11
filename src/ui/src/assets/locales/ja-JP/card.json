@@ -841,5 +841,15 @@
     "nextRegularAt": "次の定期通知 {{time}}",
     "save": "保存"
   },
-  "descriptionProgressHint": "本文には当初の要件を残し、その後の進捗はコメントに記録してください。"
+  "descriptionProgressHint": "本文には当初の要件を残し、その後の進捗はコメントに記録してください。",
+  "Comment": "コメント",
+  "attachment": {
+    "Checking references...": "参照を確認中...",
+    "Comment references": "コメント: {{count}}件",
+    "Deleted files": "削除されたファイル",
+    "Deleted files can be restored.": "削除されたファイルは下の「削除されたファイル」から復元できます。",
+    "Description references": "カード説明: {{count}}件",
+    "File restored successfully.": "ファイルを復元しました。",
+    "Referenced warning": "このファイルは現在 {{count}} 箇所で参照されています。"
+  }
 }

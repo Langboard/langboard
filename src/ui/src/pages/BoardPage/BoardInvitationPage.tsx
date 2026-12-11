@@ -146,22 +146,21 @@ function BoardInvitationPage() {
             {isLoading && (
                 <>
                     <h2 className="text-center text-lg font-normal xs:text-2xl">{t("project.invitations.Project invitation")}</h2>
-                    <p className="mt-6 text-center text-sm text-muted-foreground xs:text-base">초대 정보를 확인하고 있습니다...</p>
+                    <p className="mt-6 text-center text-sm text-muted-foreground xs:text-base">{t("project.invitations.Checking invitation")}</p>
                 </>
             )}
 
             {!isLoading && loadFailed && (
                 <>
-                    <h2 className="text-center text-lg font-normal xs:text-2xl">초대 정보를 확인할 수 없습니다</h2>
+                    <h2 className="text-center text-lg font-normal xs:text-2xl">{t("project.invitations.Not found title")}</h2>
                     <p className="mt-6 text-center text-sm text-muted-foreground xs:text-base">
-                        이미 수락되었거나 만료된 초대일 수 있으며, 초대받은 이메일 계정과 현재 로그인된 계정(
-                        {currentUser?.email ?? "-"})이 다를 수도 있습니다.
+                        {t("project.invitations.Not found description", { email: currentUser?.email ?? "-" })}
                     </p>
                     <Flex justify="center" gap="2" mt="8">
                         <Button variant="outline" onClick={() => navigate(ROUTES.DASHBOARD.PROJECTS.ALL, { smooth: true })}>
-                            대시보드로 이동
+                            {t("common.Go to dashboard")}
                         </Button>
-                        <Button onClick={() => void switchAccount()}>다른 계정으로 로그인</Button>
+                        <Button onClick={() => void switchAccount()}>{t("project.invitations.Sign in with another account")}</Button>
                     </Flex>
                 </>
             )}

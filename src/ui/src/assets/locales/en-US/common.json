@@ -146,5 +146,15 @@
   "Board pane": "Board pane",
   "Split view": "Split view",
   "Open {{title}} in split view": "Open {{title}} in split view",
-  "Apply filters": "Apply filters"
+  "Apply filters": "Apply filters",
+  "Action unavailable": "Action unavailable.",
+  "All": "All",
+  "Deleted": "Deleted.",
+  "Description": "Description",
+  "Restore": "Restore",
+  "Restoring...": "Restoring...",
+  "Saved": "Saved.",
+  "Go to dashboard": "Go to dashboard",
+  "Processing...": "Processing...",
+  "A2UI render error": "Unable to display A2UI: {{error}}"
 }

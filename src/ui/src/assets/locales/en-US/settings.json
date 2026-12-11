@@ -831,5 +831,23 @@
   "Filter by participating board": "Filter by participating board",
   "Clear membership filter": "Clear membership filter",
   "Search boards": "Search boards",
-  "Membership filter unavailable": "Membership filter unavailable"
+  "Membership filter unavailable": "Membership filter unavailable",
+  "users": {
+    "firstLoginSwitchLabel": "Set password on first sign-in",
+    "firstLoginSwitchHint": "Activate the account without a temporary password so the user sets their own password on first sign-in.",
+    "resetPassword": "Reset password",
+    "resetPasswordModeFirstLogin": "Set on next sign-in",
+    "resetPasswordModeManual": "Set by administrator",
+    "resetPasswordFirstLoginHint": "Clears the current password and active sessions. The user will set a new password the next time they sign in with email.",
+    "resetPasswordNewLabel": "New password (8+ characters)",
+    "resetPasswordNewPlaceholder": "Enter new password",
+    "resetPasswordConfirmPlaceholder": "Re-enter password",
+    "resetPasswordSubmitFirstLogin": "Reset",
+    "resetPasswordSubmitManual": "Change password",
+    "resetPasswordSuccessFirstLogin": "Password reset. The user will set their own password on next sign-in.",
+    "resetPasswordSuccessManual": "Password updated.",
+    "resetPasswordFailed": "Failed to reset password.",
+    "passwordTooShort": "Please enter at least 8 characters.",
+    "passwordMismatch": "Passwords do not match."
+  }
 }

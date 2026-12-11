@@ -831,5 +831,23 @@
   "Filter by participating board": "参加ボードで絞り込む",
   "Clear membership filter": "メンバーシップフィルターを解除",
   "Search boards": "ボードを検索",
-  "Membership filter unavailable": "メンバーシップフィルターを利用できません"
+  "Membership filter unavailable": "メンバーシップフィルターを利用できません",
+  "users": {
+    "firstLoginSwitchLabel": "初回ログイン時にパスワードを設定",
+    "firstLoginSwitchHint": "仮パスワードなしでアカウントを有効化し、初回ログイン時にユーザー自身がパスワードを設定します。",
+    "resetPassword": "パスワードをリセット",
+    "resetPasswordModeFirstLogin": "次回ログイン時に本人が設定",
+    "resetPasswordModeManual": "管理者が直接指定",
+    "resetPasswordFirstLoginHint": "現在のパスワードと有効なセッションをリセットします。次回メールでログインする際に新しいパスワードを設定します。",
+    "resetPasswordNewLabel": "新しいパスワード（8文字以上）",
+    "resetPasswordNewPlaceholder": "新しいパスワードを入力",
+    "resetPasswordConfirmPlaceholder": "パスワードを再入力",
+    "resetPasswordSubmitFirstLogin": "リセットする",
+    "resetPasswordSubmitManual": "パスワードを変更",
+    "resetPasswordSuccessFirstLogin": "パスワードをリセットしました。次回ログイン時にユーザーが新しいパスワードを設定します。",
+    "resetPasswordSuccessManual": "パスワードを変更しました。",
+    "resetPasswordFailed": "パスワードのリセットに失敗しました。",
+    "passwordTooShort": "パスワードは8文字以上で入力してください。",
+    "passwordMismatch": "確認用パスワードが一致しません。"
+  }
 }

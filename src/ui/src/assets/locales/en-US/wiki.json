@@ -28,7 +28,9 @@
     "saveFirst": "Save your changes, then select the text again.",
     "unsupported": "Select literal text on one line. Formatting, links, and secret references are unsupported.",
     "success": "Selection converted to a masked secret reference.",
-    "failed": "Conversion or refresh failed. Your draft was preserved. Refresh before retrying; the server may have completed conversion."
+    "failed": "Conversion or refresh failed. Your draft was preserved. Refresh before retrying; the server may have completed conversion.",
+    "convertedInEditor": "Converted to a secret. Click Save above to update the Wiki.",
+    "directFailed": "Failed to convert to a secret. Check the name format (lowercase, digits, _, -, /)."
   },
   "Linked card": "Linked card",
   "Reference only; not active work": "Reference only; not active work",
@@ -68,6 +70,23 @@
     "revoked": "Secret revoked.",
     "revokeFailed": "Failed to revoke secret.",
     "pendingBanner": "One-time secure input session is ready:",
-    "openInputPage": "Open input page"
-  }
+    "openInputPage": "Open input page",
+    "redactHistory": "Redact history",
+    "insertSecret": "Insert secret",
+    "pickToInsert": "Select a secret to insert",
+    "noneToInsert": "No active secrets registered. Create one in the Secrets tab first.",
+    "aclUpdated": "Reveal access policy saved.",
+    "aclFailed": "Only the creator or an administrator can change reveal access.",
+    "plaintextCopied": "Plaintext value copied to clipboard (recorded in audit history).",
+    "revealFailed": "You do not have permission to view this secret or it could not be loaded.",
+    "nameRuleHint": "Naming rule: lowercase letters (a-z), digits (0-9), -, _, / only (no uppercase or spaces). The actual value is entered on a one-time secure page.",
+    "nameInvalidInline": "Use only lowercase letters, digits, -, _, / (e.g. prod/api-key).",
+    "hideValue": "Hide value",
+    "revealValue": "Reveal value",
+    "copyPlaintext": "Copy plaintext",
+    "revealAcl": "Reveal & copy access policy",
+    "revealedBanner": "Revealed secret value (auto-hides in 30s · recorded in audit history)"
+  },
+  "Move left": "Move left",
+  "Move right": "Move right"
 }

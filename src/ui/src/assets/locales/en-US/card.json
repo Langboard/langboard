@@ -841,5 +841,15 @@
     "nextRegularAt": "Next regular occurrence: {{time}}",
     "save": "Save"
   },
-  "descriptionProgressHint": "Keep the original requirements clear here, and record follow-up progress in comments."
+  "descriptionProgressHint": "Keep the original requirements clear here, and record follow-up progress in comments.",
+  "Comment": "Comment",
+  "attachment": {
+    "Checking references...": "Checking references...",
+    "Comment references": "Comments: {{count}}",
+    "Deleted files": "Deleted files",
+    "Deleted files can be restored.": "Deleted files can be restored from the 'Deleted files' section below.",
+    "Description references": "Card description: {{count}}",
+    "File restored successfully.": "File restored successfully.",
+    "Referenced warning": "This file is currently referenced in {{count}} place(s)."
+  }
 }

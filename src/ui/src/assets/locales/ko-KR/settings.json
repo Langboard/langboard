@@ -831,5 +831,23 @@
   "Filter by participating board": "참여 보드로 필터",
   "Clear membership filter": "멤버십 필터 초기화",
   "Search boards": "보드 검색",
-  "Membership filter unavailable": "멤버십 필터를 사용할 수 없습니다"
+  "Membership filter unavailable": "멤버십 필터를 사용할 수 없습니다",
+  "users": {
+    "firstLoginSwitchLabel": "최초 로그인 시 비밀번호 직접 설정",
+    "firstLoginSwitchHint": "임시 비밀번호 없이 계정을 활성화하며, 사용자가 처음 로그인할 때 본인의 비밀번호를 직접 설정합니다.",
+    "resetPassword": "비밀번호 초기화",
+    "resetPasswordModeFirstLogin": "다음 로그인 시 직접 설정",
+    "resetPasswordModeManual": "관리자가 직접 지정",
+    "resetPasswordFirstLoginHint": "기존 비밀번호와 활성 세션을 초기화합니다. 사용자가 다음에 이메일로 로그인할 때 본인의 새 비밀번호를 직접 설정하게 됩니다.",
+    "resetPasswordNewLabel": "새 비밀번호 (8자 이상)",
+    "resetPasswordNewPlaceholder": "새 비밀번호 입력",
+    "resetPasswordConfirmPlaceholder": "비밀번호 다시 입력",
+    "resetPasswordSubmitFirstLogin": "초기화하기",
+    "resetPasswordSubmitManual": "비밀번호 변경",
+    "resetPasswordSuccessFirstLogin": "비밀번호를 초기화했습니다. 다음 로그인 시 사용자가 직접 비밀번호를 설정합니다.",
+    "resetPasswordSuccessManual": "비밀번호를 변경했습니다.",
+    "resetPasswordFailed": "비밀번호 초기화에 실패했습니다.",
+    "passwordTooShort": "비밀번호는 8자 이상 입력해 주세요.",
+    "passwordMismatch": "비밀번호 확인이 일치하지 않습니다."
+  }
 }

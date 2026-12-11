@@ -146,5 +146,15 @@
   "Board pane": "看板面板",
   "Split view": "分屏视图",
   "Open {{title}} in split view": "在分屏视图中打开 {{title}}",
-  "Apply filters": "应用筛选"
+  "Apply filters": "应用筛选",
+  "Action unavailable": "当前无法执行此操作。",
+  "All": "全部",
+  "Deleted": "已删除。",
+  "Description": "描述",
+  "Restore": "恢复",
+  "Restoring...": "正在恢复...",
+  "Saved": "已保存。",
+  "Go to dashboard": "前往仪表板",
+  "Processing...": "处理中...",
+  "A2UI render error": "无法显示 A2UI: {{error}}"
 }

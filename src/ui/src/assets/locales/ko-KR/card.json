@@ -841,5 +841,15 @@
     "nextRegularAt": "다음 정규 회차 {{time}}",
     "save": "저장"
   },
-  "descriptionProgressHint": "본문에는 초기 요구사항을 유지하고, 후속 진행 상황은 댓글에 기록해 주세요."
+  "descriptionProgressHint": "본문에는 초기 요구사항을 유지하고, 후속 진행 상황은 댓글에 기록해 주세요.",
+  "Comment": "댓글",
+  "attachment": {
+    "Checking references...": "참조 여부를 확인하는 중...",
+    "Comment references": "댓글: {{count}}건",
+    "Deleted files": "삭제된 파일",
+    "Deleted files can be restored.": "삭제된 파일은 아래 '삭제된 파일' 영역에서 복구할 수 있습니다.",
+    "Description references": "카드 설명: {{count}}건",
+    "File restored successfully.": "파일이 복구되었습니다.",
+    "Referenced warning": "이 파일은 현재 {{count}}곳에서 참조 중입니다."
+  }
 }

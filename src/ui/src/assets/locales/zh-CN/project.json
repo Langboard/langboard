@@ -68,7 +68,11 @@
     "Do you want to join this project?": "您要加入此项目吗？",
     "Aceept": "接受",
     "Decline": "拒绝",
-    "Project invitation": "项目邀请"
+    "Project invitation": "项目邀请",
+    "Checking invitation": "正在检查邀请信息...",
+    "Not found title": "无法验证邀请信息",
+    "Not found description": "该邀请可能已被接受或已过期，或者当前登录账号（{{email}}）与受邀邮箱不一致。",
+    "Sign in with another account": "使用其他账号登录"
   },
   "types": {
     "SI": "SI",

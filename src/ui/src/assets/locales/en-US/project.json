@@ -68,7 +68,11 @@
     "Do you want to join this project?": "Do you want to join this project?",
     "Aceept": "Aceept",
     "Decline": "Decline",
-    "Project invitation": "Project invitation"
+    "Project invitation": "Project invitation",
+    "Checking invitation": "Checking invitation details...",
+    "Not found title": "Unable to verify invitation",
+    "Not found description": "This invitation may have already been accepted or expired, or you may be signed in as a different account ({{email}}).",
+    "Sign in with another account": "Sign in with another account"
   },
   "types": {
     "SI": "SI",

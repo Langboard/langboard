@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { A2uiSurface, MarkdownComponentContext, type MarkdownComponentProps } from "@a2ui/react";
 import { MessageProcessor } from "@a2ui/web_core";
 import { basicCatalog as basicCatalogV1 } from "@a2ui/web_core/catalogs/basic/v1";
@@ -24,6 +25,7 @@ type A2uiBlockProps = {
 };
 
 const A2uiBlock = ({ code, onAction }: A2uiBlockProps) => {
+    const [t] = useTranslation();
     const [state, setState] = useState<{
         processor?: MessageProcessor;
         error: string;
@@ -62,7 +64,7 @@ const A2uiBlock = ({ code, onAction }: A2uiBlockProps) => {
     if (state.error) {
         return (
             <Box className="my-2 min-w-0" data-a2ui-fallback="true">
-                <p className="mb-1 text-xs text-error">A2UI를 표시할 수 없습니다: {state.error}</p>
+                <p className="mb-1 text-xs text-error">{t("common.A2UI render error", { error: state.error })}</p>
                 <MarkdownCodeBlock language="a2ui" code={code} />
             </Box>
         );

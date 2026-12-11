@@ -252,5 +252,7 @@
       "mentioned": "멘션",
       "direct": "개인 설정"
     }
-  }
+  },
+  "All unread notifications are cleared.": "읽지 않은 새 알림이 모두 정리되었습니다.",
+  "Mentions, assignments, and card activity will appear here.": "멘션, 담당자 배정, 카드 활동 알림이 여기에 표시됩니다."
 }

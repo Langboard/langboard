@@ -147,11 +147,9 @@ function PasswordForm({
     return (
         <>
             <Box className={className}>
-                <h2 className="text-4xl font-normal">{requiresPasswordSetup ? "최초 로그인" : t("auth.Welcome")}</h2>
+                <h2 className="text-4xl font-normal">{requiresPasswordSetup ? t("auth.firstLogin.Title") : t("auth.Welcome")}</h2>
                 {requiresPasswordSetup && (
-                    <p className="mt-2 text-sm text-muted-foreground">
-                        관리자가 생성한 계정입니다. 앞으로 사용할 비밀번호를 설정한 뒤 바로 로그인하세요.
-                    </p>
+                    <p className="mt-2 text-sm text-muted-foreground">{t("auth.firstLogin.Description")}</p>
                 )}
                 <Button
                     type="button"
@@ -171,7 +169,7 @@ function PasswordForm({
                     <Form.Field name="new-password">
                         <Floating.LabelInput
                             type={shouldShowPassword ? "text" : "password"}
-                            label="새 비밀번호 (8자 이상)"
+                            label={t("auth.firstLogin.New password label")}
                             value={setupPassword}
                             onChange={(e) => setSetupPassword(e.target.value)}
                             autoFocus
@@ -198,7 +196,7 @@ function PasswordForm({
                     </Label>
                     <Flex items="center" gap="3" justify="end" mt="6">
                         <SubmitButton type="submit" isValidating={busy}>
-                            비밀번호 설정 후 로그인
+                            {t("auth.firstLogin.Submit")}
                         </SubmitButton>
                     </Flex>
                 </Form.Root>
