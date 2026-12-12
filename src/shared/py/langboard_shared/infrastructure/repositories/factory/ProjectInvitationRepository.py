@@ -25,7 +25,9 @@ class ProjectInvitationRepository(BaseRepository[ProjectInvitation]):
             invitations = result.all()
         return invitations
 
-    def get_all_by_project_with_user(self, project: TProjectParam) -> list[tuple[ProjectInvitation, User | None]]:
+    def get_all_by_project_with_user(
+        self, project: TProjectParam, limit: int | None = None
+    ) -> list[tuple[ProjectInvitation, User | None]]:
         project_id = InfraHelper.convert_id(project)
         users = []
         with DbSession.use(readonly=True) as db:
@@ -42,6 +44,10 @@ class ProjectInvitationRepository(BaseRepository[ProjectInvitation]):
                     | (User.column("id") == UserEmail.column("user_id")),
                 )
                 .where(ProjectInvitation.column("project_id") == project_id)
+                .order_by(
+                    ProjectInvitation.column("created_at").desc(),
+                    ProjectInvitation.column("id").desc(),
+                )
             )
             users = result.all()
         return list(users)
@@ -50,9 +56,9 @@ class ProjectInvitationRepository(BaseRepository[ProjectInvitation]):
         invitation = None
         with DbSession.use(readonly=True) as db:
             result = db.exec(
-                SqlBuilder.select.table(ProjectInvitation).where(
-                    (ProjectInvitation.column("id") == invitation_id) & (ProjectInvitation.column("token") == token)
-                )
+                SqlBuilder.select.table(ProjectInvitation)
+                .where((ProjectInvitation.column("id") == invitation_id) & (ProjectInvitation.column("token") == token))
+                .limit(1)
             )
             invitation = result.first()
         return invitation
@@ -62,10 +68,12 @@ class ProjectInvitationRepository(BaseRepository[ProjectInvitation]):
         invitation = None
         with DbSession.use(readonly=True) as db:
             result = db.exec(
-                SqlBuilder.select.table(ProjectInvitation).where(
+                SqlBuilder.select.table(ProjectInvitation)
+                .where(
                     (ProjectInvitation.column("project_id") == project_id)
                     & (ProjectInvitation.column("email") == email)
                 )
+                .limit(1)
             )
             invitation = result.first()
         return invitation

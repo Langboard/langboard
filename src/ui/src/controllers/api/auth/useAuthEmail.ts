@@ -19,6 +19,7 @@ interface ICheckEmailFormWithEmail extends IBaseCheckEmailForm {
 interface ICheckEmailResponse {
     token: string;
     email: string;
+    requires_password_setup?: boolean;
 }
 
 export type TCheckEmailForm = ICheckEmailFormWithToken | ICheckEmailFormWithEmail;

@@ -1,6 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import AvatarGeneration from "@/components/AvatarGeneration";
 import AvatarUploader from "@/components/AvatarUploader";
+import Button from "@/components/base/Button";
 import FormErrorMessage from "@/components/FormErrorMessage";
 import Box from "@/components/base/Box";
 import Flex from "@/components/base/Flex";
@@ -10,6 +12,8 @@ import Label from "@/components/base/Label";
 import SubmitButton from "@/components/base/SubmitButton";
 import Toast from "@/components/base/Toast";
 import useUpdateProfile from "@/controllers/api/account/useUpdateProfile";
+import useGetAuthProvider from "@/controllers/api/auth/useGetAuthProvider";
+import { api } from "@/core/helpers/Api";
 import useForm from "@/core/hooks/form/useForm";
 import { Utils } from "@langboard/core/utils";
 import { useAccountSetting } from "@/core/providers/AccountSettingProvider";
@@ -20,6 +24,12 @@ function ProfilePage(): React.JSX.Element {
     const { currentUser, updatedUser } = useAccountSetting();
     const [t] = useTranslation();
     const { mutate } = useUpdateProfile();
+    const { data: authProvider } = useGetAuthProvider();
+    const avatar = currentUser.useField("avatar");
+    const avatarRevision = currentUser.useField("avatar_revision") ?? 0;
+    const avatarRevisionRef = useRef(String(avatarRevision));
+    const [avatarVersion, setAvatarVersion] = useState(0);
+    const [isLinkingOidc, setIsLinkingOidc] = useState(false);
     const dataTransferRef = useRef(new DataTransfer());
     const isAvatarDeletedRef = useRef(false);
     const { errors, isValidating, handleSubmit, formRef, focusComponentRef } = useForm({
@@ -33,15 +43,23 @@ function ProfilePage(): React.JSX.Element {
             },
             affiliation: {},
             position: {},
+            contact: {},
+            bio: {},
+            working_hours: {},
             avatar: { mimeType: "image/*" },
             delete_avatar: {},
+            expected_avatar_revision: {},
         },
         inputRefs: {
             avatar: dataTransferRef,
             delete_avatar: isAvatarDeletedRef,
+            expected_avatar_revision: avatarRevisionRef,
         },
         mutate,
         mutateOnSuccess: () => {
+            dataTransferRef.current.items.clear();
+            isAvatarDeletedRef.current = false;
+            avatarRevisionRef.current = String(currentUser.avatar_revision);
             updatedUser();
             Toast.Add.success(t("successes.Profile updated successfully."));
         },
@@ -62,21 +80,28 @@ function ProfilePage(): React.JSX.Element {
     });
 
     useEffect(() => {
-        setPageAliasRef.current("Profile");
-    }, []);
+        setPageAliasRef.current(t("myAccount.Profile"));
+    }, [setPageAliasRef, t]);
 
     return (
         <>
-            <h2 className="scroll-m-20 border-b pb-2 text-3xl font-semibold tracking-tight">{t("myAccount.Profile")}</h2>
+            <h2 className="scroll-m-20 border-b pb-3 text-2xl font-semibold">{t("myAccount.Profile")}</h2>
             <Form.Root onSubmit={handleSubmit} ref={formRef}>
-                <Flex justify="center" mt="11">
+                <Flex justify="center" mt="8">
                     <AvatarUploader
                         userInitials={Utils.String.getInitials(currentUser.firstname, currentUser.lastname)}
-                        initialAvatarUrl={currentUser.avatar}
+                        key={avatarVersion}
+                        initialAvatarUrl={avatar}
                         dataTransferRef={dataTransferRef}
                         isDeletedRef={isAvatarDeletedRef}
                         isValidating={isValidating}
                         canRevertUrl
+                        onChange={() => {
+                            avatarRevisionRef.current = String(currentUser.avatar_revision);
+                        }}
+                        onDeleted={() => {
+                            avatarRevisionRef.current = String(currentUser.avatar_revision);
+                        }}
                         rootClassName="max-w-screen-xs"
                         avatarSize={{
                             initial: "3xl",
@@ -103,6 +128,10 @@ function ProfilePage(): React.JSX.Element {
                         <Label display="grid" w="full" items="center" gap="1.5">
                             <Box>{t("user.Username")}</Box>
                             <Input disabled defaultValue={currentUser.username} />
+                        </Label>
+                        <Label display="grid" w="full" items="center" gap="1.5">
+                            <Box>{t("user.Email")}</Box>
+                            <Input disabled defaultValue={currentUser.email} />
                         </Label>
                         <Form.Field name="firstname">
                             <Label display="grid" w="full" items="center" gap="1.5">
@@ -142,14 +171,87 @@ function ProfilePage(): React.JSX.Element {
                                 />
                             </Label>
                         </Form.Field>
+                        <Form.Field name="contact">
+                            <Label display="grid" w="full" items="center" gap="1.5">
+                                <Box>{t("user.Contact")}</Box>
+                                <Input
+                                    autoComplete="tel"
+                                    isFormControl
+                                    placeholder={t("user.Contact placeholder")}
+                                    disabled={isValidating}
+                                    defaultValue={currentUser.contact}
+                                />
+                            </Label>
+                        </Form.Field>
+                        <Form.Field name="working_hours">
+                            <Label display="grid" w="full" items="center" gap="1.5">
+                                <Box>{t("user.Working hours")}</Box>
+                                <Input
+                                    isFormControl
+                                    placeholder={t("user.Working hours placeholder")}
+                                    disabled={isValidating}
+                                    defaultValue={currentUser.working_hours}
+                                />
+                            </Label>
+                        </Form.Field>
+                        <Form.Field name="bio">
+                            <Label display="grid" w="full" items="center" gap="1.5">
+                                <Box>{t("user.Bio")}</Box>
+                                <Input
+                                    isFormControl
+                                    placeholder={t("user.Bio placeholder")}
+                                    disabled={isValidating}
+                                    defaultValue={currentUser.bio}
+                                />
+                            </Label>
+                        </Form.Field>
                     </Flex>
                 </Flex>
-                <Flex items="center" justify="center" gap="8" mt="16">
+                <Flex items="center" justify="center" gap="3" mt="8">
                     <SubmitButton type="submit" isValidating={isValidating}>
                         {t("common.Save")}
                     </SubmitButton>
                 </Flex>
             </Form.Root>
+            <Flex justify="center" mt="4">
+                <AvatarGeneration
+                    base="/account/avatar"
+                    revisionKey={`${avatar}:${avatarRevision}`}
+                    canUpdate
+                    disabled={isValidating}
+                    onPersisted={(snapshot) => {
+                        dataTransferRef.current.items.clear();
+                        isAvatarDeletedRef.current = false;
+                        currentUser.avatar = snapshot.avatar ?? undefined;
+                        currentUser.avatar_revision = snapshot.avatar_revision;
+                        avatarRevisionRef.current = String(snapshot.avatar_revision);
+                        setAvatarVersion((value) => value + 1);
+                        updatedUser();
+                    }}
+                />
+            </Flex>
+            {authProvider?.oidc_enabled && (
+                <Flex justify="center" mt="8">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        disabled={isLinkingOidc}
+                        onClick={async () => {
+                            setIsLinkingOidc(true);
+                            try {
+                                const { data } = await api.get<{ authorize_url: string }>("/auth/oidc/link/login");
+                                if (!data.authorize_url) throw new Error("OIDC authorization URL is missing");
+                                window.location.assign(data.authorize_url);
+                            } catch {
+                                setIsLinkingOidc(false);
+                                Toast.Add.error(t("common.Could not connect company SSO. Please try again."));
+                            }
+                        }}
+                    >
+                        {t("common.Connect company SSO")}
+                    </Button>
+                </Flex>
+            )}
         </>
     );
 }

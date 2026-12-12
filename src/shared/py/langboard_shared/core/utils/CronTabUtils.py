@@ -1,16 +1,40 @@
-from os import environ
+import os
+from contextlib import contextmanager
+from functools import wraps
+from os import close, environ, replace
 from pathlib import Path
+from stat import S_IMODE
+from subprocess import Popen
 from subprocess import run as subprocess_run
-from typing import Callable
+from sys import executable
+from tempfile import mkstemp
+from threading import RLock, local
+from typing import Callable, Iterator, ParamSpec, TypeVar
 from zoneinfo import ZoneInfo
 import crontab
-from crontab import SPECIALS, CronItem, CronTab, OrderedVariableList
+from crontab import SPECIALS, CronItem, CronTab
 from psutil import process_iter
 from ...Env import Env
 from ..types import SafeDateTime
 
 
 crontab.SPECIALS_CONVERSION = False
+_cron_lock = RLock()
+_lock_state = local()
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+_scheduler_process: Popen | None = None
+
+try:
+    import fcntl as _fcntl
+except ImportError:
+    _fcntl = None
+
+
+try:
+    import msvcrt as _msvcrt
+except ImportError:
+    _msvcrt = None
 
 
 class CronTabUtils:
@@ -20,16 +44,9 @@ class CronTabUtils:
     def reload_cron(self):
         if Env.ENVIRONMENT == "development":
             return
-        try:
-            for process in process_iter(["pid", "name"]):
-                if process.name() != "cron":
-                    continue
-                process.kill()
-            subprocess_run(["crontab", "-r"])
-            subprocess_run(["crontab", str(self.file_path)])
-            subprocess_run(["cron"])
-        except Exception:
-            pass
+        with self.__lock():
+            self.__write_atomic(self.get_cron())
+            self.__reload_cron()
 
     def convert_valid_interval_str(self, interval_str: str) -> str:
         """Convert a string to a valid cron interval string.
@@ -52,13 +69,14 @@ class CronTabUtils:
             self.file_path.parent.mkdir(parents=True, exist_ok=True)
             self.file_path.touch()
         cron = CronTab(user=False, tabfile=str(self.file_path))
+        cron_environment = cron.env
+        if cron_environment is None:
+            raise RuntimeError("Cron environment was not initialized")
+        cron_environment.clear()
+        for job in cron:
+            job.env.clear()
         if Env.ENVIRONMENT != "development":
-            if cron.env is None:
-                cron.env = OrderedVariableList()
-            cron.env.update(environ)
-
-        if Env.ENVIRONMENT == "development":
-            cron.env = OrderedVariableList()
+            cron_environment.update(environ)
 
         return cron
 
@@ -83,22 +101,98 @@ class CronTabUtils:
         cron.remove_all(comment=filterable_comment)
 
     def save_cron(self, cron: CronTab):
-        if Env.ENVIRONMENT == "development":
+        with self.__lock():
+            self.__write_atomic(cron)
+            if Env.ENVIRONMENT != "development":
+                self.__reload_cron()
+
+    def mutation(self, operation: Callable[_P, _R]) -> Callable[_P, _R]:
+        """Serialize the entire read, mutate, and save sequence for a cron writer."""
+
+        @wraps(operation)
+        def serialized(*args: _P.args, **kwargs: _P.kwargs) -> _R:
+            with self.__lock():
+                return operation(*args, **kwargs)
+
+        return serialized
+
+    def static_mutation(self, operation: Callable[_P, _R]) -> "staticmethod[_P, _R]":
+        """Keep a cron mutation static when compiled as a native module."""
+        return staticmethod(self.mutation(operation))
+
+    def __write_atomic(self, cron: CronTab) -> None:
+        self.file_path.parent.mkdir(parents=True, exist_ok=True)
+        descriptor, temp_path = mkstemp(prefix=f".{self.file_path.name}.", dir=self.file_path.parent)
+        try:
+            close(descriptor)
+            if self.file_path.exists():
+                Path(temp_path).chmod(S_IMODE(self.file_path.stat().st_mode))
+            cron.write(filename=temp_path)
+            replace(temp_path, self.file_path)
+        finally:
+            Path(temp_path).unlink(missing_ok=True)
+
+    def __reload_cron(self) -> None:
+        if hasattr(os, "geteuid") and os.geteuid() != 0:
+            global _scheduler_process
+            if _scheduler_process is not None and _scheduler_process.poll() is None:
+                return
+            _scheduler_process = Popen(
+                [executable, "-m", "langboard_shared.core.utils.CronScheduler", str(self.file_path)],
+                start_new_session=True,
+            )
             return
-        cron.write()
-        self.reload_cron()
+        subprocess_run(["crontab", str(self.file_path)], check=True)
+        if any(process.info.get("name") == "cron" for process in process_iter(["pid", "name"])):
+            return
+        subprocess_run(["cron"], check=True)
+
+    @contextmanager
+    def __lock(self) -> Iterator[None]:
+        lock_path = self.file_path.with_suffix(f"{self.file_path.suffix}.lock")
+        with _cron_lock:
+            held_paths = getattr(_lock_state, "held_paths", None)
+            if held_paths is None:
+                held_paths = set()
+                _lock_state.held_paths = held_paths
+            resolved_path = lock_path.resolve()
+            if resolved_path in held_paths:
+                yield
+                return
+            lock_path.parent.mkdir(parents=True, exist_ok=True)
+            with lock_path.open("a+") as lock_file:
+                if _fcntl is not None:
+                    getattr(_fcntl, "flock")(lock_file.fileno(), getattr(_fcntl, "LOCK_EX"))
+                elif _msvcrt is not None:
+                    lock_file.seek(0)
+                    getattr(_msvcrt, "locking")(lock_file.fileno(), getattr(_msvcrt, "LK_LOCK"), 1)
+                else:
+                    raise RuntimeError("Cross-process cron file locking is unavailable")
+                held_paths.add(resolved_path)
+                try:
+                    yield
+                finally:
+                    held_paths.remove(resolved_path)
+                    if _fcntl is not None:
+                        getattr(_fcntl, "flock")(lock_file.fileno(), getattr(_fcntl, "LOCK_UN"))
+                    elif _msvcrt is not None:
+                        lock_file.seek(0)
+                        getattr(_msvcrt, "locking")(lock_file.fileno(), getattr(_msvcrt, "LK_UNLCK"), 1)
 
     def adjust_interval_for_utc(self, interval_str: str, tz: str | float) -> str:
         if isinstance(tz, str):
             try:
-                info = ZoneInfo(tz)
-                delta = info.utcoffset(SafeDateTime.now())
-                if delta is None:
-                    tz = 0.0
-                else:
-                    tz = delta.total_seconds() / 3600.0
+                tz = float(tz)
             except Exception:
-                tz = 0.0
+                try:
+                    info = ZoneInfo(tz)
+                    delta = info.utcoffset(SafeDateTime.now())
+                    if delta is None:
+                        tz = 0.0
+                    else:
+                        tz = delta.total_seconds() / 3600.0
+                except Exception:
+                    tz = 0.0
 
         if tz == 0.0:
             return interval_str

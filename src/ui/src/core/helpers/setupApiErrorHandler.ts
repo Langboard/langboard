@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { AxiosError, isAxiosError } from "axios";
+import { AxiosError, isAxiosError, isCancel } from "axios";
 import { t } from "i18next";
 import Toast from "@/components/base/Toast";
 import { Utils } from "@langboard/core/utils";
@@ -37,10 +37,11 @@ const DEFAULT_CONFIGS: IApiErrorHandlerMap = {
         toast: true,
     },
     code: {
-        message: (code) => t(`errors.requests.${code}`),
+        message: (code) => t(`errors.requests.${code}`, { defaultValue: t("errors.Internal server error") }),
         toast: true,
     },
     nonApi: {
+        message: () => t("errors.Internal server error"),
         toast: true,
     },
     network: {
@@ -68,17 +69,31 @@ const setupApiErrorHandler = (configs: IApiErrorHandlerMap, messageRef?: { messa
         }
     };
 
-    const convertHandlerWithConfig = (error: any, config: IApiErrorHandler<any>): [() => TCallbackReturn, () => TCallbackReturnVoid] => {
+    const convertHandlerWithConfig = (
+        error: any,
+        config: IApiErrorHandler<any>
+    ): [(resolveAsync?: bool) => TCallbackReturn, () => TCallbackReturnVoid] => {
         const responseErrors = error?.response?.data?.errors as TResponseErrors;
-        const message = Utils.Type.isString(config.message) ? config.message : config.message?.(error, responseErrors);
+        let message = Utils.Type.isString(config.message) ? config.message : config.message?.(error, responseErrors);
 
-        return [() => handleResult(message, config.toast ?? false), () => config.after?.(message, error, responseErrors)];
+        return [
+            (resolveAsync = false) => {
+                if (resolveAsync) {
+                    return Promise.resolve(message).then((resolvedMessage) => {
+                        message = resolvedMessage;
+                        return handleResult(message, config.toast ?? false);
+                    });
+                }
+                return handleResult(message, config.toast ?? false);
+            },
+            () => config.after?.(message, error, responseErrors),
+        ];
     };
 
     const convertHandler = <TKey extends keyof IApiErrorHandlerMap>(
         error: unknown,
         type: TKey
-    ): [() => TCallbackReturn, () => TCallbackReturnVoid] => {
+    ): [(resolveAsync?: bool) => TCallbackReturn, () => TCallbackReturnVoid] => {
         return convertHandlerWithConfig(error, {
             ...DEFAULT_CONFIGS[type],
             ...(configs[type] ?? {}),
@@ -93,7 +108,7 @@ const setupApiErrorHandler = (configs: IApiErrorHandlerMap, messageRef?: { messa
         const status = error.response?.status as EHttpStatus;
         const errorCode = error.response?.data?.code;
         const config = configs[status];
-        if (errorCode) {
+        if (typeof errorCode === "string" && errorCode) {
             return convertHandlerWithConfig(error, {
                 message: (DEFAULT_CONFIGS.code!.message as (code: string) => string)!(errorCode),
                 toast: true,
@@ -101,11 +116,11 @@ const setupApiErrorHandler = (configs: IApiErrorHandlerMap, messageRef?: { messa
             });
         }
 
-        if (config) {
-            return convertHandlerWithConfig(error, config);
+        if (config || DEFAULT_CONFIGS[status]) {
+            return convertHandler(error, status);
         }
 
-        if (error.code === AxiosError.ERR_NETWORK) {
+        if (!error.response && [AxiosError.ERR_NETWORK, AxiosError.ECONNABORTED, AxiosError.ETIMEDOUT].includes(error.code ?? "")) {
             return convertHandler(error, "network");
         }
 
@@ -113,6 +128,7 @@ const setupApiErrorHandler = (configs: IApiErrorHandlerMap, messageRef?: { messa
     };
 
     const handle = <T>(error: T) => {
+        if (isCancel(error)) return;
         const [handler, after] = getHandler(error);
         const result = handler();
         after();
@@ -120,13 +136,21 @@ const setupApiErrorHandler = (configs: IApiErrorHandlerMap, messageRef?: { messa
     };
 
     const handleAsync = async <T>(error: T) => {
+        if (isCancel(error)) return;
         const [handler, after] = getHandler(error);
-        const result = await handler();
+        const result = await handler(true);
         await after();
         return result;
     };
 
     return { handle, handleAsync };
+};
+
+export const createApiErrorMessageHandler = (onForbidden?: () => void) => (error: unknown) => {
+    const messageRef = { message: "" };
+    const { handle } = setupApiErrorHandler(onForbidden ? { [EHttpStatus.HTTP_403_FORBIDDEN]: { after: onForbidden } } : {}, messageRef);
+    handle(error);
+    return messageRef.message;
 };
 
 export default setupApiErrorHandler;

@@ -1,58 +1,177 @@
+import useColumnCardSort from "./useColumnCardSort";
+import { useIsMobile } from "@/core/hooks/useIsMobile";
+import { COLUMN_CARD_SORT_MODES } from "./columnCardSort";
 import Box from "@/components/base/Box";
+import Button from "@/components/base/Button";
+import DropdownMenu from "@/components/base/DropdownMenu";
+import IconComponent from "@/components/base/IconComponent";
+import Popover from "@/components/base/Popover";
 import Toast from "@/components/base/Toast";
 import MoreMenu from "@/components/MoreMenu";
-import NotificationSetting from "@/components/NotificationSetting";
+import ColumnActivitySettings, { useColumnActivityMode } from "@/components/NotificationSetting/ColumnActivitySettings";
 import { DISABLE_DRAGGING_ATTR } from "@/constants";
 import useDeleteProjectColumn from "@/controllers/api/board/useDeleteProjectColumn";
+import useReplaceProjectColumnDock from "@/controllers/api/board/useReplaceProjectColumnDock";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import { ProjectColumn } from "@/core/models";
+import { pinnedProjectDockColumns } from "@/core/models/projectDock";
 import { ProjectRole } from "@/core/models/roles";
 import { useBoard } from "@/core/providers/BoardProvider";
 import BoardColumnMoreMenuBotList from "@/pages/BoardPage/components/board/BoardColumnMoreMenuBotList";
 import BoardColumnMoreMenuBotScope from "@/pages/BoardPage/components/board/BoardColumnMoreMenuBotScope";
-import { memo } from "react";
+import { memo, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 export interface IBoardColumnMoreMenuProps {
     column: ProjectColumn.TModel;
+    onRenameStart?: () => void;
 }
 
-const BoardColumnMoreMenu = memo(({ column }: IBoardColumnMoreMenuProps) => {
+const BoardColumnMoreMenu = memo(({ column, onRenameStart }: IBoardColumnMoreMenuProps) => {
     const { project, currentUser, hasRoleAction } = useBoard();
-    const canEdit = hasRoleAction(ProjectRole.EAction.Update);
+    const [t] = useTranslation();
+    const { mode, setMode } = useColumnCardSort(project.uid, column.uid);
+    const [columnNotifMode] = useColumnActivityMode(project.uid, column.uid);
+    const isColumnNotifActive = columnNotifMode !== "off";
+    const isMobile = useIsMobile();
+    const canEdit = hasRoleAction(ProjectRole.EAction.Update) && !column.is_archive;
+    const isAdmin = currentUser.useField("is_admin");
+    const canPin = (isAdmin || hasRoleAction(ProjectRole.EAction.Update)) && !column.is_archive;
+    const shouldKeepRenameFocusRef = useRef(false);
+    const handleCloseAutoFocus = useCallback((e: Event) => {
+        if (!shouldKeepRenameFocusRef.current) {
+            return;
+        }
+
+        e.preventDefault();
+        shouldKeepRenameFocusRef.current = false;
+    }, []);
+    const handleRenameStart = useCallback(() => {
+        shouldKeepRenameFocusRef.current = true;
+        onRenameStart?.();
+    }, [onRenameStart]);
+    const sortOptions = (
+        <>
+            <DropdownMenu.RadioGroup value={mode} onValueChange={(value) => setMode(value as typeof mode)}>
+                {COLUMN_CARD_SORT_MODES.map((value) => (
+                    <DropdownMenu.RadioItem key={value} value={value}>
+                        {t(value === "priority" ? "priority.label" : `board.cardSort.${value}`)}
+                    </DropdownMenu.RadioItem>
+                ))}
+            </DropdownMenu.RadioGroup>
+            <DropdownMenu.Separator />
+            <div className="max-w-56 px-2 py-1 text-xs text-muted-foreground">
+                {t("board.Manual order is preserved; move cards between columns in any sort")}
+            </div>
+        </>
+    );
 
     return (
         <MoreMenu.Root
             triggerProps={{ className: "size-7", ...{ [DISABLE_DRAGGING_ATTR]: "" } }}
-            contentProps={{ className: "w-min p-0", ...{ [DISABLE_DRAGGING_ATTR]: "" } }}
+            contentProps={{ className: "w-min p-0", onCloseAutoFocus: handleCloseAutoFocus, ...{ [DISABLE_DRAGGING_ATTR]: "" } }}
         >
-            <NotificationSetting.SpecificScopedPopover
-                type="column"
-                currentUser={currentUser}
-                specificUID={column.uid}
-                modal
-                form={{
-                    project_uid: project.uid,
-                    project_column_uid: column.uid,
-                }}
-                triggerProps={{
-                    variant: "ghost",
-                    className: "w-full justify-start rounded-none px-2 py-1.5 font-normal",
-                    role: "menuitem",
-                }}
-                iconProps={{
-                    className: "hidden",
-                }}
-                showTriggerText
-                onlyPopover
-            />
-            {canEdit && <BoardColumnMoreMenuBotScope column={column} />}
-            {canEdit && !column.is_archive && <BoardColumnMoreMenuDelete column={column} />}
-            {canEdit && <BoardColumnMoreMenuBotList column={column} />}
+            {isMobile ? (
+                <>
+                    <DropdownMenu.Label>{t("board.Sort cards")}</DropdownMenu.Label>
+                    {sortOptions}
+                    <DropdownMenu.Separator />
+                </>
+            ) : (
+                <DropdownMenu.Sub>
+                    <DropdownMenu.SubTrigger>{t("board.Sort cards")}</DropdownMenu.SubTrigger>
+                    <DropdownMenu.SubContent>{sortOptions}</DropdownMenu.SubContent>
+                </DropdownMenu.Sub>
+            )}
+            <Popover.Root modal>
+                <Popover.Trigger asChild>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        role="menuitem"
+                        data-testid={`column-more-notification-${column.uid}`}
+                        className="w-full justify-between rounded-none px-2 py-1.5 font-normal"
+                        {...{ [DISABLE_DRAGGING_ATTR]: "" }}
+                    >
+                        <span className="inline-flex items-center gap-2">
+                            <IconComponent
+                                icon={isColumnNotifActive ? "bell-ring" : "bell"}
+                                className={isColumnNotifActive ? "size-4 text-primary" : "size-4 text-muted-foreground"}
+                            />
+                            <span>{t("notification.settings.Notification settings")}</span>
+                        </span>
+                        {isColumnNotifActive && <span className="size-1.5 rounded-full bg-primary" />}
+                    </Button>
+                </Popover.Trigger>
+                <Popover.Content className="w-auto p-3" {...{ [DISABLE_DRAGGING_ATTR]: "" }}>
+                    <ColumnActivitySettings projectUID={project.uid} columnUID={column.uid} />
+                </Popover.Content>
+            </Popover.Root>
+            {canEdit && <BoardColumnMoreMenuRename onRenameStart={handleRenameStart} />}
+            {canPin && <BoardColumnMoreMenuDock column={column} />}
+            {hasRoleAction(ProjectRole.EAction.Update) && <BoardColumnMoreMenuBotScope column={column} />}
+            {canEdit && <BoardColumnMoreMenuDelete column={column} />}
+            {hasRoleAction(ProjectRole.EAction.Update) && <BoardColumnMoreMenuBotList column={column} />}
         </MoreMenu.Root>
     );
 });
 BoardColumnMoreMenu.displayName = "Board.ColumnMore";
+
+const BoardColumnMoreMenuDock = memo(({ column }: IBoardColumnMoreMenuProps) => {
+    const [t] = useTranslation();
+    const { project } = useBoard();
+    const dockOrder = column.useField("dock_order");
+    const { mutateAsync, isPending } = useReplaceProjectColumnDock({ interceptToast: true });
+    const pending = useRef(false);
+    const toggle = (event: Event) => {
+        event.preventDefault();
+        if (pending.current) return;
+        pending.current = true;
+        const pinned = pinnedProjectDockColumns(ProjectColumn.Model.getModels((item) => item.project_uid === project.uid)).map((item) => item.uid);
+        const columnUIDs = dockOrder != null ? pinned.filter((uid) => uid !== column.uid) : [...pinned, column.uid];
+        Toast.Add.promise(mutateAsync({ project_uid: project.uid, column_uids: columnUIDs, expected_revision: project.dock_revision }), {
+            loading: t("common.Updating..."),
+            success: t("board.Dock updated"),
+            error: (error) => {
+                const message = { message: "" };
+                setupApiErrorHandler({}, message).handle(error);
+                return message.message;
+            },
+            finally: () => {
+                pending.current = false;
+            },
+        });
+    };
+    return (
+        <DropdownMenu.Item onSelect={toggle} disabled={isPending} {...{ [DISABLE_DRAGGING_ATTR]: "" }}>
+            {t(dockOrder != null ? "board.Unpin from dock" : "board.Pin to dock")}
+        </DropdownMenu.Item>
+    );
+});
+BoardColumnMoreMenuDock.displayName = "Board.ColumnMoreDock";
+
+const BoardColumnMoreMenuRename = memo(({ onRenameStart }: Pick<IBoardColumnMoreMenuProps, "onRenameStart">) => {
+    const [t] = useTranslation();
+    const { setIsOpened } = MoreMenu.useMoreMenu();
+
+    const handleRename = useCallback(
+        (e: Event) => {
+            e.preventDefault();
+            setIsOpened(false);
+            requestAnimationFrame(() => {
+                onRenameStart?.();
+            });
+        },
+        [onRenameStart, setIsOpened]
+    );
+
+    return (
+        <DropdownMenu.Item onSelect={handleRename} {...{ [DISABLE_DRAGGING_ATTR]: "" }}>
+            {t("project.settings.Rename")}
+        </DropdownMenu.Item>
+    );
+});
+BoardColumnMoreMenuRename.displayName = "Board.ColumnMoreRename";
 
 const BoardColumnMoreMenuDelete = memo(({ column }: IBoardColumnMoreMenuProps) => {
     const [t] = useTranslation();

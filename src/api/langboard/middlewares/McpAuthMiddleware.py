@@ -3,15 +3,26 @@ from typing import Any
 from fastapi import status
 from langboard_shared.core.routing import ApiErrorCode, BaseMiddleware, JsonResponse
 from langboard_shared.core.security import AuthSecurity
+from langboard_shared.core.security.CollaborationChannel import CollaborationChannel
 from langboard_shared.domain.models import ApiKeySetting, User
 from langboard_shared.domain.models.McpRole import McpRoleAction
 from langboard_shared.domain.services import DomainService
 from langboard_shared.Env import Env
 from langboard_shared.helpers import MiddlewareHelper
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
 
 
 mcp_auth_context: ContextVar[Any] = ContextVar("mcp_auth_context", default=None)
+
+
+def _resolve_mcp_tool_group_uid(headers: Headers, scope: dict[str, Any], validation_result: Any) -> str | None:
+    value = headers.get(AuthSecurity.MCP_TOOL_GROUP_UID_HEADER)
+    if value is not None:
+        return value
+    if scope.get("oidc_claims") and isinstance(validation_result, User) and not scope.get("api_key"):
+        return Env.MCP_OIDC_DEFAULT_TOOL_GROUP_UID or None
+    return None
 
 
 class McpAuthMiddleware(BaseMiddleware):
@@ -26,7 +37,7 @@ class McpAuthMiddleware(BaseMiddleware):
 
         is_secure = Env.PUBLIC_UI_URL.startswith("https://")
 
-        validation_result = MiddlewareHelper.validate_auth(scope)
+        validation_result = await run_in_threadpool(MiddlewareHelper.validate_auth, scope, allow_oidc=True)
         if isinstance(validation_result, int):
             response = JsonResponse(status_code=validation_result)
             if validation_result != status.HTTP_422_UNPROCESSABLE_CONTENT:
@@ -41,9 +52,7 @@ class McpAuthMiddleware(BaseMiddleware):
 
         # Extract and validate mcp_tool_group_uid from header only
         headers = Headers(scope=scope)
-        mcp_tool_group_uid = headers.get(
-            AuthSecurity.MCP_TOOL_GROUP_UID_HEADER, headers.get(AuthSecurity.MCP_TOOL_GROUP_UID_HEADER.lower())
-        )
+        mcp_tool_group_uid = _resolve_mcp_tool_group_uid(headers, scope, validation_result)
 
         if not mcp_tool_group_uid:
             response = JsonResponse(
@@ -56,35 +65,77 @@ class McpAuthMiddleware(BaseMiddleware):
         # Validate MCP tool group and user ownership
         api_key: ApiKeySetting | None = scope.get("api_key")
         service = DomainService()
+        try:
+            await self._validate_and_dispatch(
+                scope,
+                receive,
+                send,
+                validation_result,
+                api_key,
+                mcp_tool_group_uid,
+                service,
+            )
+        finally:
+            service.close()
 
-        tool_group = service.mcp_tool_group.get_by_id_like(mcp_tool_group_uid)
+    async def _validate_and_dispatch(
+        self,
+        scope,
+        receive,
+        send,
+        validation_result,
+        api_key: ApiKeySetting | None,
+        mcp_tool_group_uid: str,
+        service: DomainService,
+    ) -> None:
+        tool_group = await run_in_threadpool(service.mcp_tool_group.get_by_id_like, mcp_tool_group_uid)
         if not tool_group:
             response = JsonResponse(ApiErrorCode.NF3006, status_code=status.HTTP_404_NOT_FOUND)
             await response(scope, receive, send)
             return
 
+        if tool_group.activated_at is None:
+            response = JsonResponse(ApiErrorCode.PE1001, status_code=status.HTTP_403_FORBIDDEN)
+            await response(scope, receive, send)
+            return
+
         # Check if it's a personal tool group and validate ownership
         if tool_group.user_id is not None:
-            if not api_key:
+            if scope.get("oidc_claims") and isinstance(validation_result, User):
+                if tool_group.user_id != validation_result.id:
+                    await JsonResponse(ApiErrorCode.PE1001, status_code=status.HTTP_403_FORBIDDEN)(scope, receive, send)
+                    return
+            elif not api_key:
                 response = JsonResponse(ApiErrorCode.PE1001, status_code=status.HTTP_403_FORBIDDEN)
                 await response(scope, receive, send)
                 return
 
             # Validate that the API key belongs to the same user as the tool group
-            if api_key.user_id != tool_group.user_id:
+            if api_key and api_key.user_id != tool_group.user_id:
                 response = JsonResponse(ApiErrorCode.PE1001, status_code=status.HTTP_403_FORBIDDEN)
                 await response(scope, receive, send)
                 return
 
         if isinstance(validation_result, User) and not validation_result.is_admin:
-            mcp_role = service.mcp_tool_group.get_role(validation_result)
+            mcp_role = await run_in_threadpool(service.mcp_tool_group.get_role, validation_result)
             if not mcp_role or not mcp_role.is_granted(McpRoleAction.Read):
                 response = JsonResponse(ApiErrorCode.PE1001, status_code=status.HTTP_403_FORBIDDEN)
                 await response(scope, receive, send)
                 return
 
-        # Store auth data and validated tool group in context
-        auth_data = {"user_or_bot": validation_result, "api_key": api_key, "tool_group": tool_group}
-        mcp_auth_context.set(auth_data)
+        # MCP stays MCP even when authenticated with a native browser session.
+        scope["collaboration_channel"] = CollaborationChannel.Mcp
 
-        await MiddlewareHelper.log_api_key_usage(self.app, scope, receive, send, service)
+        # Store auth data and validated tool group in context
+        auth_data = {
+            "user_or_bot": validation_result,
+            "api_key": api_key,
+            "tool_group": tool_group,
+            "oidc_claims": scope.get("oidc_claims"),
+            "collaboration_channel": CollaborationChannel.Mcp,
+        }
+        context_token = mcp_auth_context.set(auth_data)
+        try:
+            await MiddlewareHelper.log_api_key_usage(self.app, scope, receive, send, service)
+        finally:
+            mcp_auth_context.reset(context_token)

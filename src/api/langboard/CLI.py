@@ -1,6 +1,8 @@
 from time import sleep
 from typing import cast
 from langboard_shared.core.bootstrap import BaseCommand, Commander
+from langboard_shared.domain.services.RelationshipTypeBootstrap import bootstrap_relationship_types
+from langboard_shared.domain.services.WorkflowStageBootstrap import bootstrap_workflow_stages
 from langboard_shared.Env import Env
 from langboard_shared.FastAPIAppConfig import FastAPIAppConfig
 from pydantic import SecretStr
@@ -30,6 +32,8 @@ def _run_app(options: RunCommandOptions):
 
     if Env.WORKER == "main":
         DbUpgradeCommand().execute(DbUpgradeCommandOptions())
+        bootstrap_workflow_stages()
+        bootstrap_relationship_types()
         _init_internal_bots()
         _init_admin()
         _set_full_admin_access()
@@ -141,7 +145,7 @@ def _set_full_admin_access():
         ).all()
         for admin in admin_users:
             setting_role = db.exec(
-                SqlBuilder.select.table(SettingRole).where(SettingRole.column("user_id") == admin.id)
+                SqlBuilder.select.table(SettingRole).where(SettingRole.column("user_id") == admin.id).limit(1)
             ).first()
             if not setting_role:
                 setting_role = SettingRole(user_id=admin.id, actions=[ALL_GRANTED])
@@ -151,7 +155,7 @@ def _set_full_admin_access():
                 db.update(setting_role)
 
             api_key_role = db.exec(
-                SqlBuilder.select.table(ApiKeyRole).where(ApiKeyRole.column("user_id") == admin.id)
+                SqlBuilder.select.table(ApiKeyRole).where(ApiKeyRole.column("user_id") == admin.id).limit(1)
             ).first()
             if not api_key_role:
                 api_key_role = ApiKeyRole(user_id=admin.id, actions=[ALL_GRANTED])
@@ -160,7 +164,9 @@ def _set_full_admin_access():
                 api_key_role.set_all_actions()
                 db.update(api_key_role)
 
-            mcp_role = db.exec(SqlBuilder.select.table(McpRole).where(McpRole.column("user_id") == admin.id)).first()
+            mcp_role = db.exec(
+                SqlBuilder.select.table(McpRole).where(McpRole.column("user_id") == admin.id).limit(1)
+            ).first()
             if not mcp_role:
                 mcp_role = McpRole(user_id=admin.id, actions=[ALL_GRANTED])
                 db.insert(mcp_role)

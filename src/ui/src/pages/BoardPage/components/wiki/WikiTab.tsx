@@ -5,7 +5,10 @@ import Skeleton from "@/components/base/Skeleton";
 import Tabs from "@/components/base/Tabs";
 import Toast from "@/components/base/Toast";
 import Tooltip from "@/components/base/Tooltip";
+import useChangeWikiOrder from "@/controllers/api/wiki/useChangeWikiOrder";
 import useDeleteWiki from "@/controllers/api/wiki/useDeleteWiki";
+import { applyOptimisticOrder } from "@/core/helpers/dnd/applyOptimisticOrder";
+import { renderClonedPreview } from "@/core/helpers/dnd/renderClonedPreview";
 import { singleDndHelpers } from "@/core/helpers/dnd";
 import { SINGLE_ROW_IDLE } from "@/core/helpers/dnd/createDndSingleRowEvents";
 import { TSingleRowState } from "@/core/helpers/dnd/types";
@@ -15,7 +18,6 @@ import { useBoardWiki } from "@/core/providers/BoardWikiProvider";
 import { cn } from "@/core/utils/ComponentUtils";
 import { BOARD_WIKI_DND_SYMBOL_SET } from "@/pages/BoardPage/components/wiki/WikiConstants";
 import { DropIndicator } from "@atlaskit/pragmatic-drag-and-drop-react-drop-indicator/box";
-import { Utils } from "@langboard/core/utils";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import invariant from "tiny-invariant";
@@ -53,15 +55,7 @@ function WikiTab({ wiki }: IWikiTabProps) {
             isHorizontal: true,
             setState,
             renderPreview({ container }) {
-                // Simple drag preview generation: just cloning the current element.
-                // Not using react for this.
-                const rect = outer.getBoundingClientRect();
-                const preview = outer.cloneNode(true);
-                invariant(Utils.Type.isElement(preview, "div"));
-                preview.style.width = `${rect.width}px`;
-                preview.style.height = `${rect.height}px`;
-
-                container.appendChild(preview);
+                renderClonedPreview(outer, container);
             },
         });
     }, [wiki, order, forbidden, modeType]);
@@ -81,18 +75,66 @@ interface IWikiTabDisplayProps {
 
 const WikiTabDisplay = memo(({ wiki, draggableRef }: IWikiTabDisplayProps) => {
     const [t] = useTranslation();
-    const { project, modeType, changeTab } = useBoardWiki();
+    const { project, wikis, modeType, changeTab } = useBoardWiki();
     const forbidden = wiki.useField("forbidden");
     const title = wiki.useField("title");
+    const order = wiki.useField("order");
     const { mutateAsync: deleteWikiMutateAsync } = useDeleteWiki({ interceptToast: true });
+    const { mutate: changeWikiOrderMutate, isPending: isReordering } = useChangeWikiOrder();
+
+    const sortedWikis = [...wikis].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const currentIndex = sortedWikis.findIndex((item) => item.uid === wiki.uid);
+    const canMoveLeft = currentIndex > 0;
+    const canMoveRight = currentIndex >= 0 && currentIndex < sortedWikis.length - 1;
 
     const handleTriggerClick = useCallback(() => {
-        if (forbidden) {
+        if (forbidden || modeType === "reorder") {
             return;
         }
 
         changeTab(wiki.uid);
-    }, [changeTab, forbidden]);
+    }, [changeTab, forbidden, modeType, wiki.uid]);
+
+    const moveWiki = useCallback(
+        (direction: -1 | 1) => (e: React.MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+
+            if (forbidden || isReordering) {
+                return;
+            }
+
+            const ordered = [...wikis].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+            const index = ordered.findIndex((item) => item.uid === wiki.uid);
+            const targetIndex = index + direction;
+            if (index < 0 || targetIndex < 0 || targetIndex >= ordered.length) {
+                return;
+            }
+
+            const reordered = [...ordered];
+            const [moved] = reordered.splice(index, 1);
+            reordered.splice(targetIndex, 0, moved);
+
+            const { undo } = applyOptimisticOrder(ordered, reordered);
+            changeWikiOrderMutate(
+                {
+                    project_uid: project.uid,
+                    wiki_uid: wiki.uid,
+                    order: wiki.order,
+                },
+                {
+                    onError: (error) => {
+                        const { handle } = setupApiErrorHandler({
+                            code: { after: undo },
+                            wildcard: { after: undo },
+                        });
+                        handle(error);
+                    },
+                }
+            );
+        },
+        [changeWikiOrderMutate, forbidden, isReordering, order, project.uid, wiki, wikis]
+    );
 
     const deleteWiki = (e: React.MouseEvent) => {
         e.preventDefault();
@@ -125,13 +167,48 @@ const WikiTabDisplay = memo(({ wiki, draggableRef }: IWikiTabDisplayProps) => {
                 value={wiki.uid}
                 id={`board-wiki-${wiki.uid}-tab`}
                 disabled={forbidden}
-                className={cn("cursor-pointer ring-primary", modeType === "delete" && "pr-1")}
+                className={cn(
+                    "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium ring-primary transition-colors data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm",
+                    modeType === "delete" && "pr-1",
+                    modeType === "reorder" && !forbidden && "cursor-grab gap-1 px-2 active:cursor-grabbing"
+                )}
                 onClick={handleTriggerClick}
                 ref={draggableRef}
             >
+                {modeType === "reorder" && !forbidden && (
+                    <IconComponent icon="grip-vertical" size="3" className="text-muted-foreground" />
+                )}
                 <Tooltip.Trigger asChild>
                     <span className="max-w-40 truncate">{forbidden ? t("wiki.Private") : title}</span>
                 </Tooltip.Trigger>
+                {modeType === "reorder" && !forbidden && (
+                    <span className="ml-1 inline-flex items-center gap-0.5">
+                        <Button
+                            asChild
+                            variant="ghost"
+                            size="icon-sm"
+                            title={t("wiki.Move left", { defaultValue: "Move left" })}
+                            className={cn("size-5", (!canMoveLeft || isReordering) && "pointer-events-none opacity-40")}
+                            onClick={moveWiki(-1)}
+                        >
+                            <span aria-disabled={!canMoveLeft || isReordering}>
+                                <IconComponent icon="chevron-left" size="3" />
+                            </span>
+                        </Button>
+                        <Button
+                            asChild
+                            variant="ghost"
+                            size="icon-sm"
+                            title={t("wiki.Move right", { defaultValue: "Move right" })}
+                            className={cn("size-5", (!canMoveRight || isReordering) && "pointer-events-none opacity-40")}
+                            onClick={moveWiki(1)}
+                        >
+                            <span aria-disabled={!canMoveRight || isReordering}>
+                                <IconComponent icon="chevron-right" size="3" />
+                            </span>
+                        </Button>
+                    </span>
+                )}
                 {modeType === "delete" && (
                     <Button
                         asChild

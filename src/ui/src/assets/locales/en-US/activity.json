@@ -1,12 +1,14 @@
 {
-  "{count} New Activities": "{{count}} New Activities",
+  "{count} New Activities": "{{count, number}} New Activities",
   "No activities": "No activities",
   "changes": {
+    "next_action": "Next action",
     "title": "Title",
     "deadline_at": "Deadline",
     "name": "Name",
     "color": "Color",
     "project_type": "Project type",
+    "archive_visible_days": "Archive visible days",
     "description": "Description",
     "ai_description": "AI summary",
     "content": "Content",
@@ -38,6 +40,10 @@
     "project_assigned_users_updated": {
       "default": "<Recorder/> updated the assigned users of the project.",
       "user": "You updated the assigned users of the project <Project/>."
+    },
+    "project_email_notification_policy_updated": {
+      "default": "<Recorder/> updated the project email recipients.",
+      "user": "You updated the project email recipients for <Project/>."
     },
     "project_invited_user_accepted": {
       "default": "<Recorder/> accepted the project invitation.",
@@ -206,6 +212,28 @@
     "wiki_deleted": {
       "default": "<Recorder/> deleted the wiki <Wiki/>.",
       "user": "You deleted the wiki <Wiki/> in the project <Project/>."
+    },
+    "card_linked": {
+      "default": "<Recorder/> linked this card to <SourceCard/>.",
+      "user": "You linked this card to <SourceCard/>."
+    },
+    "card_cloned": {
+      "default": "<Recorder/> cloned this card from <SourceCard/>.",
+      "user": "You cloned this card from <SourceCard/>."
     }
-  }
+  },
+  "channel": {
+    "human_ui": "UI",
+    "mcp": "MCP",
+    "api": "API",
+    "bot": "Bot"
+  },
+  "descriptionRestore": {
+    "restore": "Restore this version",
+    "confirm": "Restore this earlier description?",
+    "confirmAction": "Restore",
+    "success": "Description restored.",
+    "conflict": "Description changed elsewhere; refresh before restoring."
+  },
+  "Source card": "Source card"
 }

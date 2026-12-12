@@ -4,7 +4,7 @@
 import { cn } from "@/core/utils/ComponentUtils";
 import { type FloatingToolbarState, flip, offset, useFloatingToolbar, useFloatingToolbarState } from "@platejs/floating";
 import { KEYS } from "platejs";
-import { useComposedRef, useEditorId, useEventEditorValue, usePluginOption } from "platejs/react";
+import { useComposedRef, useEditorId, useEditorReadOnly, useEventEditorValue, usePluginOption } from "platejs/react";
 import { Toolbar } from "@/components/plate-ui/toolbar";
 
 type FloatingToolbarProps = React.ComponentProps<typeof Toolbar> & {
@@ -12,6 +12,7 @@ type FloatingToolbarProps = React.ComponentProps<typeof Toolbar> & {
 };
 
 export function FloatingToolbar({ children, className, state, ...props }: FloatingToolbarProps) {
+    const readOnly = useEditorReadOnly();
     const editorId = useEditorId();
     const focusedEditorId = useEventEditorValue("focus");
     const isFloatingLinkOpen = !!usePluginOption({ key: KEYS.link }, "mode");
@@ -39,7 +40,7 @@ export function FloatingToolbar({ children, className, state, ...props }: Floati
 
     const ref = useComposedRef<HTMLDivElement>(props.ref, floatingRef);
 
-    if (hidden) return null;
+    if (readOnly || hidden) return null;
 
     return (
         <div ref={clickOutsideRef}>

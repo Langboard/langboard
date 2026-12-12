@@ -1,42 +1,37 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import AnimatedList from "@/components/base/AnimatedList";
 import Box from "@/components/base/Box";
 import Button from "@/components/base/Button";
-import Card from "@/components/base/Card";
-import Flex from "@/components/base/Flex";
 import IconComponent from "@/components/base/IconComponent";
 import Label from "@/components/base/Label";
-import Loading from "@/components/base/Loading";
 import Popover from "@/components/base/Popover";
 import ScrollArea from "@/components/base/ScrollArea";
-import Select from "@/components/base/Select";
 import Switch from "@/components/base/Switch";
 import Toast from "@/components/base/Toast";
-import Tooltip from "@/components/base/Tooltip";
 import DateDistance from "@/components/DateDistance";
-import InfiniteScroller from "@/components/InfiniteScroller";
-import UserAvatar from "@/components/UserAvatar";
-import UserAvatarDefaultList from "@/components/UserAvatarDefaultList";
-import { QUERY_NAMES } from "@/constants";
-import useGetNotificationList from "@/controllers/api/notification/useGetNotificationList";
-import useDeleteAllUserNotificationsHandlers from "@/controllers/socket/notification/useDeleteAllUserNotificationsHandlers";
-import useDeleteUserNotificationHandlers from "@/controllers/socket/notification/useDeleteUserNotificationHandlers";
-import useReadAllUserNotificationsHandlers from "@/controllers/socket/notification/useReadAllUserNotificationsHandlers";
-import useReadUserNotificationHandlers from "@/controllers/socket/notification/useReadUserNotificationHandlers";
+import ReminderSnoozeMenu from "@/components/NotificationSetting/ReminderSnoozeMenu";
+import { getNotificationRoute } from "@/controllers/api/notification/getNotificationRoute";
+import useNotificationCommand from "@/controllers/api/notification/useNotificationCommand";
+import {
+    getInboxActivity,
+    getInboxRows,
+    INotificationInboxThread,
+    notificationInboxKey,
+    notificationThreadKey,
+    useNotificationInbox,
+    useObservedInboxCommand,
+    useSnoozeReminder,
+} from "@/controllers/api/notification/useNotificationInbox";
+import useUserNotificationMutatedHandlers from "@/controllers/socket/user/useUserNotificationMutatedHandlers";
 import useUserNotifiedHandlers from "@/controllers/socket/user/useUserNotifiedHandlers";
-import useInfiniteScrollPager from "@/core/hooks/useInfiniteScrollPager";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import useSwitchSocketHandlers from "@/core/hooks/useSwitchSocketHandlers";
-import { AuthUser, User, UserNotification } from "@/core/models";
-import { TUserLikeModel } from "@/core/models/ModelRegistry";
-import { ENotificationType } from "@/core/models/types/notification.type";
+import { AuthUser } from "@/core/models";
 import { useSocket } from "@/core/providers/SocketProvider";
 import { ROUTES } from "@/core/routing/constants";
-import { getUserSettingsStore, IUserSettings, NOTIFICATIONS_TIME_RANGE_OPTIONS, useUserSettings } from "@/core/stores/UserSettingsStore";
-import { cn } from "@/core/utils/ComponentUtils";
-import { Utils } from "@langboard/core/utils";
-import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import useAuthStore from "@/core/stores/AuthStore";
+import { useQueryClient } from "@tanstack/react-query";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useNotificationNavigation } from "./useNotificationNavigation";
 
 interface IHeaderUserNotificationProps {
     currentUser: AuthUser.TModel;
@@ -45,406 +40,304 @@ interface IHeaderUserNotificationProps {
 const HeaderUserNotification = memo(({ currentUser }: IHeaderUserNotificationProps) => {
     const [t] = useTranslation();
     const socket = useSocket();
-    const [updated, forceUpdate] = useReducer((x) => x + 1, 0);
-    const unreadNotifications = UserNotification.Model.useModels((model) => !model.read_at, [updated]);
-    const [isOnlyUnread, setIsOnlyUnread] = useState(true);
+    const queryClient = useQueryClient();
+    const [unreadOnly, setUnreadOnly] = useState(true);
     const [isOpened, setIsOpened] = useState(false);
-    const { mutateAsync } = useGetNotificationList();
-    const timeRange = useUserSettings("notifications_time_range");
-    const { send: sendReadAllUserNotifications } = useReadAllUserNotificationsHandlers();
-    const { send: sendDeleteAllUserNotifications } = useDeleteAllUserNotificationsHandlers();
-    const notifiedHandlers = useMemo(
-        () =>
+    const [opening, setOpening] = useState(false);
+    const [openError, setOpenError] = useState(false);
+    const pendingNotice = useRef<string | undefined>(undefined);
+    const inbox = useNotificationInbox({ unread_only: unreadOnly });
+    const command = useObservedInboxCommand();
+    const snooze = useSnoozeReminder();
+    const deleteCommand = useNotificationCommand();
+    const unreadCount = inbox.data?.pages[0]?.unread_count ?? 0;
+    const rows = getInboxRows(inbox.data?.pages);
+    const visibleUnread = [...new Set(rows.flatMap((row) => row.observed_unread_event_uids))];
+    const busy = opening || command.isPending || deleteCommand.isPending || snooze.isPending;
+    const refresh = useCallback(() => {
+        void queryClient.invalidateQueries({ queryKey: notificationInboxKey(currentUser.uid) });
+    }, [currentUser.uid, queryClient]);
+
+    const handlers = useMemo(
+        () => [
             useUserNotifiedHandlers({
                 currentUser,
-                callback: () => {
-                    if (isOpened) {
-                        return;
-                    }
-
-                    Toast.Add.info(t("notification.You have a new notification."));
+                callback: ({ notification }) => {
+                    if (typeof notification?.uid === "string") pendingNotice.current = notification.uid;
+                    refresh();
                 },
             }),
-        [currentUser, isOpened]
+            useUserNotificationMutatedHandlers({ currentUser, callback: refresh }),
+        ],
+        [currentUser, refresh]
     );
-    useSwitchSocketHandlers({ socket, handlers: notifiedHandlers });
-    const readAllNotifications = useCallback(() => {
-        sendReadAllUserNotifications({});
-        for (let i = 0; i < unreadNotifications.length; ++i) {
-            const notification = unreadNotifications[i];
-            notification.read_at = new Date();
+    useSwitchSocketHandlers({ socket, handlers });
+    useEffect(() => {
+        const uid = pendingNotice.current;
+        if (uid && inbox.data?.pages.some((page) => page.threads.some((row) => row.observed_unread_event_uids.includes(uid)))) {
+            pendingNotice.current = undefined;
+            if (!isOpened) Toast.Add.info(t("notification.You have a new notification."));
         }
-    }, [unreadNotifications]);
-    const deleteAllNotifications = useCallback(() => {
-        sendDeleteAllUserNotifications({});
-        UserNotification.Model.deleteModels(() => true);
-    }, []);
-    const updateTimeRange = (value: IUserSettings["notifications_time_range"]) => {
-        getUserSettingsStore().updateSettingsByKey("notifications_time_range", value);
+    }, [inbox.data, isOpened, t]);
+    useEffect(() => {
+        const eventKey = `user-notification-refresh-${currentUser.uid}`;
+        socket.on({ event: "open", eventKey, callback: refresh });
+        return () => socket.off({ event: "open", eventKey, callback: refresh });
+    }, [currentUser.uid, refresh, socket]);
+
+    const closeNotifications = useCallback(() => setIsOpened(false), []);
+    const navigate = usePageNavigateRef();
+    const { closeThenNavigate, onCloseAutoFocus } = useNotificationNavigation(closeNotifications, navigate);
+    const openRow = async (row: INotificationInboxThread) => {
+        setOpening(true);
+        setOpenError(false);
+        const identityVersion = useAuthStore.getState().getIdentityVersion();
+        try {
+            const route =
+                row.project_uid && row.card_uid
+                    ? ROUTES.BOARD.CARD(row.project_uid, row.card_uid)
+                    : (await getInboxActivity([row.latest_event_uid])).map(getNotificationRoute)[0];
+            if (identityVersion !== useAuthStore.getState().getIdentityVersion()) return;
+            if (!route) {
+                setOpenError(true);
+                return;
+            }
+            if (row.observed_unread_event_uids.length) {
+                await command.mutateAsync({ action: "read", event_uids: row.observed_unread_event_uids });
+            }
+            if (identityVersion === useAuthStore.getState().getIdentityVersion()) closeThenNavigate(route);
+        } catch {
+            setOpenError(true);
+        } finally {
+            setOpening(false);
+        }
     };
 
-    useEffect(() => {
-        UserNotification.Model.deleteModels(() => true);
-        mutateAsync({
-            time_range: timeRange || "3d",
-        });
-    }, [timeRange]);
-
     return (
-        <Popover.Root modal open={isOpened} onOpenChange={setIsOpened}>
+        <Popover.Root
+            modal
+            open={isOpened}
+            onOpenChange={(open) => {
+                setIsOpened(open);
+                setOpenError(false);
+                command.reset();
+                snooze.reset();
+            }}
+        >
             <Popover.Trigger asChild>
                 <Button
                     variant="ghost"
                     className="relative p-2"
-                    title={t(unreadNotifications.length > 0 ? "notification.{count} notifications received" : "notification.Notifications", {
-                        count: unreadNotifications.length,
-                    })}
+                    data-notification-surface="trigger"
+                    aria-label={t("notification.Notifications")}
+                    title={t(unreadCount ? "notification.{count} notifications received" : "notification.Notifications", { count: unreadCount })}
                 >
                     <IconComponent icon="bell" />
-                    {unreadNotifications.length > 0 && (
+                    {unreadCount > 0 && (
                         <Box
                             position="absolute"
                             top="0"
-                            right={unreadNotifications.length > 99 ? "-1.5" : unreadNotifications.length > 9 ? "0.5" : "1.5"}
+                            right="0"
                             px="0.5"
                             rounded="sm"
                             textSize="xs"
                             className="bg-destructive text-destructive-foreground"
                         >
-                            {unreadNotifications.length > 99 ? "99+" : unreadNotifications.length}
+                            {unreadCount > 99 ? "99+" : unreadCount}
                         </Box>
                     )}
                 </Button>
             </Popover.Trigger>
-            <Popover.Content className="min-w-[min(theme(screens.xs),100vw)] max-w-[min(theme(screens.xs),100vw)] p-0">
-                <Flex items="center" justify="between" py="2.5" px="3" className="border-b">
-                    <Flex items="center" gap="1.5" textSize="base" weight="semibold">
-                        {t("notification.Notifications")}
-                        <Select.Root value={timeRange || "3d"} onValueChange={updateTimeRange as any}>
-                            <Select.Trigger className="h-8 gap-1 px-1.5 py-0.5 text-xs">
-                                <Select.Value />
-                            </Select.Trigger>
-                            <Select.Content
-                                onPointerDown={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                }}
-                            >
-                                {NOTIFICATIONS_TIME_RANGE_OPTIONS.map((option) => (
-                                    <Select.Item key={`notification-time-range-${option}`} value={option}>
-                                        {t(`notification.timeRanges.${option}`)}
-                                    </Select.Item>
-                                ))}
-                            </Select.Content>
-                        </Select.Root>
-                    </Flex>
-                    <Flex gap="1.5" items="center">
-                        <Label display="inline-flex" cursor="pointer" items="center" gap="2" textSize="xs">
-                            <Switch checked={isOnlyUnread} onCheckedChange={setIsOnlyUnread} />
-                            <Box as="span">{t("notification.Only show unread")}</Box>
+            <Popover.Content
+                data-notification-surface="content"
+                onCloseAutoFocus={onCloseAutoFocus}
+                className="min-w-[min(24rem,calc(100vw-1rem))] max-w-[min(24rem,calc(100vw-1rem))] overflow-hidden rounded-2xl border border-border/80 bg-popover p-0 shadow-xl"
+            >
+                <div className="flex items-center justify-between gap-2 border-b border-border/70 bg-card/70 px-4 py-3">
+                    <div className="flex items-center gap-2">
+                        <span className="flex size-7 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
+                            <IconComponent icon="bell" size="3.5" />
+                        </span>
+                        <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground">
+                            {t("notification.Notifications")}
+                        </span>
+                        {unreadCount > 0 && (
+                            <span className="inline-flex items-center rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-primary">
+                                {unreadCount > 99 ? "99+" : unreadCount}
+                            </span>
+                        )}
+                    </div>
+                    <div className="ml-auto flex items-center gap-2">
+                        <Label display="inline-flex" cursor="pointer" items="center" gap="1.5" textSize="xs" className="text-muted-foreground">
+                            <Switch checked={unreadOnly} onCheckedChange={setUnreadOnly} />
+                            <span>{t("notification.Only show unread")}</span>
                         </Label>
-                        {unreadNotifications.length > 0 && (
+                        {visibleUnread.length > 0 && (
                             <Button
                                 variant="ghost"
                                 size="icon-sm"
-                                title={t("notification.Read all notifications")}
-                                titleAlign="end"
-                                titleSide="bottom"
-                                onClick={readAllNotifications}
+                                className="size-7 text-muted-foreground hover:text-foreground"
+                                disabled={busy}
+                                title={t("notification.inbox.readVisible")}
+                                onClick={() => command.mutate({ action: "read", event_uids: visibleUnread })}
                             >
                                 <IconComponent icon="check-check" size="4" />
                             </Button>
                         )}
+                    </div>
+                </div>
+                {(openError || command.isError) && (
+                    <p role="alert" className="border-b border-destructive/25 bg-destructive/10 px-4 py-2 text-xs text-destructive">
+                        {t("notification.inbox.changeError")}
+                    </p>
+                )}
+                {snooze.isError && (
+                    <p role="alert" className="border-b border-destructive/25 bg-destructive/10 px-4 py-2 text-xs text-destructive">
+                        {t("notification.inbox.snoozeError")}
+                    </p>
+                )}
+                <ScrollArea.Root className="h-[min(theme(spacing.96),calc(100vh_-_theme(spacing.16)_-_theme(spacing.28)))]" mutable={rows.length}>
+                    {inbox.isPending && (
+                        <div role="status" className="space-y-2 p-3">
+                            <p className="px-1 text-xs text-muted-foreground">{t("notification.inbox.loading")}</p>
+                            {[0, 1, 2].map((idx) => (
+                                <div key={idx} className="space-y-2 rounded-xl border border-border/60 bg-card/50 p-3">
+                                    <div className="h-3.5 w-3/4 animate-pulse rounded bg-muted/80" />
+                                    <div className="h-3 w-1/2 animate-pulse rounded bg-muted/60" />
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    {inbox.isError && (
+                        <div role="alert" className="flex items-center justify-between gap-2 p-4 text-xs text-destructive">
+                            <span>{t("notification.inbox.loadError")}</span>
+                            <Button size="sm" variant="outline" onClick={() => void inbox.refetch()}>
+                                {t("notification.inbox.retry")}
+                            </Button>
+                        </div>
+                    )}
+                    {!inbox.isPending && !inbox.isError && rows.length === 0 && (
+                        <div className="flex h-full min-h-60 flex-col items-center justify-center px-6 py-10 text-center">
+                            <div className="mb-3 flex size-12 items-center justify-center rounded-2xl border border-border/70 bg-muted/50 text-muted-foreground">
+                                <IconComponent icon="bell-off" size="5" />
+                            </div>
+                            <p className="text-sm font-semibold text-foreground">{t("notification.No notifications received.")}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                {unreadOnly
+                                    ? t("notification.All unread notifications are cleared.")
+                                    : t("notification.Mentions, assignments, and card activity will appear here.")}
+                            </p>
+                        </div>
+                    )}
+                    {rows.length > 0 && (
+                        <ul className="space-y-1.5 p-2.5">
+                            {rows.map((row) => {
+                                const reason = t(`notification.inbox.reason.${row.latest_event_type}`);
+                                const reminderUID =
+                                    row.snoozable_reminder_event_uid ??
+                                    (row.latest_event_type === "card_reminder" || reason === t("notification.inbox.reason.card_reminder")
+                                        ? row.latest_event_uid
+                                        : null);
+                                const isUnread = row.unread_events > 0;
+                                return (
+                                    <li
+                                        key={notificationThreadKey(row)}
+                                        className={`group flex items-start gap-2 rounded-xl border p-2.5 transition-colors ${
+                                            isUnread
+                                                ? "border-primary/30 bg-primary/5 hover:border-primary/50 hover:bg-primary/10"
+                                                : "border-border/60 bg-card/50 hover:border-border hover:bg-card"
+                                        }`}
+                                    >
+                                        <span
+                                            aria-hidden="true"
+                                            className={`mt-1.5 size-2 shrink-0 rounded-full ${isUnread ? "bg-primary" : "bg-muted-foreground/30"}`}
+                                        />
+                                        <Button
+                                            variant="ghost"
+                                            disabled={busy}
+                                            className="h-auto min-w-0 flex-1 justify-start whitespace-normal p-0 text-left hover:bg-transparent"
+                                            onClick={() => void openRow(row)}
+                                        >
+                                            <span className="min-w-0 space-y-1">
+                                                <span className="line-clamp-2 block break-words text-[13px] font-semibold leading-snug text-foreground">
+                                                    {row.card_title ?? reason}
+                                                </span>
+                                                <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                                                    {row.card_title && (
+                                                        <span className="rounded bg-muted/80 px-1.5 py-0.5 text-[10px] font-medium text-foreground/80">
+                                                            {reason}
+                                                        </span>
+                                                    )}
+                                                    {row.unread_mention && (
+                                                        <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                                                            {t("notification.inbox.mention")}
+                                                        </span>
+                                                    )}
+                                                    {row.unread_events > 0 && (
+                                                        <span>{t("notification.inbox.unreadCount", { count: row.unread_events })}</span>
+                                                    )}
+                                                    <span className="text-muted-foreground/70">·</span>
+                                                    <DateDistance date={new Date(row.latest_at)} className="text-[11px] text-muted-foreground/80" />
+                                                </span>
+                                            </span>
+                                        </Button>
+                                        <div className="flex shrink-0 items-center gap-1">
+                                            {reminderUID && (
+                                                <ReminderSnoozeMenu
+                                                    className="shrink-0 gap-1"
+                                                    disabled={busy}
+                                                    onSnooze={(minutes) => snooze.mutate({ uid: reminderUID, minutes })}
+                                                />
+                                            )}
+                                            {isUnread && (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon-sm"
+                                                    className="size-7 text-muted-foreground hover:text-foreground"
+                                                    disabled={busy}
+                                                    title={t("notification.Read notification")}
+                                                    onClick={() => command.mutate({ action: "read", event_uids: row.observed_unread_event_uids })}
+                                                >
+                                                    <IconComponent icon="check" size="3.5" />
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+                    {inbox.hasNextPage && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="m-2"
+                            disabled={inbox.isFetching || busy}
+                            onClick={() => void inbox.fetchNextPage()}
+                        >
+                            {t("notification.inbox.more")}
+                        </Button>
+                    )}
+                </ScrollArea.Root>
+                <div className="flex items-center gap-2 border-t p-2">
+                    <Button variant="ghost" className="flex-1" onClick={() => closeThenNavigate(ROUTES.NOTIFICATION_CENTER)}>
+                        {t("notification.inbox.open")}
+                    </Button>
+                    {rows.length > 0 && (
                         <Button
                             variant="destructive-ghost"
                             size="icon-sm"
+                            disabled={busy}
                             title={t("notification.Delete all notifications")}
-                            titleAlign="end"
-                            titleSide="bottom"
-                            onClick={deleteAllNotifications}
+                            onClick={() => deleteCommand.mutate({ action: "delete_all" }, { onSuccess: refresh })}
                         >
                             <IconComponent icon="trash-2" size="4" />
                         </Button>
-                    </Flex>
-                </Flex>
-                <HeaderUserNotificationList isOnlyUnread={isOnlyUnread} updater={[updated, forceUpdate]} />
+                    )}
+                </div>
             </Popover.Content>
         </Popover.Root>
     );
 });
-
-interface IHeaderUserNotificationListProps {
-    isOnlyUnread: bool;
-    updater: [number, React.DispatchWithoutAction];
-}
-
-function HeaderUserNotificationList({ isOnlyUnread, updater }: IHeaderUserNotificationListProps) {
-    const [t] = useTranslation();
-    const [updated] = updater;
-    const flatNotifications = UserNotification.Model.useModels(() => true, [updated]);
-    const filteredNotifications = useMemo(
-        () =>
-            flatNotifications
-                .filter((notification) => (isOnlyUnread ? !notification.read_at : true))
-                .sort((a, b) => b.created_at.getTime() - a.created_at.getTime()),
-        [flatNotifications, isOnlyUnread]
-    );
-    const PAGE_SIZE = 5;
-    const { items: notifications, nextPage, hasMore } = useInfiniteScrollPager({ allItems: filteredNotifications, size: PAGE_SIZE, updater });
-    const viewportRef = useRef<HTMLDivElement | null>(null);
-
-    return (
-        <ScrollArea.Root viewportRef={viewportRef} mutable={updated}>
-            {!notifications.length && (
-                <Flex items="center" justify="center" maxH="80" minH="80">
-                    {t("notification.No notifications received.")}
-                </Flex>
-            )}
-            <InfiniteScroller.NoVirtual
-                scrollable={() => viewportRef.current}
-                loadMore={nextPage}
-                hasMore={hasMore}
-                loader={
-                    <Flex justify="center" py="6" key={Utils.String.Token.shortUUID()}>
-                        <Loading variant="secondary" size={{ initial: "2", sm: "3" }} />
-                    </Flex>
-                }
-                className={cn(
-                    "max-h-[min(theme(spacing.96),calc(100vh_-_theme(spacing.16)_-_theme(spacing.14)))]",
-                    "min-h-[min(theme(spacing.96),calc(100vh_-_theme(spacing.16)_-_theme(spacing.14)))]",
-                    "p-2"
-                )}
-            >
-                <AnimatedList.Root>
-                    {notifications.map((notification) => (
-                        <AnimatedList.Item key={notification.uid}>
-                            <HeaderUserNotificationItem notification={notification} updater={updater} />
-                        </AnimatedList.Item>
-                    ))}
-                </AnimatedList.Root>
-            </InfiniteScroller.NoVirtual>
-        </ScrollArea.Root>
-    );
-}
-
-interface IHeaderUserNotificationItemProps {
-    notification: UserNotification.TModel;
-    updater: [number, React.DispatchWithoutAction];
-}
-
-const HeaderUserNotificationItem = memo(({ notification, updater }: IHeaderUserNotificationItemProps) => {
-    const [_, forceUpdate] = updater;
-    const [t] = useTranslation();
-    const navigate = usePageNavigateRef();
-    const { send: sendReadUserNotification } = useReadUserNotificationHandlers();
-    const { send: sendDeleteUserNotification } = useDeleteUserNotificationHandlers();
-    const readAt = notification.useField("read_at");
-    const readNotification = (shouldUpdate: bool) => {
-        sendReadUserNotification({ uid: notification.uid });
-        notification.read_at = new Date();
-        if (shouldUpdate) {
-            forceUpdate();
-        }
-    };
-    const deleteNotification = () => {
-        sendDeleteUserNotification({ uid: notification.uid });
-        UserNotification.Model.deleteModel(notification.uid);
-    };
-
-    const UserAvatarComp = ({ userOrBot }: { userOrBot?: TUserLikeModel }) => {
-        if (!userOrBot) {
-            return <></>;
-        }
-
-        return (
-            <UserAvatar.Root
-                userOrBot={userOrBot}
-                avatarSize="xs"
-                withNameProps={{
-                    className: "inline-flex gap-1 cursor-pointer select-none",
-                    nameClassName: "text-base",
-                }}
-            >
-                <UserAvatarDefaultList userOrBot={userOrBot} scope={{ projectUID: notification.records.project?.uid }} />
-            </UserAvatar.Root>
-        );
-    };
-
-    const movePage = () => {
-        const route = getRoute(notification);
-        readNotification(false);
-        navigate(route);
-    };
-
-    return (
-        <Card.Root>
-            <Card.Header className="p-3">
-                <Flex items="center" gap="1" justify="between">
-                    <Box
-                        as="span"
-                        display="inline-flex"
-                        weight="semibold"
-                        gap="1"
-                        cursor="pointer"
-                        className={cn("truncate text-primary hover:opacity-80", !!readAt && "opacity-50")}
-                        onClick={movePage}
-                    >
-                        <Trans
-                            i18nKey={`notification.titles.${notification.type}`}
-                            components={{
-                                Who: <UserAvatarComp userOrBot={notification.notifier_user ?? notification.notifier_bot} />,
-                                Span: <Box as="span" className="truncate" />,
-                            }}
-                        />
-                    </Box>
-                    <Flex items="center" gap="1">
-                        {!readAt && (
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                title={t("notification.Read notification")}
-                                titleAlign="end"
-                                titleSide="bottom"
-                                className="size-7"
-                                onClick={() => readNotification(true)}
-                            >
-                                <IconComponent icon="check" size="3" />
-                            </Button>
-                        )}
-                        <Button
-                            variant="destructive-ghost"
-                            size="icon-sm"
-                            title={t("notification.Delete notification")}
-                            titleAlign="end"
-                            titleSide="bottom"
-                            className="size-7"
-                            onClick={deleteNotification}
-                        >
-                            <IconComponent icon="trash-2" size="3" />
-                        </Button>
-                    </Flex>
-                </Flex>
-                <Card.Description className={cn("truncate text-xs", !!readAt && "opacity-50")}>
-                    {t(`notification.subtitles.${notification.type}`, { records: notification.records })}
-                </Card.Description>
-            </Card.Header>
-            <HeaderUserNotificationItemContent notification={notification} className={readAt ? "opacity-50" : ""} />
-            <Card.Footer className={cn("justify-end px-3 pb-4", !!readAt && "opacity-50")}>
-                <Card.Description className="text-xs">
-                    <DateDistance date={notification.created_at} />
-                </Card.Description>
-            </Card.Footer>
-        </Card.Root>
-    );
-});
-
-function HeaderUserNotificationItemContent({ notification, className }: { notification: UserNotification.TModel; className?: string }) {
-    let content = null;
-    switch (notification.type) {
-        case ENotificationType.MentionedInCard:
-        case ENotificationType.MentionedInComment:
-        case ENotificationType.MentionedInWiki:
-        case ENotificationType.ReactedToComment:
-            content = <HeaderUserNotificationItemMentionedText content={notification.message_vars.line} />;
-            break;
-        default:
-            break;
-    }
-
-    if (!content) {
-        return null;
-    }
-
-    return (
-        <Card.Content className={cn("p-3 pt-0", className)}>
-            <Flex items="center" textSize="sm" className="truncate rounded-md bg-muted px-3 py-2">
-                {content}
-            </Flex>
-        </Card.Content>
-    );
-}
-
-function HeaderUserNotificationItemMentionedText({ content }: { content: string }) {
-    const mentionPattern = /\[\*\*@([\w-]+)\*\*\]\(([\w]+)\)/g;
-    const [elements, title] = useMemo(() => {
-        const newElements = [];
-        let lastIndex = 0;
-        let match: RegExpExecArray | null;
-        let newTitle: string = "";
-        while ((match = mentionPattern.exec(content)) !== null) {
-            const [fullMatch, username, userUID] = match;
-            const targetUser = User.Model.getModel(userUID);
-            const userName = targetUser ? `${targetUser.firstname} ${targetUser.lastname}` : username;
-            const matchIndex = match.index;
-
-            if (matchIndex > lastIndex) {
-                const textSegment = content.slice(lastIndex, matchIndex);
-                newElements.push(
-                    <Box as="span" key={`text-${lastIndex}`}>
-                        {textSegment}
-                    </Box>
-                );
-                newTitle = `${newTitle}${textSegment}`;
-            }
-
-            newElements.push(
-                <Box
-                    as="span"
-                    key={`mention-${matchIndex}`}
-                    className="cursor-default select-none rounded-full bg-primary/70 px-2 py-1 text-primary-foreground"
-                >
-                    @{userName}
-                </Box>
-            );
-            newTitle = `${newTitle}@${userName}`;
-
-            lastIndex = matchIndex + fullMatch.length;
-        }
-
-        if (lastIndex < content.length) {
-            const textSegment = content.slice(lastIndex);
-            newElements.push(
-                <Box as="span" key={`text-${lastIndex}`}>
-                    {textSegment}
-                </Box>
-            );
-            newTitle = `${newTitle}${textSegment}`;
-        }
-
-        return [newElements, newTitle];
-    }, [content]);
-
-    return (
-        <Tooltip.Root>
-            <Tooltip.Trigger asChild>
-                <Box as="span" className="truncate">
-                    {elements}
-                </Box>
-            </Tooltip.Trigger>
-            <Tooltip.Content>{title}</Tooltip.Content>
-        </Tooltip.Root>
-    );
-}
-
-const getRoute = (notification: UserNotification.TModel) => {
-    switch (notification.type) {
-        case ENotificationType.ProjectInvited:
-            return `${ROUTES.BOARD.INVITATION}?${QUERY_NAMES.PROJCT_INVITATION_TOKEN}=${notification.records.project_invitation.encrypted_token}`;
-        case ENotificationType.MentionedInCard:
-            return ROUTES.BOARD.CARD(notification.records.project.uid, notification.records.card.uid);
-        case ENotificationType.MentionedInComment:
-            return ROUTES.BOARD.CARD(notification.records.project.uid, notification.records.card.uid);
-        case ENotificationType.MentionedInWiki:
-            return ROUTES.BOARD.WIKI_PAGE(notification.records.project.uid, notification.records.project_wiki.uid);
-        case ENotificationType.ReactedToComment:
-            return ROUTES.BOARD.CARD(notification.records.project.uid, notification.records.card.uid);
-        case ENotificationType.AssignedToCard:
-            return ROUTES.BOARD.CARD(notification.records.project.uid, notification.records.card.uid);
-        case ENotificationType.NotifiedFromChecklist:
-            return ROUTES.BOARD.CARD(notification.records.project.uid, notification.records.card.uid);
-        default:
-            throw new Error("Invalid notification type.");
-    }
-};
 
 export default HeaderUserNotification;

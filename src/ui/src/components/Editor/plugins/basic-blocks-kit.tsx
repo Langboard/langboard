@@ -40,5 +40,7 @@ export const BasicBlocksKit = [
         node: { component: BlockquoteElement },
         shortcuts: { toggle: { keys: "mod+shift+period" } },
     }),
-    HorizontalRulePlugin.withComponent(HrElement),
+    HorizontalRulePlugin.configure({
+        node: { component: HrElement },
+    }),
 ];

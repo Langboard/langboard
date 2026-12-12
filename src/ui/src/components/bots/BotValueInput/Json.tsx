@@ -20,7 +20,7 @@ function BotValueJsonInput({ value, newValueRef, previewByDialog, isValidating, 
     const [t] = useTranslation();
     const [currentObject, setCurrentObject] = useState(Utils.String.isJsonString(value) ? JSON.parse(value) : {});
     const [currentJSON, setCurrentJSON] = useState(Utils.String.isJsonString(value) ? JSON.stringify(currentObject, undefined, "    ") : value);
-    const [error, setError] = useState<string>("");
+    const [hasError, setHasError] = useState(false);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const viewerScrollableRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -40,7 +40,7 @@ function BotValueJsonInput({ value, newValueRef, previewByDialog, isValidating, 
             textareaRef.current.value[0] !== "[" &&
             textareaRef.current.value[0] !== "]"
         ) {
-            setError(t("metadata.errors.Invalid JSON format."));
+            setHasError(true);
             return;
         }
 
@@ -48,15 +48,13 @@ function BotValueJsonInput({ value, newValueRef, previewByDialog, isValidating, 
             const newObject = JSON.parse(textareaRef.current.value);
             setCurrentObject(newObject);
             setCurrentJSON(JSON.stringify(newObject, undefined, "    "));
-            setError("");
-        } catch (e) {
-            if (e instanceof Error) {
-                setError(e.message);
-            }
+            setHasError(false);
+        } catch {
+            setHasError(true);
             return;
         }
 
-        setError("");
+        setHasError(false);
     };
 
     const save = () => {
@@ -112,7 +110,7 @@ function BotValueJsonInput({ value, newValueRef, previewByDialog, isValidating, 
                 const newObject = JSON.parse(newValue);
                 setCurrentJSON(JSON.stringify(newObject, undefined, "    "));
                 setCurrentObject(newObject);
-                setError("");
+                setHasError(false);
                 newValueRef.current = newValue;
                 textareaRef.current?.focus();
             } else {
@@ -128,7 +126,6 @@ function BotValueJsonInput({ value, newValueRef, previewByDialog, isValidating, 
             className="min-h-[calc(65vh_-_theme(spacing.28))] w-full p-0.5 text-[13px] leading-[1.32]"
             resize="none"
             onChange={onValueChange}
-            onBlur={save}
             disabled={isValidating || disabled}
             required={required}
             ref={composeRefs(textareaRef, ref as React.RefObject<HTMLTextAreaElement>)}
@@ -140,8 +137,15 @@ function BotValueJsonInput({ value, newValueRef, previewByDialog, isValidating, 
     );
 
     let jsonViewer;
-    if (error.length) {
-        jsonViewer = <Textarea value={error} readOnly className="border-none p-0 font-bold text-destructive focus-visible:ring-0" resize="none" />;
+    if (hasError) {
+        jsonViewer = (
+            <Textarea
+                value={t("metadata.errors.Invalid JSON format.")}
+                readOnly
+                className="border-none p-0 font-bold text-destructive focus-visible:ring-0"
+                resize="none"
+            />
+        );
     } else {
         jsonViewer = (
             <Box
@@ -160,6 +164,17 @@ function BotValueJsonInput({ value, newValueRef, previewByDialog, isValidating, 
         return (
             <Box position="relative" w="full">
                 {valueInput}
+                <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="absolute right-10 top-1 gap-1 opacity-70"
+                    onClick={save}
+                    disabled={isValidating || disabled}
+                >
+                    <IconComponent icon="check" size="4" />
+                    {t("common.Save")}
+                </Button>
                 <Popover.Root>
                     <Popover.Trigger asChild>
                         <Button variant="secondary" size="sm" className="absolute right-1.5 top-1 gap-1 opacity-70" disabled={isValidating}>
@@ -218,8 +233,12 @@ function BotValueJsonInput({ value, newValueRef, previewByDialog, isValidating, 
         >
             <Box position="relative" w="full" className="max-w-[calc(50%_-_theme(spacing.1))]">
                 {valueInput}
-                <Box position="absolute" top="1" right="1.5" className="opacity-70">
+                <Flex position="absolute" top="1" right="1.5" gap="1" className="opacity-70">
                     {fileInput}
+                    <Button type="button" variant="secondary" size="sm" className="gap-1" onClick={save} disabled={isValidating || disabled}>
+                        <IconComponent icon="check" size="4" />
+                        {t("common.Save")}
+                    </Button>
                     <Button
                         variant="secondary"
                         size="sm"
@@ -232,7 +251,7 @@ function BotValueJsonInput({ value, newValueRef, previewByDialog, isValidating, 
                         <IconComponent icon="braces" size="4" />
                         {t("common.Upload JSON")}
                     </Button>
-                </Box>
+                </Flex>
             </Box>
             {jsonViewer}
         </Flex>

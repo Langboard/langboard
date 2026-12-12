@@ -1,5 +1,10 @@
-import { SlateEditor } from "platejs";
-import { deserializeInlineMd, deserializeMd, DeserializeMdOptions } from "@platejs/markdown";
+import type { SlateEditor } from "platejs";
+import { deserializeInlineMd, deserializeMd } from "@platejs/markdown";
+import type { DeserializeMdOptions } from "@platejs/markdown";
+import { preserveListNumbers } from "./list-number.ts";
+import { escapeAngleOpenings } from "./escape-angles.ts";
+import { normalizeBreakTags } from "./normalize-break-tags.ts";
+import { normalizeSecretReferenceNodes } from "./secret-reference.ts";
 
 const escapeNonHtmlAngles = (str: string): string => {
     const htmlTagRegex = /^<\/?[a-zA-Z][\w:-]*(\s+[a-zA-Z_:][\w:.-]*(\s*=\s*(".*?"|'.*?'|[^'"<>\s]+))?)*\s*\/?>/;
@@ -52,31 +57,35 @@ const escapeNonHtmlAngles = (str: string): string => {
     return result;
 };
 
-const splitMathBlocks = (text: string): { isMath: bool; content: string }[] => {
-    const blocks: { isMath: bool; content: string }[] = [];
-    const mathBlockRegex = /(```math[\s\S]*?```|\$\$[\s\S]*?\$\$)/g;
+const decodeCodeBlockEntities = (content: string) => {
+    return content.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+};
+
+const splitProtectedBlocks = (text: string): { isProtected: bool; content: string }[] => {
+    const blocks: { isProtected: bool; content: string }[] = [];
+    const protectedBlockRegex = /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|\$\$[\s\S]*?(?:\$\$|$))/g;
     let lastIndex = 0;
     let match;
 
-    while ((match = mathBlockRegex.exec(text)) !== null) {
+    while ((match = protectedBlockRegex.exec(text)) !== null) {
         if (match.index > lastIndex) {
             blocks.push({
-                isMath: false,
+                isProtected: false,
                 content: text.slice(lastIndex, match.index),
             });
         }
 
         blocks.push({
-            isMath: true,
-            content: match[0],
+            isProtected: true,
+            content: decodeCodeBlockEntities(match[0]),
         });
 
-        lastIndex = mathBlockRegex.lastIndex;
+        lastIndex = protectedBlockRegex.lastIndex;
     }
 
     if (lastIndex < text.length) {
         blocks.push({
-            isMath: false,
+            isProtected: false,
             content: text.slice(lastIndex),
         });
     }
@@ -113,6 +122,7 @@ export const deserialize = (isInline: bool) => (editor: SlateEditor, text: strin
         "em",
         "figcaption",
         "figure",
+        "file",
         "font",
         "h1",
         "h2",
@@ -199,8 +209,24 @@ export const deserialize = (isInline: bool) => (editor: SlateEditor, text: strin
         return lines.join("\n");
     };
 
-    const segments = splitMathBlocks(text);
-    const processed = segments.map(({ isMath, content }) => (isMath ? content : escapeNonMathContent(content))).join("");
+    const segments = splitProtectedBlocks(normalizeBreakTags(text));
+    const processed = segments.map(({ isProtected, content }) => (isProtected ? content : escapeNonMathContent(content))).join("");
 
-    return isInline ? deserializeInlineMd(editor, processed, options) : deserializeMd(editor, processed, options);
+    const deserializeInput = (input: string) =>
+        normalizeSecretReferenceNodes(
+            isInline ? deserializeInlineMd(editor, input, options) : preserveListNumbers(editor, input, deserializeMd(editor, input, options), options)
+        );
+
+    try {
+        return deserializeInput(processed);
+    } catch {
+        // Allowed HTML tags still fail MDX parsing when they are never closed, for example a literal
+        // `action=<a>` inside prose. Render the angle brackets as text instead of crashing the editor.
+        const escaped = escapeAngleOpenings(processed);
+        try {
+            return deserializeInput(escaped);
+        } catch {
+            return isInline ? [{ text }] : [{ type: "p", children: [{ text }] }];
+        }
+    }
 };

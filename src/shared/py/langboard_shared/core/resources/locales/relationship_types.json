@@ -1,0 +1,10 @@
+[
+  {"parent_name": "Contains", "child_name": "Member of", "machine_semantic": "contains", "description": "Groups work into a plan or feature. Does not block execution.", "affects_readiness": false},
+  {"parent_name": "Blocks", "child_name": "Depends on", "machine_semantic": "blocks", "description": "The prerequisite must be satisfied before dependent work can execute.", "affects_readiness": true},
+  {"parent_name": "References", "child_name": "Related to", "machine_semantic": "references", "description": "Provides context or evidence. Does not block execution.", "affects_readiness": false},
+  {"parent_name": "중복 원본", "child_name": "중복됨", "machine_semantic": "references", "description": "중복된 카드나 이슈를 원본 카드에 통합 연결합니다.", "affects_readiness": false},
+  {"parent_name": "원인", "child_name": "유발됨", "machine_semantic": "references", "description": "장애나 버그의 원인 카드와 그로 인해 발생한 이슈를 연결합니다.", "affects_readiness": false},
+  {"parent_name": "후속 생성", "child_name": "파생됨", "machine_semantic": "references", "description": "작업 완료 또는 검토 과정에서 파생된 후속 과제를 연결합니다.", "affects_readiness": false},
+  {"parent_name": "대체", "child_name": "대체됨", "machine_semantic": "references", "description": "새로운 설계·제안 카드가 기존 카드를 대체함을 표시합니다.", "affects_readiness": false},
+  {"parent_name": "검증 대상", "child_name": "검증·QA", "machine_semantic": "references", "description": "구현 카드와 해당 기능을 검증하는 테스트·QA 카드를 연결합니다.", "affects_readiness": false}
+]

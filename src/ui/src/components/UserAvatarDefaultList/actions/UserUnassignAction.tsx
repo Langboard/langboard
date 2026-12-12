@@ -1,6 +1,7 @@
 import Box from "@/components/base/Box";
 import Button from "@/components/base/Button";
 import Flex from "@/components/base/Flex";
+import IconComponent from "@/components/base/IconComponent";
 import Popover from "@/components/base/Popover";
 import SubmitButton from "@/components/base/SubmitButton";
 import Toast from "@/components/base/Toast";
@@ -58,7 +59,10 @@ function UserAvatarUserUnassignAction({ project, setIsAssignee }: IUserAvatarUse
     return (
         <Popover.Root modal={false} open={isOpened} onOpenChange={setIsOpened}>
             <Popover.Trigger asChild>
-                <UserAvatar.ListItem>{t("common.avatarActions.Unassign from this project")}</UserAvatar.ListItem>
+                <UserAvatar.ListItem className="text-destructive hover:bg-destructive/10 hover:text-destructive [&>svg]:text-destructive">
+                    <IconComponent icon="user-round-minus" aria-hidden="true" />
+                    {t("common.avatarActions.Unassign from this project")}
+                </UserAvatar.ListItem>
             </Popover.Trigger>
             <Popover.Content className="z-[999999]" {...getAvatarHoverCardAttrs()}>
                 <Box mb="1" textSize={{ initial: "sm", sm: "base" }} weight="semibold" className="text-center">

@@ -1,3 +1,4 @@
+import { sanitizeEditorContent } from "@/components/Editor/utils";
 import { IEditorContent } from "@/core/models/Base";
 import { getEditorStore, useIsCurrentEditor } from "@/core/stores/EditorStore";
 import { measureTextAreaHeight } from "@/core/utils/ComponentUtils";
@@ -30,6 +31,7 @@ interface IBaseUseChangeEditModeProps<TValue extends TValueType> {
     canEmpty?: bool;
     onStopEditing?: () => void;
     editorName: string;
+    independent?: boolean;
 }
 
 interface IEditorUseChangeEditModeProps extends IBaseUseChangeEditModeProps<"editor"> {
@@ -64,7 +66,10 @@ const useEditorState = (editorName: string): [bool, React.Dispatch<React.SetStat
             }
 
             if (!state) {
-                getEditorStore().setCurrentEditor(null);
+                const editorStore = getEditorStore();
+                if (editorStore.currentEditor === editorName) {
+                    editorStore.setCurrentEditor(null);
+                }
                 return;
             }
 
@@ -89,10 +94,14 @@ const useChangeEditMode = <
     canEmpty = false,
     editorName,
     onStopEditing,
+    independent = false,
 }: TUseChangeEditModeProps<TValue>): IUseChangeEditMode<TValue> => {
     const valueRef = useRef<TRef>((valueType === "editor" ? originalValue : undefined) as unknown as TRef);
     const [height, setHeight] = useState(0);
-    const [isEditing, setIsEditing] = useEditorState(editorName);
+    const [globalIsEditing, setGlobalIsEditing] = useEditorState(editorName);
+    const [localIsEditing, setLocalIsEditing] = useState(false);
+    const isEditing = independent ? localIsEditing : globalIsEditing;
+    const setIsEditing = independent ? setLocalIsEditing : setGlobalIsEditing;
 
     const trimValue = <T extends string | undefined, TReturn extends T extends string ? string : undefined>(value: T): TReturn => {
         if (!value) {
@@ -150,8 +159,8 @@ const useChangeEditMode = <
                 value = trimValue(valueRef.current);
                 oldValue = trimValue(originalValue as unknown as string);
             } else if (Utils.Type.isObject<IEditorContent>(valueRef.current)) {
-                value = trimValue(valueRef.current.content);
-                oldValue = trimValue((originalValue as unknown as IEditorContent)?.content);
+                value = sanitizeEditorContent(valueRef.current.content);
+                oldValue = sanitizeEditorContent((originalValue as unknown as IEditorContent)?.content ?? "");
             }
 
             if ((!canEmpty && !value) || ((canEmpty || !!oldValue) && oldValue === value)) {

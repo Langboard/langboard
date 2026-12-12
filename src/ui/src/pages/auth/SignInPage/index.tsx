@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { QUERY_NAMES, SIGN_IN_TOKEN_LENGTH } from "@/constants";
@@ -15,9 +16,11 @@ import { usePageHeader } from "@/core/providers/PageHeaderProvider";
 
 function SignInPage(): React.JSX.Element {
     const { setPageAliasRef } = usePageHeader();
+    const [t] = useTranslation();
     const navigate = usePageNavigateRef();
     const location = useLocation();
     const [email, setEmail] = useState("");
+    const [requiresPasswordSetup, setRequiresPasswordSetup] = useState(false);
     const [form, setForm] = useState<React.JSX.Element>();
     const { mutate } = useAuthEmail();
     const { data: authProviderData, isFetching: isAuthProviderFetching } = useGetAuthProvider();
@@ -50,10 +53,13 @@ function SignInPage(): React.JSX.Element {
         } catch {
             navigate(`${ROUTES.SIGN_IN.EMAIL}?${searchParams.toString()}`, { replace: true, smooth: true });
         }
-    }, [location.search, navigate, oidcLoginMutateAsync]);
+    }, [location.search, oidcLoginMutateAsync]);
 
     useEffect(() => {
-        setPageAliasRef.current("Sign In");
+        setPageAliasRef.current(t("auth.Sign in"));
+    }, [setPageAliasRef, t]);
+
+    useEffect(() => {
         if (isAuthProviderFetching || authProvider === "oidc") {
             return;
         }
@@ -92,6 +98,7 @@ function SignInPage(): React.JSX.Element {
                         if (email !== data.email) {
                             setEmail(data.email);
                         }
+                        setRequiresPasswordSetup(Boolean(data.requires_password_setup));
                     },
                     onError: () => {
                         searchParams.delete(QUERY_NAMES.EMAIL_TOKEN);
@@ -100,7 +107,7 @@ function SignInPage(): React.JSX.Element {
                 }
             );
         }
-    }, [authProvider, email, isAuthProviderFetching, location, mutate, navigate, setPageAliasRef]);
+    }, [authProvider, email, isAuthProviderFetching, location, mutate]);
 
     useEffect(() => {
         if (isAuthProviderFetching) {
@@ -128,10 +135,18 @@ function SignInPage(): React.JSX.Element {
 
         if (signTokenParam && emailTokenParam) {
             setForm(
-                <PasswordForm signToken={signTokenParam} emailToken={emailTokenParam} email={email} setEmail={setEmail} className={widthClassName} />
+                <PasswordForm
+                    signToken={signTokenParam}
+                    emailToken={emailTokenParam}
+                    email={email}
+                    setEmail={setEmail}
+                    requiresPasswordSetup={requiresPasswordSetup}
+                    className={widthClassName}
+                />
             );
         } else {
             setEmail("");
+            setRequiresPasswordSetup(false);
             setForm(
                 <EmailForm
                     signToken={signTokenParam}
@@ -143,7 +158,7 @@ function SignInPage(): React.JSX.Element {
                 />
             );
         }
-    }, [authProvider, email, isAuthProviderFetching, isOidcSignInPending, location, onOidcSignIn, widthClassName]);
+    }, [authProvider, email, isAuthProviderFetching, isOidcSignInPending, location, onOidcSignIn, requiresPasswordSetup, widthClassName]);
 
     return (
         <FormOnlyLayout size="default" useLogo>

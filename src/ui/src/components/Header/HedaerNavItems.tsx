@@ -21,8 +21,8 @@ function HedaerNavItems({
 }: THeaderNavItemsProps & IDropdownMenuNavProps): React.JSX.Element {
     return (
         <>
-            {navs.map((item) => {
-                const key = Utils.Type.isString(item.name) ? Utils.String.Token.reactKey(item.name) : Utils.String.Token.shortUUID();
+            {navs.map((item, index) => {
+                const key = getHeaderNavItemKey(item, index);
                 let Comp;
                 if (isMobile) {
                     Comp = item.subNavs ? AccordionNav : AccordionNavItem;
@@ -51,7 +51,7 @@ interface IHeaderNavItemProps extends Omit<THeaderNavItemsProps, "isMobile" | "n
 }
 
 function AccordionNav({ item, setIsOpen, activatedClass, deactivatedClass, shardClass }: IHeaderNavItemProps): React.JSX.Element {
-    const key = Utils.Type.isString(item.name) ? Utils.String.Token.reactKey(item.name) : Utils.String.Token.shortUUID();
+    const key = getHeaderNavItemKey(item, 0);
     const subProps = {
         isMobile: true as false,
         navs: item.subNavs!,
@@ -112,6 +112,7 @@ function DropdownMenuNav({ item, setIsOpen, activatedClass, deactivatedClass, sh
 }
 
 function AccordionNavItem({ item, setIsOpen, activatedClass, deactivatedClass, shardClass }: IHeaderNavItemProps): React.JSX.Element {
+    const NavigationElement = item.href ? "a" : "button";
     const ariaCurrent = item.active ? "page" : undefined;
     const handleClick = useCallback(() => {
         setIsOpen!(false);
@@ -119,14 +120,16 @@ function AccordionNavItem({ item, setIsOpen, activatedClass, deactivatedClass, s
     }, [setIsOpen, item.onClick]);
 
     return (
-        <a
+        <NavigationElement
+            type={item.href ? undefined : "button"}
             aria-current={ariaCurrent}
             href={item.href}
-            className={cn(item.active ? activatedClass : deactivatedClass, shardClass, "cursor-pointer")}
+            className={cn(item.active ? activatedClass : deactivatedClass, shardClass, "block w-full cursor-pointer text-left")}
             onClick={handleClick}
+            hidden={item.hidden}
         >
             <h3 className="py-2 text-base">{item.name}</h3>
-        </a>
+        </NavigationElement>
     );
 }
 
@@ -150,6 +153,16 @@ function NavLinkItem({ item, activatedClass, deactivatedClass, shardClass, setDr
             </NavigationMenu.Link>
         </NavigationMenu.Item>
     );
+}
+
+function getHeaderNavItemKey(item: IHeaderNavItem, index: number): string {
+    if (item.href) {
+        return item.href;
+    }
+    if (Utils.Type.isString(item.name)) {
+        return `${item.name}-${index}`;
+    }
+    return `${index}`;
 }
 
 export default HedaerNavItems;

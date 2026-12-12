@@ -3,6 +3,7 @@ import Button from "@/components/base/Button";
 import Flex from "@/components/base/Flex";
 import IconComponent from "@/components/base/IconComponent";
 import Tooltip from "@/components/base/Tooltip";
+import { renderClonedPreview } from "@/core/helpers/dnd/renderClonedPreview";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import { ProjectCheckitem } from "@/core/models";
 import { useBoardCard } from "@/core/providers/BoardCardProvider";
@@ -53,18 +54,10 @@ function BoardCardCheckitem({ checkitem }: IBoardCardCheckitemProps): React.JSX.
             dropTarget: outer,
             setState,
             renderPreview({ container }) {
-                // Simple drag preview generation: just cloning the current element.
-                // Not using react for this.
-                const rect = outer.getBoundingClientRect();
-                const preview = outer.cloneNode(true);
-                invariant(Utils.Type.isElement(preview, "div"));
-                preview.style.width = `${rect.width}px`;
-                preview.style.height = `${rect.height}px`;
-
-                container.appendChild(preview);
+                renderClonedPreview(outer, container);
             },
         });
-    }, [checkitem, order, checklistUID]);
+    }, [checkitem, order, checklistUID, canReorder]);
 
     const checkitemClassName = cn(
         "ml-3 relative border-accent border-b-2 border-transparent",
@@ -94,9 +87,10 @@ const BoardCardCheckitemDisplay = memo(({ checkitem, canReorder, draggableRef }:
     const [isTitleOpened, setIsTitleOpened] = useState(false);
     const title = checkitem.useField("title");
     const isChecked = checkitem.useField("is_checked");
+    const deadline = checkitem.useField("deadline_at");
     const cardifiedCard = checkitem.useForeignFieldOne("cardified_card");
     const assignedUser = checkitem.useForeignFieldOne("user");
-    const canEditCheckitem = (!assignedUser && hasRoleAction(ProjectRole.EAction.CardUpdate)) || assignedUser.uid === currentUser.uid;
+    const canEditCheckitem = (!assignedUser && hasRoleAction(ProjectRole.EAction.CardUpdate)) || assignedUser?.uid === currentUser.uid;
 
     const toCardifiedCard = () => {
         if (!cardifiedCard) {
@@ -174,14 +168,29 @@ const BoardCardCheckitemDisplay = memo(({ checkitem, canReorder, draggableRef }:
                                 <BoardCardCheckitemTimer key={`board-card-checkitem-timer-${checkitem.uid}`} />
                             </Box>
                         </Flex>
-                        <Tooltip.Root open={isTitleOpened} onOpenChange={setIsTitleOpened}>
-                            <Tooltip.Trigger asChild onClick={() => setIsTitleOpened(!isTitleOpened)}>
-                                <span className={cn("truncate", cardifiedCard && "sm:pl-2", isChecked && "text-muted-foreground/70 line-through")}>
-                                    {title}
+                        <Flex items="center" gap="2" className="min-w-0">
+                            <Tooltip.Root open={isTitleOpened} onOpenChange={setIsTitleOpened}>
+                                <Tooltip.Trigger asChild onClick={() => setIsTitleOpened(!isTitleOpened)}>
+                                    <span
+                                        className={cn("truncate", cardifiedCard && "sm:pl-2", isChecked && "text-muted-foreground/70 line-through")}
+                                    >
+                                        {title}
+                                    </span>
+                                </Tooltip.Trigger>
+                                <Tooltip.Content className={sharedClassNames.popoverContent}>{title}</Tooltip.Content>
+                            </Tooltip.Root>
+                            {deadline && (
+                                <span
+                                    className={cn(
+                                        "inline-flex shrink-0 items-center gap-1 rounded",
+                                        "border border-input px-1.5 py-0.5 text-xs text-muted-foreground"
+                                    )}
+                                >
+                                    <IconComponent icon="calendar" size="3" />
+                                    {Utils.String.formatDateLocale(deadline)}
                                 </span>
-                            </Tooltip.Trigger>
-                            <Tooltip.Content className={sharedClassNames.popoverContent}>{title}</Tooltip.Content>
-                        </Tooltip.Root>
+                            )}
+                        </Flex>
                     </Flex>
                 </Flex>
                 <Flex items="center" gap="1.5">

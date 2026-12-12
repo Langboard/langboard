@@ -1,13 +1,16 @@
 import { SocketEvents } from "@langboard/core/constants";
 import useSocketHandler, { IBaseUseSocketHandlersProps } from "@/core/helpers/SocketHandler";
 import { Project } from "@/core/models";
+import type { ProjectIdentity } from "@/core/models/projectIdentity";
 import { ESocketTopic } from "@langboard/core/enums";
 
 export interface IBoardDetailsChangedResponse {
     title?: string;
+    identity?: ProjectIdentity | null;
     description?: string;
     ai_description?: string;
     project_type?: string;
+    archive_visible_days?: number;
 }
 
 export interface IUseBoardDetailsChangedHandlersProps extends IBaseUseSocketHandlersProps<IBoardDetailsChangedResponse> {
@@ -27,7 +30,7 @@ const useBoardDetailsChangedHandlers = ({ callback, projectUID }: IUseBoardDetai
                 const project = Project.Model.getModel(projectUID);
                 if (project) {
                     Object.entries(data).forEach(([key, value]) => {
-                        project[key] = value!;
+                        project[key] = value as unknown as never;
                     });
                 }
                 return data;

@@ -1,3 +1,4 @@
+import Collaborative from "@/components/Collaborative";
 import Button from "@/components/base/Button";
 import Dialog from "@/components/base/Dialog";
 import Flex from "@/components/base/Flex";
@@ -9,23 +10,35 @@ import JsonView from "@uiw/react-json-view";
 import { vscodeTheme } from "@uiw/react-json-view/vscode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/core/utils/ComponentUtils";
+import { TEditorCollaborationType } from "@langboard/core/constants";
 import { Utils } from "@langboard/core/utils";
 
 export interface IMetadataRowJsonViewerProps {
+    collaborationType: TEditorCollaborationType;
+    uid: string;
+    section: string;
     valueInputRef: React.RefObject<HTMLInputElement | null>;
     handleValueInput: () => void;
     currentValue: string;
     canEdit: () => bool;
 }
 
-function MetadataRowJsonViewer({ valueInputRef, handleValueInput, currentValue, canEdit }: IMetadataRowJsonViewerProps): React.JSX.Element {
+function MetadataRowJsonViewer({
+    collaborationType,
+    uid,
+    section,
+    valueInputRef,
+    handleValueInput,
+    currentValue,
+    canEdit,
+}: IMetadataRowJsonViewerProps): React.JSX.Element {
     const [t] = useTranslation();
     const [currentObject, setCurrentObject] = useState(Utils.String.isJsonString(currentValue) ? JSON.parse(currentValue) : {});
     const [currentJSON, setCurrentJSON] = useState(
         Utils.String.isJsonString(currentValue) ? JSON.stringify(currentObject, undefined, "    ") : currentValue
     );
     const [isOpened, setIsOpened] = useState(false);
-    const [error, setError] = useState<string>("");
+    const [hasError, setHasError] = useState(false);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const onChange = useCallback(() => {
         if (!textareaRef.current?.value) {
@@ -40,7 +53,7 @@ function MetadataRowJsonViewer({ valueInputRef, handleValueInput, currentValue, 
             textareaRef.current.value[0] !== "[" &&
             textareaRef.current.value[0] !== "]"
         ) {
-            setError(t("metadata.errors.Invalid JSON format."));
+            setHasError(true);
             return;
         }
 
@@ -48,15 +61,13 @@ function MetadataRowJsonViewer({ valueInputRef, handleValueInput, currentValue, 
             const newObject = JSON.parse(textareaRef.current.value);
             setCurrentObject(newObject);
             setCurrentJSON(JSON.stringify(newObject, undefined, "    "));
-            setError("");
-        } catch (e) {
-            if (e instanceof Error) {
-                setError(e.message);
-            }
+            setHasError(false);
+        } catch {
+            setHasError(true);
             return;
         }
 
-        setError("");
+        setHasError(false);
     }, [setCurrentJSON, setCurrentObject]);
     const update = useCallback(() => {
         if (!canEdit() || !valueInputRef.current || !textareaRef.current) {
@@ -105,19 +116,24 @@ function MetadataRowJsonViewer({ valueInputRef, handleValueInput, currentValue, 
                         gap="2"
                     >
                         {canEdit() && (
-                            <Textarea
-                                value={currentJSON}
-                                className={cn(
-                                    "min-h-[calc(70vh_-_theme(spacing.28))] max-w-[calc(50%_-_theme(spacing.1))] p-0.5 text-[13px] leading-[1.32]"
-                                )}
-                                resize="none"
-                                onChange={onChange}
-                                ref={textareaRef}
-                            />
+                            <div className="w-full max-w-[calc(50%_-_theme(spacing.1))]">
+                                <Collaborative.Textarea
+                                    collaborationType={collaborationType}
+                                    uid={uid}
+                                    section={section}
+                                    field="value"
+                                    defaultValue={currentJSON}
+                                    className={cn("min-h-[calc(70vh_-_theme(spacing.28))] p-0.5 text-[13px] leading-[1.32]")}
+                                    resize="none"
+                                    onValueChange={setCurrentJSON}
+                                    onChange={onChange}
+                                    ref={textareaRef}
+                                />
+                            </div>
                         )}
-                        {error.length ? (
+                        {hasError ? (
                             <Textarea
-                                value={error}
+                                value={t("metadata.errors.Invalid JSON format.")}
                                 readOnly
                                 className="border-none p-0 font-bold text-destructive focus-visible:ring-0"
                                 resize="none"

@@ -1,0 +1,114 @@
+[data-a2ui-surface="true"] {
+    --a2ui-color-background: hsl(var(--background));
+    --a2ui-color-surface: hsl(var(--card));
+    --a2ui-color-on-background: hsl(var(--foreground));
+    --a2ui-color-on-surface: hsl(var(--card-foreground));
+    --a2ui-color-primary: hsl(var(--primary));
+    --a2ui-color-primary-hover: hsl(var(--primary) / 0.88);
+    --a2ui-color-primary-light: hsl(var(--primary) / 0.15);
+    --a2ui-color-primary-dark: hsl(var(--primary) / 0.78);
+    --a2ui-color-on-primary: hsl(var(--primary-foreground));
+    --a2ui-color-secondary: hsl(var(--secondary));
+    --a2ui-color-secondary-hover: hsl(var(--accent));
+    --a2ui-color-secondary-light: hsl(var(--muted));
+    --a2ui-color-secondary-dark: hsl(var(--accent));
+    --a2ui-color-on-secondary: hsl(var(--secondary-foreground));
+    --a2ui-color-border: hsl(var(--border));
+    --a2ui-color-input: hsl(var(--background));
+    --a2ui-color-on-input: hsl(var(--foreground));
+
+    --a2ui-border: 1px solid hsl(var(--border) / 0.8);
+    --a2ui-border-width: 1px;
+    --a2ui-border-radius: 10px;
+
+    --a2ui-spacing-xs: 4px;
+    --a2ui-spacing-s: 8px;
+    --a2ui-spacing-m: 12px;
+    --a2ui-spacing-l: 16px;
+    --a2ui-spacing-xl: 20px;
+    --a2ui-column-gap: 12px;
+    --a2ui-row-gap: 12px;
+
+    --a2ui-font-family-monospace: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --a2ui-font-size: 14px;
+    --a2ui-font-size-xs: 11px;
+    --a2ui-font-size-s: 12.5px;
+    --a2ui-font-size-m: 14px;
+    --a2ui-font-size-l: 15.5px;
+    --a2ui-font-size-xl: 18px;
+    --a2ui-font-size-2xl: 22px;
+
+    --a2ui-text-color: hsl(var(--foreground));
+    --a2ui-text-color-text: hsl(var(--foreground));
+    --a2ui-text-caption-color: hsl(var(--muted-foreground));
+    --a2ui-text-a-color: hsl(var(--primary));
+    --a2ui-text-a-font-weight: 500;
+
+    --a2ui-card-background: hsl(var(--card));
+    --a2ui-card-border: 1px solid hsl(var(--border) / 0.8);
+    --a2ui-card-border-radius: 12px;
+    --a2ui-card-padding: 14px 16px;
+    --a2ui-card-margin: 0;
+    --a2ui-card-box-shadow: 0 1px 3px rgb(0 0 0 / 0.14);
+
+    --a2ui-divider-border: 1px solid hsl(var(--border) / 0.7);
+    --a2ui-divider-spacing: 8px 0;
+
+    --a2ui-button-background: hsl(var(--primary));
+    --a2ui-button-border: 1px solid hsl(var(--primary) / 0.4);
+    --a2ui-button-border-radius: 8px;
+    --a2ui-button-padding: 7px 14px;
+    --a2ui-button-font-weight: 600;
+    --a2ui-button-box-shadow: none;
+
+    --a2ui-textfield-border: 1px solid hsl(var(--input));
+    --a2ui-textfield-border-radius: 8px;
+    --a2ui-textfield-padding: 8px 10px;
+    --a2ui-textfield-color-border-focus: hsl(var(--ring));
+
+    --a2ui-checkbox-background: hsl(var(--background));
+    --a2ui-checkbox-border: 1px solid hsl(var(--input));
+    --a2ui-checkbox-border-radius: 4px;
+
+    --a2ui-choicepicker-chip-background: hsl(var(--muted));
+    --a2ui-choicepicker-chip-background-selected: hsl(var(--primary) / 0.18);
+    --a2ui-choicepicker-chip-border: 1px solid hsl(var(--border));
+    --a2ui-choicepicker-chip-border-radius: 9999px;
+    --a2ui-choicepicker-chip-padding: 4px 10px;
+    --a2ui-choicepicker-chip-font-size: 12px;
+    --a2ui-choicepicker-chip-font-weight: 500;
+
+    color: hsl(var(--foreground));
+}
+
+[data-a2ui-surface="true"] .a2ui-md {
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: hsl(var(--foreground));
+}
+
+[data-a2ui-surface="true"] .a2ui-md p {
+    margin: 0;
+}
+
+[data-a2ui-surface="true"] .a2ui-md strong {
+    font-weight: 600;
+    color: hsl(var(--foreground));
+}
+
+[data-a2ui-surface="true"] .a2ui-md code {
+    border-radius: 5px;
+    border: 1px solid hsl(var(--border) / 0.7);
+    background: hsl(var(--muted) / 0.7);
+    padding: 1px 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    color: hsl(var(--primary));
+}
+
+[data-a2ui-surface="true"] .a2ui-md a {
+    color: hsl(var(--primary));
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}

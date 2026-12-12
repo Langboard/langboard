@@ -8,6 +8,7 @@ export interface IUpdateUserInSettingsForm {
     firstname?: string;
     lastname?: string;
     password?: string;
+    reset_password_on_next_login?: bool;
     industry?: string;
     purpose?: string;
     affiliation?: string;
