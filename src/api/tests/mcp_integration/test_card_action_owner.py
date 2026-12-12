@@ -39,7 +39,6 @@ class CardActionOwnerTest(unittest.IsolatedAsyncioTestCase):
             {"action": "title", "title": "Title"},
             {"action": "priority", "priority": "P1"},
             {"action": "deadline", "deadline_at": ""},
-            {"action": "next_action", "next_action": ""},
             {"action": "completion", "completed": False},
             {"action": "description_replace", "description": "Text", "expected_revision": "a" * 64},
             {"action": "visibility", "visibility": "INTERNAL", "expected_visibility": "SHARED"},
@@ -90,7 +89,7 @@ class CardActionOwnerTest(unittest.IsolatedAsyncioTestCase):
                         owner = self.service.card.replace_people_and_labels
                         args = (self.actor, self.project, self.card)
                         kwargs = fields
-                    elif action in {"title", "priority", "deadline", "next_action"}:
+                    elif action in {"title", "priority", "deadline"}:
                         owner = self.service.card.update
                         args = (*prefix, actions.CardService.normalize_detail_fields(**fields))
                     elif action == "completion":
@@ -131,7 +130,8 @@ class CardActionOwnerTest(unittest.IsolatedAsyncioTestCase):
                         args = (self.actor, self.project, self.card, attachment)
                         if action == "attachment_delete":
                             owner = self.service.card_attachment.delete
-                            result, expected = True, {"deleted": True}
+                            self.service.card_attachment.get_delete_impact.return_value = {"referenced": False}
+                            result, expected = True, {"deleted": True, "recoverable": True, "attachment_uid": "file"}
                         else:
                             owner = self.service.card_attachment.change_order
                             args = (self.project, self.card, attachment, 0)
@@ -153,7 +153,6 @@ class CardActionOwnerTest(unittest.IsolatedAsyncioTestCase):
                         "title",
                         "priority",
                         "deadline",
-                        "next_action",
                         "description_replace",
                         "visibility",
                     }:

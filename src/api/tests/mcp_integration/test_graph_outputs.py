@@ -24,11 +24,27 @@ def native_graph():
     }
 
 
+def modern_graph(payload):
+    expected = TypeAdapter(dict).dump_python(payload, mode="json")
+    for card in expected["created_cards"]:
+        for key in (
+            "deadline_at",
+            "archived_at",
+            "source_type",
+            "source_uid",
+            "last_change_target_uid",
+            "last_change_at",
+            "creator",
+            "ai_description",
+        ):
+            if card.get(key) is None:
+                card.pop(key, None)
+    return expected
+
+
 def test_native_graph_card_and_relationship_models_roundtrip():
     expected = native_graph()
-    assert GraphPatchOutput.model_validate(expected).model_dump(mode="json") == TypeAdapter(dict).dump_python(
-        expected, mode="json"
-    )
+    assert GraphPatchOutput.model_validate(expected).model_dump(mode="json") == modern_graph(expected)
 
 
 @pytest.mark.parametrize("profile", ["agent", "compatibility"])
@@ -77,6 +93,8 @@ async def test_actual_graph_handler_preserves_domain_call_and_unknown_receipt(mo
                 assert result.meta["mutation_receipt"]["retryable"] is False
             else:
                 assert not result.is_error
-                assert result.structured_content == TypeAdapter(dict).dump_python(payload, mode="json")
+                assert result.structured_content == (
+                    modern_graph(payload) if profile == "agent" else TypeAdapter(dict).dump_python(payload, mode="json")
+                )
     finally:
         mcp_auth_context.reset(token)

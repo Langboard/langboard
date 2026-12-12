@@ -1,5 +1,6 @@
 """Native wiki mutations keep revision gates and canonical authorization."""
 
+import json
 import pytest
 from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
@@ -10,6 +11,7 @@ from langboard.mcp_integration.Tool import McpTool
 from langboard.mcp_tools.WikiActionsMcp import WIKI_ACTION_COMMANDS, WikiMutation, update_wiki
 from langboard.middlewares.McpAuthMiddleware import mcp_auth_context
 from langboard_shared.core.exceptions.WikiContentConflict import WikiContentConflict
+from mcp.types import Tool
 from pydantic import TypeAdapter, ValidationError
 
 
@@ -21,6 +23,7 @@ from pydantic import TypeAdapter, ValidationError
         {"action": "patch", "edits": [{"old_text": "  원문", "new_text": "  수정"}]},
         {"action": "replace", "content": ""},
         {"action": "delete"},
+        {"action": "reorder", "order": 0},
     ],
 )
 async def test_native_wiki_mutation_dispatch_receipt_and_conflict(monkeypatch, internal_mcp_actor, denied, change):
@@ -28,6 +31,9 @@ async def test_native_wiki_mutation_dispatch_receipt_and_conflict(monkeypatch, i
     calls = []
     conflict = False
     output = {"deleted": True} if change["action"] == "delete" else {"wiki_uid": "wiki", "revision": "b" * 64}
+
+    if change["action"] == "reorder":
+        output = {"wiki_uid": "wiki", "order": 0}
 
     def command(**kwargs):
         if "edits" in kwargs:
@@ -52,11 +58,19 @@ async def test_native_wiki_mutation_dispatch_receipt_and_conflict(monkeypatch, i
     token = mcp_auth_context.set({"transport": "oauth", "user_or_bot": internal_mcp_actor})
     try:
         async with Client(server) as client:
-            tools = {tool.name: tool for tool in await client.list_tools()}
-            assert not tools["update_wiki"].annotations.read_only_hint
-            actions = tools["update_wiki"].input_schema["properties"]["change"]["oneOf"]
+            assert "update_wiki" not in {tool.name for tool in await client.list_tools()}
+            result = await client.call_tool("search_raw_tools", {"pattern": r"^update_wiki\b"})
+            definition = Tool.model_validate(json.loads(result.content[0].text)[0])
+            assert definition.name == "update_wiki"
+            assert not definition.annotations.readOnlyHint
+            actions = definition.inputSchema["properties"]["change"]["oneOf"]
             assert {item["properties"]["action"]["const"] for item in actions} == {
-                "append", "patch", "replace", "delete", "secret_selection"
+                "append",
+                "patch",
+                "replace",
+                "delete",
+                "secret_selection",
+                "reorder",
             }
             args = {"project_uid": "project", "wiki_uid": "wiki", "expected_revision": "a" * 64, "change": change}
             if denied:

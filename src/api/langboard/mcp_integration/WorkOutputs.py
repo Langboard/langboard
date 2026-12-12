@@ -15,11 +15,8 @@ class ProjectionOutput(CommandOutput):
 
     @model_serializer(mode="wrap")
     def preserve_omitted_fields(self, handler):
-        return {
-            key: value
-            for key, value in handler(self).items()
-            if key in self.model_fields_set and value is not None and value != {}
-        }
+        # An explicit null can clear a schedule field. Only omit absent keys.
+        return {key: value for key, value in handler(self).items() if key in self.model_fields_set}
 
 
 class PublicCardOutput(ProjectionOutput):
