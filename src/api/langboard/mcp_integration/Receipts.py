@@ -1,7 +1,7 @@
 """Mutation outcomes for modern transports, independent of legacy payloads."""
 
 from typing import Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 from fastmcp.exceptions import AuthorizationError
 from fastmcp.server.middleware import Middleware
 from fastmcp.tools import ToolResult
@@ -24,6 +24,8 @@ class MutationReceipt(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     request_id: str
+    card_uid: str | None = None
+    project_uid: str | None = None
     tool: str
     outcome: Literal["applied", "not_applied", "unknown"]
     revision_conflict: bool = False
@@ -91,6 +93,15 @@ class MutationReceiptMiddleware(Middleware):
         if name in READ_ONLY_TOOLS:
             return await call_next(context)
         request_id = uuid4().hex
+        if name == "create_card":
+            arguments = context.message.arguments or {}
+            if context.message.name == "call_raw_tool":
+                arguments = arguments.get("arguments") or {}
+            if isinstance(arguments, dict) and isinstance(arguments.get("request_uuid"), str):
+                try:
+                    request_id = UUID(arguments["request_uuid"]).hex
+                except ValueError:
+                    pass  # Invalid input is classified by the tool, never echoed as a receipt ID.
         try:
             result = await call_next(context)
         except AuthorizationError:
@@ -127,7 +138,7 @@ class MutationReceiptMiddleware(Middleware):
                 if rejected
                 else "Mutation outcome unknown; read the resource before retrying.",
                 is_error=True,
-                meta={"mutation_receipt": receipt.model_dump()},
+                meta={"mutation_receipt": receipt.model_dump(exclude_none=True)},
             )
         if result.meta and "mutation_receipt" in result.meta:
             return result
@@ -157,9 +168,13 @@ class MutationReceiptMiddleware(Middleware):
             outcome="unknown" if result.is_error else "not_applied" if human_action_required else "applied",
             next_action="read_resource" if result.is_error else "read_and_review" if human_action_required else "none",
         )
+        if name == "create_card" and not result.is_error and isinstance(data, dict):
+            if isinstance(data.get("uid"), str) and isinstance(data.get("project_uid"), str):
+                receipt.card_uid = data["uid"]
+                receipt.project_uid = data["project_uid"]
         return ToolResult(
             content=result.content,
             structured_content=result.structured_content,
             is_error=result.is_error,
-            meta={**(result.meta or {}), "mutation_receipt": receipt.model_dump()},
+            meta={**(result.meta or {}), "mutation_receipt": receipt.model_dump(exclude_none=True)},
         )

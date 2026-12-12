@@ -7,6 +7,7 @@ from fastmcp import Client, FastMCP
 from langboard.card_workspace.application.projections import public_card_summary
 from langboard.mcp_integration.CreationOutputs import CREATION_OUTPUTS
 from langboard.mcp_integration.Providers import create_native_tool
+from langboard.mcp_integration.Receipts import MutationReceiptMiddleware
 from langboard.mcp_integration.Server import McpServer
 from langboard.mcp_integration.Tool import McpTool
 from langboard.mcp_tools import CardMcp
@@ -49,6 +50,8 @@ async def test_creation_retry_schema_and_flat_replay(monkeypatch, modern):
     monkeypatch.setattr(CardMcp, "create_once", replay)
     name = "create_card"
     server = FastMCP("Creation", strict_input_validation=True)
+    if modern:
+        server.add_middleware(MutationReceiptMiddleware())
     server.add_tool(create_native_tool(name, McpTool.get_tool(name), McpServer._wrap_tool, modern_annotations=modern))
     token = mcp_auth_context.set(
         {"user_or_bot": User(id=1, firstname="QA", lastname="User", email="qa@example.invalid", password="fixture")}
@@ -74,7 +77,11 @@ async def test_creation_retry_schema_and_flat_replay(monkeypatch, modern):
             if modern:
                 assert not result.is_error
                 assert result.structured_content == {"uid": "existing", "project_uid": "board", "replayed": True}
-                assert seen == [(key, ["leftmost", "QA", None, None, None, "P2"])]
+                receipt = result.meta["mutation_receipt"]
+                assert receipt["request_id"] == key.replace("-", "")
+                assert receipt["outcome"] == "applied"
+                assert (receipt["project_uid"], receipt["card_uid"]) == ("board", "existing")
+                assert seen == [(key, ["leftmost", "QA", None, None, "P2"])]
             else:
                 assert result.is_error
                 assert seen == []
@@ -165,7 +172,7 @@ async def test_creation_native_handler_and_receipt(monkeypatch, profile, case):
                 {"uid": "left", "name": "Left", "order": 1, "is_archive": False},
             ]
         ),
-        card=SimpleNamespace(create=create),
+        card=SimpleNamespace(create=create, default_creation_visibility=lambda *_: "INTERNAL"),
     )
 
     def handler(title: str) -> dict:

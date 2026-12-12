@@ -58,7 +58,7 @@ from ..card_workspace.application import replace_card_description as replace_des
 from ..card_workspace.application import set_card_relationships as replace_relationships
 from ..card_workspace.application.context_delta import CardContextDelta, card_context_delta
 from ..card_workspace.application.context_profiles import ContextProfile
-from ..card_workspace.application.creation_replay import create_once
+from ..card_workspace.application.creation_replay import create_once, lookup_creation
 from ..card_workspace.application.dtos import BoundedItemsDto
 from ..card_workspace.application.projections import (
     bounded_items,
@@ -527,6 +527,14 @@ def create_wiki_from_card(
     }
 
 
+@McpTool.add(description="Read your own create_card receipt by request_uuid. Unknown does not mean the write failed.")
+@McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+def get_card_creation_receipt(
+    project_uid: str, request_uuid: str, user_or_bot: User | Bot, service: DomainService
+) -> dict:
+    return lookup_creation(service, user_or_bot, project_uid, request_uuid)
+
+
 @McpTool.add(
     description=(
         "Create a card in an active project column; use column_uid='leftmost' for the first active column. "
@@ -578,9 +586,7 @@ def create_card(
     )[1]
 
 
-def _create_native_card(
-    project_uid, column_uid, title, description, assign_user_uids, user_or_bot, service, priority
-):
+def _create_native_card(project_uid, column_uid, title, description, assign_user_uids, user_or_bot, service, priority):
     from ..card_workspace.domain.value_objects import validate_a2ui_markdown_blocks
 
     validate_a2ui_markdown_blocks(description)
