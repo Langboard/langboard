@@ -112,9 +112,9 @@ export default function SignalOutboxPanel({ onPermissionDenied }: { onPermission
         <section className="h-full overflow-y-auto p-3" aria-label={text("title")}>
             {userUID && (
                 <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/25 px-3 py-2.5 text-xs">
-                    <span className="text-muted-foreground">외부 알림 앱은 계정 환경설정에서 전역으로 연동합니다.</span>
+                    <span className="text-muted-foreground">{t("settings.interfaceText.Connect notification apps")}</span>
                     <Link to={ROUTES.ACCOUNT.PREFERENCES} className="shrink-0 font-medium text-primary hover:underline">
-                        알림 설정 →
+                        {t("settings.interfaceText.Notification settings")}
                     </Link>
                 </div>
             )}

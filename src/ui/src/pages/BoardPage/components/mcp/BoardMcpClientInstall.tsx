@@ -241,7 +241,7 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
                                 >
                                     <img
                                         src="/images/langboard-customer-icon.png"
-                                        alt="Langboard Customer"
+                                        alt={t("mcp.Customer plugin title")}
                                         className="mt-0.5 size-8 shrink-0 rounded-md"
                                     />
                                     <div className="min-w-0 space-y-0.5">

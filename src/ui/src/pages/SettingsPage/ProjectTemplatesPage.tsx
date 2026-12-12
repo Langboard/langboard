@@ -229,12 +229,12 @@ function ProjectTemplatesPage() {
                                             {template.is_default && (
                                                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-400">
                                                     <IconComponent icon="check" size="3" />
-                                                    기본값
+                                                    {t("settings.interfaceText.Default")}
                                                 </span>
                                             )}
                                             {template.is_builtin && (
                                                 <span className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-[11px] text-muted-foreground">
-                                                    기본 내장
+                                                    {t("settings.interfaceText.Builtin")}
                                                 </span>
                                             )}
                                         </div>
@@ -327,7 +327,7 @@ function ProjectTemplatesPage() {
                 >
                     <div className="flex items-center justify-between border-b border-border/60 pb-3">
                         <h2 className="text-base font-semibold text-foreground">
-                            {draft.uid ? `${draft.name} 편집` : t("settings.New template")}
+                            {draft.uid ? t("settings.interfaceText.Edit named template", { name: draft.name }) : t("settings.New template")}
                         </h2>
                         <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>
                             <IconComponent icon="x" size="4" />
@@ -341,7 +341,7 @@ function ProjectTemplatesPage() {
                                 aria-label={t("settings.Template name")}
                                 value={draft.name}
                                 maxLength={100}
-                                placeholder="예: 제품 개발 스프린트"
+                                placeholder={t("settings.interfaceText.Template name example")}
                                 disabled={templates.find((template) => template.uid === draft.uid)?.is_builtin}
                                 onChange={(event) => setDraft({ ...draft, name: event.target.value })}
                                 required
@@ -352,7 +352,7 @@ function ProjectTemplatesPage() {
                             <Input
                                 aria-label={t("settings.Template description")}
                                 maxLength={4096}
-                                placeholder="이 템플릿의 용도를 간단히 설명하세요."
+                                placeholder={t("settings.interfaceText.Briefly describe the purpose of this template")}
                                 value={draft.description}
                                 onChange={(event) => setDraft({ ...draft, description: event.target.value })}
                             />
@@ -361,10 +361,10 @@ function ProjectTemplatesPage() {
 
                     <div className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-sm font-medium text-foreground">칸반 열 구성 ({draft.columns.length})</span>
+                            <span className="text-sm font-medium text-foreground">{t("settings.interfaceText.Board columns", { total: draft.columns.length })}</span>
                             {activeStages.length > 0 && (
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className="text-xs text-muted-foreground">빠른 추가:</span>
+                                    <span className="text-xs text-muted-foreground">{t("settings.interfaceText.Quick add")}</span>
                                     {activeStages.slice(0, 6).map((stage) => {
                                         const stDisplay = metadataDisplay(stage, stage.translations, i18n.language);
                                         return (
@@ -415,7 +415,7 @@ function ProjectTemplatesPage() {
                                                     className="size-2 rounded-full"
                                                     style={{ backgroundColor: matchedStage?.color || "#64748B" }}
                                                 />
-                                                열 {index + 1}
+                                                {t("settings.interfaceText.Column", { index: index + 1 })}
                                             </span>
                                             <div className="flex items-center gap-0.5">
                                                 <Button
@@ -448,7 +448,7 @@ function ProjectTemplatesPage() {
                                         </div>
                                         <Input
                                             aria-label={t("settings.Column name")}
-                                            placeholder="열 이름"
+                                            placeholder={t("settings.interfaceText.Column name")}
                                             value={display.name}
                                             maxLength={100}
                                             required={language === "en"}
@@ -476,7 +476,7 @@ function ProjectTemplatesPage() {
                                         </select>
                                         <Textarea
                                             aria-label={t("project.Column description")}
-                                            placeholder="열 가이드 설명 (선택)"
+                                            placeholder={t("settings.interfaceText.Column guidance")}
                                             rows={2}
                                             value={display.description}
                                             maxLength={4096}
@@ -499,7 +499,7 @@ function ProjectTemplatesPage() {
 
                     <details className="rounded-xl border border-border/60 bg-background/50 p-3">
                         <summary className="cursor-pointer text-sm font-medium text-foreground">
-                            고급 옵션 (기본 레이블 · 기본 봇 · 다국어 열 이름)
+                            {t("settings.interfaceText.Advanced template options")}
                         </summary>
                         <div className="mt-4 space-y-4">
                             <fieldset className="space-y-2" disabled={labelsLoading || labelsFailed}>
@@ -580,7 +580,7 @@ function ProjectTemplatesPage() {
                             </fieldset>
 
                             <div className="space-y-2 border-t border-border/50 pt-3">
-                                <span className="text-xs font-semibold text-muted-foreground">열 다국어 편집 언어</span>
+                                <span className="text-xs font-semibold text-muted-foreground">{t("settings.interfaceText.Column translation language")}</span>
                                 <div className="flex flex-wrap gap-1.5">
                                     {Array.from(
                                         new Set(["en", "ko", "ja", "zh", ...draft.columns.flatMap((column) => Object.keys(column.translations ?? {}))])
@@ -598,7 +598,7 @@ function ProjectTemplatesPage() {
                                     <Input
                                         className="h-8 max-w-28 text-xs"
                                         aria-label={t("settings.Language code")}
-                                        placeholder="언어 코드"
+                                        placeholder={t("settings.interfaceText.Language code")}
                                         value={newLanguage}
                                         onChange={(event) => setNewLanguage(event.target.value)}
                                     />
@@ -651,11 +651,11 @@ function ProjectTemplatesPage() {
                 <div className="space-y-3 rounded-2xl border border-border/70 bg-card/50 p-5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <h2 className="text-base font-semibold text-foreground">{selectedTemplate.name} 미리보기</h2>
-                            <p className="text-xs text-muted-foreground">새 보드 생성 시 아래 칸반 열 구조로 초기화됩니다.</p>
+                            <h2 className="text-base font-semibold text-foreground">{t("settings.interfaceText.Template preview", { name: selectedTemplate.name })}</h2>
+                            <p className="text-xs text-muted-foreground">{t("settings.interfaceText.New board preview")}</p>
                         </div>
                         <span className="rounded-full border border-border/70 bg-muted/60 px-2.5 py-0.5 text-xs text-muted-foreground">
-                            {selectedTemplate.columns.length}개 열
+                            {t("settings.interfaceText.Column count", { total: selectedTemplate.columns.length })}
                         </span>
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">

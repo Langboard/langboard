@@ -588,7 +588,7 @@ const BoardCommentForm = memo(({ variant = "mobile" }: IBoardCommentFormProps): 
                                     disabled={isValidating}
                                     onClick={insertA2uiBlock}
                                 >
-                                    + A2UI
+                                    {t("settings.interfaceText.Add A2UI")}
                                 </Button>
                                 <Button variant="secondary" onClick={closePanelEditor} disabled={isValidating}>
                                     {t("common.Cancel")}
@@ -689,7 +689,7 @@ const BoardCommentForm = memo(({ variant = "mobile" }: IBoardCommentFormProps): 
                                 disabled={isValidating}
                                 onClick={insertA2uiBlock}
                             >
-                                + A2UI
+                                {t("settings.interfaceText.Add A2UI")}
                             </Button>
                             <Button className="min-h-11 min-w-11" variant="secondary" onClick={cancelMobileEditor} disabled={isValidating}>
                                 {t("common.Cancel")}
