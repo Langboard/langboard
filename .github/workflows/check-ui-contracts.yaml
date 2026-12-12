@@ -167,6 +167,7 @@ jobs:
     env:
       MIX_ENV: test
       PHOENIX_FIXTURE_IMAGE: *phoenix_fixture_image
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
     defaults:
       run:
         shell: bash
@@ -264,9 +265,14 @@ jobs:
       - name: Verify shared checklist scroll ownership
         run: node --experimental-strip-types --test src/core/helpers/dnd/checklistScrollOwner.test.ts
         working-directory: src/ui
-      - name: Install Playwright Chromium
-        run: yarn playwright install --with-deps chromium
-        working-directory: src/ui
+      - name: Connect to PlaywrightGrid
+        uses: ./.github/actions/playwright-grid-env
+        with:
+          client_id: ${{ vars.PLAYWRIGHTGRID_CLIENT_ID }}
+          client_secret: ${{ secrets.PLAYWRIGHTGRID_CLIENT_SECRET }}
+          token_url: ${{ vars.PLAYWRIGHTGRID_TOKEN_URL }}
+          ws_base_url: ${{ vars.PLAYWRIGHTGRID_WS_BASE_URL }}
+          http_base_url: ${{ vars.PLAYWRIGHTGRID_HTTP_BASE_URL }}
       - name: Verify checklist drag registration after permission changes
         run: node --test scripts/checklist-drag-permission.test.mjs
         env:

@@ -1,0 +1,93 @@
+name: Setup PlaywrightGrid CI Environment
+description: >-
+  Mint an OIDC client-credentials token and export remote PlaywrightGrid
+  WebSocket/HTTP endpoints (including PW_TEST_CONNECT_WS_ENDPOINT) so CI jobs
+  run browser tests remotely without installing local Chromium binaries or
+  bundling Playwright container images.
+
+inputs:
+  client_id:
+    description: "OIDC client ID authorized for the PlaywrightGrid audience"
+    required: true
+  client_secret:
+    description: "OIDC client secret"
+    required: true
+  token_url:
+    description: "OIDC token endpoint reachable from the CI runner"
+    required: true
+  ws_base_url:
+    description: "PlaywrightGrid WebSocket base URL (ws:// or wss://)"
+    required: true
+  http_base_url:
+    description: "Optional PlaywrightGrid HTTP base URL for /content, /scrape, /screenshot, /pdf"
+    required: false
+    default: ""
+  ws_path:
+    description: "WebSocket path: /playwright (native Playwright) or /chromium (CDP)"
+    required: false
+    default: "/playwright"
+  expose_network:
+    description: "Network pattern forwarded from the remote browser to the runner"
+    required: false
+    default: "<loopback>"
+
+outputs:
+  ws_endpoint:
+    description: "Authenticated WebSocket endpoint exported as PW_TEST_CONNECT_WS_ENDPOINT"
+    value: ${{ steps.mint.outputs.ws_endpoint }}
+  http_url:
+    description: "PlaywrightGrid HTTP base URL"
+    value: ${{ inputs.http_base_url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Mint PlaywrightGrid OIDC token and export endpoints
+      id: mint
+      shell: bash
+      env:
+        PG_CLIENT_ID: ${{ inputs.client_id }}
+        PG_CLIENT_SECRET: ${{ inputs.client_secret }}
+        PG_TOKEN_URL: ${{ inputs.token_url }}
+        PG_WS_BASE_URL: ${{ inputs.ws_base_url }}
+        PG_HTTP_BASE_URL: ${{ inputs.http_base_url }}
+        PG_WS_PATH: ${{ inputs.ws_path }}
+        PG_EXPOSE_NETWORK: ${{ inputs.expose_network }}
+      run: |
+        set -euo pipefail
+        for var_name in PG_CLIENT_ID PG_CLIENT_SECRET PG_TOKEN_URL PG_WS_BASE_URL; do
+          if [ -z "${!var_name}" ]; then
+            echo "::error::Missing required PlaywrightGrid configuration (${var_name}). Configure repository variables PLAYWRIGHTGRID_CLIENT_ID, PLAYWRIGHTGRID_TOKEN_URL, PLAYWRIGHTGRID_WS_BASE_URL and secret PLAYWRIGHTGRID_CLIENT_SECRET."
+            exit 1
+          fi
+        done
+
+        response=$(curl -fsSL -X POST "$PG_TOKEN_URL" \
+          -H "Content-Type: application/x-www-form-urlencoded" \
+          --data-urlencode "grant_type=client_credentials" \
+          --data-urlencode "client_id=${PG_CLIENT_ID}" \
+          --data-urlencode "client_secret=${PG_CLIENT_SECRET}")
+
+        if command -v node >/dev/null 2>&1; then
+          token=$(printf '%s' "$response" | node -e 'const fs = require("node:fs"); const data = JSON.parse(fs.readFileSync(0, "utf8")); if (!data.access_token) process.exit(1); process.stdout.write(String(data.access_token));')
+        else
+          token=$(printf '%s' "$response" | python3 -c 'import json,sys; d=json.load(sys.stdin); t=d.get("access_token",""); assert t, "missing access_token"; print(t, end="")')
+        fi
+        echo "::add-mask::$token"
+
+        ws_base="${PG_WS_BASE_URL%/}"
+        ws_path="/${PG_WS_PATH#/}"
+        ws_endpoint="${ws_base}${ws_path}?token=${token}"
+
+        {
+          echo "PLAYWRIGHT_GRID_TOKEN=${token}"
+          echo "PLAYWRIGHT_GRID_WS_URL=${ws_base}${ws_path}"
+          echo "PW_TEST_CONNECT_WS_ENDPOINT=${ws_endpoint}"
+          echo "PW_TEST_CONNECT_EXPOSE_NETWORK=${PG_EXPOSE_NETWORK}"
+          echo "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1"
+          if [ -n "$PG_HTTP_BASE_URL" ]; then
+            echo "PLAYWRIGHT_GRID_HTTP_URL=${PG_HTTP_BASE_URL%/}"
+          fi
+        } >> "$GITHUB_ENV"
+        echo "ws_endpoint=${ws_endpoint}" >> "$GITHUB_OUTPUT"
+        echo "Exported PlaywrightGrid CI endpoints (${ws_base}${ws_path})."

@@ -137,7 +137,7 @@ jobs:
       max-parallel: 2
       matrix:
         suite: ${{ github.event_name == 'workflow_dispatch' && (inputs.suite == 'preference-language' && fromJSON('["preference-language"]') || fromJSON('["avatar","runtime","locale","comments","navigation","workspace"]')) || fromJSON('["avatar","runtime","locale","comments"]') }}
-    container: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+    container: ubuntu:24.04
     env:
       PLAYWRIGHT_CHANNEL: chromium
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
@@ -261,10 +261,14 @@ jobs:
         run: |
           node --experimental-strip-types --test src/controllers/api/WorkspaceSummaryInvalidation.test.ts src/controllers/socket/card/useCardRelationshipsUpdatedHandlers.test.mjs src/controllers/socket/wiki/wikiSummaryInvalidation.test.mjs src/controllers/socket/wiki/wikiDerivedReads.test.mjs
         working-directory: src/ui
-      - name: Verify the locked preinstalled browser
-        working-directory: src/ui
-        run: |
-          node -e 'const fs = require("node:fs"); const { chromium } = require("@playwright/test"); if (require("@playwright/test/package.json").version !== "1.63.0") throw new Error("Update the pinned Playwright image with the lockfile"); fs.accessSync(chromium.executablePath());'
+      - name: Connect to PlaywrightGrid
+        uses: ./.github/actions/playwright-grid-env
+        with:
+          client_id: ${{ vars.PLAYWRIGHTGRID_CLIENT_ID }}
+          client_secret: ${{ secrets.PLAYWRIGHTGRID_CLIENT_SECRET }}
+          token_url: ${{ vars.PLAYWRIGHTGRID_TOKEN_URL }}
+          ws_base_url: ${{ vars.PLAYWRIGHTGRID_WS_BASE_URL }}
+          http_base_url: ${{ vars.PLAYWRIGHTGRID_HTTP_BASE_URL }}
       - name: Verify linked reference identity, redaction and recovery
         if: matrix.suite == 'runtime'
         working-directory: src/ui
