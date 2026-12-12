@@ -103,6 +103,7 @@ EXTERNAL_SUPPORTED_TOOLS = frozenset(
         "get_card_app_resources",
         "get_card_bundle",
         "get_card_delta",
+        "get_card_creation_receipt",
         "get_card_execution_receipts",
         "get_card_linked_wikis",
         "get_card_metadata",

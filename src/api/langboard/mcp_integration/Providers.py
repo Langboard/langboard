@@ -68,6 +68,7 @@ AGENT_CORE_TOOLS = frozenset(
         "apply_card_work_plan",
         "record_card_verification_evidence",
         "submit_card_execution_review",
+        "get_card_creation_receipt",
         "get_card_execution_receipts",
         "change_card_checkitem_work",
         "list_my_work",
