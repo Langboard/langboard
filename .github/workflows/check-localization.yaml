@@ -268,6 +268,7 @@ jobs:
           PG_TOKEN_URL: ${{ vars.PLAYWRIGHTGRID_TOKEN_URL }}
           PG_WS_BASE_URL: ${{ vars.PLAYWRIGHTGRID_WS_BASE_URL }}
           PG_HTTP_BASE_URL: ${{ vars.PLAYWRIGHTGRID_HTTP_BASE_URL }}
+          PG_UI_DIR: src/ui
         run: bash scripts/ci/setup-playwright-grid-env.sh
       - name: Verify linked reference identity, redaction and recovery
         if: matrix.suite == 'runtime'

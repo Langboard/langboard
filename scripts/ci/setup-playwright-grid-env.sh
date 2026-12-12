@@ -44,3 +44,11 @@ ws_endpoint="${ws_base}${ws_path}?token=${token}"
 } >> "$GITHUB_ENV"
 
 echo "Exported PlaywrightGrid CI endpoints (${ws_base}${ws_path})."
+
+# Ensure the lightweight Playwright JS client is present when the project
+# lockfile does not bundle it (never downloads browser binaries).
+if [ -n "${PG_UI_DIR:-}" ] && [ ! -x "${PG_UI_DIR}/node_modules/.bin/playwright" ]; then
+  pw_version="${PG_PLAYWRIGHT_VERSION:-1.65.2}"
+  echo "Installing Playwright JS client @playwright/test@${pw_version} (PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1)..."
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm --prefix "${PG_UI_DIR}" install --no-save --no-audit --no-fund "@playwright/test@${pw_version}"
+fi
