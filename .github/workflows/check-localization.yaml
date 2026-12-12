@@ -262,13 +262,13 @@ jobs:
           node --experimental-strip-types --test src/controllers/api/WorkspaceSummaryInvalidation.test.ts src/controllers/socket/card/useCardRelationshipsUpdatedHandlers.test.mjs src/controllers/socket/wiki/wikiSummaryInvalidation.test.mjs src/controllers/socket/wiki/wikiDerivedReads.test.mjs
         working-directory: src/ui
       - name: Connect to PlaywrightGrid
-        uses: ./.github/actions/playwright-grid-env
-        with:
-          client_id: ${{ vars.PLAYWRIGHTGRID_CLIENT_ID }}
-          client_secret: ${{ secrets.PLAYWRIGHTGRID_CLIENT_SECRET }}
-          token_url: ${{ vars.PLAYWRIGHTGRID_TOKEN_URL }}
-          ws_base_url: ${{ vars.PLAYWRIGHTGRID_WS_BASE_URL }}
-          http_base_url: ${{ vars.PLAYWRIGHTGRID_HTTP_BASE_URL }}
+        env:
+          PG_CLIENT_ID: ${{ vars.PLAYWRIGHTGRID_CLIENT_ID }}
+          PG_CLIENT_SECRET: ${{ secrets.PLAYWRIGHTGRID_CLIENT_SECRET }}
+          PG_TOKEN_URL: ${{ vars.PLAYWRIGHTGRID_TOKEN_URL }}
+          PG_WS_BASE_URL: ${{ vars.PLAYWRIGHTGRID_WS_BASE_URL }}
+          PG_HTTP_BASE_URL: ${{ vars.PLAYWRIGHTGRID_HTTP_BASE_URL }}
+        run: bash scripts/ci/setup-playwright-grid-env.sh
       - name: Verify linked reference identity, redaction and recovery
         if: matrix.suite == 'runtime'
         working-directory: src/ui
