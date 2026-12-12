@@ -1,21 +1,12 @@
 import Button from "@/components/base/Button";
 import IconComponent from "@/components/base/IconComponent";
+import { cn } from "@/core/utils/ComponentUtils";
 import Input from "@/components/base/Input";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-const clients = [
-    "ChatGPT",
-    "Claude",
-    "Claude Code",
-    "Antigravity",
-    "Hermes",
-    "OpenClaw",
-    "Z-Code",
-    "Codex",
-    "Cursor",
-    "VS Code",
-] as const;
+const clientBadgeClass = "inline-flex size-7 shrink-0 items-center justify-center rounded-md border font-mono text-[11px] font-bold";
+const clients = ["ChatGPT", "Claude", "Claude Code", "Antigravity", "Hermes", "OpenClaw", "Z-Code", "Codex", "Cursor", "VS Code"] as const;
 type Client = (typeof clients)[number];
 const shell = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
@@ -65,6 +56,7 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
         }
     }, [url]);
     const activeChatgptUrl = chatgptVariant === "customer" ? customerUrl : url;
+    const serverUrl = client === "ChatGPT" ? activeChatgptUrl : url;
     const chatgptPluginZipName = chatgptVariant === "customer" ? "langboard-customer-chatgpt-plugin.zip" : "langboard-chatgpt-plugin.zip";
     const chatgptPluginZipUrl = `/plugins/${chatgptPluginZipName}`;
 
@@ -127,10 +119,15 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
     );
 
     return (
-        <section className="min-w-0 space-y-3 rounded-lg border bg-card/60 p-3 shadow-xs" aria-label={t("mcp.Install client")}>
+        <section className="shadow-xs min-w-0 space-y-3 rounded-lg border bg-card/60 p-3" aria-label={t("mcp.Install client")}>
             <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold">{t("mcp.Install client")}</h3>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                <span
+                    className={cn(
+                        "inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15",
+                        "px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300"
+                    )}
+                >
                     <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-500" />
                     {t("mcp.Ready to connect")}
                 </span>
@@ -142,15 +139,15 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
                     <span className="rounded bg-background px-1.5 py-0.5 font-mono text-[10px] text-foreground">{name}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                    <code className="min-w-0 flex-1 truncate rounded bg-background px-2 py-1 font-mono text-[11px]" title={url}>
-                        {url}
+                    <code className="min-w-0 flex-1 truncate rounded bg-background px-2 py-1 font-mono text-[11px]" title={serverUrl}>
+                        {serverUrl}
                     </code>
                     <Button
                         size="sm"
                         variant="outline"
                         className="h-7 shrink-0 gap-1 px-2 text-xs"
                         aria-label={t("mcp.Copy URL")}
-                        onClick={() => void copy(url, "url")}
+                        onClick={() => void copy(serverUrl, "url")}
                     >
                         <IconComponent icon={copiedTarget === "url" ? "check" : "copy"} size="4" />
                         <span>{t("mcp.Copy URL")}</span>
@@ -176,10 +173,7 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
                         {t("mcp.All clients")}
                     </Button>
                     <div className="flex items-center gap-2">
-                        <span
-                            aria-hidden="true"
-                            className={`inline-flex size-7 shrink-0 items-center justify-center rounded-md border font-mono text-[11px] font-bold ${clientMeta[client].tone}`}
-                        >
+                        <span aria-hidden="true" className={cn(clientBadgeClass, clientMeta[client].tone)}>
                             {clientMeta[client].badge}
                         </span>
                         <div className="min-w-0">
@@ -202,26 +196,30 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
                     )}
                     {client === "ChatGPT" && (
                         <div className="space-y-2 rounded-lg border bg-muted/30 p-2.5">
-                            <div className="grid grid-cols-2 gap-1" role="tablist" aria-label="ChatGPT plugin variation">
+                            <div className="grid grid-cols-2 gap-1" role="group" aria-label={t("mcp.ChatGPT plugin audience")}>
                                 <Button
                                     type="button"
                                     size="sm"
+                                    aria-pressed={chatgptVariant === "internal"}
                                     variant={chatgptVariant === "internal" ? "default" : "outline"}
                                     className="h-7 min-w-0 truncate px-1.5 text-[11px]"
                                     onClick={() => {
                                         setChatgptVariant("internal");
+                                        setCopyStatusKey("");
                                         setCopiedTarget(null);
                                     }}
                                 >
-                                    내부용
+                                    {t("mcp.Internal plugin")}
                                 </Button>
                                 <Button
                                     type="button"
                                     size="sm"
+                                    aria-pressed={chatgptVariant === "customer"}
                                     variant={chatgptVariant === "customer" ? "default" : "outline"}
                                     className="h-7 min-w-0 gap-1 truncate px-1.5 text-[11px]"
                                     onClick={() => {
                                         setChatgptVariant("customer");
+                                        setCopyStatusKey("");
                                         setCopiedTarget(null);
                                     }}
                                 >
@@ -229,47 +227,58 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
                                         src="/images/langboard-customer-icon.png"
                                         alt=""
                                         aria-hidden="true"
-                                        className="size-3.5 shrink-0 rounded-xs"
+                                        className="rounded-xs size-3.5 shrink-0"
                                     />
-                                    <span className="truncate">고객용</span>
+                                    <span className="truncate">{t("mcp.Customer plugin")}</span>
                                 </Button>
                             </div>
                             {chatgptVariant === "customer" ? (
-                                <div className="flex items-start gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 text-[11px] text-emerald-800 dark:text-emerald-200">
+                                <div
+                                    className={cn(
+                                        "flex items-start gap-2 rounded-md border border-emerald-500/30",
+                                        "bg-emerald-500/10 p-2 text-[11px] text-emerald-800 dark:text-emerald-200"
+                                    )}
+                                >
                                     <img
                                         src="/images/langboard-customer-icon.png"
                                         alt="Langboard Customer"
                                         className="mt-0.5 size-8 shrink-0 rounded-md"
                                     />
                                     <div className="min-w-0 space-y-0.5">
-                                        <p className="font-semibold">Langboard Customer (외부·고객 공개용)</p>
-                                        <p className="leading-snug opacity-90">
-                                            조직 외부 계정도 사용 가능하며, 공유(Shared) 카드와 일반 위키만 노출됩니다. 내부·개인·귓속말 카드는 서버에서 원천 차단됩니다.
-                                        </p>
+                                        <p className="font-semibold">{t("mcp.Customer plugin title")}</p>
+                                        <p className="leading-snug opacity-90">{t("mcp.Customer plugin access")}</p>
                                     </div>
                                 </div>
                             ) : (
-                                <p className="text-[11px] text-muted-foreground">
-                                    조직 내부 멤버용 기본 커넥터입니다. 외부 고객 배포에는 Customer (공개) 바리에이션을 사용하세요.
-                                </p>
+                                <p className="text-[11px] text-muted-foreground">{t("mcp.Internal plugin help")}</p>
                             )}
                             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                                <Button size="sm" variant="outline" className="w-full justify-center gap-1.5 text-xs" asChild>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-auto w-full justify-center gap-1.5 whitespace-normal text-center text-xs"
+                                    asChild
+                                >
                                     <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">
                                         <IconComponent icon="external-link" size="4" />
                                         {t("mcp.Open ChatGPT Connectors")}
                                     </a>
                                 </Button>
-                                <Button size="sm" variant="secondary" className="w-full justify-center gap-1.5 text-xs" asChild>
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    className="h-auto w-full justify-center gap-1.5 whitespace-normal text-center text-xs"
+                                    asChild
+                                >
                                     <a href={chatgptPluginZipUrl} download={chatgptPluginZipName}>
                                         <IconComponent icon="download" size="4" />
-                                        플러그인 ZIP 다운로드
+                                        {t("mcp.Download plugin ZIP")}
                                     </a>
                                 </Button>
                             </div>
                             <ol className="list-decimal space-y-0.5 pl-4 text-[11px] leading-snug text-muted-foreground">
-                                <li>ChatGPT 설정 → 앱 및 커넥터 → 고급 설정에서 개발자 모드를 켭니다.</li>
-                                <li>커넥터 만들기에서 아래 URL을 붙여넣고 OAuth로 연결하거나, ZIP을 직접 업로드합니다.</li>
+                                <li>{t("mcp.Enable developer mode")}</li>
+                                <li>{t("mcp.Connect ChatGPT plugin")}</li>
                             </ol>
                         </div>
                     )}
@@ -295,7 +304,10 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
                         {filteredClients.map((item) => (
                             <li key={item}>
                                 <Button
-                                    className="h-auto w-full justify-start gap-2.5 whitespace-normal rounded-lg px-2.5 py-2 text-left hover:bg-muted/70"
+                                    className={cn(
+                                        "h-auto w-full justify-start gap-2.5 whitespace-normal rounded-lg",
+                                        "px-2.5 py-2 text-left hover:bg-muted/70"
+                                    )}
                                     variant="outline"
                                     onClick={() => {
                                         setClient(item);
@@ -304,15 +316,12 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
                                         requestAnimationFrame(() => backButton.current?.focus());
                                     }}
                                 >
-                                    <span
-                                        aria-hidden="true"
-                                        className={`inline-flex size-7 shrink-0 items-center justify-center rounded-md border font-mono text-[11px] font-bold ${clientMeta[item].tone}`}
-                                    >
+                                    <span aria-hidden="true" className={cn(clientBadgeClass, clientMeta[item].tone)}>
                                         {clientMeta[item].badge}
                                     </span>
                                     <span className="min-w-0 flex-1">
                                         <span className="block text-xs font-semibold leading-tight">{item}</span>
-                                        <span className="mt-0.5 block line-clamp-2 text-[11px] font-normal leading-snug text-muted-foreground">
+                                        <span className="mt-0.5 line-clamp-2 block text-[11px] font-normal leading-snug text-muted-foreground">
                                             {t(`mcp.Client ${item}`)}
                                         </span>
                                     </span>
