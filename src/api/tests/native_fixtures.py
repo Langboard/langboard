@@ -172,6 +172,8 @@ def secrets(board, monkeypatch, tmp_path):
         "20261010212000-e15b02634f97.py",
         "20261019030000-f17085d21943.py",
         "20261026010000-cdef901b2345.py",
+        "20261211062600-d4e8a7f1b302.py",
+        "20261211071000-e7b2c4f9a103.py",
     ):
         migration_path = Path(__file__).resolve().parents[3] / "src/api/langboard/migrations/versions" / filename
         spec = importlib.util.spec_from_file_location("secret_reference_migration", migration_path)
