@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import { test } from "node:test";
-import { pathToFileURL } from "node:url";
+import { Buffer } from "node:buffer";
+import process from "node:process";
+import { pathToFileURL, URL } from "node:url";
 import { inflateSync } from "node:zlib";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -36,13 +38,11 @@ const FormErrorMessage = load(readFileSync(new URL("src/components/FormErrorMess
     "@/components/base/IconComponent": { default: () => null },
     "@/core/utils/ComponentUtils": { cn: () => "" },
 }).default;
-const { convertValidationToLangKey } = load(readFileSync(new URL("src/core/hooks/form/utils.ts", ui), "utf8"));
 const field = source.indexOf('<Form.Field name="archive_visible_days">');
 const start = source.lastIndexOf("<Label", field);
 const end = source.indexOf("{aiDescription", field);
 assert.ok(field >= 0 && start >= 0 && end > field);
 const custom = source.match(/archive_visible_days:\s*\{[\s\S]*?errorKey:\s*"([^"]+)"/)[1];
-const keys = ["required", `custom:${custom}`].map((rule) => convertValidationToLangKey("project.errors", rule, "archive_visible_days"));
 const locales = ["en-US", "ko-KR", "ja-JP", "zh-CN"];
 const resources = Object.fromEntries(
     locales.map((locale) => [
@@ -56,6 +56,10 @@ const resources = Object.fromEntries(
 );
 const i18n = createInstance();
 await i18n.init({ resources, lng: "en-US", fallbackLng: false });
+const { convertValidationToLangKey } = load(readFileSync(new URL("src/core/hooks/form/utils.ts", ui), "utf8"), {
+    i18next: { exists: i18n.exists.bind(i18n) },
+});
+const keys = ["required", `custom:${custom}`].map((rule) => convertValidationToLangKey("project.errors", rule, "archive_visible_days"));
 const fieldErrors = {};
 const ArchiveField = load(
     `export default function ArchiveField() { return <Form.Root>${source.slice(start, end)}</Form.Root>; }`,
