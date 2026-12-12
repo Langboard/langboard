@@ -5,7 +5,7 @@ from functools import wraps
 from inspect import signature
 from typing import Literal
 from fastmcp.tools import ToolResult
-from pydantic import Field, RootModel, model_validator
+from pydantic import Field, RootModel, model_serializer, model_validator
 from .Outputs import CommandOutput
 from .WorkOutputs import (
     CheckitemOutput,
@@ -62,6 +62,12 @@ class NativeCardCreationOutput(CommandOutput):
 
 
 class CardifiedCardOutput(PublicCardOutput):
+    @model_serializer(mode="wrap")
+    def preserve_omitted_fields(self, handler):
+        return {
+            key: value for key, value in handler(self).items() if key in self.model_fields_set and value is not None
+        }
+
     member_uids: list[str] | None = None
     project_column_uid: str | None = None
     project_column_name: str | None = None

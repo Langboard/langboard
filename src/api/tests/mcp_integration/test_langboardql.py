@@ -1,13 +1,10 @@
 """Unit tests for LangboardQL parser, cost guardrails, MCP wiring, and visibility isolation."""
 
 from __future__ import annotations
-
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
-
 import pytest
-
 from langboard.mcp_integration.Annotations import READ_ONLY_TOOLS, tool_annotations
 from langboard.mcp_integration.Providers import AGENT_CORE_TOOLS, CUSTOMER_AGENT_TOOLS, OAUTH_DISCOVERY_TOOLS
 from langboard_shared.core.security.CollaborationChannel import CollaborationChannel
@@ -55,21 +52,21 @@ def test_parser_accepts_variables_aliases_and_nested_relationships():
 @pytest.mark.parametrize(
     ("query", "expected_code"),
     [
-        ("mutation { cards(boardUid: \"abc\") { nodes { uid } } }", "READ_ONLY"),
-        ("subscription { cards(boardUid: \"abc\") { nodes { uid } } }", "READ_ONLY"),
-        ("{ cards(boardUid: \"abc\") { ...CardFields } }", "UNSUPPORTED_SYNTAX"),
-        ("{ unknownRoot(boardUid: \"abc\") { uid } }", "UNKNOWN_FIELD"),
-        ("{ cards(boardUid: \"abc\", first: 99) { nodes { uid } } }", "LIMIT_EXCEEDED"),
+        ('mutation { cards(boardUid: "abc") { nodes { uid } } }', "READ_ONLY"),
+        ('subscription { cards(boardUid: "abc") { nodes { uid } } }', "READ_ONLY"),
+        ('{ cards(boardUid: "abc") { ...CardFields } }', "UNSUPPORTED_SYNTAX"),
+        ('{ unknownRoot(boardUid: "abc") { uid } }', "UNKNOWN_FIELD"),
+        ('{ cards(boardUid: "abc", first: 99) { nodes { uid } } }', "LIMIT_EXCEEDED"),
         (
-            "{ cards(boardUid: \"abc\", first: 5) { nodes { uid relationships(depth: 3) { hop } } } }",
+            '{ cards(boardUid: "abc", first: 5) { nodes { uid relationships(depth: 3) { hop } } } }',
             "LIMIT_EXCEEDED",
         ),
         (
-            "{ cards(boardUid: \"abc\", first: 5) { nodes { uid secretField } } }",
+            '{ cards(boardUid: "abc", first: 5) { nodes { uid secretField } } }',
             "UNKNOWN_FIELD",
         ),
         (
-            "{ cards(boardUid: \"abc\", first: 5) { nodes { relationships(direction: SIDEWAYS) { hop } } } }",
+            '{ cards(boardUid: "abc", first: 5) { nodes { relationships(direction: SIDEWAYS) { hop } } } }',
             "INVALID_ARGUMENT",
         ),
     ],
@@ -86,7 +83,7 @@ def test_complexity_guard_blocks_heavy_fanout_query():
     {
       a: cards(boardUid: "abc", first: 25) {
         nodes {
-          uid title priority visibility nextAction deadlineAt createdAt updatedAt
+          uid title priority visibility deadlineAt createdAt updatedAt
           column { uid name workflowStage order isArchive }
           assignees { uid name }
           labels { uid name color }
@@ -131,7 +128,9 @@ def test_skill_reference_exists_and_is_universal():
     assert ref_path.is_file()
     content = ref_path.read_text(encoding="utf-8")
     assert "query_langboard" in content
-    assert "max complexity `200`" in content
+    from langboard_shared.domain.services.LangboardQL import MAX_COMPLEXITY
+
+    assert f"max complexity `{MAX_COMPLEXITY}`" in content
     # Ensure universal technical tone with zero internal company names
     lowered = content.lower()
     for forbidden in ("yamon", "hermes", "예르메스", "야몬"):

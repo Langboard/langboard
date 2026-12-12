@@ -125,7 +125,7 @@ async def test_project_identity_rest_uses_modern_projection_without_changing_too
                                      headers={AuthSecurity.MCP_TOOL_GROUP_UID_HEADER: "group"})
     assert response.status_code == 200, response.text
     result = response.json()["result"]
-    assert "organization_uid" in result
-    assert result["organization_uid"] == organization_uid
+    assert ("organization_uid" in result) is (organization_uid is not None)
+    assert result.get("organization_uid") == organization_uid
     assert group.tools == [name] and closed == [True]
     assert route.mcp_auth_context.get() is None
