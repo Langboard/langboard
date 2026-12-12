@@ -503,8 +503,8 @@ def test_card_mcp_creation_selects_server_side_leftmost_active_column() -> None:
     created: list[tuple[Any, ...]] = []
     card = {"uid": "card-one", "title": "First task"}
 
-    def create(*args, next_action, channel):
-        created.append((*args, next_action))
+    def create(*args, channel):
+        created.append(args)
         assert channel == CollaborationChannel.Mcp
         return object(), card
 
@@ -1149,9 +1149,9 @@ def test_created_card_projects_authenticated_creator_before_publish(
         project_label=SimpleNamespace(get_all_by_card=lambda _: []),
     )
     notification_writer = Mock(spec=UserNotificationSettingService)
-    service = CardService(
-        lambda cls: notification_writer if cls is UserNotificationSettingService else None, lambda _: None, repository
-    )
+    notifications = Mock(spec=module.NotificationService)
+    services = {UserNotificationSettingService: notification_writer, module.NotificationService: notifications}
+    service = CardService(services.__getitem__, lambda _: None, repository)
     service.next_change_seq = Mock(return_value=1)
     # This unit checks creator projection, not primary membership persistence.
     # Use an explicit verified context; creation visibility has its own native tests.
@@ -1225,6 +1225,7 @@ def test_created_card_projects_authenticated_creator_before_publish(
     assert metadata_changed.call_count == int(not rollback)
     assert activity.call_count == int(dispatch_effects and not rollback)
     assert bot_event.call_count == int(dispatch_effects and not rollback)
+    assert notifications.notify_column_activity.call_count == int(dispatch_effects and not rollback)
     expected_type = "user" if actor_type is native_module.User else "bot"
     assert card.created_by_user_id == (42 if expected_type == "user" else None)
     assert card.created_by_bot_id == (42 if expected_type == "bot" else None)
