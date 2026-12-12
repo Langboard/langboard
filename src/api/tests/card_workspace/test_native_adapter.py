@@ -1150,6 +1150,13 @@ def test_created_card_projects_authenticated_creator_before_publish(
     )
     notification_writer = Mock(spec=UserNotificationSettingService)
     notifications = Mock(spec=module.NotificationService)
+    committed_notification = Mock()
+
+    def stage_notification(*args, **kwargs):
+        assert DbSession.has_active_transaction()
+        module.dispatch_after_commit(committed_notification, *args, **kwargs)
+
+    notifications.notify_column_activity.side_effect = stage_notification
     services = {UserNotificationSettingService: notification_writer, module.NotificationService: notifications}
     service = CardService(services.__getitem__, lambda _: None, repository)
     service.next_change_seq = Mock(return_value=1)
@@ -1208,6 +1215,7 @@ def test_created_card_projects_authenticated_creator_before_publish(
             metadata_changed.assert_not_called()
             activity.assert_not_called()
             bot_event.assert_not_called()
+            committed_notification.assert_not_called()
             if rollback:
                 raise RuntimeError("Creation rolled back before publish")
 
@@ -1225,7 +1233,13 @@ def test_created_card_projects_authenticated_creator_before_publish(
     assert metadata_changed.call_count == int(not rollback)
     assert activity.call_count == int(dispatch_effects and not rollback)
     assert bot_event.call_count == int(dispatch_effects and not rollback)
-    assert notifications.notify_column_activity.call_count == int(dispatch_effects and not rollback)
+    if dispatch_effects:
+        notifications.notify_column_activity.assert_called_once_with(
+            actor, project, card, column, event="card_created", exclude_user_ids=set()
+        )
+    else:
+        notifications.notify_column_activity.assert_not_called()
+    assert committed_notification.call_count == int(dispatch_effects and not rollback)
     expected_type = "user" if actor_type is native_module.User else "bot"
     assert card.created_by_user_id == (42 if expected_type == "user" else None)
     assert card.created_by_bot_id == (42 if expected_type == "bot" else None)
