@@ -15,37 +15,39 @@ interface WorkflowSnapshot {
     choices: { stage: string; required: boolean; stage_active: boolean; status: string; column_uid: string | null; candidates: string[] }[];
 }
 
-export default function AppPanelWorkflowGate({
-    projectUID,
-    appKey,
-    hasRequirements,
-}: {
+interface WorkflowGateProps {
     projectUID: string;
     appKey: string;
     hasRequirements: boolean;
-}) {
-    const [, i18n] = useTranslation();
+}
+
+export default function AppPanelWorkflowGate({ projectUID, appKey, hasRequirements }: WorkflowGateProps) {
+    if (!hasRequirements) return null;
+    return <WorkflowMapping key={JSON.stringify([projectUID, appKey])} projectUID={projectUID} appKey={appKey} />;
+}
+
+function WorkflowMapping({ projectUID, appKey }: Pick<WorkflowGateProps, "projectUID" | "appKey">) {
+    const [t, i18n] = useTranslation();
     const [snapshot, setSnapshot] = useState<WorkflowSnapshot | null>(null);
     const [busyStage, setBusyStage] = useState<string | null>(null);
     const [expanded, setExpanded] = useState(false);
 
     const load = useCallback(async () => {
-        if (!hasRequirements) return;
         try {
             const { data } = await api.get<WorkflowSnapshot>(`/board/${projectUID}/settings/apps/${encodeURIComponent(appKey)}/workflow`, {
                 env: { interceptToast: true } as never,
             });
             setSnapshot(data);
         } catch {
-            // Read-only or unconfigured apps simply hide the quick setup banner.
+            setSnapshot(null);
         }
-    }, [appKey, hasRequirements, projectUID]);
+    }, [appKey, projectUID]);
 
     useEffect(() => {
         void load();
     }, [load]);
 
-    if (!hasRequirements || !snapshot) return null;
+    if (!snapshot) return null;
 
     const unresolved = snapshot.choices.filter((c) => c.required && c.status !== "resolved");
     if (unresolved.length === 0) return null;
@@ -63,10 +65,10 @@ export default function AppPanelWorkflowGate({
                 name,
                 workflow_stage: stageKey,
             });
-            Toast.Add.success(`'${name}' 컬럼을 생성하고 워크플로우 단계에 연결했습니다.`);
+            Toast.Add.success(t("project.settings.Created stage column", { name }));
             await load();
         } catch {
-            Toast.Add.error("컬럼을 생성하지 못했습니다. 보드 편집 권한을 확인해 주세요.");
+            Toast.Add.error(t("project.settings.Stage column creation failed"));
         } finally {
             setBusyStage(null);
         }
@@ -77,14 +79,15 @@ export default function AppPanelWorkflowGate({
         setBusyStage(stageKey);
         try {
             const current = snapshot.available_columns.find((col) => col.uid === columnUID);
+            if (!current) return;
             await api.put(Utils.String.format(Routing.API.BOARD.COLUMN.CHANGE_WORKFLOW_STAGE, { uid: projectUID, project_column_uid: columnUID }), {
                 workflow_stage: stageKey,
-                expected_workflow_stage: current?.workflow_stage ?? null,
+                expected_workflow_stage: current.workflow_stage ?? null,
             });
-            Toast.Add.success(`'${current?.name ?? columnUID}' 컬럼을 '${stageLabel(stageKey)}' 단계에 매핑했습니다.`);
+            Toast.Add.success(t("project.settings.Stage column linked", { name: current.name, stage: stageLabel(stageKey) }));
             await load();
         } catch {
-            Toast.Add.error("컬럼 워크플로우 매핑에 실패했습니다.");
+            Toast.Add.error(t("project.settings.Stage column mapping failed"));
         } finally {
             setBusyStage(null);
         }
@@ -95,16 +98,16 @@ export default function AppPanelWorkflowGate({
             <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-1.5 font-medium text-amber-300">
                     <IconComponent icon="alert-triangle" className="size-3.5 shrink-0" aria-hidden="true" />
-                    <span className="truncate">필수 워크플로우 {unresolved.length}개 미연결</span>
+                    <span className="truncate">{t("project.settings.Missing stage count", { total: unresolved.length })}</span>
                 </div>
                 <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => setExpanded((v) => !v)}>
-                    {expanded ? "접기" : "컬럼 매핑"}
+                    {expanded ? t("common.Collapse") : t("project.settings.Map columns")}
                 </Button>
             </div>
             {expanded && (
                 <div className="mt-2 space-y-2">
                     {unresolved.map((choice) => {
-                        const isBusy = busyStage === choice.stage;
+                        const isBusy = busyStage !== null || !choice.stage_active;
                         return (
                             <div key={choice.stage} className="flex flex-col gap-1.5 rounded-lg border border-border/60 bg-background/80 p-2">
                                 <div className="flex items-center justify-between gap-2">
@@ -113,15 +116,15 @@ export default function AppPanelWorkflowGate({
                                 </div>
                                 <div className="flex items-center gap-1.5">
                                     <select
-                                        aria-label={`${stageLabel(choice.stage)} 컬럼 선택`}
+                                        aria-label={t("project.settings.Choose stage column", { stage: stageLabel(choice.stage) })}
                                         className="h-7 min-w-0 flex-1 rounded border border-input bg-background px-2 text-xs"
-                                        defaultValue=""
+                                        value=""
                                         disabled={isBusy}
                                         onChange={(e) => {
                                             if (e.target.value) void mapExistingColumn(choice.stage, e.target.value);
                                         }}
                                     >
-                                        <option value="">기존 컬럼 선택...</option>
+                                        <option value="">{t("project.settings.Choose existing column")}</option>
                                         {snapshot.available_columns.map((col) => (
                                             <option key={col.uid} value={col.uid}>
                                                 {col.name}
@@ -136,7 +139,7 @@ export default function AppPanelWorkflowGate({
                                         disabled={isBusy}
                                         onClick={() => void createColumnForStage(choice.stage)}
                                     >
-                                        + 자동 생성
+                                        + {t("project.settings.Create automatically")}
                                     </Button>
                                 </div>
                             </div>
