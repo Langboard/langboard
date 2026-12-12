@@ -136,6 +136,7 @@ async def test_registered_profiles_partition_catalog_without_changing_schemas():
                 assert schema.pop("minimum") == 1
                 assert schema.pop("maximum") == maximum
         modern_fields = {
+            "delete_card_attachment": ("force",),
             "create_project": ("request_uuid",),
             "create_project_board": ("request_uuid",),
             "list_project_cards": ("visibility", "created_by", "assigned_to", "priorities", "priority_order"),
@@ -175,10 +176,7 @@ async def test_registered_profiles_partition_catalog_without_changing_schemas():
                 modern[name]["properties"].pop(field)
         from langboard.mcp_integration.Tool import compact_optional_schema
 
-        assert modern == {
-            name: compact_optional_schema(schema)
-            for name, schema in catalogs["compatibility"].items()
-        }
+        assert modern == {name: compact_optional_schema(schema) for name, schema in catalogs["compatibility"].items()}
     finally:
         mcp_auth_context.reset(token)
 
@@ -497,3 +495,29 @@ async def test_project_card_list_compatibility_preserves_frozen_flat_contract(mo
             assert kwargs == {"include_closed": True, "workflow_stages": ["doing"]}
     finally:
         mcp_auth_context.reset(token)
+
+
+@pytest.mark.parametrize(
+    ("name", "result", "expected"),
+    [
+        ("delete_card_attachment", {"deleted": False, "confirmation_required": True, "impact": {}}, {"deleted": False}),
+        ("delete_card_attachment", {"deleted": True, "recoverable": True, "attachment_uid": "a"}, {"deleted": True}),
+        (
+            "invite_project_members",
+            {
+                "requested_count": 1,
+                "changed_count": 0,
+                "status": "unchanged",
+                "results": [{"email": "a@example.invalid"}],
+            },
+            {"requested_count": 1, "changed_count": 0, "status": "unchanged"},
+        ),
+    ],
+)
+async def test_legacy_mutation_projects_only_original_fields(name, result, expected):
+    from langboard.mcp_integration.Providers import with_legacy_mutation_output
+
+    async def handler():
+        return result
+
+    assert await with_legacy_mutation_output(name, handler)() == expected

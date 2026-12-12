@@ -1760,6 +1760,7 @@ def update_card_attachment(
 
 @McpTool.add(
     "user",
+    modern_only=("force",),
     description=(
         "Delete a card attachment without exposing file bytes. Checks description and comment references first; "
         "if referenced and force is false, returns confirmation_required and impact details instead of deleting. "
