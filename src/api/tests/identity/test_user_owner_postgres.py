@@ -19,7 +19,9 @@ from langboard_shared.domain.models import (
     Organization,
     Project,
     User,
+    UserEmail,
     UserProfile,
+    UserWebPushSubscription,
 )
 from langboard_shared.domain.services import DomainService
 from langboard_shared.domain.services.factory.UserService import UserOwnershipError
@@ -43,7 +45,7 @@ def owner_database(monkeypatch, tmp_path):
         connect_args={"options": f"-csearch_path={schema} -cstatement_timeout=10000 -clock_timeout=5000"},
     )
     try:
-        for model in (User, UserProfile, Organization, Project, ApiKeySetting, NativeMcpConnection, NativeMcpBoardConsent):
+        for model in (User, UserEmail, UserProfile, UserWebPushSubscription, Organization, Project, ApiKeySetting, NativeMcpConnection, NativeMcpBoardConsent):
             model.__table__.create(engine)
         monkeypatch.setattr(DbEngine, "get_main_engine", lambda: engine)
 
