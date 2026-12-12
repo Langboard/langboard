@@ -197,3 +197,35 @@ test("copy failure permits retry and does not claim connection success; empty se
     await page.getByRole("button", { name: "Copy config", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "Copied." })).toBeVisible();
 });
+
+test("ChatGPT audience, server URL and download stay aligned across language changes", async ({ page }) => {
+    const writes = await transport(page);
+    await page.getByRole("button", { name: /ChatGPT/ }).click();
+    const customerUrl = new URL("/mcp/customer/stream", url).href;
+    const download = page.locator("a[download]");
+    await expect(page.getByRole("button", { name: "Internal", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Customer", exact: true }).click();
+    for (const locale of ["ko-KR", "ja-JP", "zh-CN", "en-US"]) {
+        const labels = await page.evaluate(async (lang) => {
+            const modulePath = "/src/i18n.ts";
+            const i18n = (await import(/* @vite-ignore */ modulePath)).default;
+            await i18n.changeLanguage(lang);
+            return ["ChatGPT plugin audience", "Customer plugin", "Customer plugin access", "Download plugin ZIP", "Copy URL"].map(
+                (key) => i18n.t(`mcp.${key}`) as string
+            );
+        }, locale);
+        const group = page.getByRole("group", { name: labels[0] });
+        await expect(group.getByRole("button", { name: labels[1] })).toHaveAttribute("aria-pressed", "true");
+        await expect(page.getByText(labels[2], { exact: true })).toBeVisible();
+        await expect(download).toHaveAccessibleName(labels[3]);
+        await expect(download).toHaveAttribute("download", "langboard-customer-chatgpt-plugin.zip");
+        await expect(page.locator("pre").first()).toHaveText(customerUrl);
+        await page.getByRole("button", { name: labels[4], exact: true }).click();
+        await expect.poll(() => page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(customerUrl);
+    }
+    await page.getByRole("button", { name: "Internal", exact: true }).click();
+    await expect(download).toHaveAttribute("download", "langboard-chatgpt-plugin.zip");
+    await page.getByRole("button", { name: "Copy URL", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(url);
+    expect(writes).toEqual([]);
+});

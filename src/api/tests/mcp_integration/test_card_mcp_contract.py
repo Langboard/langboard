@@ -188,6 +188,7 @@ def test_attachment_mutations_use_native_owner_and_bounded_response(monkeypatch:
         get_by_id_like=lambda uid: attachment,
         change_name=lambda actor, p, c, item, name: (calls.append(("name", name)) or True),
         change_order=lambda p, c, item, order, *, user: (calls.append(("order", order, user)) or True),
+        get_delete_impact=lambda c, item: {"referenced": True},
         delete=lambda actor, p, c, item: (calls.append(("delete", item)) or True),
         get_api_list_by_card=lambda uid, limit: [
             {"uid": str(index), "storage_key": "private/object", "user": {"uid": "u1", "email": "hidden"}}
@@ -211,7 +212,15 @@ def test_attachment_mutations_use_native_owner_and_bounded_response(monkeypatch:
         CardMcp.delete_card_attachment("p", "c", "a", None, service)
     assert len(calls) == 2
     attachment.card_id = 2
-    assert CardMcp.delete_card_attachment("p", "c", "a", None, service) == {"deleted": True}
+    preview = CardMcp.delete_card_attachment("p", "c", "a", user, service)
+    assert preview == {"deleted": False, "confirmation_required": True, "impact": {"referenced": True}}
+    assert len(calls) == 2
+    native.get_delete_impact = lambda c, item: {"referenced": False}
+    assert CardMcp.delete_card_attachment("p", "c", "a", user, service) == {
+        "deleted": True,
+        "recoverable": True,
+        "attachment_uid": "a",
+    }
     assert calls[-1] == ("delete", attachment)
 
 

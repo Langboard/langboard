@@ -85,6 +85,9 @@ jobs:
         id: install-ui
         working-directory: src/ui
         run: npm exec --yes --package=yarn@1.22.22 -- yarn install --frozen-lockfile --ignore-scripts --network-concurrency 4 --network-timeout 120000
+      - name: Install Playwright types for application checks
+        working-directory: .
+        run: PG_UI_DIR=src/ui bash scripts/ci/setup-playwright-client.sh
       - name: Check the actual application and build configuration projects
         working-directory: src/ui
         run: |

@@ -33,7 +33,7 @@ const statuses = [
     "failed",
 ];
 
-export default function SignalOutboxPanel({ projectUID, onPermissionDenied }: { projectUID: string; onPermissionDenied: () => void }) {
+export default function SignalOutboxPanel({ onPermissionDenied }: { onPermissionDenied: () => void }) {
     const userUID = useAuthStore((state) => state.currentUser?.uid);
     const [t, i18n] = useTranslation();
     const text = (key: string) => t(`card.outbox.${key}`);
@@ -113,10 +113,7 @@ export default function SignalOutboxPanel({ projectUID, onPermissionDenied }: { 
             {userUID && (
                 <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/25 px-3 py-2.5 text-xs">
                     <span className="text-muted-foreground">외부 알림 앱은 계정 환경설정에서 전역으로 연동합니다.</span>
-                    <Link
-                        to={ROUTES.ACCOUNT.PREFERENCES}
-                        className="shrink-0 font-medium text-primary hover:underline"
-                    >
+                    <Link to={ROUTES.ACCOUNT.PREFERENCES} className="shrink-0 font-medium text-primary hover:underline">
                         알림 설정 →
                     </Link>
                 </div>

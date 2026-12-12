@@ -5,6 +5,10 @@
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
+    "typecheck": "node -e \"require('tailwindcss/loadConfig')(require.resolve('./tailwind.config.js'))\" && tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
+    "test:board-chat-store": "node --experimental-strip-types --test src/core/stores/BoardChatStore.test.ts src/core/providers/BoardChatProvider.streamOwnership.test.mjs src/controllers/api/board/chat/useGetProjectChatMessages.test.mjs",
+    "test:socket-runtime": "node scripts/run-store-tests.mjs /src/core/providers/socket/runtime.test.ts /src/core/providers/socket/streamErrorCallbacks.test.ts",
+    "test:ollama-model-store": "node scripts/run-store-tests.mjs /src/core/stores/OllamaModelStore.test.ts",
     "dev": "vite --force",
     "test:markdown-numbers": "node --experimental-strip-types --test src/components/Editor/plugins/markdown/list-number.test.ts",
     "build": "tsc && vite build",

@@ -202,7 +202,7 @@ export const deserialize = (isInline: bool) => (editor: SlateEditor, text: strin
         for (let i = 0; i < lines.length; ++i) {
             const line = lines[i].trimStart();
             if (line.startsWith("&gt;")) {
-                lines[i] = lines[i].replace(/^(\s*)&gt;(\s*)/, "$1>$2");
+                lines[i] = lines[i].replace(/^(?:\s*&gt;)+/, (prefix) => prefix.replaceAll("&gt;", ">"));
             }
         }
 
@@ -214,7 +214,9 @@ export const deserialize = (isInline: bool) => (editor: SlateEditor, text: strin
 
     const deserializeInput = (input: string) =>
         normalizeSecretReferenceNodes(
-            isInline ? deserializeInlineMd(editor, input, options) : preserveListNumbers(editor, input, deserializeMd(editor, input, options), options)
+            isInline
+                ? deserializeInlineMd(editor, input, options)
+                : preserveListNumbers(editor, input, deserializeMd(editor, input, options), options)
         );
 
     try {
