@@ -54,9 +54,8 @@ async def test_actual_db_roles_block_apply_and_revoked_replay(monkeypatch):
     }
     constructor = Mock(return_value=owner)
     monkeypatch.setattr(CardMcp, "WorkPlanService", constructor)
-    monkeypatch.setattr(server_module, "DomainService", lambda: SimpleNamespace(close=lambda: None))
     native_factory = Dependencies._factory_dependency
-    service_factory = Mock(side_effect=lambda: SimpleNamespace(close=lambda: None))
+    service_factory = Mock(side_effect=server_module.DomainService)
     monkeypatch.setattr(Dependencies, "_factory_dependency", lambda _: native_factory(service_factory))
     names = ("preview_card_work_plan", "apply_card_work_plan")
     metadata = {name: McpTool.get_tool(name) for name in names}
