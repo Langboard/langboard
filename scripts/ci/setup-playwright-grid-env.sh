@@ -30,12 +30,14 @@ echo "::add-mask::$token"
 
 ws_base="${PG_WS_BASE_URL%/}"
 ws_path="/${PG_WS_PATH#/}"
-ws_endpoint="${ws_base}${ws_path}?token=${token}"
+ws_endpoint="${ws_base}${ws_path}"
+connect_headers="{\"Authorization\":\"Bearer ${token}\"}"
 
 {
   echo "PLAYWRIGHT_GRID_TOKEN=${token}"
-  echo "PLAYWRIGHT_GRID_WS_URL=${ws_base}${ws_path}"
+  echo "PLAYWRIGHT_GRID_WS_URL=${ws_endpoint}"
   echo "PW_TEST_CONNECT_WS_ENDPOINT=${ws_endpoint}"
+  echo "PW_TEST_CONNECT_HEADERS=${connect_headers}"
   echo "PW_TEST_CONNECT_EXPOSE_NETWORK=${PG_EXPOSE_NETWORK}"
   echo "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1"
   if [ -n "$PG_HTTP_BASE_URL" ]; then
