@@ -93,7 +93,8 @@ const useCreateActivityTimeline = (currentUser: AuthUser.TModel, viewType: TActi
             activityReferences[key].uid = value;
         });
 
-        const channelKey = resolveActivityChannelKey("channel" in activityHistory ? activityHistory.channel : undefined);
+        const channel = "channel" in activityHistory ? activityHistory.channel : undefined;
+        const channelKey = resolveActivityChannelKey(channel);
 
         return (
             <Flex direction="col" gap="1" rounded="md" border p="2">
@@ -123,11 +124,7 @@ const useCreateActivityTimeline = (currentUser: AuthUser.TModel, viewType: TActi
                             }
                         />
                         {channelKey && (
-                            <Badge
-                                variant="outline"
-                                data-activity-channel={activityHistory.channel}
-                                className="ml-1.5 align-middle text-[11px]"
-                            >
+                            <Badge variant="outline" data-activity-channel={channel} className="ml-1.5 align-middle text-[11px]">
                                 {t(channelKey)}
                             </Badge>
                         )}

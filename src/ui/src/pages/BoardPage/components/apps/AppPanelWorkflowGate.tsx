@@ -77,13 +77,10 @@ export default function AppPanelWorkflowGate({
         setBusyStage(stageKey);
         try {
             const current = snapshot.available_columns.find((col) => col.uid === columnUID);
-            await api.put(
-                Utils.String.format(Routing.API.BOARD.COLUMN.WORKFLOW_STAGE, { uid: projectUID, column_uid: columnUID }),
-                {
-                    workflow_stage: stageKey,
-                    expected_workflow_stage: current?.workflow_stage ?? null,
-                }
-            );
+            await api.put(Utils.String.format(Routing.API.BOARD.COLUMN.CHANGE_WORKFLOW_STAGE, { uid: projectUID, project_column_uid: columnUID }), {
+                workflow_stage: stageKey,
+                expected_workflow_stage: current?.workflow_stage ?? null,
+            });
             Toast.Add.success(`'${current?.name ?? columnUID}' 컬럼을 '${stageLabel(stageKey)}' 단계에 매핑했습니다.`);
             await load();
         } catch {
@@ -109,10 +106,7 @@ export default function AppPanelWorkflowGate({
                     {unresolved.map((choice) => {
                         const isBusy = busyStage === choice.stage;
                         return (
-                            <div
-                                key={choice.stage}
-                                className="flex flex-col gap-1.5 rounded-lg border border-border/60 bg-background/80 p-2"
-                            >
+                            <div key={choice.stage} className="flex flex-col gap-1.5 rounded-lg border border-border/60 bg-background/80 p-2">
                                 <div className="flex items-center justify-between gap-2">
                                     <span className="font-semibold text-foreground">{stageLabel(choice.stage)}</span>
                                     <code className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{choice.stage}</code>

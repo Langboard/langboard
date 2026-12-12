@@ -114,6 +114,8 @@ jobs:
       - name: Install UI dependencies
         working-directory: src/ui
         run: yarn install --frozen-lockfile --ignore-scripts --network-concurrency 4 --network-timeout 120000
+      - name: Install Playwright types for UI checks
+        run: PG_UI_DIR=src/ui bash scripts/ci/setup-playwright-client.sh
       - name: Run the cross-runtime migration gate
         env:
           UV_NO_SYNC: "true"
