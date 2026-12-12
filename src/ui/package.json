@@ -5,6 +5,7 @@
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "dev": "vite --force",
     "test:markdown-numbers": "node --experimental-strip-types --test src/components/Editor/plugins/markdown/list-number.test.ts",
     "build": "tsc && vite build",

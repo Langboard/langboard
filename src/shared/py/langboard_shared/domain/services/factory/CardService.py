@@ -4226,9 +4226,7 @@ class CardService(BaseDomainService):
             db.insert(effect_run)
             return {"status": "completed", "legacy_effect_run_uid": effect_run.get_uid()}
 
-    def archive_by_workflow_rule(
-        self, project_id, card_id, *, rule_id, now=None
-    ) -> dict[str, str | int]:
+    def archive_by_workflow_rule(self, project_id, card_id, *, rule_id, now=None) -> dict[str, str | int]:
         """Archive a card via a system-executed workflow rule (does not require compactor profile)."""
         now = now or SafeDateTime.now()
         now = now.replace(tzinfo=timezone.utc) if now.tzinfo is None else now.astimezone(timezone.utc)
@@ -4282,7 +4280,9 @@ class CardService(BaseDomainService):
             entered = card.workflow_stage_entered_at
             if entered is None or card.workflow_stage_entered_key != stage.key:
                 return {"status": "skipped", "reason": "entry_evidence_missing"}
-            entered = entered.replace(tzinfo=timezone.utc) if entered.tzinfo is None else entered.astimezone(timezone.utc)
+            entered = (
+                entered.replace(tzinfo=timezone.utc) if entered.tzinfo is None else entered.astimezone(timezone.utc)
+            )
             if now < entered + timedelta(seconds=delay):
                 return {"status": "skipped", "reason": "not_due"}
             if bool(policy[1].config.get("require_verification", False)):

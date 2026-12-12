@@ -16,7 +16,7 @@ export interface IUserSettings {
     graph_view_modes?: Record<string, "columns" | "network">;
     open_cards?: TOpenCardsByUser;
     explorer_open_cards_collapsed?: Record<string, boolean>;
-    explorer_sections_collapsed?: Record<string, Partial<Record<"favorites" | "recent" | "projects", boolean>>>;
+    explorer_sections_collapsed?: Record<string, Partial<Record<"favorites" | "recent" | "projects" | "boards", boolean>>>;
     explorer_section_order?: Record<string, string[]>;
     wiki_hint_dismissed?: Record<string, boolean>;
     workbench_context_open?: Record<string, boolean>;
