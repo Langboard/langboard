@@ -57,11 +57,15 @@ def test_user_catalog_is_paged_sanitized_current_and_not_an_install_grant(board,
             "description": "Public summary", "capabilities": ["panels.render"],
             "resource_types": [], "is_installed": True, "source": "manual", "installation": {"kind": "manual", "sha256": "a" * 64,
             "store": {"icon": "panel/icon.svg", "icon_dark": "panel/icon-dark.svg"}}}]
-        assert len(first["official"]) == 4
+        assert len(first["official"]) == 5
         devtron = next(item for item in first["official"] if item["key"] == "devtron-panel")
-        assert devtron["name"] == "DevTron"
+        assert devtron["name"] == "Devtron"
         assert devtron["repository"] == "yamonco/langboard-app-devtron"
         assert devtron["source"] == "official"
+        tweezer = next(item for item in first["official"] if item["key"] == "tweezer")
+        assert tweezer["name"] == "Tweezer"
+        assert tweezer["repository"] == "yamonco/tweezer-langboard-app"
+        assert tweezer["source"] == "official"
         assert first["official"][0]["is_installed"] is True
         assert first["official"][0]["version"] == "1.0.0"
         assert first["official"][0]["source"] == "manual"

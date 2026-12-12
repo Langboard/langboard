@@ -24,6 +24,7 @@ OFFICIAL_APPS = (
     OfficialApp("glitchtip-panel", "yamonco/langboard-app-glitchtip", "langboard-app-glitchtip.zip", "GlitchTip", "Issue observations from your authorized signal inbox.", "operations"),
     OfficialApp("dokploy-panel", "yamonco/langboard-app-dokploy", "langboard-app-dokploy.zip", "Dokploy", "Deployment statuses from your authorized signal inbox.", "operations"),
     OfficialApp("devtron-panel", "yamonco/langboard-app-devtron", "langboard-app-devtron.zip", "Devtron", "Deployment history from your authorized signal inbox.", "operations"),
+    OfficialApp("tweezer", "yamonco/tweezer-langboard-app", "tweezer-0.1.5.zip", "Tweezer", "Create Langboard issue cards from selected page elements.", "development"),
 )
 
 
