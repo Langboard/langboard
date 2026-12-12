@@ -1704,41 +1704,11 @@ class NotificationService(BaseDomainService):
         return True
 
     def create_redirect_url(self, project: Project, card_or_wiki: ProjectWiki | Card | None = None):
-        base_ui = (Env.PUBLIC_UI_URL or "").strip().rstrip("/")
-        if base_ui:
-            project_uid = project.get_uid()
-            if isinstance(card_or_wiki, Card):
-                return f"{base_ui}/board/{project_uid}/{card_or_wiki.get_uid()}"
-            if isinstance(card_or_wiki, ProjectWiki):
-                return f"{base_ui}/board/{project_uid}/wiki/{card_or_wiki.get_uid()}"
-            return f"{base_ui}/board/{project_uid}"
-        url_chunks = urlparse(Env.UI_REDIRECT_URL)
-        query_string = ""
-        if card_or_wiki:
-            chunk_query = (
-                UI_QUERY_NAMES.BOARD_CARD_CHUNK if isinstance(card_or_wiki, Card) else UI_QUERY_NAMES.BOARD_WIKI_CHUNK
-            )
-            main_query = UI_QUERY_NAMES.BOARD_CARD if isinstance(card_or_wiki, Card) else UI_QUERY_NAMES.BOARD_WIKI
-            query_string = concat(
-                chunk_query.value,
-                "=",
-                project.get_uid(),
-                "&",
-                main_query.value,
-                "=",
-                card_or_wiki.get_uid(),
-            )
-        else:
-            query_string = concat(UI_QUERY_NAMES.BOARD.value, "=", project.get_uid())
-        url = url_chunks._replace(
-            query=concat(
-                url_chunks.query,
-                "&" if url_chunks.query else "",
-                query_string,
-            )
-        ).geturl()
-
-        return url
+        return build_board_redirect_url(
+            project.get_uid(),
+            card_uid=card_or_wiki.get_uid() if isinstance(card_or_wiki, Card) else None,
+            wiki_uid=card_or_wiki.get_uid() if isinstance(card_or_wiki, ProjectWiki) else None,
+        )
 
     def __get_column_by_card(self, card: Card):
         column = InfraHelper.get_by_id_like(ProjectColumn, card.project_column_id)
@@ -1747,3 +1717,50 @@ class NotificationService(BaseDomainService):
     def __get_card_by_checkitem(self, checkitem: Checkitem):
         checklist = InfraHelper.get_by_id_like(Checklist, checkitem.checklist_id)
         return cast(Card, InfraHelper.get_by_id_like(Card, checklist.card_id if checklist else None))
+
+
+def build_board_redirect_url(
+    project_uid: str,
+    *,
+    card_uid: str | None = None,
+    wiki_uid: str | None = None,
+) -> str:
+    """Build a board/card/wiki redirect URL using PUBLIC_UI_URL (http/https only) or UI_REDIRECT_URL."""
+    base_ui = (getattr(Env, "PUBLIC_UI_URL", None) or "").strip().rstrip("/")
+    if base_ui.startswith(("https://", "http://")):
+        if card_uid:
+            return f"{base_ui}/board/{project_uid}/{card_uid}"
+        if wiki_uid:
+            return f"{base_ui}/board/{project_uid}/wiki/{wiki_uid}"
+        return f"{base_ui}/board/{project_uid}"
+
+    url_chunks = urlparse(Env.UI_REDIRECT_URL)
+    if card_uid:
+        query_string = concat(
+            UI_QUERY_NAMES.BOARD_CARD_CHUNK.value,
+            "=",
+            project_uid,
+            "&",
+            UI_QUERY_NAMES.BOARD_CARD.value,
+            "=",
+            card_uid,
+        )
+    elif wiki_uid:
+        query_string = concat(
+            UI_QUERY_NAMES.BOARD_WIKI_CHUNK.value,
+            "=",
+            project_uid,
+            "&",
+            UI_QUERY_NAMES.BOARD_WIKI.value,
+            "=",
+            wiki_uid,
+        )
+    else:
+        query_string = concat(UI_QUERY_NAMES.BOARD.value, "=", project_uid)
+    return url_chunks._replace(
+        query=concat(
+            url_chunks.query,
+            "&" if url_chunks.query else "",
+            query_string,
+        )
+    ).geturl()

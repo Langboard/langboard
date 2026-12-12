@@ -50,6 +50,9 @@ import BoardMemberDrag from "@/pages/BoardPage/components/board/BoardMemberDrag"
 import { getCardVisualSignals } from "./CardVisualSignals";
 import useCardMotionVisibility from "@/core/hooks/useCardMotionVisibility";
 
+const EMPTY_STRING_ARRAY: string[] = [];
+const EMPTY_WORKERS: never[] = [];
+
 export interface IBoardColumnCardCollapsibleProps {
     isDragging: bool;
     compact?: bool;
@@ -169,8 +172,8 @@ function BoardColumnTaskCard({ isDragging, compact = false }: IBoardColumnCardCo
     const upcomingDays = getUpcomingDeadlineDays({ deadlineAt, now: deadlineClock, isCompleted: isFinished });
     const projectMembers = project.useForeignFieldArray("all_members");
     const hasExternal = useHasExternalProjectMember(project);
-    const cardMemberUIDs = card.useField("member_uids") ?? [];
-    const activeWorkers = card.useField("active_workers") ?? [];
+    const cardMemberUIDs = card.useField("member_uids") ?? EMPTY_STRING_ARRAY;
+    const activeWorkers = card.useField("active_workers") ?? EMPTY_WORKERS;
     const visibility = card.useField("visibility");
     const workerByUID = useMemo(() => new Map(activeWorkers.map((worker) => [worker.user_uid, worker])), [activeWorkers]);
     const cardMembers = useMemo(

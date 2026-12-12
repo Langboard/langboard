@@ -297,7 +297,7 @@ for (const app of ["github", "glitchtip", "dokploy"]) {
                                 key: manifest.declaration.key,
                                 name: manifest.declaration.name,
                                 description: manifest.declaration.description,
-                                repository: `yamonco/langboard-app-${app}`,
+                                repository: `example/langboard-app-${app}`,
                             },
                         ],
                         installed: [receipt],

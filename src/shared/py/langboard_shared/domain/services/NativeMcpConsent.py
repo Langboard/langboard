@@ -1,6 +1,6 @@
 """Primary database authority for incoming, user-owned native MCP grants."""
 
-from sqlalchemy import update
+from sqlalchemy import and_, or_, select, update
 from ...core.db import DbSession, SqlBuilder
 from ..models import NativeMcpBoardConsent, NativeMcpConnection, Project, ProjectAssignedUser, ProjectRole, User
 from ..models.ProjectRole import ProjectRoleAction
@@ -200,40 +200,84 @@ def effective_board_ids(actor, connection_id, scope):
         ).first()
         if connection is None:
             raise AppGovernanceDenied()
-        rows = db.exec(
-            SqlBuilder.select.table(NativeMcpBoardConsent).where(NativeMcpBoardConsent.connection_id == connection.id)
-        ).all()
-        if not is_customer_only_audience():
-            return frozenset(
-                int(row.project_id)
-                for row in rows
-                if scope in row.scopes and scope in available_board_scopes(db, user, row.project_id)
+        if scope not in SCOPES:
+            return frozenset()
+
+        board = Project.__table__.c
+        consent = NativeMcpBoardConsent.__table__.c
+        member = ProjectAssignedUser.__table__.c
+        role = ProjectRole.__table__.c
+        customer_only = is_customer_only_audience()
+
+        if not customer_only:
+            stmt = (
+                select(board.id, board.owner_id, member.id.label("member_id"), role.actions, consent.scopes)
+                .select_from(NativeMcpBoardConsent.__table__)
+                .join(Project.__table__, board.id == consent.project_id)
+                .outerjoin(
+                    ProjectAssignedUser.__table__,
+                    and_(member.project_id == board.id, member.user_id == user.id),
+                )
+                .outerjoin(
+                    ProjectRole.__table__,
+                    and_(role.project_id == board.id, role.user_id == user.id),
+                )
+                .where(consent.connection_id == connection.id, board.deleted_at.is_(None))
             )
-        # On /mcp/customer, the user already completed Langboard Customer OAuth consent and
-        # all data is strictly restricted to SHARED cards and non-secret wikis. Default to
-        # currently assigned boards unless a board was explicitly revoked/customized.
-        explicit_by_project = {int(row.project_id): row for row in rows}
-        assigned_ids = {
-            int(pid)
-            for pid in db.exec(
-                SqlBuilder.select.table(ProjectAssignedUser)
-                .with_only_columns(ProjectAssignedUser.column("project_id"))
-                .where(ProjectAssignedUser.user_id == user.id)
-            ).all()
-        }
-        owned_ids = {
-            int(pid)
-            for pid in db.exec(
-                SqlBuilder.select.table(Project)
-                .with_only_columns(Project.column("id"))
-                .where(Project.owner_id == user.id, Project.deleted_at.is_(None))
-            ).all()
-        }
+        else:
+            # On /mcp/customer, the user already completed Langboard Customer OAuth consent and
+            # all data is strictly restricted to SHARED cards and non-secret wikis. Default to
+            # currently assigned boards unless a board was explicitly revoked/customized.
+            stmt = (
+                select(board.id, board.owner_id, member.id.label("member_id"), role.actions, consent.scopes)
+                .select_from(Project.__table__)
+                .outerjoin(
+                    ProjectAssignedUser.__table__,
+                    and_(member.project_id == board.id, member.user_id == user.id),
+                )
+                .outerjoin(
+                    ProjectRole.__table__,
+                    and_(role.project_id == board.id, role.user_id == user.id),
+                )
+                .outerjoin(
+                    NativeMcpBoardConsent.__table__,
+                    and_(consent.connection_id == connection.id, consent.project_id == board.id),
+                )
+                .where(
+                    board.deleted_at.is_(None),
+                    or_(member.id.is_not(None), board.owner_id == user.id),
+                )
+            )
+
+        rows = db.exec(stmt.execution_options(populate_existing=True)).all()
         allowed: set[int] = set()
-        for project_id in assigned_ids | owned_ids:
-            explicit = explicit_by_project.get(project_id)
-            if explicit is not None and scope not in explicit.scopes:
+        for board_id, owner_id, member_id, role_actions, consent_scopes in rows:
+            if not member_id and owner_id != user.id:
                 continue
-            if scope in available_board_scopes(db, user, project_id):
-                allowed.add(project_id)
+            effective_scopes = SCOPES if (consent_scopes is None and customer_only) else (consent_scopes or ())
+            if scope not in effective_scopes:
+                continue
+            actions = set(role_actions or [])
+            owner = user.is_admin or owner_id == user.id
+            can_read = owner or "*" in actions or ProjectRoleAction.Read.value in actions
+            if not can_read:
+                continue
+            if scope == "write":
+                can_write = (
+                    owner
+                    or "*" in actions
+                    or bool(
+                        actions.intersection(
+                            {
+                                ProjectRoleAction.Update.value,
+                                ProjectRoleAction.CardWrite.value,
+                                ProjectRoleAction.CardUpdate.value,
+                                ProjectRoleAction.CardDelete.value,
+                            }
+                        )
+                    )
+                )
+                if not can_write:
+                    continue
+            allowed.add(int(board_id))
         return frozenset(allowed)

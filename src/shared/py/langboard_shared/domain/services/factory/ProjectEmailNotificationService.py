@@ -3,13 +3,11 @@ from datetime import timedelta
 from email.message import EmailMessage
 from html import escape
 from typing import Any, cast
-from urllib.parse import urlparse
 from pydantic import EmailStr, TypeAdapter, ValidationError
 from ....core.domain import BaseDomainService
 from ....core.types import SafeDateTime, SnowflakeID
 from ....core.types.ParamTypes import TProjectParam
-from ....core.utils.String import concat
-from ....Env import UI_QUERY_NAMES, Env
+from ....Env import Env
 from ....helpers import InfraHelper
 from ....tasks.activities import ProjectActivityTask
 from ...models import Bot, Card, Project, ProjectActivity, ProjectActivityEmailDelivery, ProjectColumn, ProjectWikiActivity, User
@@ -589,34 +587,18 @@ class ProjectEmailNotificationService(BaseDomainService):
 
     @staticmethod
     def _create_redirect_url(project: Project, activity: ProjectActivity | ProjectWikiActivity) -> str:
-        base_ui = (Env.PUBLIC_UI_URL or "").strip().rstrip("/")
-        if base_ui:
-            project_uid = project.get_uid()
-            if isinstance(activity, ProjectActivity) and activity.card_id:
-                return f"{base_ui}/board/{project_uid}/{activity.card_id.to_short_code()}"
-            if isinstance(activity, ProjectWikiActivity):
-                return f"{base_ui}/board/{project_uid}/wiki/{activity.project_wiki_id.to_short_code()}"
-            return f"{base_ui}/board/{project_uid}"
-        chunks = urlparse(Env.UI_REDIRECT_URL)
-        query = concat(UI_QUERY_NAMES.BOARD.value, "=", project.get_uid())
-        if isinstance(activity, ProjectActivity) and activity.card_id:
-            query = concat(
-                UI_QUERY_NAMES.BOARD_CARD_CHUNK.value,
-                "=",
-                project.get_uid(),
-                "&",
-                UI_QUERY_NAMES.BOARD_CARD.value,
-                "=",
-                activity.card_id.to_short_code(),
-            )
-        elif isinstance(activity, ProjectWikiActivity):
-            query = concat(
-                UI_QUERY_NAMES.BOARD_WIKI_CHUNK.value,
-                "=",
-                project.get_uid(),
-                "&",
-                UI_QUERY_NAMES.BOARD_WIKI.value,
-                "=",
-                activity.project_wiki_id.to_short_code(),
-            )
-        return chunks._replace(query=concat(chunks.query, "&" if chunks.query else "", query)).geturl()
+        from .NotificationService import build_board_redirect_url
+
+        return build_board_redirect_url(
+            project.get_uid(),
+            card_uid=(
+                activity.card_id.to_short_code()
+                if isinstance(activity, ProjectActivity) and activity.card_id
+                else None
+            ),
+            wiki_uid=(
+                activity.project_wiki_id.to_short_code()
+                if isinstance(activity, ProjectWikiActivity)
+                else None
+            ),
+        )

@@ -1,7 +1,7 @@
 import Button from "@/components/base/Button";
 import IconComponent from "@/components/base/IconComponent";
 import Input from "@/components/base/Input";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 const clients = [
@@ -54,7 +54,7 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
     const searchInput = useRef<HTMLInputElement>(null);
     const backButton = useRef<HTMLButtonElement>(null);
 
-    const customerUrl = (() => {
+    const customerUrl = useMemo(() => {
         if (/\/mcp\/oauth\/stream\/?$/.test(url)) {
             return url.replace(/\/mcp\/oauth\/stream\/?$/, "/mcp/customer/stream");
         }
@@ -63,36 +63,43 @@ export default function BoardMcpClientInstall({ name, url, resource }: { name: s
         } catch {
             return `${url.replace(/\/+$/, "")}/customer`;
         }
-    })();
+    }, [url]);
     const activeChatgptUrl = chatgptVariant === "customer" ? customerUrl : url;
     const chatgptPluginZipName = chatgptVariant === "customer" ? "langboard-customer-chatgpt-plugin.zip" : "langboard-chatgpt-plugin.zip";
     const chatgptPluginZipUrl = `/plugins/${chatgptPluginZipName}`;
 
-    const manual = JSON.stringify({ mcpServers: { [name]: { url } } }, null, 2);
-    const antigravityConfig = JSON.stringify({ mcpServers: { [name]: { serverUrl: url } } }, null, 2);
-    const zCodeConfig = JSON.stringify({ context_servers: { [name]: { url } } }, null, 2);
-    const prompt = t("mcp.Install prompt", { name, url });
+    const manual = useMemo(() => JSON.stringify({ mcpServers: { [name]: { url } } }, null, 2), [name, url]);
+    const prompt = useMemo(() => t("mcp.Install prompt", { name, url }), [t, name, url]);
+    const snippets = useMemo<Record<Client, string>>(() => {
+        const antigravityConfig = JSON.stringify({ mcpServers: { [name]: { serverUrl: url } } }, null, 2);
+        const zCodeConfig = JSON.stringify({ context_servers: { [name]: { url } } }, null, 2);
+        return {
+            ChatGPT: activeChatgptUrl,
+            Claude: url,
+            "Claude Code": `claude mcp add --transport http ${shell(name)} ${shell(url)}`,
+            Antigravity: antigravityConfig,
+            Hermes: `mcp_servers:\n  ${JSON.stringify(name)}:\n    url: ${JSON.stringify(url)}\n    auth: oauth`,
+            OpenClaw: prompt,
+            "Z-Code": zCodeConfig,
+            Codex: `codex mcp add ${shell(name)} --url ${shell(url)}\ncodex mcp login ${shell(name)}`,
+            Cursor: manual,
+            "VS Code": JSON.stringify({ servers: { [name]: { type: "http", url } } }, null, 2),
+        };
+    }, [activeChatgptUrl, manual, name, prompt, url]);
 
-    const snippets: Record<Client, string> = {
-        ChatGPT: activeChatgptUrl,
-        Claude: url,
-        "Claude Code": `claude mcp add --transport http ${shell(name)} ${shell(url)}`,
-        Antigravity: antigravityConfig,
-        Hermes: `mcp_servers:\n  ${JSON.stringify(name)}:\n    url: ${JSON.stringify(url)}\n    auth: oauth`,
-        OpenClaw: prompt,
-        "Z-Code": zCodeConfig,
-        Codex: `codex mcp add ${shell(name)} --url ${shell(url)}\ncodex mcp login ${shell(name)}`,
-        Cursor: manual,
-        "VS Code": JSON.stringify({ servers: { [name]: { type: "http", url } } }, null, 2),
-    };
-
-    const cursorConfig = btoa(Array.from(new TextEncoder().encode(JSON.stringify({ url })), (byte) => String.fromCharCode(byte)).join(""));
-    const installLink =
-        client === "Cursor"
-            ? `cursor://anysphere.cursor-deeplink/mcp/install?name=${encodeURIComponent(name)}&config=${encodeURIComponent(cursorConfig)}`
-            : client === "VS Code"
-              ? `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name, type: "http", url }))}`
-              : null;
+    const cursorConfig = useMemo(
+        () => btoa(Array.from(new TextEncoder().encode(JSON.stringify({ url })), (byte) => String.fromCharCode(byte)).join("")),
+        [url]
+    );
+    const installLink = useMemo(
+        () =>
+            client === "Cursor"
+                ? `cursor://anysphere.cursor-deeplink/mcp/install?name=${encodeURIComponent(name)}&config=${encodeURIComponent(cursorConfig)}`
+                : client === "VS Code"
+                  ? `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name, type: "http", url }))}`
+                  : null,
+        [client, cursorConfig, name, url]
+    );
 
     const copy = async (value: string, target = "config") => {
         try {

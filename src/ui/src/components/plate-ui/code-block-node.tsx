@@ -30,13 +30,17 @@ export function CodeBlockElement(props: PlateElementProps<TCodeBlockElement>) {
     const readOnly = useReadOnly();
     const { editor, element } = props;
     const isA2ui = isA2uiLanguage(element.lang);
-    const hasInnerDiff = Array.isArray(element.children) && element.children.some((child) => hasNestedDiff(child));
+    const hasInnerDiff = readOnly && isA2ui && Array.isArray(element.children) && element.children.some((child) => hasNestedDiff(child));
+    const codeBlockSource = React.useMemo(
+        () => (readOnly && isA2ui && !hasInnerDiff ? getCodeBlockSource(element) : ""),
+        [element, hasInnerDiff, isA2ui, readOnly]
+    );
 
     if (readOnly && isA2ui && !hasInnerDiff) {
         return (
             <PlateElement className="py-1" {...props}>
                 <div contentEditable={false}>
-                    <A2uiBlock code={getCodeBlockSource(element)} />
+                    <A2uiBlock code={codeBlockSource} />
                 </div>
                 <div className="hidden" aria-hidden="true">
                     {props.children}
@@ -170,9 +174,11 @@ function CopyButton({ value, ...props }: { value: (() => string) | string } & Om
     const [hasCopied, setHasCopied] = React.useState(false);
 
     React.useEffect(() => {
-        setTimeout(() => {
+        if (!hasCopied) return;
+        const timer = setTimeout(() => {
             setHasCopied(false);
         }, 2000);
+        return () => clearTimeout(timer);
     }, [hasCopied]);
 
     return (

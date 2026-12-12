@@ -29,7 +29,7 @@ from langboard_shared.domain.services.CardVerification import (
     VerificationInputRejected,
     VerificationSubmission,
 )
-from langboard_shared.domain.services.CardVisibilityPolicy import PrivateCardAssignmentDenied
+from langboard_shared.domain.services.CardVisibilityPolicy import CardVisibility, PrivateCardAssignmentDenied
 from langboard_shared.domain.services.DecisionGate import DecisionGateBlocked
 from langboard_shared.domain.services.DomainService import DomainService
 from langboard_shared.domain.services.factory.CardContentBlockService import CardContentBlockService
@@ -613,8 +613,6 @@ def _create_native_card(
     )
     if column is None:
         raise CardInputRejected("Destination column is not active in the project")
-    from langboard_shared.domain.services.CardVisibilityPolicy import CardVisibility
-
     if normalized_users and service.card.default_creation_visibility(project, user_or_bot) == CardVisibility.Private:
         raise CardInputRejected(
             "Private cards do not support assignees. Omit assign_user_uids (pass null) when creating a card on a private board."

@@ -306,31 +306,37 @@ export const BoardColumnCardList = memo(({ column, updateBoard, scrollableRef, o
         },
         [indexedGroups, preferencePrefix]
     );
-    const toggleChildren = (cardUID: string) => {
-        if (!currentUser) return;
-        pendingCollapseOffset.current = scrollableRef.current?.scrollTop;
-        const store = getUserSettingsStore();
-        const key = preferencePrefix + cardUID;
-        const effectivelyCollapsed =
-            !!store.settings.child_card_collapsed?.[key] && !(temporaryReveal?.prefix === preferencePrefix && temporaryReveal.uids.has(cardUID));
-        // An explicitly toggled temporary reveal becomes collapsed; other ancestor reveals remain usable.
-        const next = effectivelyCollapsed
-            ? toggleChildCardCollapsed(store.settings.child_card_collapsed, key)
-            : { ...store.settings.child_card_collapsed, [key]: true as const };
-        store.updateSettingsByKey("child_card_collapsed", next);
-        setTemporaryReveal((current) => {
-            if (!current) return current;
-            const uids = new Set(current.uids);
-            uids.delete(cardUID);
-            return { ...current, uids };
-        });
-    };
+    const temporaryRevealRef = useRef(temporaryReveal);
+    temporaryRevealRef.current = temporaryReveal;
+    const toggleChildren = useCallback(
+        (cardUID: string) => {
+            if (!currentUser) return;
+            pendingCollapseOffset.current = scrollableRef.current?.scrollTop;
+            const store = getUserSettingsStore();
+            const key = preferencePrefix + cardUID;
+            const currentReveal = temporaryRevealRef.current;
+            const effectivelyCollapsed =
+                !!store.settings.child_card_collapsed?.[key] && !(currentReveal?.prefix === preferencePrefix && currentReveal.uids.has(cardUID));
+            // An explicitly toggled temporary reveal becomes collapsed; other ancestor reveals remain usable.
+            const next = effectivelyCollapsed
+                ? toggleChildCardCollapsed(store.settings.child_card_collapsed, key)
+                : { ...store.settings.child_card_collapsed, [key]: true as const };
+            store.updateSettingsByKey("child_card_collapsed", next);
+            setTemporaryReveal((current) => {
+                if (!current) return current;
+                const uids = new Set(current.uids);
+                uids.delete(cardUID);
+                return { ...current, uids };
+            });
+        },
+        [currentUser, preferencePrefix, scrollableRef]
+    );
     const childCollapseProps = (node: (typeof indexedGroups)[number][number]) => ({
         childCount: node.end - node.index - 1,
         childrenExpanded:
             !collapsedChildren?.[preferencePrefix + node.card.uid] ||
             (temporaryReveal?.prefix === preferencePrefix && temporaryReveal.uids.has(node.card.uid)),
-        onToggleChildren: () => toggleChildren(node.card.uid),
+        onToggleChildren: toggleChildren,
     });
     const cardGroupIndices = useMemo(() => {
         const indices = new Map<string, number[]>();
@@ -344,7 +350,13 @@ export const BoardColumnCardList = memo(({ column, updateBoard, scrollableRef, o
         return indices;
     }, [hierarchyGroups]);
 
-    const measurementKey = JSON.stringify(visibleGroups.map((group) => group.map(({ card, depth }) => [card.uid, depth])));
+    const { groupShapes, measurementKey } = useMemo(() => {
+        const shapes = visibleGroups.map((group) => group.map(({ card, depth }) => `${card.uid}:${depth}`).join(","));
+        return {
+            groupShapes: shapes,
+            measurementKey: shapes.join("|"),
+        };
+    }, [visibleGroups]);
     const measuredGroupShapes = useRef(new Map<string, string>());
     const virtualizer = useVirtualizer({
         count: hierarchyGroups.length,
@@ -362,7 +374,7 @@ export const BoardColumnCardList = memo(({ column, updateBoard, scrollableRef, o
         visibleGroups.forEach((nodes, index) => {
             const rootUID = hierarchyGroups[index]?.root.uid;
             if (!rootUID) return;
-            const shape = JSON.stringify(nodes.map(({ card, depth }) => [card.uid, depth]));
+            const shape = groupShapes[index] ?? "";
             nextShapes.set(rootUID, shape);
             if (measuredGroupShapes.current.get(rootUID) !== shape && !mountedIndices.has(String(index))) {
                 virtualizer.resizeItem(index, estimateBoardColumnCardGroupHeight(nodes));
@@ -380,7 +392,7 @@ export const BoardColumnCardList = memo(({ column, updateBoard, scrollableRef, o
             collapseScrollFrameRef.current = requestAnimationFrame(() => virtualizer.scrollToOffset(offset));
             pendingCollapseOffset.current = undefined;
         }
-    }, [measurementKey, virtualizer, scrollableRef]);
+    }, [measurementKey, groupShapes, virtualizer, scrollableRef]);
     const virtualItems = virtualizer.getVirtualItems();
     const totalSize = virtualizer.getTotalSize();
 

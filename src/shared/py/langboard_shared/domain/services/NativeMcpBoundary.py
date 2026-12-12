@@ -212,7 +212,8 @@ def _current_scope(connection, scope):
         ).first()
         if actor is None or not actor.activated_at or actor.deleted_at:
             raise NativeMcpDenied("Current active native MCP user is required")
-        if is_customer_only_audience():
+        customer_only = is_customer_only_audience()
+        if customer_only:
             conn_ok = connection.execute(
                 select(client.id).where(client.id == scope["connection_id"], client.user_id == actor.id)
             ).first()
@@ -250,7 +251,7 @@ def _current_scope(connection, scope):
         for row in rows:
             if not row.member_id and row.owner_id != actor.id:
                 continue
-            effective_scopes = ("read", "write") if (row.scopes is None and is_customer_only_audience()) else (row.scopes or ())
+            effective_scopes = ("read", "write") if (row.scopes is None and customer_only) else (row.scopes or ())
             actions = set(row.actions or [])
             owner = actor.is_admin or row.owner_id == actor.id
             read = owner or "*" in actions or "read" in actions

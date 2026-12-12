@@ -38,7 +38,7 @@ def test_signed_request_has_stable_versioned_envelope() -> None:
         event="card_moved",
         data={
             "project_uid": "project-1",
-            "project_title": "산모피아",
+            "project_title": "Sample Project",
             "card_uid": "card-1",
             "card_title": "업무 요청사항(2026.08.06)",
             "project_column_uid": "column-2",
@@ -68,7 +68,7 @@ def test_signed_request_has_stable_versioned_envelope() -> None:
         "event": "card_moved",
         "data": {
             "project_uid": "project-1",
-            "project_title": "산모피아",
+            "project_title": "Sample Project",
             "card_uid": "card-1",
             "card_title": "업무 요청사항(2026.08.06)",
             "project_column_uid": "column-2",
@@ -248,7 +248,7 @@ def test_native_card_snapshot_is_frozen_at_event_creation(monkeypatch: pytest.Mo
     """Native helper data carries the names needed after later provider changes."""
 
     actor = SimpleNamespace(api_response=lambda: {"uid": "user-1", "type": "user"})
-    project = SimpleNamespace(get_uid=lambda: "project-1", title="산모피아", id=1)
+    project = SimpleNamespace(get_uid=lambda: "project-1", title="Sample Project", id=1)
     column = SimpleNamespace(get_uid=lambda: "column-1", name="진행중", is_archive=False)
     card = SimpleNamespace(get_uid=lambda: "card-1", title="업무 요청", project_column_id=1)
     monkeypatch.setattr(
@@ -259,7 +259,7 @@ def test_native_card_snapshot_is_frozen_at_event_creation(monkeypatch: pytest.Mo
 
     data = BotTaskDataHelper.create_card(actor, project, card, column)
 
-    assert data["project_title"] == "산모피아"
+    assert data["project_title"] == "Sample Project"
     assert data["project_column_name"] == "진행중"
     assert data["project_column_is_archive"] is False
     assert data["card_title"] == "업무 요청"
@@ -269,7 +269,7 @@ def test_card_move_webhook_is_queued_before_scoped_bot_execution(monkeypatch: py
     """A user move queues its immutable webhook without depending on bot lookup."""
 
     actor = SimpleNamespace(api_response=lambda: {"uid": "user-1", "type": "user"})
-    project = SimpleNamespace(get_uid=lambda: "project-1", title="산모피아", id=1)
+    project = SimpleNamespace(get_uid=lambda: "project-1", title="Sample Project", id=1)
     old_column = SimpleNamespace(get_uid=lambda: "column-1", name="진행예정", is_archive=False)
     current_column = SimpleNamespace(get_uid=lambda: "column-2", name="진행중", is_archive=False)
     card = SimpleNamespace(get_uid=lambda: "card-1", title="업무 요청", project_column_id=2)

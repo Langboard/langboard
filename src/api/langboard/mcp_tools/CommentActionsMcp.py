@@ -12,6 +12,7 @@ from langboard_shared.helpers import InfraHelper
 from langboard_shared.security import RoleFinder
 from pydantic import BeforeValidator, Field, model_serializer, model_validator
 from ..card_workspace.application.projections import public_comment
+from ..card_workspace.domain.value_objects import validate_a2ui_markdown_blocks
 from ..mcp_integration.Outputs import CommandOutput
 from ..mcp_integration.RoleFilter import McpRoleFilter
 from ..mcp_integration.Tool import McpTool
@@ -108,8 +109,6 @@ def change_card_comment(
             raise ValueError("Card comment not found")
         return CommentActionOutput(is_reacted=reacted)
     if change.action == "edit":
-        from ..card_workspace.domain.value_objects import validate_a2ui_markdown_blocks
-
         validate_a2ui_markdown_blocks(change.content)
         comment = service.card_comment.update(
             user_or_bot, project_uid, card_uid, change.comment_uid, EditorContentModel(content=change.content)
@@ -117,8 +116,6 @@ def change_card_comment(
         if comment is None:
             raise PermissionError("Comment not found or not owned by current actor")
         return CommentActionOutput(comment=public_comment(comment.api_response()))
-    from ..card_workspace.domain.value_objects import validate_a2ui_markdown_blocks
-
     validate_a2ui_markdown_blocks(change.content)
     comment = service.card_comment.create(
         user_or_bot,

@@ -226,14 +226,7 @@ def _source(db, notification, subscription, service, *, receipt_only=False):
               "from_column": _text(notification.message_vars.get("from_column", ""), 200),
               "to_column": _text(notification.message_vars.get("to_column", ""), 200),
               "deadline_at": fingerprint.get("deadline_at", "")}
-    from ...Env import Env
-
-    public_base = (getattr(Env, "PUBLIC_UI_URL", None) or "").strip().rstrip("/")
-    url = (
-        f"{public_base}/board/{project.get_uid()}/{card.get_uid()}"
-        if public_base.startswith(("https://", "http://"))
-        else service.notification.create_redirect_url(project, card)
-    )
+    url = service.notification.create_redirect_url(project, card)
     parsed = urlsplit(url)
     if parsed.scheme not in {"https", "http"} or not parsed.hostname or parsed.username or parsed.password or len(url) > 2048:
         raise AppGovernanceDenied()

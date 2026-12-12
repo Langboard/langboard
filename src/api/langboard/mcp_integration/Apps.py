@@ -1,5 +1,6 @@
 """Portable native MCP views; domain tools remain useful without an Apps host."""
 
+from functools import lru_cache
 from pathlib import Path
 from fastmcp.apps import AppConfig, ResourceCSP
 from fastmcp.resources import Resource
@@ -25,6 +26,11 @@ def add_native_app_resources(provider):
     )
 
 
+@lru_cache(maxsize=1)
+def _load_work_plan_html() -> str:
+    return Path(__file__).with_name("work_plan.html").read_text(encoding="utf-8")
+
+
 def work_plan_view() -> str:
     """Serve a static self-contained view; all private data arrives through the host."""
-    return Path(__file__).with_name("work_plan.html").read_text(encoding="utf-8")
+    return _load_work_plan_html()

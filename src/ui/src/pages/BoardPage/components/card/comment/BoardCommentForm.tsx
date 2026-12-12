@@ -209,6 +209,18 @@ const BoardCommentForm = memo(({ variant = "mobile" }: IBoardCommentFormProps): 
         getEditorStore().setCurrentEditor(null);
     }, [clearEditor]);
     const editorRef = useRef<TEditor | null>(null);
+    const insertA2uiBlock = useCallback(() => {
+        const ed = editorRef.current;
+        if (!ed) return;
+        ed.tf.insertNodes({
+            type: "code_block",
+            lang: "a2ui",
+            children: DEFAULT_A2UI_TEMPLATE.split("\n").map((line) => ({
+                type: "code_line",
+                children: [{ text: line }],
+            })),
+        } as never);
+    }, []);
     const handleEditorReady = useCallback(
         (editor: TEditor) => {
             editorRef.current = editor;
@@ -574,18 +586,7 @@ const BoardCommentForm = memo(({ variant = "mobile" }: IBoardCommentFormProps): 
                                     variant="ghost"
                                     className="mr-auto text-xs text-muted-foreground"
                                     disabled={isValidating}
-                                    onClick={() => {
-                                        const ed = editorRef.current;
-                                        if (!ed) return;
-                                        ed.tf.insertNodes({
-                                            type: "code_block",
-                                            lang: "a2ui",
-                                            children: DEFAULT_A2UI_TEMPLATE.split("\n").map((line) => ({
-                                                type: "code_line",
-                                                children: [{ text: line }],
-                                            })),
-                                        } as never);
-                                    }}
+                                    onClick={insertA2uiBlock}
                                 >
                                     + A2UI
                                 </Button>
@@ -686,18 +687,7 @@ const BoardCommentForm = memo(({ variant = "mobile" }: IBoardCommentFormProps): 
                                 variant="ghost"
                                 className="min-h-11 text-xs text-muted-foreground"
                                 disabled={isValidating}
-                                onClick={() => {
-                                    const ed = editorRef.current;
-                                    if (!ed) return;
-                                    ed.tf.insertNodes({
-                                        type: "code_block",
-                                        lang: "a2ui",
-                                        children: DEFAULT_A2UI_TEMPLATE.split("\n").map((line) => ({
-                                            type: "code_line",
-                                            children: [{ text: line }],
-                                        })),
-                                    } as never);
-                                }}
+                                onClick={insertA2uiBlock}
                             >
                                 + A2UI
                             </Button>

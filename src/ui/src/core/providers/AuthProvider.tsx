@@ -1,6 +1,6 @@
 import BrandLoading from "@/components/BrandLoading";
 import { normalizeLocale } from "@/core/utils/LocalePolicy";
-import { createContext, useContext, useEffect, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import { Routing } from "@langboard/core/constants";
 import { api, refresh } from "@/core/helpers/Api";
 import { AuthUser } from "@/core/models";
@@ -79,16 +79,19 @@ export const AuthProvider = ({ children }: IAuthProviderProps): React.ReactNode 
         }
     }, [state, currentUser, pathname, search, navigate]);
 
-    const updatedUser = () => {
+    const updatedUser = useCallback(() => {
         refresh();
-    };
+    }, []);
 
-    const signIn = async (accessToken: string, redirectCallback?: () => void) => {
-        await updateToken(accessToken, api);
-        redirectCallback?.();
-    };
+    const signIn = useCallback(
+        async (accessToken: string, redirectCallback?: () => void) => {
+            await updateToken(accessToken, api);
+            redirectCallback?.();
+        },
+        [updateToken]
+    );
 
-    const signOut = async () => {
+    const signOut = useCallback(async () => {
         const session = useAuthStore.getState().getSessionVersion();
         try {
             await api.post(Routing.API.AUTH.SIGN_OUT);
@@ -98,17 +101,20 @@ export const AuthProvider = ({ children }: IAuthProviderProps): React.ReactNode 
                 if (useAuthStore.getState().getSessionVersion() === session) removeToken();
             }
         }
-    };
+    }, [removeToken]);
+
+    const contextValue = useMemo<IAuthContext>(
+        () => ({
+            signIn,
+            updatedUser,
+            signOut,
+            currentUser,
+        }),
+        [signIn, updatedUser, signOut, currentUser]
+    );
 
     return (
-        <AuthContext.Provider
-            value={{
-                signIn,
-                updatedUser,
-                signOut,
-                currentUser,
-            }}
-        >
+        <AuthContext.Provider value={contextValue}>
             {state !== "loaded" ? <BrandLoading /> : !pageLoaded && <Progress indeterminate height="1" className="fixed top-0 z-[9999999]" />}
             {state === "loaded" ? children : null}
         </AuthContext.Provider>

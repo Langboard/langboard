@@ -27,13 +27,10 @@ from ...models import (
 
 
 from ..WorkflowRuleRegistry import (
-    ACTION_KINDS,
     ACTION_SPECS,
-    BOOLEAN_CONDITIONS,
     COMPACTION_CONDITIONS,
     CONDITION_SPECS,
     NATIVE_ACTIONS,
-    NUMERIC_CONDITIONS,
 )
 
 
@@ -51,6 +48,15 @@ def rows(db, model, **filters):
     for key, value in filters.items():
         query = query.where(getattr(model, key) == value)
     return db.exec(query).all()
+
+
+def _batch_by_rule_id(db, model, rule_ids):
+    if not rule_ids:
+        return {}
+    grouped = {}
+    for row in db.exec(SqlBuilder.select.table(model).where(model.rule_id.in_(rule_ids))).all():
+        grouped.setdefault(row.rule_id, []).append(row)
+    return grouped
 
 
 def _keys(value, allowed, required=()):
@@ -177,25 +183,39 @@ def validate_rules(value):
     return result
 
 
-def serialize_rule(db, rule):
+def serialize_rule(db, rule, *, conditions=None, actions=None):
     trigger = {"kind": rule.trigger_kind}
     if rule.trigger_kind == "event":
         trigger["event_type"] = rule.event_type
     if rule.trigger_kind == "interval":
         trigger["interval_seconds"] = rule.interval_seconds
+    rule_conditions = rows(db, WorkflowRuleCondition, rule_id=rule.id) if conditions is None else conditions
+    rule_actions = rows(db, WorkflowRuleAction, rule_id=rule.id) if actions is None else actions
     return {"uid": rule.get_uid(), "name": rule.name, "is_enabled": rule.is_enabled, "revision": rule.revision,
             "trigger": trigger, "condition_match": rule.condition_match,
             "conditions": [{"kind": c.kind, "operator": c.operator, "value": c.value}
-                           for c in sorted(rows(db, WorkflowRuleCondition, rule_id=rule.id), key=lambda c: c.order)],
+                           for c in sorted(rule_conditions, key=lambda c: c.order)],
             "actions": [{"uid": a.get_uid(), "kind": a.kind,
                          "executor": {"kind": a.executor_kind, **({"uid": InfraHelper.convert_uid(a.executor_id)} if a.executor_id is not None else {})},
                          "config": a.config, "requires_previous_success": a.requires_previous_success}
-                        for a in sorted(rows(db, WorkflowRuleAction, rule_id=rule.id), key=lambda a: a.order)]}
+                        for a in sorted(rule_actions, key=lambda a: a.order)]}
 
 
 def stage_rules(stage_id):
     with DbSession.use(readonly=False) as db:
-        return [serialize_rule(db, rule) for rule in sorted(rows(db, WorkflowRule, stage_id=stage_id, retired=False), key=lambda r: r.order)]
+        stage_rule_rows = sorted(rows(db, WorkflowRule, stage_id=stage_id, retired=False), key=lambda r: r.order)
+        rule_ids = [rule.id for rule in stage_rule_rows]
+        conditions_by_rule = _batch_by_rule_id(db, WorkflowRuleCondition, rule_ids)
+        actions_by_rule = _batch_by_rule_id(db, WorkflowRuleAction, rule_ids)
+        return [
+            serialize_rule(
+                db,
+                rule,
+                conditions=conditions_by_rule.get(rule.id, ()),
+                actions=actions_by_rule.get(rule.id, ()),
+            )
+            for rule in stage_rule_rows
+        ]
 
 
 def replace_rules(db, stage, definitions, *, configured_by_id=None):
@@ -270,21 +290,32 @@ def admit(db, actor, card, event_type, *, event_id, occurred_at=None, context=No
         return []
     cause = CAUSE_RUN.get()
     residency = utc(card.workflow_stage_entered_at).isoformat()
+    matching_rules = [
+        rule
+        for rule in rows(db, WorkflowRule, stage_id=stage.id, retired=False, is_enabled=True)
+        if (rule_id is None or rule.id == rule_id)
+        and (rule.trigger_kind == event_type or rule.trigger_kind == "event" and rule.event_type == event_type)
+    ]
+    if not matching_rules:
+        return []
+    matching_rule_ids = [rule.id for rule in matching_rules]
+    actions_by_rule = _batch_by_rule_id(db, WorkflowRuleAction, matching_rule_ids)
+    conditions_by_rule = _batch_by_rule_id(db, WorkflowRuleCondition, matching_rule_ids)
+    parent = (
+        db.exec(SqlBuilder.select.table(WorkflowRuleRun).where(WorkflowRuleRun.id == cause)).first()
+        if cause is not None
+        else None
+    )
+    from ...models import User
     admitted = []
-    for rule in rows(db, WorkflowRule, stage_id=stage.id, retired=False, is_enabled=True):
-        if rule_id is not None and rule.id != rule_id:
-            continue
-        if not (rule.trigger_kind == event_type or rule.trigger_kind == "event" and rule.event_type == event_type):
-            continue
+    for rule in matching_rules:
+        rule_actions = actions_by_rule.get(rule.id, ())
         if not stage.is_active and not (event_type == "stage_entered" and all(
-                action.kind in NATIVE_ACTIONS for action in rows(db, WorkflowRuleAction, rule_id=rule.id))):
+                action.kind in NATIVE_ACTIONS for action in rule_actions)):
             continue
-        if cause is not None:
-            parent = db.exec(SqlBuilder.select.table(WorkflowRuleRun).where(WorkflowRuleRun.id == cause)).first()
-            if parent and parent.rule_id == rule.id:
-                continue
+        if parent is not None and parent.rule_id == rule.id:
+            continue
         # Bot/profile authored changes retain the native cascade guard.
-        from ...models import User
         if actor is not None and not isinstance(actor, User):
             continue
         previous = rows(db, WorkflowRuleRun, rule_id=rule.id, event_id=event_id, residency=residency)
@@ -295,9 +326,11 @@ def admit(db, actor, card, event_type, *, event_id, occurred_at=None, context=No
             stage_revision=stage.edit_revision(), event_id=event_id, event_type=event_type,
             occurred_at=occurred_at or SafeDateTime.now(), project_id=card.project_id, card_id=card.id,
             residency=residency, actor_id=actor.id if actor else None, actor_type="user" if actor else "system",
-            next_attempt_at=occurred_at or SafeDateTime.now(), cause_run_id=cause, rule_snapshot={"stage_key": stage.key, **serialize_rule(db, rule)}, event_context=context or {})
+            next_attempt_at=occurred_at or SafeDateTime.now(), cause_run_id=cause,
+            rule_snapshot={"stage_key": stage.key, **serialize_rule(db, rule, conditions=conditions_by_rule.get(rule.id, ()), actions=rule_actions)},
+            event_context=context or {})
         db.insert(run)
-        for action in rows(db, WorkflowRuleAction, rule_id=rule.id):
+        for action in rule_actions:
             key = hashlib.sha256(f"{event_id}:{rule.id}:{action.id}:{residency}".encode()).hexdigest()
             db.insert(WorkflowActionRun(rule_run_id=run.id, action_id=action.id, kind=action.kind,
                 executor_id=action.executor_id if action.executor_kind == "bot" else run.actor_id if action.executor_kind == "event_actor" else None,
@@ -359,12 +392,23 @@ def selected_bots(db, card, event_type):
         WorkflowStageDefinition.key == card.workflow_stage_entered_key, WorkflowStageDefinition.is_active.is_(True))).first()
     if stage is None:
         return set()
-    result = set()
-    for rule in rows(db, WorkflowRule, stage_id=stage.id, retired=False, is_enabled=True):
-        if (rule.trigger_kind == "event" and rule.event_type == event_type
-                or rule.trigger_kind == "stage_entered" and event_type == DomainEventType.CardMoved.value):
-            result.update(action.config["bot_uid"] for action in rows(db, WorkflowRuleAction, rule_id=rule.id) if action.kind == "bot.invoke")
-    return result
+    matching_rule_ids = [
+        rule.id
+        for rule in rows(db, WorkflowRule, stage_id=stage.id, retired=False, is_enabled=True)
+        if (
+            rule.trigger_kind == "event" and rule.event_type == event_type
+            or rule.trigger_kind == "stage_entered" and event_type == DomainEventType.CardMoved.value
+        )
+    ]
+    if not matching_rule_ids:
+        return set()
+    actions = db.exec(
+        SqlBuilder.select.table(WorkflowRuleAction).where(
+            WorkflowRuleAction.rule_id.in_(matching_rule_ids),
+            WorkflowRuleAction.kind == "bot.invoke",
+        )
+    ).all()
+    return {action.config["bot_uid"] for action in actions}
 
 
 def compaction_threshold_for_rule(db, rule_id):

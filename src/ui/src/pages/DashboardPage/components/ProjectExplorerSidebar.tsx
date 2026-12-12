@@ -128,7 +128,10 @@ function ExplorerSidebar({ currentProject, onNavigate, active = true }: IExplore
         dragPreview.current = null;
         setPreviewOrder(undefined);
     }, [userUID]);
-    const visibleOpenCards = presentOpenCards(openCards.filter((card) => authorizedProjectUIDs.has(card.projectUID)));
+    const visibleOpenCards = useMemo(
+        () => presentOpenCards(openCards.filter((card) => authorizedProjectUIDs.has(card.projectUID))),
+        [openCards, authorizedProjectUIDs]
+    );
     const projects = useMemo(() => {
         // A completed dashboard response is authoritative for Explorer references.
         if (!data && isPending && currentProject) return [currentProject];
@@ -147,14 +150,16 @@ function ExplorerSidebar({ currentProject, onNavigate, active = true }: IExplore
         return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
     }, [projects]);
     const sections = useMemo(() => buildProjectQuickSwitcherSections(projects), [projects, favoriteVersion]);
-    const favoriteCollections = collections.collections.filter((item) => item.starred);
+    const favoriteCollections = useMemo(() => collections.collections.filter((item) => item.starred), [collections.collections]);
     const currentProjectUID = location.pathname.startsWith("/board/") ? location.pathname.split("/")[2] : undefined;
     const allBoards = useMemo(
         () => [...new Map([...sections.recent, ...sections.related, ...sections.other].map((p) => [p.uid, p])).values()],
         [sections]
     );
-    const groups = query.trim()
-        ? [{ id: "boards" as const, title: t("dashboard.All Boards", { defaultValue: "전체 보드" }), projects: searchProjects(projects, query) }]
+    const trimmedQuery = query.trim();
+    const searchedProjects = useMemo(() => (trimmedQuery ? searchProjects(projects, query) : []), [projects, query, trimmedQuery]);
+    const groups = trimmedQuery
+        ? [{ id: "boards" as const, title: t("dashboard.All Boards", { defaultValue: "전체 보드" }), projects: searchedProjects }]
         : [
               { id: "favorites" as const, title: t("dashboard.Favorites"), projects: sections.favorites },
               { id: "projects" as const, title: t("dashboard.Projects"), projects: [] as Project.TModel[] },

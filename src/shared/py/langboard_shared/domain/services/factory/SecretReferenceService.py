@@ -1085,8 +1085,7 @@ class SecretReferenceService(BaseDomainService):
                     SecretReference.provider == KeyVault.provider.name(),
                 )
             ).all()
-            checked = 0
-            redacted = 0
+            materials: list[str] = []
             for ref in references:
                 try:
                     material = KeyVault.get_key(ref.locator)
@@ -1094,8 +1093,8 @@ class SecretReferenceService(BaseDomainService):
                     continue
                 if not isinstance(material, str) or len(material) < 4:
                     continue
-                checked += 1
-                redacted += ProjectWikiService.redact_wiki_activities_for_material(
-                    db, project_id, material, wiki_id=wiki_id, min_length=4
-                )
-            return {"checked_secrets": checked, "redacted_activities": redacted}
+                materials.append(material)
+            redacted = ProjectWikiService.redact_wiki_activities_for_materials(
+                db, project_id, materials, wiki_id=wiki_id, min_length=4
+            )
+            return {"checked_secrets": len(materials), "redacted_activities": redacted}

@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from time import perf_counter
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select as sa_select
+from sqlalchemy import func, or_, select as sa_select
 from sqlalchemy.orm import load_only
 
 from ...core.db import DbSession, SqlBuilder
@@ -1015,7 +1015,7 @@ def _resolve_my_work_root(
 
     # Filter columns strictly for the candidate cards' own column IDs (never full DB scan).
     if raw_cards:
-        allowed_col_ids = _resolve_allowed_column_ids_for_ids(
+        allowed_col_ids = _resolve_allowed_column_ids(
             qctx,
             card_filter,
             column_ids={card.project_column_id for card in raw_cards},
@@ -1181,73 +1181,48 @@ def _build_sql_filter_conditions(
             conds.append(Card.column("id").in_(label_subq))
 
     # Workflow stage & archive-column exclusion
-    workflow_stages = card_filter.get("workflowStages")
-    include_closed = bool(card_filter.get("includeClosed", False))
-    if not defer_column_filter and (workflow_stages or not include_closed or not include_archived):
-        col_query = (
-            SqlBuilder.select.tables(ProjectColumn, WorkflowStageDefinition)
-            .outerjoin(WorkflowStageDefinition, ProjectColumn.workflow_stage == WorkflowStageDefinition.key)
-            .options(
-                load_only(ProjectColumn.id, ProjectColumn.workflow_stage, ProjectColumn.is_archive, raiseload=True),
-                load_only(WorkflowStageDefinition.key, WorkflowStageDefinition.counts_as_completed, raiseload=True),
-            )
-            .where(ProjectColumn.column("deleted_at").is_(None))
-        )
-        if project_ids is not None:
-            col_query = col_query.where(ProjectColumn.column("project_id").in_(project_ids))
-        col_rows = qctx.exec_readonly(col_query)
-
-        wanted_stages = (
-            {str(s).lower() for s in ([workflow_stages] if isinstance(workflow_stages, str) else workflow_stages)}
-            if workflow_stages
-            else None
-        )
-        allowed_col_ids: list[SnowflakeID] = []
-        for col, stage_def in col_rows:
-            if not include_archived and col.is_archive:
-                continue
-            stage_key = (col.workflow_stage or "").lower()
-            if wanted_stages is not None and stage_key not in wanted_stages:
-                continue
-            if not include_closed and stage_def is not None and stage_def.counts_as_completed and wanted_stages is None:
-                continue
-            allowed_col_ids.append(col.id)
-
-        if allowed_col_ids:
-            conds.append(Card.column("project_column_id").in_(allowed_col_ids))
-        else:
-            # Guaranteed empty result set
-            conds.append(Card.column("id") == SnowflakeID(0))
+    if not defer_column_filter:
+        allowed_col_ids = _resolve_allowed_column_ids(qctx, card_filter, project_ids=project_ids)
+        if allowed_col_ids is not None:
+            if allowed_col_ids:
+                conds.append(Card.column("project_column_id").in_(list(allowed_col_ids)))
+            else:
+                # Guaranteed empty result set
+                conds.append(Card.column("id") == SnowflakeID(0))
 
     return conds
 
 
-def _resolve_allowed_column_ids_for_ids(
+def _resolve_allowed_column_ids(
     qctx: _QueryContext,
     card_filter: dict[str, Any],
     *,
-    column_ids: set[SnowflakeID],
+    project_ids: list[SnowflakeID] | None = None,
+    column_ids: set[SnowflakeID] | None = None,
 ) -> set[SnowflakeID] | None:
     include_archived = bool(card_filter.get("includeArchived", False))
     workflow_stages = card_filter.get("workflowStages")
     include_closed = bool(card_filter.get("includeClosed", False))
     if not (workflow_stages or not include_closed or not include_archived):
         return None
-    if not column_ids:
+    if column_ids is not None and not column_ids:
         return set()
 
-    col_rows = qctx.exec_readonly(
+    col_query = (
         SqlBuilder.select.tables(ProjectColumn, WorkflowStageDefinition)
         .outerjoin(WorkflowStageDefinition, ProjectColumn.workflow_stage == WorkflowStageDefinition.key)
         .options(
             load_only(ProjectColumn.id, ProjectColumn.workflow_stage, ProjectColumn.is_archive, raiseload=True),
             load_only(WorkflowStageDefinition.key, WorkflowStageDefinition.counts_as_completed, raiseload=True),
         )
-        .where(
-            ProjectColumn.column("id").in_(list(column_ids)),
-            ProjectColumn.column("deleted_at").is_(None),
-        )
+        .where(ProjectColumn.column("deleted_at").is_(None))
     )
+    if project_ids is not None:
+        col_query = col_query.where(ProjectColumn.column("project_id").in_(project_ids))
+    if column_ids is not None:
+        col_query = col_query.where(ProjectColumn.column("id").in_(list(column_ids)))
+    col_rows = qctx.exec_readonly(col_query)
+
     wanted_stages = (
         {str(s).lower() for s in ([workflow_stages] if isinstance(workflow_stages, str) else workflow_stages)}
         if workflow_stages

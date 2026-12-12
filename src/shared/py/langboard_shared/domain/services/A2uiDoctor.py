@@ -1,7 +1,7 @@
 """Official-schema A2UI Doctor / Linter for write-time validation.
 
 Validates fenced ```a2ui blocks against the exact official @a2ui/web_core v1.0 and v0.9
-JSON Schemas bundled in src/resources/a2ui_schemas/, plus surface/component graph
+JSON Schemas bundled in the co-located a2ui_schemas/ directory, plus surface/component graph
 integrity checks (root node, dangling child refs, cycles, supported catalogId).
 """
 
@@ -53,28 +53,24 @@ def extract_a2ui_blocks(markdown: str) -> list[str]:
     """Extract all fenced ```a2ui / ~~~a2ui blocks matching frontend splitMarkdownAndA2uiSegments."""
     blocks: list[str] = []
     lines = markdown.splitlines()
-    active_char = ""
-    active_len = 0
+    close_re: re.Pattern[str] | None = None
     active_is_a2ui = False
     buf: list[str] = []
 
     for line in lines:
-        if not active_char:
+        if close_re is None:
             m = _FENCE_OPEN_RE.match(line)
             if m:
                 fence, info = m.group(1), m.group(2)
-                active_char = fence[0]
-                active_len = len(fence)
+                close_re = re.compile(rf"^ {{0,3}}{re.escape(fence[0])}{{{len(fence)},}}[ \t]*$")
                 active_is_a2ui = _is_a2ui_info(info)
                 buf = []
             continue
 
-        close_re = re.compile(rf"^ {{0,3}}{re.escape(active_char)}{{{active_len},}}[ \t]*$")
         if close_re.match(line):
             if active_is_a2ui:
                 blocks.append("\n".join(buf))
-            active_char = ""
-            active_len = 0
+            close_re = None
             active_is_a2ui = False
             buf = []
             continue

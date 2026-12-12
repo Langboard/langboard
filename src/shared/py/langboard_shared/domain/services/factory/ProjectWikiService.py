@@ -162,13 +162,17 @@ class ProjectWikiService(BaseDomainService):
         return re.compile("".join(escaped_chars))
 
     @staticmethod
-    def redact_wiki_activities_for_material(
-        db, project_id: int, material: str, *, wiki_id: int | None = None, min_length: int = 1
+    def redact_wiki_activities_for_materials(
+        db, project_id: int, materials: list[str] | tuple[str, ...], *, wiki_id: int | None = None, min_length: int = 1
     ) -> int:
-        """Scrub exact and Markdown-escaped secret material from stored ProjectWikiActivity snapshots."""
-        if not isinstance(material, str) or len(material) < min_length:
+        """Scrub exact and Markdown-escaped secret materials from stored ProjectWikiActivity snapshots in one pass."""
+        patterns = [
+            ProjectWikiService._markdown_tolerant_secret_pattern(material)
+            for material in materials
+            if isinstance(material, str) and len(material) >= min_length
+        ]
+        if not patterns:
             return 0
-        pattern = ProjectWikiService._markdown_tolerant_secret_pattern(material)
         redacted_count = 0
         after_id = 0
         while True:
@@ -197,11 +201,15 @@ class ProjectWikiService(BaseDomainService):
                     content = values.get("content")
                     if isinstance(content, dict) and isinstance(content.get("content"), str):
                         original = content["content"]
-                        scrubbed = pattern.sub("[••••]", original.replace(material, "[••••]"))
+                        scrubbed = original
+                        for pattern in patterns:
+                            scrubbed = pattern.sub("[••••]", scrubbed)
                         content["content"] = scrubbed
                         changed |= original != scrubbed
                     elif isinstance(content, str):
-                        scrubbed = pattern.sub("[••••]", content.replace(material, "[••••]"))
+                        scrubbed = content
+                        for pattern in patterns:
+                            scrubbed = pattern.sub("[••••]", scrubbed)
                         values["content"] = scrubbed
                         changed |= content != scrubbed
                 if changed:
@@ -213,6 +221,15 @@ class ProjectWikiService(BaseDomainService):
                     )
                     redacted_count += 1
         return redacted_count
+
+    @staticmethod
+    def redact_wiki_activities_for_material(
+        db, project_id: int, material: str, *, wiki_id: int | None = None, min_length: int = 1
+    ) -> int:
+        """Scrub exact and Markdown-escaped secret material from stored ProjectWikiActivity snapshots."""
+        return ProjectWikiService.redact_wiki_activities_for_materials(
+            db, project_id, [material], wiki_id=wiki_id, min_length=min_length
+        )
 
     def persist_secret_selection(
         self, db, actor: User, project: Project, wiki: ProjectWiki, before: str, after: str, selected: str
@@ -350,7 +367,17 @@ class ProjectWikiService(BaseDomainService):
             return []
 
         raw_wikis = self.repo.project_wiki.get_all_by_project(project)
-        wikis = [self.convert_to_api_response(user_or_bot, project, raw_wiki) for raw_wiki in raw_wikis]
+        private_wiki_ids = [int(wiki.id) for wiki in raw_wikis if not wiki.is_public]
+        assigned_users_by_wiki = self.repo.project_wiki_assigned_user.get_all_by_wiki_ids(private_wiki_ids)
+        wikis = [
+            self.convert_to_api_response(
+                user_or_bot,
+                project,
+                raw_wiki,
+                assigned_users=None if raw_wiki.is_public else assigned_users_by_wiki.get(int(raw_wiki.id), []),
+            )
+            for raw_wiki in raw_wikis
+        ]
         linked_cards = self.repo.card.get_linked_resource_map(
             project,
             Card.LINKED_RESOURCE_PROJECT_WIKI,
@@ -371,13 +398,21 @@ class ProjectWikiService(BaseDomainService):
         if card:
             CardPublisher.linked_resource_changed(project, card)
 
-    def convert_to_api_response(self, user_or_bot: TUserOrBot, project: Project, wiki: ProjectWiki) -> dict[str, Any]:
+    def convert_to_api_response(
+        self,
+        user_or_bot: TUserOrBot,
+        project: Project,
+        wiki: ProjectWiki,
+        *,
+        assigned_users: list[tuple[User, ProjectWikiAssignedUser]] | None = None,
+    ) -> dict[str, Any]:
         api_wiki = wiki.api_response()
         api_wiki["assigned_members"] = []
         if wiki.is_public:
             return api_wiki
 
-        assigned_users = self.repo.project_wiki_assigned_user.get_all_by_wiki(wiki)
+        if assigned_users is None:
+            assigned_users = self.repo.project_wiki_assigned_user.get_all_by_wiki(wiki)
         assigned_user_ids = [assigned_user.id for assigned_user, _ in assigned_users]
 
         is_showable = self.can_view(user_or_bot, project, wiki, assigned_user_ids)

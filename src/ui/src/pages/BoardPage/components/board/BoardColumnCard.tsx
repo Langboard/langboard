@@ -6,7 +6,7 @@ import BoardCardMove from "./BoardCardMove";
 import IconComponent from "@/components/base/IconComponent";
 import { useTranslation } from "react-i18next";
 import useColumnCardSort from "./useColumnCardSort";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import invariant from "tiny-invariant";
 import {
@@ -60,10 +60,10 @@ const outerStyles: { [Key in TRowState["type"]]?: string } = {
 interface IChildCollapseProps {
     childCount?: number;
     childrenExpanded?: boolean;
-    onToggleChildren?: () => void;
+    onToggleChildren?: (cardUID: string) => void;
 }
 
-function BoardColumnCard({
+const BoardColumnCard = memo(function BoardColumnCard({
     card,
     hierarchyDepth = 0,
     grouped = false,
@@ -132,7 +132,7 @@ function BoardColumnCard({
                 : null}
         </>
     );
-}
+});
 
 function BoardColumnCardDisplay({
     card,
@@ -161,19 +161,23 @@ function BoardColumnCardDisplay({
     const relationshipSelectionActor = isSelectedRelationshipCard ? getRelationshipSelectionActor(card.uid) : undefined;
     const indentation = grouped ? Math.min(Math.max(hierarchyDepth, 1), 3) * 8 : 0;
 
-    const setFilters = (relationshipType: ProjectCardRelationship.TRelationship) => {
-        if (!filters[relationshipType]) {
-            filters[relationshipType] = [];
-        }
+    const setFilters = useCallback(
+        (relationshipType: ProjectCardRelationship.TRelationship) => {
+            if (!filters[relationshipType]) {
+                filters[relationshipType] = [];
+            }
 
-        if (filters[relationshipType].includes(card.uid)) {
-            filters[relationshipType] = filters[relationshipType].filter((id) => id !== card.uid);
-        } else {
-            filters[relationshipType].push(card.uid);
-        }
+            if (filters[relationshipType].includes(card.uid)) {
+                filters[relationshipType] = filters[relationshipType].filter((id) => id !== card.uid);
+            } else {
+                filters[relationshipType].push(card.uid);
+            }
 
-        navigateWithFilters();
-    };
+            navigateWithFilters();
+        },
+        [filters, card.uid, navigateWithFilters]
+    );
+    const providerParams = useMemo(() => ({ setFilters }), [setFilters]);
 
     const cardClassName = cn(
         "group/relationship-card relative flex min-w-0 items-start",
@@ -190,7 +194,7 @@ function BoardColumnCardDisplay({
     );
 
     return (
-        <ModelRegistry.ProjectCard.Provider model={card} params={{ setFilters }}>
+        <ModelRegistry.ProjectCard.Provider model={card} params={providerParams}>
             <Flex
                 gap="2"
                 direction="col"
@@ -247,7 +251,7 @@ function BoardColumnCardDisplay({
                                 onClick={(event) => {
                                     event.preventDefault();
                                     event.stopPropagation();
-                                    onToggleChildren();
+                                    onToggleChildren(card.uid);
                                 }}
                                 {...{ [DISABLE_DRAGGING_ATTR]: "" }}
                             >

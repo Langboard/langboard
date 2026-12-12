@@ -5,6 +5,7 @@ import ssl
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.utils import formataddr
+from functools import lru_cache
 from json import loads as json_loads
 from typing import get_args
 import aiosmtplib
@@ -474,10 +475,9 @@ class EmailService(BaseDomainService):
             )
         return result
 
-    def __get_template(self, lang: str, template_name: TEmailTemplateName, formats: dict[str, str]) -> tuple[str, str]:
-        from ..EmailDigestHelper import normalize_email_lang
-
-        resolved_lang = normalize_email_lang(lang)
+    @staticmethod
+    @lru_cache(maxsize=64)
+    def _load_template_assets(resolved_lang: str, template_name: TEmailTemplateName) -> tuple[str, str]:
         locale_path = get_resource_path("locales", resolved_lang)
         if not (locale_path / "lang.json").is_file() or not (locale_path / f"{template_name}_email.html").is_file():
             locale_path = get_resource_path("locales", "en-US")
@@ -485,11 +485,17 @@ class EmailService(BaseDomainService):
         lang_path = locale_path / "lang.json"
 
         locale = json_loads(lang_path.read_text())
-        subject: str = locale["subjects"][template_name]
-        subject = self.__create_subject(subject.format_map(formats))
+        subject_template: str = locale["subjects"][template_name]
+        body_template: str = template_path.read_text()
+        return subject_template, body_template
 
-        template = template_path.read_text()
-        template = template.format_map(formats)
+    def __get_template(self, lang: str, template_name: TEmailTemplateName, formats: dict[str, str]) -> tuple[str, str]:
+        from ..EmailDigestHelper import normalize_email_lang
+
+        resolved_lang = normalize_email_lang(lang)
+        subject_template, body_template = self._load_template_assets(resolved_lang, template_name)
+        subject = self.__create_subject(subject_template.format_map(formats))
+        template = body_template.format_map(formats)
 
         return subject, template
 
