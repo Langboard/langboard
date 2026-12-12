@@ -182,8 +182,8 @@ function MailSettings({ session }: { session: number }) {
         <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
             <h1 className="text-xl font-semibold">{t("settings.mail.title")}</h1>
             <p className="text-sm text-muted-foreground">{t("settings.mail.environment")}</p>
-            {failure && <p role="alert">{failure === "save" ? "SMTP 설정을 저장하지 못했습니다. 입력값을 확인하세요." : t(`settings.mail.${failure}Error`)}</p>}
-            {savedNotice && <p role="status" className="text-sm text-emerald-500">SMTP 설정이 저장되었습니다. 연결 테스트로 바로 확인하세요.</p>}
+            {failure && <p role="alert">{failure === "save" ? t("settings.interfaceText.SMTP save failed") : t(`settings.mail.${failure}Error`)}</p>}
+            {savedNotice && <p role="status" className="text-sm text-emerald-500">{t("settings.interfaceText.SMTP saved")}</p>}
             {busy === "load" && <p role="status">{t("common.Loading...")}</p>}
             {failure === "load" && <Button onClick={() => void request("load")}>{t("common.Retry")}</Button>}
             {configuration && (
@@ -217,7 +217,7 @@ function MailSettings({ session }: { session: number }) {
                                         <Input
                                             value={formUsername}
                                             onChange={(e) => setFormUsername(e.target.value)}
-                                            placeholder="변경할 때만 입력 (비워두면 기존 유지)"
+                                            placeholder={t("settings.interfaceText.Keep current value")}
                                         />
                                     </label>
                                     <label className="space-y-1 text-sm sm:col-span-2">
@@ -226,7 +226,7 @@ function MailSettings({ session }: { session: number }) {
                                             type="password"
                                             value={formPassword}
                                             onChange={(e) => setFormPassword(e.target.value)}
-                                            placeholder="변경할 때만 새 비밀번호 입력 (비워두면 기존 유지)"
+                                            placeholder={t("settings.interfaceText.Keep current password")}
                                             autoComplete="new-password"
                                         />
                                     </label>

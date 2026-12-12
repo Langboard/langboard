@@ -105,7 +105,7 @@ export default function GlobalLabelsPage({ currentUser }: { currentUser: AuthUse
     };
     const remove = async () => {
         if (!draft.uid || draft.is_builtin || deleting) return;
-        if (!window.confirm(`"${draft.name}" 레이블을 삭제할까요?`)) return;
+        if (!window.confirm(t("settings.interfaceText.Delete named label", { name: draft.name }))) return;
         try {
             await deleteLabel({ uid: draft.uid });
             setLabels((items) => items.filter((item) => item.uid !== draft.uid));
@@ -334,7 +334,7 @@ export default function GlobalLabelsPage({ currentUser }: { currentUser: AuthUse
                             {draft.uid && draft.is_builtin ? (
                                 <span className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/60 px-2.5 py-1 text-xs text-muted-foreground">
                                     <IconComponent icon="lock" size="3.5" />
-                                    <span>기본 내장 레이블 (삭제 불가)</span>
+                                    <span>{t("settings.interfaceText.Protected label")}</span>
                                 </span>
                             ) : canDelete ? (
                                 <Button type="button" variant="destructive" disabled={saving || deleting} onClick={() => void remove()}>

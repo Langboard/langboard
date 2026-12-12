@@ -387,7 +387,7 @@ export default function WikiSecretsPanel({ projectUID, onCountChange }: WikiSecr
                                     onChange={(e) => setCreateName(e.target.value)}
                                     pattern="[a-z0-9_\-]+(/[a-z0-9_\-]+){0,7}"
                                     maxLength={256}
-                                    placeholder="prod/api-key"
+                                    placeholder={t("settings.interfaceText.Secret name example")}
                                     className="h-8 flex-1 rounded-md border bg-background px-2.5 font-mono text-xs outline-none focus:border-primary"
                                     required
                                 />
@@ -479,7 +479,7 @@ export default function WikiSecretsPanel({ projectUID, onCountChange }: WikiSecr
                                                     </p>
                                                 </div>
                                                 <span className="shrink-0 rounded-md border bg-background px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
-                                                    v{item.revision}
+                                                    {t("settings.interfaceText.Revision", { version: item.revision })}
                                                 </span>
                                             </button>
                                         </li>
@@ -518,7 +518,7 @@ export default function WikiSecretsPanel({ projectUID, onCountChange }: WikiSecr
                                             {t(`myAccount.secretHistory.states.${selected.state}`, { defaultValue: selected.state })}
                                         </span>
                                         <span className="rounded-full border bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
-                                            v{selected.revision}
+                                            {t("settings.interfaceText.Revision", { version: selected.revision })}
                                         </span>
                                     </div>
                                     <p className="text-xs text-muted-foreground">
@@ -640,10 +640,10 @@ export default function WikiSecretsPanel({ projectUID, onCountChange }: WikiSecr
                                     ) : (
                                         <span className="rounded-full border bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
                                             {(selected.reveal_policy ?? "board_editors") === "creator_only"
-                                                ? "등록자만 열람 가능"
+                                                ? t("settings.interfaceText.Creator only")
                                                 : (selected.reveal_policy ?? "board_editors") === "selected_users"
-                                                  ? `지정 멤버 ${(selected.reveal_user_uids ?? []).length}명`
-                                                  : "보드 편집자 전체"}
+                                                  ? t("settings.interfaceText.Selected members", { total: (selected.reveal_user_uids ?? []).length })
+                                                  : t("settings.interfaceText.All board editors")}
                                         </span>
                                     )}
                                 </div>
@@ -817,8 +817,8 @@ export default function WikiSecretsPanel({ projectUID, onCountChange }: WikiSecr
                                                     <span>·</span>
                                                     <span className="font-mono">
                                                         {item.revision_before === null
-                                                            ? `v${item.revision_after}`
-                                                            : `v${item.revision_before} → v${item.revision_after}`}
+                                                            ? t("settings.interfaceText.Revision", { version: item.revision_after })
+                                                            : t("settings.interfaceText.Revision change", { before: item.revision_before, after: item.revision_after })}
                                                     </span>
                                                     {item.source_link?.href && (
                                                         <>

@@ -207,7 +207,7 @@ jobs:
       - run: node scripts/verify-ui-strings.mjs
         if: matrix.suite == 'locale'
         working-directory: src/ui
-      - run: node --test scripts/i18n-initialization.test.mjs
+      - run: node --experimental-strip-types --test scripts/i18n-initialization.test.mjs scripts/*locales.test.mjs
         if: matrix.suite == 'locale'
         working-directory: src/ui
       - run: node scripts/editor-media-localization.test.cjs
