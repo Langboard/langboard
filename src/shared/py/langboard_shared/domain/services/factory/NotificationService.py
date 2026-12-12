@@ -22,7 +22,6 @@ from ....helpers import InfraHelper
 from ....publishers.UserPublisher import UserPublisher
 from ....tasks.bots import BotDefaultTask
 from ....tasks.notifications.NotificationWorkEventTask import publish_pending_work_events
-from ..ReminderWebPushDelivery import admit_web_push
 from ...models import (
     Bot,
     Card,
@@ -46,13 +45,14 @@ from ...models.NotificationEmailDelivery import NotificationEmailDeliveryStatus
 from ...models.UserNotification import NotificationInboxState, NotificationType
 from ...models.UserNotificationUnsubscription import NotificationChannel
 from ..CardChangeTransaction import dispatch_after_commit
-from .EmailService import EmailService
 from ..EmailDigestHelper import (
     URGENT_EMAIL_NOTIFICATION_TYPES,
     DigestEmailItem,
     build_digest_email_message,
     localize_activity_label,
 )
+from ..ReminderWebPushDelivery import admit_web_push
+from .EmailService import EmailService
 from .UserNotificationSettingService import UserNotificationSettingService
 
 

@@ -10,7 +10,16 @@ from ....core.types.ParamTypes import TProjectParam
 from ....Env import Env
 from ....helpers import InfraHelper
 from ....tasks.activities import ProjectActivityTask
-from ...models import Bot, Card, Project, ProjectActivity, ProjectActivityEmailDelivery, ProjectColumn, ProjectWikiActivity, User
+from ...models import (
+    Bot,
+    Card,
+    Project,
+    ProjectActivity,
+    ProjectActivityEmailDelivery,
+    ProjectColumn,
+    ProjectWikiActivity,
+    User,
+)
 from ...models.NotificationEmailDelivery import NotificationEmailDeliveryStatus
 from ...models.ProjectActivity import ProjectActivityType
 from ...models.ProjectEmailNotificationPolicy import (
@@ -592,13 +601,7 @@ class ProjectEmailNotificationService(BaseDomainService):
         return build_board_redirect_url(
             project.get_uid(),
             card_uid=(
-                activity.card_id.to_short_code()
-                if isinstance(activity, ProjectActivity) and activity.card_id
-                else None
+                activity.card_id.to_short_code() if isinstance(activity, ProjectActivity) and activity.card_id else None
             ),
-            wiki_uid=(
-                activity.project_wiki_id.to_short_code()
-                if isinstance(activity, ProjectWikiActivity)
-                else None
-            ),
+            wiki_uid=(activity.project_wiki_id.to_short_code() if isinstance(activity, ProjectWikiActivity) else None),
         )
