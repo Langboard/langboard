@@ -672,11 +672,11 @@ def test_unbound_legacy_project_cursor_requires_restart():
 
 @pytest.mark.parametrize("profile", ["execute", "review", "triage", "full"])
 @pytest.mark.parametrize("action", [None, "Confirm deployment"])
-def test_authored_next_action_context_has_native_projection(profile, action):
+def test_retired_next_action_stays_out_of_native_projection(profile, action):
     port = FakeQueryPort()
     port.source.details["next_action"] = action
     response = get_card_bundle(port, "p1", "c1", CommentPage(), SectionPage(), profile=profile)
-    assert response.card.core["next_action"] == action
+    assert "next_action" not in response.card.core
     unavailable = {entry["field"] for entry in response.card.core["context"]["unavailable_fields"]}
     assert "next_action" not in unavailable
     assert {"execution_contract", "input_refs"} <= unavailable

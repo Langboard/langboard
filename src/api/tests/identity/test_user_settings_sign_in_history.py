@@ -380,6 +380,8 @@ def test_settings_page_http_enforces_current_principal_role_and_query_bounds(tmp
         NativeMcpConnection,
         Organization,
         SettingRole,
+        UserEmail,
+        UserWebPushSubscription,
     )
     from langboard_shared.domain.services import DomainService
     from langboard_shared.Env import Env
@@ -389,6 +391,8 @@ def test_settings_page_http_enforces_current_principal_role_and_query_bounds(tmp
     engine = create_engine(f"sqlite:///{tmp_path / 'settings-http.sqlite'}")
     for model in (
         User,
+        UserEmail,
+        UserWebPushSubscription,
         UserIdentityLink,
         UserProfile,
         UserSignInHistory,

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useEditorSelector, type PlateEditor } from "platejs/react";
 import { MarkdownPlugin, markdownToAstProcessor } from "@platejs/markdown";
-import remarkGfm from "remark-gfm";
+import { remarkGfmWithDoubleTilde } from "../markdown/gfm";
 import remarkMath from "remark-math";
 import type { Value } from "platejs";
 import { useTranslation } from "react-i18next";
@@ -83,7 +83,7 @@ export function MarkdownSourceSurface({ editor, children, initialSource, disable
     }, [draftKey, markdown]);
     const map = useMemo(() => {
         try {
-            const ast = markdownToAstProcessor(editor, source, { remarkPlugins: [[remarkGfm, { singleTilde: false }], remarkMath] });
+            const ast = markdownToAstProcessor(editor, source, { remarkPlugins: [remarkGfmWithDoubleTilde, remarkMath] });
             return mapSource(source, ast as AstNode, editor.children as DocumentNode[]);
         } catch {
             return [];

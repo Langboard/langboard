@@ -1,5 +1,6 @@
 """Native Apps metadata is optional presentation, never domain authorization."""
 
+import json
 import pytest
 from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
@@ -9,6 +10,7 @@ from langboard.mcp_integration.Providers import create_compatibility_provider, c
 from langboard.mcp_integration.Server import McpServer
 from langboard.mcp_tools import CardMcp  # noqa: F401
 from langboard.middlewares.McpAuthMiddleware import mcp_auth_context
+from mcp.types import Tool
 
 
 @pytest.mark.parametrize("denied", [False, True])
@@ -38,8 +40,11 @@ async def test_native_plan_app_resource_and_canonical_role_check(monkeypatch, de
     token = mcp_auth_context.set({"transport": "oauth", "user_or_bot": "fixture"})
     try:
         async with Client(server) as client:
-            tools = {tool.name: tool for tool in await client.list_tools()}
-            assert tools["preview_card_work_plan"].meta["ui"]["resourceUri"] == WORK_PLAN_URI
+            assert "preview_card_work_plan" not in {tool.name for tool in await client.list_tools()}
+            result = await client.call_tool("search_raw_tools", {"pattern": r"^preview_card_work_plan\b"})
+            definition = Tool.model_validate(json.loads(result.content[0].text)[0])
+            assert definition.name == "preview_card_work_plan"
+            assert definition.meta["ui"]["resourceUri"] == WORK_PLAN_URI
             content = (await client.read_resource(WORK_PLAN_URI))[0]
             assert content.mime_type == "text/html;profile=mcp-app"
             assert content.meta["ui"]["csp"] == {"connectDomains": [], "resourceDomains": []}

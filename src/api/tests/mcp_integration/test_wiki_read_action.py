@@ -1,5 +1,6 @@
 """Independent native clients use wiki views without plugin orchestration."""
 
+import json
 import pytest
 from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
@@ -9,6 +10,7 @@ from langboard.mcp_integration.Server import McpServer
 from langboard.mcp_integration.Tool import McpTool
 from langboard.mcp_tools.WikiActionsMcp import read_wiki
 from langboard.middlewares.McpAuthMiddleware import mcp_auth_context
+from mcp.types import Tool
 
 
 @pytest.mark.parametrize("denied", [False, True])
@@ -33,8 +35,11 @@ async def test_native_wiki_views_keep_canonical_permission_and_pagination(monkey
     token = mcp_auth_context.set({"transport": "oauth", "user_or_bot": "fixture"})
     try:
         async with Client(server) as client:
-            tools = {tool.name: tool for tool in await client.list_tools()}
-            assert tools["read_wiki"].annotations.read_only_hint
+            assert "read_wiki" not in {tool.name for tool in await client.list_tools()}
+            result = await client.call_tool("search_raw_tools", {"pattern": r"^read_wiki\b"})
+            definition = Tool.model_validate(json.loads(result.content[0].text)[0])
+            assert definition.name == "read_wiki"
+            assert definition.annotations.readOnlyHint
             for view, extra, expected in [
                 ("content", {}, {"limit": 8000}),
                 ("history", {"cursor": "page", "limit": 50}, {"cursor": "page", "limit": 50}),

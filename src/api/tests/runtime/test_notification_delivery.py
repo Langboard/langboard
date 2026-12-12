@@ -1079,7 +1079,8 @@ def test_email_recovery_records_smtp_outcome(
         formats={},
     )
     repository = Mock()
-    repository.notification_email_delivery.claim_pending.return_value = [delivery]
+    repository.notification_email_delivery.claim_due_pending.return_value = [delivery]
+    monkeypatch.setattr(type(Env), "NOTIFICATION_EMAIL_DIGEST_WINDOW_SECONDS", property(lambda self: 60))
     settings = Mock()
     settings.has_unsubscription.return_value = False
     email_service = Mock()
@@ -1115,6 +1116,7 @@ def test_email_recovery_does_not_claim_without_smtp_configuration(monkeypatch: M
 
     repository.notification_email_delivery.mark_stale_uncertain.assert_called_once()
     repository.notification_email_delivery.claim_pending.assert_not_called()
+    repository.notification_email_delivery.claim_due_pending.assert_not_called()
 
 
 @pytest.mark.parametrize("failure", ["recipient_lookup", "template_render", "lost_claim"])
@@ -1131,7 +1133,8 @@ def test_email_recovery_does_not_send_before_sending_transition(monkeypatch: Mon
         formats={},
     )
     repository = Mock()
-    repository.notification_email_delivery.claim_pending.return_value = [delivery]
+    repository.notification_email_delivery.claim_due_pending.return_value = [delivery]
+    monkeypatch.setattr(type(Env), "NOTIFICATION_EMAIL_DIGEST_WINDOW_SECONDS", property(lambda self: 60))
     if failure == "lost_claim":
         repository.notification_email_delivery.begin_sending.return_value = False
     settings = Mock()
@@ -1178,7 +1181,8 @@ def test_email_recovery_suppresses_ineligible_recipient(monkeypatch: MonkeyPatch
         recipient_email="old@example.test" if reason == "changed_email" else recipient.email,
     )
     repository = Mock()
-    repository.notification_email_delivery.claim_pending.return_value = [delivery]
+    repository.notification_email_delivery.claim_due_pending.return_value = [delivery]
+    monkeypatch.setattr(type(Env), "NOTIFICATION_EMAIL_DIGEST_WINDOW_SECONDS", property(lambda self: 60))
     settings = Mock()
     settings.has_unsubscription.return_value = reason == "unsubscribed"
     email_service = Mock()

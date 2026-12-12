@@ -45,6 +45,11 @@ def migrate(engine):
     assert migration.down_revision == "acde789f0123"
     with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
         migration.upgrade()
+        widening = path.with_name("20261209090000-b8e4f2c1a905.py")
+        spec = importlib.util.spec_from_file_location("mail_recipient_migration", widening)
+        recipient_migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(recipient_migration)
+        recipient_migration.upgrade()
     return migration
 
 
@@ -55,7 +60,7 @@ def attempts(engine):
 
 def message():
     result = EmailMessage()
-    result["To"] = "secret-user+secret-password@example.test"
+    result["To"] = "Recipient Name <recipient+audit@example.test>"
     result["Subject"] = "secret-password sensitive-server-content"
     result["X-Langboard-Trigger"] = "secret-password"
     result.set_content("credential-bearing-body")
@@ -93,11 +98,11 @@ async def test_actual_sql_boundaries(mail_audit_db, monkeypatch, mode, outcome, 
     row = attempts(mail_audit_db)[0]
     assert row.outcome == outcome and row.safe_error_code == code
     assert row.started_at <= row.completed_at
-    assert row.recipient_masked == "***@***" and row.subject is None
+    assert row.recipient_masked == "recipient+audit@example.test" and row.subject is None
     assert row.trigger == "direct"
     assert len(calls) == 1
     stored = json.dumps({key: str(getattr(row, key)) for key in row.model_fields})
-    for secret in ("secret-user", "secret-password", "sensitive", "credential-bearing-body"):
+    for secret in ("Recipient Name", "secret-user", "secret-password", "sensitive", "credential-bearing-body"):
         assert secret not in stored
 
 

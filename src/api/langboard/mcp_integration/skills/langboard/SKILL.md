@@ -19,7 +19,7 @@ description: "Use Langboard for permission-scoped cards, people, task breakdown,
 | Find board / cards | `get_projects(query)` → `query_langboard` (preferred for filtered lists, `workState`, and 1–2 hop relationships in one call) or `list_project_cards` / `search_project_cards` (open by default; `include_closed=true` for history) |
 | Inspect card | `get_card_bundle(profile=execute/review/triage/full)` |
 | Board context | `get_project_identity` (optional `include=members/connections`) |
-| Create / edit card | Confirm target → `create_card`; `update_card` (move needs `column_uid`+`order`, deadline uses offset ISO 8601) |
+| Create / edit card | Confirm target → `create_card` with a fresh `request_uuid` when supported. On response loss, use `get_card_creation_receipt` with the same project and UUID. An unknown outcome does not prove failure. Never retry with a new UUID. Use `update_card` (move needs `column_uid`+`order`, deadline uses offset ISO 8601) |
 | Edit body | `patch_card_description` with `core.description.revision`; `description_replace` only for full rewrite/clear |
 | Comments / checklists | `change_card_comment`, `change_card_checklist` |
 | People / assignment | `search_project_people` → `add_project_people` (never email); `assign_card_to_me`; preserve existing assignees |

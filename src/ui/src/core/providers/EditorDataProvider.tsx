@@ -14,7 +14,7 @@ export type TEditorDataProviderEditorType = "view" | TEditorType;
 export interface IWikiSecretSelectionAction {
     disabled: bool;
     selectionChanged?: () => void;
-    isSupported: (editor: import("@/components/Editor/wiki-secret-selection").WikiSelectionEditor) => bool;
+    isSupported: (editor: import("@/components/Editor/editor-kit").TEditor) => bool;
     convert: (name: string) => Promise<void>;
 }
 

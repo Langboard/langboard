@@ -18,7 +18,7 @@ const useUpdateProfile = (options?: TMutationOptions<IUpdateProfileForm>) => {
     const updateProfile = async (params: IUpdateProfileForm) => {
         const formData = new FormData();
         Object.entries(params).forEach(([key, value]) => {
-            if (value === undefined || value === null || value === false) {
+            if (value === undefined || value === null) {
                 return;
             }
 

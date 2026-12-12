@@ -6,7 +6,9 @@ import { createRequire } from "node:module";
 import { createPlateEditor } from "platejs/react";
 import { YjsPlugin } from "@platejs/yjs/react";
 import { createSlateEditor } from "platejs";
-import { BaseBlockquotePlugin, BaseBoldPlugin, BaseH1Plugin, BoldRules, HeadingRules } from "@platejs/basic-nodes";
+import { BaseBlockquotePlugin, BaseBoldPlugin, BaseH1Plugin } from "@platejs/basic-nodes";
+import { AutoformatKit } from "./plugins/autoformat-kit.ts";
+import { blockquoteRule, QuoteStructurePlugin } from "./plugins/markdown/blockquote.ts";
 import { MarkdownPlugin } from "@platejs/markdown";
 
 test("resetting an editor clears the shared document rather than only its visible children", async () => {
@@ -51,10 +53,7 @@ test("resetting an editor clears the shared document rather than only its visibl
 });
 
 test("native heading and bold input rules survive editor recreation", () => {
-    const plugins = [
-        BaseH1Plugin.configure({ inputRules: [HeadingRules.markdown()] }),
-        BaseBoldPlugin.configure({ inputRules: [BoldRules.markdown({ variant: "*" })] }),
-    ];
+    const plugins = [BaseH1Plugin, BaseBoldPlugin, ...AutoformatKit];
     for (let index = 0; index < 2; index++) {
         const editor = createSlateEditor({ plugins, value: [{ type: "p", children: [{ text: "" }] }] });
         editor.tf.select({ path: [0, 0], offset: 0 });
@@ -68,7 +67,7 @@ test("native heading and bold input rules survive editor recreation", () => {
 
 test("legacy blockquotes normalize and nested quotes preserve their text through Markdown", () => {
     const editor = createSlateEditor({
-        plugins: [BaseBlockquotePlugin, MarkdownPlugin],
+        plugins: [BaseBlockquotePlugin, QuoteStructurePlugin, MarkdownPlugin.configure({ options: { rules: { blockquote: blockquoteRule } } })],
         value: [{ type: "blockquote", children: [{ text: "기존 인용문" }] }],
     });
     editor.tf.normalize({ force: true });

@@ -8,6 +8,7 @@ from fastmcp.exceptions import AuthorizationError
 from langboard.mcp_integration.Server import McpServer
 from langboard.mcp_integration.Tool import McpTool
 from langboard.mcp_tools.CardActionsMcp import CARD_ACTION_COMMANDS
+from langboard.mcp_tools.CardManagementMcp import change_card_visibility
 from langboard.mcp_tools.RoleChecker import McpRoleChecker
 from langboard.middlewares.McpAuthMiddleware import mcp_auth_context
 from langboard_shared.domain.services.NativeMcpConsent import connect_native_client, save_native_board_consent
@@ -38,7 +39,6 @@ def native_card_context(native):  # noqa: F811 - imported pytest fixture
         ({"action": "title", "title": " New title "}, "change_card_details", {"title": "New title"}),
         ({"action": "deadline", "deadline_at": ""}, "change_card_details", {"deadline_at": ""}),
         ({"action": "priority", "priority": "P1"}, "change_card_details", {"priority": "P1"}),
-        ({"action": "next_action", "next_action": "Next"}, "change_card_details", {"next_action": "Next"}),
         ({"action": "completion", "completed": True}, "set_card_completed", {"completed": True}),
         ({"action": "completion", "completed": False}, "set_card_completed", {"completed": False}),
         (
@@ -102,6 +102,7 @@ async def test_native_card_action_catalog_and_dispatch_without_tool_group(
     b.service.card.archive.return_value = True
     b.service.card.delete.return_value = True
     b.service.card_attachment = Mock()
+    b.service.card_attachment.get_delete_impact.return_value = {"referenced": False}
     b.service.card_attachment.get_by_id_like.return_value = SimpleNamespace(card_id=card.id)
     b.service.card_attachment.get_api_list_by_card.return_value = []
     b.service.card_attachment.upload.return_value = {"uid": "attachment", "internal": "hidden"}
@@ -110,6 +111,8 @@ async def test_native_card_action_catalog_and_dispatch_without_tool_group(
     monkeypatch.setattr(CardActionsMcp, "replace_card_description", description)
     original_get = McpTool.get_tool
     primitive = original_get(command)
+    if command == "change_card_visibility":
+        assert primitive["handler"] is change_card_visibility
     forbidden = Mock(side_effect=AssertionError("A primitive MCP business handler must never run"))
     monkeypatch.setattr(
         McpTool, "get_tool", lambda name: {**primitive, "handler": forbidden} if name == command else original_get(name)
@@ -128,7 +131,7 @@ async def test_native_card_action_catalog_and_dispatch_without_tool_group(
     if action in {"assign", "label"}:
         b.service.card.replace_people_and_labels.assert_called_once_with(b.actor, project, card, **expected)
         assert result.structured_content == {"member_uids": []}
-    elif action in {"title", "deadline", "priority", "next_action"}:
+    elif action in {"title", "deadline", "priority"}:
         assert b.service.card.update.call_args.args[:3] == (b.actor, b.project_uid, "card")
         assert result.structured_content == expected
     elif action == "description_replace":
@@ -142,7 +145,9 @@ async def test_native_card_action_catalog_and_dispatch_without_tool_group(
     elif action == "attachment_upload":
         assert b.service.card_attachment.upload.call_args.args[:3] == (b.actor, b.project_uid, "card")
         assert b.service.card_attachment.upload.call_args.kwargs["request_uid"] == str(expected["request_uid"])
-        assert result.structured_content == {"uid": "attachment"}
+        assert result.structured_content == {
+            "uid": "attachment", "inline_url": None, "is_image": False, "mime_type": "application/octet-stream"
+        }
     elif action == "visibility":
         b.service.card.review_visibility_change.assert_called_once_with(
             b.actor, b.project_uid, "card", "INTERNAL", "SHARED", False, None
@@ -159,7 +164,7 @@ async def test_native_card_action_catalog_and_dispatch_without_tool_group(
         assert result.structured_content == {"message": "Archived" if action == "archive" else "Deleted"}
     elif action == "attachment_delete":
         b.service.card_attachment.delete.assert_called_once()
-        assert result.structured_content == {"deleted": True}
+        assert result.structured_content == {"deleted": True, "recoverable": True, "attachment_uid": "file"}
     else:
         b.service.card_attachment.change_order.assert_called_once()
         assert result.structured_content["attachments"]["items"] == []
@@ -168,6 +173,8 @@ async def test_native_card_action_catalog_and_dispatch_without_tool_group(
 @pytest.mark.parametrize(
     "change",
     [
+        {"action": "next_action", "next_action": "Next"},
+        {"action": "next_action", "next_action": ""},
         {"action": "archive", "title": "accidental field"},
         {"action": "label", "label_uids": [""]},
         {"action": "move", "column_uid": "column", "order": True},
@@ -517,25 +524,6 @@ async def test_registered_move_reports_confirmed_rejection(registered_card_comma
                 },
             )
     b.service.card.change_order.assert_called_once()
-
-
-@pytest.mark.parametrize("value", ["Confirm deployment", ""])
-async def test_next_action_dispatch_uses_existing_card_update_command(monkeypatch, native_card_context, value):
-    from unittest.mock import Mock
-    from langboard.mcp_tools.CardActionsMcp import NextActionCard, update_card
-
-    owner = Mock(return_value=True)
-    service = SimpleNamespace(
-        card=SimpleNamespace(
-            update=owner, resolve_readable_card=lambda *args: (None, SimpleNamespace(is_linked_resource=False), None)
-        )
-    )
-    monkeypatch.setattr(McpRoleChecker, "check_permission", lambda *args: True)
-    assert update_card(
-        "board", "card", NextActionCard(action="next_action", next_action=value), native_card_context.actor, service
-    ) == {"next_action": value or None}
-    owner.assert_called_once_with(native_card_context.actor, "board", "card", {"next_action": value or None})
-    assert CARD_ACTION_COMMANDS["next_action"] == "change_card_details"
 
 
 @pytest.mark.parametrize("consent", ["missing", "read-only", "revoked"])

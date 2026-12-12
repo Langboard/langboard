@@ -51,7 +51,18 @@ def main(baseline_path: Path, candidate_path: Path) -> None:
             payload = {**cases[name], "events": [event]}
             Draft202012Validator(old[name]).validate(payload)
             Draft202012Validator(new[name]).validate(payload)
-    for name, field, value in (("create_card", "next_action", "draft"), ("search_project_cards", "limit", 10)):
+    for name in ("create_card", "change_card_details"):
+        assert "next_action" not in new[name]["properties"]
+    for action, fields in (
+        ("add", {"content": "example"}),
+        ("edit", {"comment_uid": "m", "content": "example"}),
+        ("delete", {"comment_uid": "m"}),
+        ("react", {"comment_uid": "m", "reaction": "heart"}),
+    ):
+        Draft202012Validator(new["change_card_comment"]).validate(
+            {"project_uid": "p", "card_uid": "c", "change": {"action": action, **fields}}
+        )
+    for name, field, value in (("search_project_cards", "limit", 10),):
         payload = {**cases[name], field: value}
         assert Draft202012Validator(new[name]).is_valid(payload)
         assert not Draft202012Validator(old[name]).is_valid(payload)

@@ -154,7 +154,9 @@ def _deliver_claimed(service: DomainService, delivery: ProjectActivityEmailDeliv
 
 def _deliver_claimed_digest(service: DomainService, group: list[ProjectActivityEmailDelivery]) -> int:
     repository = service.project_email_notification.repo.project_activity_email_delivery
-    prepared: list[tuple[ProjectActivityEmailDelivery, ProjectActivity | ProjectWikiActivity, object, object, str | None]] = []
+    prepared: list[
+        tuple[ProjectActivityEmailDelivery, ProjectActivity | ProjectWikiActivity, object, object, str | None]
+    ] = []
     for delivery in group:
         activity = _get_activity(delivery.activity_table, delivery.activity_id)
         if activity is None:

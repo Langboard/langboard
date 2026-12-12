@@ -16,16 +16,15 @@ from sqlalchemy.pool import StaticPool
 
 
 async def test_actual_roles_gate_native_review_and_revoked_replay(monkeypatch):
-    import importlib
-
-    server_module = importlib.import_module("langboard.mcp_integration.Server")
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    User.__table__.create(engine)
     Project.__table__.create(engine)
     ProjectRole.__table__.create(engine)
     project = Project(id=100, owner_id=999, title="QA")
     actor = User(id=200, firstname="QA", lastname="User", email="qa@example.invalid", password="unused", is_admin=False)
     role = ProjectRole(id=300, project_id=100, user_id=200, actions=["read"])
     with engine.begin() as conn:
+        conn.execute(User.__table__.insert(), {name: getattr(actor, name) for name in User.model_fields})
         conn.execute(Project.__table__.insert(), {name: getattr(project, name) for name in Project.model_fields})
         conn.execute(ProjectRole.__table__.insert(), {name: getattr(role, name) for name in ProjectRole.model_fields})
     monkeypatch.setattr(DbEngine, "get_main_engine", lambda: engine)
@@ -36,17 +35,6 @@ async def test_actual_roles_gate_native_review_and_revoked_replay(monkeypatch):
     history = Mock(return_value={"receipts": []})
     monkeypatch.setattr(ExecutionMcp, "store_execution_receipt", command)
     monkeypatch.setattr(ExecutionMcp, "read_execution_receipts", history)
-    monkeypatch.setattr(server_module, "DomainService", lambda: SimpleNamespace(close=lambda: None))
-    from langboard.mcp_integration import Dependencies
-    from langboard_shared.domain.services import DomainService
-
-    resource_factory = Dependencies._factory_dependency
-    monkeypatch.setattr(
-        Dependencies,
-        "_factory_dependency",
-        lambda factory: resource_factory(lambda: SimpleNamespace(close=lambda: None))
-        if factory is DomainService else resource_factory(factory),
-    )
     names = ("get_card_execution_receipts", "submit_card_execution_review")
     metadata = {name: McpTool.get_tool(name) for name in names}
     monkeypatch.setattr(McpTool, "get_tools", lambda: metadata)
