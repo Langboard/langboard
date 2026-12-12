@@ -20,12 +20,14 @@ async def test_actual_roles_gate_native_review_and_revoked_replay(monkeypatch):
 
     server_module = importlib.import_module("langboard.mcp_integration.Server")
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    User.__table__.create(engine)
     Project.__table__.create(engine)
     ProjectRole.__table__.create(engine)
     project = Project(id=100, owner_id=999, title="QA")
     actor = User(id=200, firstname="QA", lastname="User", email="qa@example.invalid", password="unused", is_admin=False)
     role = ProjectRole(id=300, project_id=100, user_id=200, actions=["read"])
     with engine.begin() as conn:
+        conn.execute(User.__table__.insert(), {name: getattr(actor, name) for name in User.model_fields})
         conn.execute(Project.__table__.insert(), {name: getattr(project, name) for name in Project.model_fields})
         conn.execute(ProjectRole.__table__.insert(), {name: getattr(role, name) for name in ProjectRole.model_fields})
     monkeypatch.setattr(DbEngine, "get_main_engine", lambda: engine)
