@@ -303,7 +303,7 @@ def _compact_mcp_payload(value: Any) -> Any:
         compacted: dict[Any, Any] = {}
         for key, item in value.items():
             compacted_item = _compact_mcp_payload(item)
-            if compacted_item is None or compacted_item == {}:
+            if (compacted_item is None and key != "organization_uid") or compacted_item == {}:
                 continue
             compacted[key] = compacted_item
         return compacted
