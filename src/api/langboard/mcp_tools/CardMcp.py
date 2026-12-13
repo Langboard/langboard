@@ -579,6 +579,12 @@ CardPriorityInput = Annotated[
     Field(description='Card priority: "P0" (critical), "P1" (high), "P2" (medium, default), or "P3" (low).'),
 ]
 
+OptionalCardPriorityInput = Annotated[
+    CardPriority | None,
+    BeforeValidator(_coerce_card_priority),
+    Field(description='Card priority: "P0" (critical), "P1" (high), "P2" (medium, default), or "P3" (low). Null/empty defaults to P2.'),
+]
+
 
 @McpTool.add(
     description=(
@@ -600,7 +606,7 @@ def create_card(
     assign_user_uids: list[str] | None = None,
     user_or_bot: User | Bot = None,
     service: DomainService = None,
-    priority: CardPriorityInput | None = "P2",
+    priority: OptionalCardPriorityInput = "P2",
     request_uuid: Annotated[
         str | None,
         BeforeValidator(_coerce_optional_uuid),
@@ -701,7 +707,7 @@ def change_card_details(
     user_or_bot: User | Bot,
     service: DomainService,
     title: str | None = None,
-    priority: CardPriorityInput | None = None,
+    priority: OptionalCardPriorityInput = None,
     deadline_at: str | None = None,
 ) -> dict:
     try:
