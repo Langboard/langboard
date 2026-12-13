@@ -68,6 +68,7 @@ AGENT_CORE_TOOLS = frozenset(
         "apply_card_work_plan",
         "record_card_verification_evidence",
         "submit_card_execution_review",
+        "get_card_creation_receipt",
         "get_card_execution_receipts",
         "change_card_checkitem_work",
         "list_my_work",
@@ -160,6 +161,8 @@ def create_native_tool(name, metadata, wrap_tool, *, modern_annotations: bool = 
         handler = with_legacy_card_list(handler)
     if not modern_annotations and metadata.get("modern_only"):
         handler = without_modern_parameters(handler, metadata["modern_only"])
+    if not modern_annotations and name in {"invite_project_members", "delete_card_attachment"}:
+        handler = with_legacy_mutation_output(name, handler)
     tool_options = {}
     if modern_annotations:
         handler = with_read_page_bounds(name, handler)
@@ -366,6 +369,22 @@ def with_legacy_card_list(handler):
         parameters=[parameter for name, parameter in current.parameters.items() if name != "format"],
         return_annotation=ProjectCardListResponse,
     )
+    return legacy
+
+
+def with_legacy_mutation_output(name, handler):
+    """Keep richer invitation details and attachment identifiers on modern profiles."""
+
+    @wraps(handler)
+    async def legacy(**kwargs):
+        result = await handler(**kwargs)
+        if name == "invite_project_members":
+            return {key: result[key] for key in ("requested_count", "changed_count", "status")}
+        # A reference preview is never a successful deletion.
+        return {"deleted": result["deleted"]}
+
+    output = dict[str, int | str] if name == "invite_project_members" else dict[str, bool]
+    legacy.__signature__ = signature(handler).replace(return_annotation=output)
     return legacy
 
 

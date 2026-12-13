@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from typing import Literal
+from langboard_shared.domain.models.Project import ProjectIdentity
 from pydantic import Field
 from .Outputs import CommandOutput
 from .WorkOutputs import ProjectionOutput
@@ -51,6 +52,11 @@ class NativeProjectOutput(ProjectionOutput):
     description: str | None
     ai_description: str | None
     project_type: str
+    identity: ProjectIdentity | None = None
+    archived_at: datetime | str | None = None
+    archived_by_user_uid: str | None = None
+    trashed_at: datetime | str | None = None
+    trashed_by_user_uid: str | None = None
     archive_visible_days: int
     dock_revision: int = Field(ge=0)
     all_members: list[NativeMemberOutput]

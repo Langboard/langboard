@@ -34,7 +34,7 @@ class PublicActorOutput(ProjectionOutput):
     avatar_truncated: bool | None = None
 
 
-class AttachmentUploadOutput(CommandOutput):
+class AttachmentUploadOutput(ProjectionOutput):
     uid: str
     created_at: datetime | str | None
     updated_at: datetime | str | None
@@ -72,7 +72,9 @@ class AttachmentCancelledOutput(CommandOutput):
     request_uid: str
 
 
-class AttachmentUploadResponse(RootModel[AttachmentUploadOutput | AttachmentConfirmationOutput | AttachmentCancelledOutput]):
+class AttachmentUploadResponse(
+    RootModel[AttachmentUploadOutput | AttachmentConfirmationOutput | AttachmentCancelledOutput]
+):
     """Native upload success, explicit duplicate decision, or cancellation."""
 
     # Every union branch is an object; declare that MCP's structured result is

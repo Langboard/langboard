@@ -4,8 +4,11 @@ from .ApiErrorCode import ApiErrorCode
 
 
 class ApiErrorCodeException(ABC, HTTPException):
-    def __init__(self, error_code: ApiErrorCode | None = None):
-        super().__init__(status_code=self.code(), detail=error_code.to_dict() if error_code else {})
+    def __init__(self, error_code: ApiErrorCode | None = None, detail: str | None = None):
+        payload = error_code.to_dict() if error_code else {}
+        if detail is not None:
+            payload["detail"] = detail
+        super().__init__(status_code=self.code(), detail=payload)
 
     @classmethod
     @abstractmethod

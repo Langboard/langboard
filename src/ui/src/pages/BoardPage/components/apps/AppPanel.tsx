@@ -148,7 +148,10 @@ export function useAppPanel({ app, projectUID, userUID, onClose }: Props) {
                                     ...(data.connection_reads?.length ? ["connections.read" as const] : []),
                                 ],
                                 context: {
-                                    project_uid: projectUID, app_key: app.key, app_version: data.version, language,
+                                    project_uid: projectUID,
+                                    app_key: app.key,
+                                    app_version: data.version,
+                                    language,
                                     binding: { uid: data.binding_uid, revision: data.binding_revision },
                                 },
                                 state: panelStateCache.get(stateKey),
@@ -159,7 +162,10 @@ export function useAppPanel({ app, projectUID, userUID, onClose }: Props) {
                                             throw new Error("Invalid panel request parameters");
                                         if (operation === "connections.read") {
                                             return await readPanelConnection(
-                                                data, params, AbortSignal.any([signal, controller.signal]), isCurrent,
+                                                data,
+                                                params,
+                                                AbortSignal.any([signal, controller.signal]),
+                                                isCurrent,
                                                 async (body, readSignal) => {
                                                     const response = await api.post<JsonValue>(
                                                         `/board/${projectUID}/apps/${encodeURIComponent(app.key)}/panel/connections/read`,
@@ -303,11 +309,17 @@ export function useAppPanel({ app, projectUID, userUID, onClose }: Props) {
                                 const title = typeof payload.title === "string" ? payload.title.trim().slice(0, 300) : "";
                                 const description = typeof payload.description === "string" ? payload.description.slice(0, 65536) : "";
                                 if (!title) {
-                                    frame.contentWindow?.postMessage({ type: "langboard:panel:create-card:result", requestId, ok: false, error: "Title required" }, "*");
+                                    frame.contentWindow?.postMessage(
+                                        { type: "langboard:panel:create-card:result", requestId, ok: false, error: "Title required" },
+                                        "*"
+                                    );
                                     return;
                                 }
                                 const promise = api
-                                    .post<{ card: { uid: string; project_column_uid: string; title: string; owner_app_key: string }; created: boolean }>(
+                                    .post<{
+                                        card: { uid: string; project_column_uid: string; title: string; owner_app_key: string };
+                                        created: boolean;
+                                    }>(
                                         `/board/${projectUID}/apps/${encodeURIComponent(app.key)}/panel/cards`,
                                         {
                                             app_revision: data.app_revision,
@@ -333,7 +345,11 @@ export function useAppPanel({ app, projectUID, userUID, onClose }: Props) {
                                             requestAnimationFrame(() => {
                                                 document.dispatchEvent(
                                                     new CustomEvent<IBoardCardFocusEventDetail>(BOARD_CARD_FOCUS_EVENT, {
-                                                        detail: { cardUID: created.card.uid, columnUID: created.card.project_column_uid, focus: true },
+                                                        detail: {
+                                                            cardUID: created.card.uid,
+                                                            columnUID: created.card.project_column_uid,
+                                                            focus: true,
+                                                        },
                                                     })
                                                 );
                                             })
@@ -407,7 +423,14 @@ export function useAppPanel({ app, projectUID, userUID, onClose }: Props) {
 
 export default function AppPanel(props: Props) {
     if (props.app.panel?.mode === "native") {
-        return <NativeAppPanel app={props.app} projectUID={props.projectUID} onClose={props.onClose} />;
+        return (
+            <NativeAppPanel
+                key={JSON.stringify([props.projectUID, props.app.key])}
+                app={props.app}
+                projectUID={props.projectUID}
+                onClose={props.onClose}
+            />
+        );
     }
     return <IframeAppPanel {...props} />;
 }
@@ -424,11 +447,7 @@ function IframeAppPanel(props: Props) {
                     ×
                 </Button>
             </div>
-            <AppPanelWorkflowGate
-                projectUID={props.projectUID}
-                appKey={props.app.key}
-                hasRequirements={Boolean(props.app.workflow_requirements)}
-            />
+            <AppPanelWorkflowGate projectUID={props.projectUID} appKey={props.app.key} hasRequirements={Boolean(props.app.workflow_requirements)} />
             {status === "loading" && (
                 <p className="p-3 text-sm" role="status">
                     {t("common.Loading...")}

@@ -8,9 +8,7 @@ import Toast from "@/components/base/Toast";
 import useApplyOrchestrationWorkflowTemplate from "@/controllers/api/board/orchestration/useApplyOrchestrationWorkflowTemplate";
 import useDeleteProject from "@/controllers/api/board/settings/useDeleteProject";
 import useCopyProjectAsTemplate from "@/controllers/api/board/settings/useCopyProjectAsTemplate";
-import useProjectLifecycleAction, {
-    TProjectLifecycleAction,
-} from "@/controllers/api/board/settings/useProjectLifecycleAction";
+import useProjectLifecycleAction, { TProjectLifecycleAction } from "@/controllers/api/board/settings/useProjectLifecycleAction";
 import { deleteProjectModel } from "@/core/helpers/ModelHelper";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
@@ -90,10 +88,7 @@ const BoardSettingsOther = memo(() => {
                 return messageRef.message;
             },
             success: (res) => {
-                project.update({
-                    archived_at: res.project.archived_at ?? null,
-                    trashed_at: res.project.trashed_at ?? null,
-                });
+                project.applyLifecycle(res.project);
                 setConfirmTitle("");
                 setIsTrashOpen(false);
                 if (action === "archive") {
@@ -246,12 +241,7 @@ const BoardSettingsOther = memo(() => {
                         <Box mb="2" textSize="xs" className="text-muted-foreground">
                             {t("project.settings.Trash retention notice")}
                         </Box>
-                        <Input
-                            value={confirmTitle}
-                            placeholder={projectTitle}
-                            onChange={(event) => setConfirmTitle(event.target.value)}
-                            autoFocus
-                        />
+                        <Input value={confirmTitle} placeholder={projectTitle} onChange={(event) => setConfirmTitle(event.target.value)} autoFocus />
                         <Flex items="center" justify="end" gap="1" mt="2">
                             <Button
                                 type="button"
@@ -302,11 +292,7 @@ const BoardSettingsOther = memo(() => {
                         {t("common.deleteDescriptions.This action cannot be undone.")}
                     </Box>
                     <Box mt="2">
-                        <Input
-                            value={confirmTitle}
-                            placeholder={projectTitle}
-                            onChange={(event) => setConfirmTitle(event.target.value)}
-                        />
+                        <Input value={confirmTitle} placeholder={projectTitle} onChange={(event) => setConfirmTitle(event.target.value)} />
                     </Box>
                     <Flex items="center" justify="end" gap="1" mt="2">
                         <Button

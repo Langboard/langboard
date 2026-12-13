@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { A2uiSurface, MarkdownComponentContext, type MarkdownComponentProps } from "@a2ui/react";
+import { A2uiSurface, MarkdownComponentContext, type MarkdownComponentProps, type ReactCatalogComponent } from "@a2ui/react";
 import { MessageProcessor } from "@a2ui/web_core";
 import { basicCatalog as basicCatalogV1 } from "@a2ui/web_core/catalogs/basic/v1";
 import { basicCatalog as basicCatalogV09 } from "@a2ui/web_core/v0_9/basic_catalog";
@@ -27,22 +27,18 @@ type A2uiBlockProps = {
 const A2uiBlock = ({ code, onAction }: A2uiBlockProps) => {
     const [t] = useTranslation();
     const [state, setState] = useState<{
-        processor?: MessageProcessor;
+        processor?: MessageProcessor<ReactCatalogComponent>;
         error: string;
         version: number;
     }>({ error: "", version: 0 });
 
     useEffect(() => {
-        let processor: MessageProcessor | undefined;
+        let processor: MessageProcessor<ReactCatalogComponent> | undefined;
         try {
             const messages = parseA2uiPayload(code);
-            processor = new MessageProcessor([basicCatalogV1, basicCatalogV09], onAction);
-            const created = processor.onSurfaceCreated(() =>
-                setState((prev) => ({ ...prev, version: prev.version + 1 })),
-            );
-            const deleted = processor.onSurfaceDeleted(() =>
-                setState((prev) => ({ ...prev, version: prev.version + 1 })),
-            );
+            processor = new MessageProcessor<ReactCatalogComponent>([basicCatalogV1, basicCatalogV09], onAction);
+            const created = processor.onSurfaceCreated(() => setState((prev) => ({ ...prev, version: prev.version + 1 })));
+            const deleted = processor.onSurfaceDeleted(() => setState((prev) => ({ ...prev, version: prev.version + 1 })));
             processor.processMessages(messages as never);
             setState({ processor, error: "", version: 1 });
             return () => {
@@ -64,7 +60,7 @@ const A2uiBlock = ({ code, onAction }: A2uiBlockProps) => {
     if (state.error) {
         return (
             <Box className="my-2 min-w-0" data-a2ui-fallback="true">
-                <p className="mb-1 text-xs text-error">{t("common.A2UI render error", { error: state.error })}</p>
+                <p className="text-error mb-1 text-xs">{t("common.A2UI render error", { error: state.error })}</p>
                 <MarkdownCodeBlock language="a2ui" code={code} />
             </Box>
         );

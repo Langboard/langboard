@@ -203,7 +203,7 @@ def test_additive_retry_is_a_complete_noop() -> None:
     ):
         result = service.invite_assigned_users(User.model_construct(), project, ["pending@example.com"])
 
-    assert result == {"requested_count": 1, "changed_count": 0, "status": "unchanged"}
+    assert result == {"requested_count": 1, "changed_count": 0, "status": "unchanged", "results": []}
     invitation_service.invite_emails.assert_not_called()
     assigned_users.assert_not_called()
 

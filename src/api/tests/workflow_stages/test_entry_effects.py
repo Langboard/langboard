@@ -26,6 +26,7 @@ from langboard_shared.domain.models import (
     CardAssignedUser,
     CardChangeReceipt,
     CardDecisionGate,
+    CardExecutionGeneration,
     CardReminderRule,
     Checkitem,
     CheckitemTimerRecord,
@@ -120,17 +121,19 @@ def flow(monkeypatch, request):
             WorkflowEffectRun,
             ProjectColumn,
             Card,
+            CardExecutionGeneration,
             CardReminderRule,
             UserCardNotificationPreference,
             CardChangeReceipt,
             CardAppOwnership,
             DecisionCase,
             CardDecisionGate,
+    CardExecutionGeneration,
             Checklist,
             Checkitem,
             CheckitemTimerRecord,
         ):
-            model.__table__.create(connection)
+            model.__table__.create(connection, checkfirst=True)
     monkeypatch.setattr(DbEngine, "get_main_engine", lambda: engine)
     monkeypatch.setattr(DbEngine, "get_readonly_engine", lambda: engine)
     project = Project(id=1, owner_id=1, title="QA")
@@ -623,6 +626,10 @@ def test_large_checklist_emits_one_summary_and_batches_timer_reads(flow):
 @pytest.mark.parametrize("case", ["other", "self", "no_author", "disabled", "same_stage", "denied", "unsubscribed", "rollback", "retry", "reorder"])
 def test_author_entry_notification_is_atomic_and_respects_recipient_settings(flow, monkeypatch, case):
     from langboard_shared.domain.models import UserNotification
+    from langboard_shared.domain.models.NotificationEmailDelivery import NotificationEmailDelivery
+    from langboard_shared.infrastructure.repositories.factory.NotificationEmailDeliveryRepository import (
+        NotificationEmailDeliveryRepository,
+    )
     from langboard_shared.domain.models.AppNotificationSubscription import AppNotificationSubscription
     from langboard_shared.domain.models.UserNotification import NotificationType
     from langboard_shared.domain.services.factory.NotificationService import NotificationService
@@ -632,9 +639,11 @@ def test_author_entry_notification_is_atomic_and_respects_recipient_settings(flo
 
     f = flow
     UserNotification.__table__.create(f.engine)
+    NotificationEmailDelivery.__table__.create(f.engine)
     AppNotificationSubscription.__table__.create(f.engine)
     notification_service = f.service._get_service(NotificationService)
     notification_service.repo.user_notification = UserNotificationRepository(None, None)
+    notification_service.repo.notification_email_delivery = NotificationEmailDeliveryRepository(None, None)
     settings = Mock()
     settings.has_unsubscription.return_value = case == "unsubscribed"
     monkeypatch.setattr(notification_service, "_get_service", lambda *_: settings)

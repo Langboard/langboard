@@ -850,11 +850,11 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                             {activeDestination ? (
                                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
                                     <span className="size-1.5 rounded-full bg-emerald-400" />
-                                    {selectedSubscription ? "알림 활성" : "수신처 연결됨"}
+                                    {selectedSubscription ? t("settings.interfaceText.Notifications on") : t("settings.interfaceText.Destination connected")}
                                 </span>
                             ) : (
                                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                                    미연결
+                                    {t("settings.interfaceText.Not connected")}
                                 </span>
                             )}
                         </div>
@@ -950,7 +950,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
             {/* If app selected but no connected connection yet */}
             {app && !connection && !busy && (
                 <div className="flex flex-col items-center gap-2.5 rounded-xl border border-dashed border-border/70 bg-muted/20 p-4 text-center">
-                    <p className="text-xs text-muted-foreground">아직 이 앱과의 알림 연결이 생성되지 않았습니다.</p>
+                    <p className="text-xs text-muted-foreground">{t("settings.interfaceText.No notification connection")}</p>
                     <Button size="sm" disabled={busy || uncertain} onClick={createConnection}>
                         {text("createConnection")}
                     </Button>
@@ -1034,8 +1034,8 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                                     <div className="flex items-center gap-2.5">
                                         <IconComponent icon="loader-circle" size="4" className="shrink-0 animate-spin text-primary" />
                                         <div>
-                                            <p className="font-medium text-foreground">연결 창에서 계정 확인을 기다리는 중…</p>
-                                            <p className="text-[11px] text-muted-foreground">확인을 마치면 자동으로 다음 단계로 넘어갑니다.</p>
+                                            <p className="font-medium text-foreground">{t("settings.interfaceText.Awaiting verification")}</p>
+                                            <p className="text-[11px] text-muted-foreground">{t("settings.interfaceText.After verification")}</p>
                                         </div>
                                     </div>
                                     <Button size="sm" variant="outline" className="h-7 shrink-0 px-2 text-[11px]" disabled={busy} onClick={refreshChallenge}>
@@ -1050,7 +1050,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                                         <p className="text-xs font-semibold text-emerald-300">{text("reviewProof")}</p>
                                         <p className="text-sm font-semibold text-foreground">{challenge.proof.destination.display_name}</p>
                                         <p className="truncate text-[11px] text-muted-foreground" title={challenge.proof.external_identity.issuer}>
-                                            외부 계정 인증 완료
+                                            {t("settings.interfaceText.External account verified")}
                                         </p>
                                     </div>
                                     <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
@@ -1097,7 +1097,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                                 </div>
                                 {onboarding?.available && custodyReady && !showConsentReview && (
                                     <Button size="sm" variant="outline" className="h-7 shrink-0 px-2 text-[11px]" disabled={busy || custodyBusy || uncertain} onClick={openConsentReview}>
-                                        다른 수신처 추가
+                                        {t("settings.interfaceText.Add another destination")}
                                     </Button>
                                 )}
                             </div>
@@ -1226,7 +1226,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                     {(custodyApproved || custodyReady) && (
                         <details className="rounded-xl border border-border/50 bg-muted/15 px-3 py-2 text-xs">
                             <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
-                                고급 설정 (연결·자격증명 관리)
+                                {t("settings.interfaceText.Advanced settings")}
                             </summary>
                             <div className="mt-3 space-y-3">
                                 {connectedConnections.length > 1 && (

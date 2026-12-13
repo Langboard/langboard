@@ -231,6 +231,10 @@ class Project extends BaseModel<IStore> {
         this.update({ project_type: value });
     }
 
+    public applyLifecycle({ archived_at, trashed_at }: Pick<IStore, "archived_at" | "trashed_at">) {
+        this.update({ archived_at: archived_at ?? null, trashed_at: trashed_at ?? null });
+    }
+
     public get archive_visible_days() {
         return this.getValue("archive_visible_days");
     }

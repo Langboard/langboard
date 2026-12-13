@@ -120,7 +120,7 @@ async def test_real_native_catalog_keeps_every_core_tool_and_reduces_initial_def
     ],
 )
 @pytest.mark.parametrize("denied", [False, True])
-async def test_noncore_primitives_remain_searchable_with_original_authorization(
+async def test_directory_and_primitives_retain_discovery_and_original_authorization(
     monkeypatch, internal_mcp_actor, name, denied
 ):
     calls = []
@@ -157,12 +157,13 @@ async def test_noncore_primitives_remain_searchable_with_original_authorization(
             )
             async with Client(server) as client:
                 visible = {tool.name for tool in await client.list_tools()}
-                assert (name in visible) is (not compact)
-                if compact:
+                pinned = name == "list_employees"
+                assert (name in visible) is (not compact or pinned)
+                if compact and not pinned:
                     result = await client.call_tool("search_raw_tools", {"pattern": rf"^{name}\b"})
                     assert json.loads(result.content[0].text)[0]["name"] == name
                 invocations = [(name, {})]
-                if compact:
+                if compact and not pinned:
                     invocations.append(("call_raw_tool", {"name": name, "arguments": {}}))
                 for command, arguments in invocations:
                     if denied:
@@ -170,6 +171,6 @@ async def test_noncore_primitives_remain_searchable_with_original_authorization(
                             await client.call_tool(command, arguments)
                     else:
                         assert not (await client.call_tool(command, arguments)).is_error
-        assert calls == ([] if denied else [name] * 3)
+        assert calls == ([] if denied else [name] * (2 if pinned else 3))
     finally:
         mcp_auth_context.reset(token)

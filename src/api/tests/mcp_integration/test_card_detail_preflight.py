@@ -4,7 +4,6 @@ import importlib
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
-
 from fastapi import FastAPI, Request
 from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
@@ -26,9 +25,11 @@ class CardDetailPreflightTest(unittest.IsolatedAsyncioTestCase):
         return CardMcp.change_card_details("board", "card", object(), self.service, **fields)
 
     def test_invalid_input_never_calls_authority_or_mutation_owner(self):
-        for fields in ({}, {"title": " "}, {"deadline_at": "not-a-date"}, {"priority": "P9"}, {"next_action": "\x00"}):
+        for fields in ({}, {"title": " "}, {"deadline_at": "not-a-date"}, {"priority": "P9"}):
             with self.subTest(fields=fields), self.assertRaises(CardInputRejected):
                 self.invoke(**fields)
+        with self.assertRaisesRegex(TypeError, "next_action"):
+            self.invoke(next_action="retired")
         self.guard.assert_not_called()
         self.owner.assert_not_called()
 

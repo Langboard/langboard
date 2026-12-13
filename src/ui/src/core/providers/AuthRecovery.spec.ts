@@ -25,7 +25,7 @@ const deferred = () => {
     return { promise, resolve };
 };
 const expectSignedOut = async (page: Page) => {
-    await expect(page).toHaveURL(/\/auth\/signin$/);
+    await expect(page).toHaveURL(/\/auth\/signin(?:\?.*)?$/);
     await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
     await expect(page.locator("[role=status][aria-busy=true]")).toHaveCount(0);
     await expect(page.getByLabel("Auth state")).toHaveText(JSON.stringify({ state: "loaded", user: null, pathname: "/auth/signin" }));

@@ -254,7 +254,7 @@ export default function MailDeliveryHistory({ isCurrent, onPermissionDenied }: {
                             groupByTopic ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
                         )}
                     >
-                        토픽별 묶음
+                        {t("settings.interfaceText.Group by topic")}
                     </button>
                     <button
                         type="button"
@@ -264,7 +264,7 @@ export default function MailDeliveryHistory({ isCurrent, onPermissionDenied }: {
                             !groupByTopic ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
                         )}
                     >
-                        시간순 목록
+                        {t("settings.interfaceText.Chronological list")}
                     </button>
                 </div>
             </Card.Header>
@@ -336,21 +336,21 @@ export default function MailDeliveryHistory({ isCurrent, onPermissionDenied }: {
                                             <span>{group.meta.label}</span>
                                         </span>
                                         <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-foreground">
-                                            {group.rows.length}건
+                                            {t("settings.interfaceText.Message total", { total: group.rows.length })}
                                         </span>
                                         {group.sentCount > 0 && (
                                             <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-400">
-                                                성공 {group.sentCount}
+                                                {t("settings.interfaceText.Sent total", { total: group.sentCount })}
                                             </span>
                                         )}
                                         {group.failedCount > 0 && (
                                             <span className="rounded-full border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[11px] text-rose-400">
-                                                실패 {group.failedCount}
+                                                {t("settings.interfaceText.Failed total", { total: group.failedCount })}
                                             </span>
                                         )}
                                     </div>
                                     <div className="flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
-                                        <span>수신자:</span>
+                                        <span>{t("settings.interfaceText.Recipients")}</span>
                                         {group.recipients.slice(0, 3).map((rec) => (
                                             <span key={rec} className="rounded bg-muted/80 px-1.5 py-0.5 font-mono text-[10px] text-foreground/85">
                                                 {rec}
