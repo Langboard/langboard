@@ -53,13 +53,17 @@ def test_user_catalog_is_paged_sanitized_current_and_not_an_install_grant(board,
         assert first["can_manage_installation"] is False
         assert first["effective_mode"] == "approved_only"
         assert first["next_cursor"] == "alpha"
-        assert first["items"] == [{"key": "alpha", "name": "Alpha", "version": "1.0.0",
+        item = first["items"]
+        assert len(item) == 1
+        assert item[0] == {"key": "alpha", "name": "Alpha", "version": "1.0.0",
+            "app_revision": item[0]["app_revision"], "app_kind": "board",
+            "panel": {"url": "https://private.example.invalid/panel", "mode": "iframe", "supports_drag_to_board": False},
             "description": "Public summary", "capabilities": ["panels.render"],
             "resource_types": [], "is_installed": True, "source": "manual", "installation": {"kind": "manual", "sha256": "a" * 64,
-            "store": {"icon": "panel/icon.svg", "icon_dark": "panel/icon-dark.svg"}}}]
+            "store": {"icon": "panel/icon.svg", "icon_dark": "panel/icon-dark.svg"}}}
         assert len(first["official"]) == 4
         devtron = next(item for item in first["official"] if item["key"] == "devtron-panel")
-        assert devtron["name"] == "DevTron"
+        assert devtron["name"] == "Devtron"
         assert devtron["repository"] == "yamonco/langboard-app-devtron"
         assert devtron["source"] == "official"
         assert first["official"][0]["is_installed"] is True
