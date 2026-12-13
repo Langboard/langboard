@@ -2882,19 +2882,20 @@ class CardService(BaseDomainService):
             dispatch_after_commit(CardBotTask.card_created, user_or_bot, project, card)
         if include_notifications:
             notification_service = self._get_service(NotificationService)
-            assigned_user_ids: set[int] = set()
-            if users:
-                for user in users:
-                    notification_service.notify_assigned_to_card(user_or_bot, user, project, card)
-                    assigned_user_ids.add(int(user.id))
-            notification_service.notify_column_activity(
-                user_or_bot,
-                project,
-                card,
-                column,
-                event="card_created",
-                exclude_user_ids=assigned_user_ids,
-            )
+            if notification_service is not None:
+                assigned_user_ids: set[int] = set()
+                if users:
+                    for user in users:
+                        notification_service.notify_assigned_to_card(user_or_bot, user, project, card)
+                        assigned_user_ids.add(int(user.id))
+                notification_service.notify_column_activity(
+                    user_or_bot,
+                    project,
+                    card,
+                    column,
+                    event="card_created",
+                    exclude_user_ids=assigned_user_ids,
+                )
 
     @guard_card_app_mutation
     def cardify_selection(
@@ -3838,26 +3839,27 @@ class CardService(BaseDomainService):
                     prepare(user_or_bot, project, card, old_column, False)
             if new_column is not None:
                 notification_service = self._get_service(NotificationService)
-                already_notified = notification_service.recent_workflow_stage_notified_user_ids(card, new_column)
-                card_notified: set[int] = set()
-                notification_service.notify_card_activity(
-                    user_or_bot,
-                    project,
-                    card,
-                    old_column=old_column,
-                    new_column=new_column,
-                    exclude_user_ids=already_notified,
-                    notified_user_ids=card_notified,
-                )
-                notification_service.notify_column_activity(
-                    user_or_bot,
-                    project,
-                    card,
-                    new_column,
-                    event="card_arrived",
-                    old_column=old_column,
-                    exclude_user_ids=already_notified | card_notified,
-                )
+                if notification_service is not None:
+                    already_notified = notification_service.recent_workflow_stage_notified_user_ids(card, new_column)
+                    card_notified: set[int] = set()
+                    notification_service.notify_card_activity(
+                        user_or_bot,
+                        project,
+                        card,
+                        old_column=old_column,
+                        new_column=new_column,
+                        exclude_user_ids=already_notified,
+                        notified_user_ids=card_notified,
+                    )
+                    notification_service.notify_column_activity(
+                        user_or_bot,
+                        project,
+                        card,
+                        new_column,
+                        event="card_arrived",
+                        old_column=old_column,
+                        exclude_user_ids=already_notified | card_notified,
+                    )
             execution.db.after_commit(
                 lambda: self.notify_order_changed(user_or_bot, project, card, old_column, new_column)
             )
@@ -4226,9 +4228,7 @@ class CardService(BaseDomainService):
             db.insert(effect_run)
             return {"status": "completed", "legacy_effect_run_uid": effect_run.get_uid()}
 
-    def archive_by_workflow_rule(
-        self, project_id, card_id, *, rule_id, now=None
-    ) -> dict[str, str | int]:
+    def archive_by_workflow_rule(self, project_id, card_id, *, rule_id, now=None) -> dict[str, str | int]:
         """Archive a card via a system-executed workflow rule (does not require compactor profile)."""
         now = now or SafeDateTime.now()
         now = now.replace(tzinfo=timezone.utc) if now.tzinfo is None else now.astimezone(timezone.utc)
@@ -4282,7 +4282,9 @@ class CardService(BaseDomainService):
             entered = card.workflow_stage_entered_at
             if entered is None or card.workflow_stage_entered_key != stage.key:
                 return {"status": "skipped", "reason": "entry_evidence_missing"}
-            entered = entered.replace(tzinfo=timezone.utc) if entered.tzinfo is None else entered.astimezone(timezone.utc)
+            entered = (
+                entered.replace(tzinfo=timezone.utc) if entered.tzinfo is None else entered.astimezone(timezone.utc)
+            )
             if now < entered + timedelta(seconds=delay):
                 return {"status": "skipped", "reason": "not_due"}
             if bool(policy[1].config.get("require_verification", False)):

@@ -46,7 +46,8 @@ def _card_moved_activity(column: str) -> ProjectActivity:
     )
 
 
-def test_si_target_column_matches_review_only() -> None:
+def test_si_target_column_matches_review_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(InfraHelper, "get_by_id_like", lambda *_: None)
     policy = ProjectEmailNotificationPolicy(
         project_id=1,
         is_enabled=True,
@@ -158,6 +159,9 @@ def test_delivery_recipients_merge_members_and_external_addresses(monkeypatch: p
     service = ProjectEmailNotificationService(lambda _service: None, lambda _name: None, repository)
     monkeypatch.setattr(InfraHelper, "get_by_id_like", lambda _model, identifier: actor if identifier == 4 else None)
 
+    monkeypatch.setattr(
+        ProjectEmailNotificationService, "_already_notified_by_direct_subscription", staticmethod(lambda _: set())
+    )
     recipients = service.get_delivery_recipients(_card_moved_activity("Review"))
 
     assert [(recipient.email, recipient.language) for recipient in recipients] == [

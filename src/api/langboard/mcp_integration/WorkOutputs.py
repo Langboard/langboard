@@ -15,10 +15,13 @@ class ProjectionOutput(CommandOutput):
 
     @model_serializer(mode="wrap")
     def preserve_omitted_fields(self, handler):
+        # Required nullable fields are part of the public contract even when
+        # their value is null. Optional fields remain compact when omitted.
+        required = {name for name, field in type(self).model_fields.items() if field.is_required()}
         return {
             key: value
             for key, value in handler(self).items()
-            if key in self.model_fields_set and value is not None and value != {}
+            if key in self.model_fields_set and (value is not None or key in required) and value != {}
         }
 
 

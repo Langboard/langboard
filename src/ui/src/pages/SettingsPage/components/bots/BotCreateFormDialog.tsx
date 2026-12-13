@@ -111,7 +111,6 @@ function BotCreateFormDialog({ opened, setOpened, currentUser }: ISharedSettings
             formRevision.current,
             inputsRef.current.name?.value,
             inputsRef.current.uname?.value,
-            valueRef.current,
         ]);
     const applyBotDraft = (draft: IBotDraft) => {
         setDraftActionSuggestions(draft.suggestions);

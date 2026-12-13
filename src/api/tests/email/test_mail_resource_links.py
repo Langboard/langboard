@@ -61,7 +61,7 @@ def resources(board, monkeypatch):
                 notification_id=81,
                 receiver_id=user.id,
                 notification_type=NotificationType.MentionedInCard,
-                recipient_email="secret@example.invalid",
+                recipient_email="recipient@example.invalid",
                 preferred_lang="en-US",
                 template_name="mentioned_in_card",
                 formats={"secret": "secret-body"},
@@ -84,7 +84,7 @@ def resources(board, monkeypatch):
                 project_id=project.id,
                 activity_table=ProjectActivity.__tablename__,
                 activity_id=90,
-                recipient_email="secret@example.invalid",
+                recipient_email="recipient@example.invalid",
             )
         )
         db.add(
@@ -250,6 +250,8 @@ def test_http_native_detail_resources_admin_fence_and_no_leak(resources, monkeyp
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-store"
         assert response.json()["resources"] == resolve(resources)
+        assert response.json()["recipient"] == "recipient@example.invalid"
+        assert response.json()["recipient_masked"] == "***@***"
         assert "secret" not in response.text
         with engine.begin() as db:
             db.execute(ProjectAssignedUser.__table__.delete().where(ProjectAssignedUser.user_id == user.id))

@@ -21,6 +21,8 @@ from langboard_shared.domain.models import (
     ProjectActivity,
     ProjectColumn,
     UserCardNotificationPreference,
+    UserColumnNotificationPreference,
+    UserNotification,
     WorkflowEffectRun,
     WorkflowStageDefinition,
 )
@@ -40,7 +42,8 @@ def archive_command(compactions, board, monkeypatch):
     _, actor, card, profile, *_ = compactions
     project = board[2]
     for model in (CardAppOwnership, CardChangeReceipt, GlobalCardRelationshipType, CardRelationship, CardVerificationRecord,
-                  Checklist, Checkitem, CompactorBoardGrant, ProjectActivity, UserCardNotificationPreference):
+                  Checklist, Checkitem, CompactorBoardGrant, ProjectActivity, UserCardNotificationPreference,
+                  UserColumnNotificationPreference, UserNotification):
         model.__table__.create(DbEngine.get_main_engine(), checkfirst=True)
     create_rule_tables()
     now = SafeDateTime.now()

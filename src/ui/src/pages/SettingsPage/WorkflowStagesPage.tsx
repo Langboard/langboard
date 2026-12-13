@@ -315,12 +315,12 @@ export default function WorkflowStagesPage({ currentUser }: { currentUser: AuthU
                                                         </span>
                                                         {stage.is_builtin && (
                                                             <span className="inline-flex items-center rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                                                                기본 내장
+                                                                {t("settings.interfaceText.Builtin")}
                                                             </span>
                                                         )}
                                                         {ownerAppKey && (
                                                             <span className="inline-flex items-center rounded-md border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-400">
-                                                                앱 소유: {ownerAppKey}
+                                                                {t("settings.interfaceText.Workflow owner", { app: ownerAppKey })}
                                                             </span>
                                                         )}
                                                     </div>
@@ -693,11 +693,11 @@ export default function WorkflowStagesPage({ currentUser }: { currentUser: AuthU
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         {selected?.is_builtin ? (
                                             <span className="inline-flex items-center rounded-md border border-border/70 bg-muted/60 px-2.5 py-1 text-xs text-muted-foreground">
-                                                기본 내장 워크플로 (삭제·비활성화 불가)
+                                                {t("settings.interfaceText.Protected workflow")}
                                             </span>
                                         ) : selected?.key?.startsWith("app.") ? (
                                             <span className="inline-flex items-center rounded-md border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-xs text-sky-400">
-                                                앱 소유 워크플로 (수정·삭제 불가)
+                                                {t("settings.interfaceText.Protected app workflow")}
                                             </span>
                                         ) : selected?.is_active && hasRoleAction(SettingRole.EAction.WorkflowStageDeactivate) ? (
                                             <Button

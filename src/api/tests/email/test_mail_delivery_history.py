@@ -54,7 +54,7 @@ def history_store(board):
                 values = dict(
                     id=SnowflakeID(i + 10),
                     created_at=at - timedelta(days=i // 3),
-                    recipient_email="secret-recipient@secret-domain.test",
+                    recipient_email="recipient@example.test",
                     status=state,
                     claimed_at=None if state == Status.Pending else at,
                     sent_at=at if state in (Status.Sent, Status.ConfirmedSent) else None,
@@ -113,6 +113,10 @@ def test_sql_cursor_order_filters_and_no_side_effects(history_store):
 
 def test_safe_projection_and_honest_evidence(history_store):
     page = History.page()
+    assert all(
+        item["recipient"] == "recipient@example.test" and item["recipient_masked"] == "***@***"
+        for item in page["items"]
+    )
     serialized = json.dumps(page)
     assert "secret" not in serialized
     assert "formats" not in serialized and "failure_reason" not in serialized and "review_note" not in serialized

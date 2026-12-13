@@ -503,8 +503,8 @@ def test_card_mcp_creation_selects_server_side_leftmost_active_column() -> None:
     created: list[tuple[Any, ...]] = []
     card = {"uid": "card-one", "title": "First task"}
 
-    def create(*args, next_action, channel):
-        created.append((*args, next_action))
+    def create(*args, channel):
+        created.append(args)
         assert channel == CollaborationChannel.Mcp
         return object(), card
 
@@ -528,7 +528,6 @@ def test_card_mcp_creation_selects_server_side_leftmost_active_column() -> None:
 
     assert created[0][2] == "backlog"
     assert created[0][3] == "First task"
-    assert created[0][-1] is None
     assert result == card
     with pytest.raises(ValueError, match="not active"):
         CardMcp.create_card("project-one", "foreign-column", "Unsafe", None, None, actor, service)
