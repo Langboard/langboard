@@ -4,7 +4,7 @@ import json
 from types import SimpleNamespace
 from unittest.mock import Mock
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from langboard.routes.board.BoardCardApi import add_card_assignee
 from langboard_shared.core.filter import AuthFilter
 from langboard_shared.domain.models import ProjectRole
@@ -22,17 +22,31 @@ def test_add_member_has_authentication_and_card_update_guard():
 def test_add_member_returns_the_canonical_assignment_without_rewriting_other_members():
     result = {"changed": True, "member_uids": ["existing", "new"]}
     command = Mock(return_value=result)
-    service = SimpleNamespace(card=SimpleNamespace(assign_member=command))
+    service = SimpleNamespace(
+        card=SimpleNamespace(resolve_readable_card=Mock(return_value=(object(), object())), assign_member=command)
+    )
     actor = object()
-    response = add_card_assignee("project", "card", "new", actor, service)
+    response = add_card_assignee("project", "card", Request({"type": "http"}), "new", actor, service)
     assert json.loads(response.body) == result
     command.assert_called_once_with(actor, "project", "card", "new")
 
 
 @pytest.mark.parametrize("error,code", [(LookupError(), "NF2003"), (ValueError(), "NF2005")])
 def test_invalid_scope_or_member_uses_native_not_found(error, code):
-    service = SimpleNamespace(card=SimpleNamespace(assign_member=Mock(side_effect=error)))
+    service = SimpleNamespace(
+        card=SimpleNamespace(
+            resolve_readable_card=Mock(return_value=(object(), object())), assign_member=Mock(side_effect=error)
+        )
+    )
     with pytest.raises(HTTPException) as caught:
-        add_card_assignee("project", "card", "member", object(), service)
+        add_card_assignee("project", "card", Request({"type": "http"}), "member", object(), service)
     assert caught.value.status_code == 404
     assert caught.value.detail["code"] == code
+
+
+def test_hidden_card_cannot_receive_new_assignees():
+    card = SimpleNamespace(resolve_readable_card=Mock(return_value=None), assign_member=Mock())
+    with pytest.raises(HTTPException) as caught:
+        add_card_assignee("project", "card", Request({"type": "http"}), "member", object(), SimpleNamespace(card=card))
+    assert caught.value.status_code == 404
+    card.assign_member.assert_not_called()
