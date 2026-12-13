@@ -2,14 +2,14 @@
 
 from typing import Literal
 from uuid import uuid4
-from fastmcp.exceptions import AuthorizationError
+from fastmcp.exceptions import AuthorizationError, ValidationError as FastMcpValidationError
 from fastmcp.server.middleware import Middleware
 from fastmcp.tools import ToolResult
 from langboard_shared.core.exceptions.WikiContentConflict import WikiContentConflict
 from langboard_shared.domain.contracts.content_blocks import ContentBlockConflictError
 from langboard_shared.domain.services.CardVerification import VerificationConflict, VerificationInputRejected
 from langboard_shared.domain.services.CardVisibilityPolicy import CardVisibilityConflict, CardVisibilityInputRejected
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError as PydanticValidationError
 from ..card_workspace.domain import (
     ActiveWorkTimerConflict,
     CardInputRejected,
@@ -101,7 +101,15 @@ class MutationReceiptMiddleware(Middleware):
             visibility_rejected = is_visibility_input_rejected(error)
             card_rejected_cause = _find_cause(error, (CardInputRejected,))
             card_rejected = card_rejected_cause is not None
-            rejected = is_verification_rejected(error) or visibility_rejected or card_rejected or timer_conflict
+            validation_cause = _find_cause(error, (FastMcpValidationError, PydanticValidationError))
+            input_invalid = validation_cause is not None
+            rejected = (
+                is_verification_rejected(error)
+                or visibility_rejected
+                or card_rejected
+                or timer_conflict
+                or input_invalid
+            )
             receipt = MutationReceipt(
                 request_id=request_id,
                 tool=name,
@@ -110,6 +118,7 @@ class MutationReceiptMiddleware(Middleware):
                 next_action="read_and_review" if conflict or rejected else "read_resource",
             )
             card_rejected_detail = str(card_rejected_cause).strip() if card_rejected_cause else ""
+            validation_detail = str(validation_cause).strip().splitlines()[0][:300] if validation_cause else ""
             return ToolResult(
                 content="Revision conflict; read and review a new request."
                 if conflict
@@ -123,6 +132,12 @@ class MutationReceiptMiddleware(Middleware):
                     else "Card input rejected; read the card and review the details."
                 )
                 if card_rejected
+                else (
+                    f"Invalid tool arguments: {validation_detail}"
+                    if validation_detail
+                    else "Invalid tool arguments; review the tool schema and retry."
+                )
+                if input_invalid
                 else "Verification input rejected; read the card and review the submission."
                 if rejected
                 else "Mutation outcome unknown; read the resource before retrying.",

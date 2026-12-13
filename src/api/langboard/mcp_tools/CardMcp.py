@@ -552,15 +552,24 @@ _PRIORITY_ALIASES: dict[str, CardPriority] = {
 
 def _coerce_card_priority(value: Any) -> Any:
     if value is None:
-        return value
+        return None
     if isinstance(value, int) and not isinstance(value, bool):
         mapped = _PRIORITY_ALIASES.get(str(value))
         if mapped is not None:
             return mapped
     if isinstance(value, str):
-        mapped = _PRIORITY_ALIASES.get(value.strip().upper())
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        mapped = _PRIORITY_ALIASES.get(cleaned.upper())
         if mapped is not None:
             return mapped
+    return value
+
+
+def _coerce_optional_uuid(value: Any) -> Any:
+    if isinstance(value, str) and not value.strip():
+        return None
     return value
 
 
@@ -591,23 +600,24 @@ def create_card(
     assign_user_uids: list[str] | None = None,
     user_or_bot: User | Bot = None,
     service: DomainService = None,
-    priority: CardPriorityInput = "P2",
+    priority: CardPriorityInput | None = "P2",
     request_uuid: Annotated[
-        str,
+        str | None,
+        BeforeValidator(_coerce_optional_uuid),
         Field(
             json_schema_extra={"format": "uuid"},
             description="Reuse with identical input to recover the original card UID.",
         ),
-    ]
-    | None = None,
+    ] = None,
 ) -> dict:
+    effective_priority: CardPriority = priority or "P2"
     if request_uuid is not None:
         return create_once(
             service,
             user_or_bot,
             project_uid,
             request_uuid,
-            [column_uid, title, description, assign_user_uids, priority],
+            [column_uid, title, description, assign_user_uids, effective_priority],
             lambda: _create_native_card(
                 project_uid,
                 column_uid,
@@ -616,11 +626,11 @@ def create_card(
                 assign_user_uids,
                 user_or_bot,
                 service,
-                priority,
+                effective_priority,
             ),
         )
     return _create_native_card(
-        project_uid, column_uid, title, description, assign_user_uids, user_or_bot, service, priority
+        project_uid, column_uid, title, description, assign_user_uids, user_or_bot, service, effective_priority
     )[1]
 
 
