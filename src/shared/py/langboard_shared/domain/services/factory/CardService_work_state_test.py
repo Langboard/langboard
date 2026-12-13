@@ -47,7 +47,10 @@ def test_card_batch_uses_bounded_queries_and_no_actor_or_editable_metadata(monke
     ]
     signal_query = Mock(return_value={2: [{"binding_uid": "binding", "state": "failed"}]})
     monkeypatch.setattr(import_module(CardService.__module__), "card_signal_projections", signal_query)
+    lease_query = Mock(return_value={})
+    monkeypatch.setattr(import_module("langboard_shared.domain.services.CardWorkLeaseService"), "active_card_leases", lease_query)
     result = service.get_work_states(cards)
+    lease_query.assert_called_once_with([2])
     signal_query.assert_not_called()
     assert result[2]["external_signal_evidence"] is None
     db.exec.assert_called_once()
@@ -73,7 +76,7 @@ def test_card_batch_uses_bounded_queries_and_no_actor_or_editable_metadata(monke
     assert projected["verification_state"] == "partial" and projected["workflow_stage"] == "review"
     assert set(timings) == {
         "work_state_columns", "work_state_checklists", "work_state_verification", "work_state_dependencies",
-        "work_state_generations", "work_state_approvals", "work_state_signals", "work_state_projection",
+        "work_state_generations", "work_state_approvals", "work_state_signals", "work_state_leases", "work_state_projection",
     }
     assert all(duration >= 0 for duration in timings.values())
     # Older archive rows may lack archived_at; the owned column remains authoritative.
