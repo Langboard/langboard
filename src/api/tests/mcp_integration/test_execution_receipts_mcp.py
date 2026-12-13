@@ -12,11 +12,10 @@ from langboard_shared.core.db.DbEngine import DbEngine
 from langboard_shared.core.security.CollaborationChannel import CollaborationChannel
 from langboard_shared.domain.models import Project, ProjectRole, User
 from sqlalchemy import create_engine, update
-from sqlalchemy.pool import StaticPool
 
 
-async def test_actual_roles_gate_native_review_and_revoked_replay(monkeypatch):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+async def test_actual_roles_gate_native_review_and_revoked_replay(monkeypatch, tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'execution_receipts_mcp.db'}")
     User.__table__.create(engine)
     Project.__table__.create(engine)
     ProjectRole.__table__.create(engine)
