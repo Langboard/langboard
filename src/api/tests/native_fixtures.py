@@ -77,7 +77,6 @@ def board(monkeypatch, request, tmp_path):
         for model in (
             User,
             UserNotification,
-            UserColumnNotificationPreference,
             Organization,
             AppDefinition,
             AppGovernancePolicy,
@@ -85,6 +84,7 @@ def board(monkeypatch, request, tmp_path):
             ProjectAssignedUser,
             ProjectRole,
             ProjectColumn,
+            UserColumnNotificationPreference,
             WorkflowStageDefinition,
             WorkflowRule,
             BoardAppBinding,
