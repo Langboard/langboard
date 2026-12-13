@@ -27,7 +27,9 @@ from langboard_shared.domain.models import (
     ProjectColumn,
     ProjectRole,
     User,
+    UserColumnNotificationPreference,
     UserIdentityLink,
+    UserNotification,
     WorkflowRule,
     WorkflowStageDefinition,
 )
@@ -74,6 +76,8 @@ def board(monkeypatch, request, tmp_path):
             connection.exec_driver_sql("BEGIN")
         for model in (
             User,
+            UserNotification,
+            UserColumnNotificationPreference,
             Organization,
             AppDefinition,
             AppGovernancePolicy,
