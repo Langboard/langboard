@@ -151,9 +151,13 @@ def test_rest_mcp_current_audience_and_omission(current_card):  # noqa: F811 - i
     service = SimpleNamespace(card=SimpleNamespace(resolve_readable_card=reader.resolve_readable_card, update=update))
     request = SimpleNamespace(scope={"collaboration_channel": CollaborationChannel.HumanUI})
     BoardCardApi.change_card_details(project.get_uid(), card.get_uid(), request, ChangeCardDetailsForm(priority="P1"), user, service)
-    update.assert_called_with(user, project.get_uid(), card.get_uid(), {"priority": "P1"})
+    update.assert_called_with(
+        user, project.get_uid(), card.get_uid(), {"priority": "P1"}, channel=CollaborationChannel.HumanUI
+    )
     BoardCardApi.change_card_details(project.get_uid(), card.get_uid(), request, ChangeCardDetailsForm(title="Title"), user, service)
-    update.assert_called_with(user, project.get_uid(), card.get_uid(), {"title": "Title"})
+    update.assert_called_with(
+        user, project.get_uid(), card.get_uid(), {"title": "Title"}, channel=CollaborationChannel.HumanUI
+    )
     assert CardMcp.change_card_details(project.get_uid(), card.get_uid(), user, service, priority="P3") == {"priority": "P3"}
     with DbSession.atomic() as db:
         card.owner_user_id = user.id + 1
