@@ -19,9 +19,11 @@ description: "Use Langboard for permission-scoped cards, people, task breakdown,
 | Find board / cards | `get_projects(query)` → `query_langboard` (preferred for filtered lists, `workState`, and 1–2 hop relationships in one call) or `list_project_cards` / `search_project_cards` (open by default; `include_closed=true` for history) |
 | Inspect card | `get_card_bundle(profile=execute/review/triage/full)` |
 | Board context | `get_project_identity` (optional `include=members/connections`) |
-| Create / edit card | Confirm target → `create_card` with a fresh `request_uuid` when supported. On response loss, use `get_card_creation_receipt` with the same project and UUID. An unknown outcome does not prove failure. Never retry with a new UUID. Use `update_card` (move needs `column_uid`+`order`, deadline uses offset ISO 8601) |
+| Create card | `create_card(project_uid, column_uid, title, description?, assign_user_uids?, priority?, request_uuid?)` — `column_uid` is a column UID or `"leftmost"`; `priority` is `"P0"\|"P1"\|"P2"\|"P3"` (default `"P2"`); `assign_user_uids` takes member UIDs from `list_project_members`/`search_project_people` (never names/emails; pass `null` or omit on `PRIVATE` boards). Do NOT pass `labels`/`deadline_at`/`visibility`/`assignees` to `create_card` |
+| Recover creation | Confirm target and use a fresh `request_uuid` when supported. If the response is lost, call `get_card_creation_receipt` with the same project and UUID. Unknown does not prove failure. Never retry with a new UUID. |
+| Edit / move card | `update_card` for priority, title, deadline (offset ISO 8601), labels (`action="label"`), visibility, or move (`column_uid`+`order`) |
 | Edit body | `patch_card_description` with `core.description.revision`; `description_replace` only for full rewrite/clear |
-| Comments / checklists | `change_card_comment`, `change_card_checklist` |
+| Comments / checklists | `change_card_comment`, `change_card_checklist` (A2UI v1.0 blocks must use `version: "1.0"` and `Text.variant: "body" \| "caption"` only — use Markdown `###` headings inside `body`) |
 | People / assignment | `search_project_people` → `add_project_people` (never email); `assign_card_to_me`; preserve existing assignees |
 | Labels | `get_project_label_catalog` → `update_card(action="label")`; local first, never create global |
 | Specialized tools | Discover via `search_raw_tools`: work plans, graph patches, wikis, attachments/docs/images, verification, notifications, timers, activities, apps |

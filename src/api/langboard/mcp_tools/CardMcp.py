@@ -535,12 +535,73 @@ def get_card_creation_receipt(
     return lookup_creation(service, user_or_bot, project_uid, request_uuid)
 
 
+_PRIORITY_ALIASES: dict[str, CardPriority] = {
+    "P0": "P0",
+    "0": "P0",
+    "CRITICAL": "P0",
+    "URGENT": "P0",
+    "BLOCKER": "P0",
+    "HIGHEST": "P0",
+    "P1": "P1",
+    "1": "P1",
+    "HIGH": "P1",
+    "P2": "P2",
+    "2": "P2",
+    "MEDIUM": "P2",
+    "NORMAL": "P2",
+    "DEFAULT": "P2",
+    "P3": "P3",
+    "3": "P3",
+    "LOW": "P3",
+    "MINOR": "P3",
+    "LOWEST": "P3",
+}
+
+
+def _coerce_card_priority(value: Any) -> Any:
+    if value is None:
+        return None
+    if isinstance(value, int) and not isinstance(value, bool):
+        mapped = _PRIORITY_ALIASES.get(str(value))
+        if mapped is not None:
+            return mapped
+    if isinstance(value, str):
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        mapped = _PRIORITY_ALIASES.get(cleaned.upper())
+        if mapped is not None:
+            return mapped
+    return value
+
+
+def _coerce_optional_uuid(value: Any) -> Any:
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+
+CardPriorityInput = Annotated[
+    CardPriority,
+    BeforeValidator(_coerce_card_priority),
+    Field(description='Card priority: "P0" (critical), "P1" (high), "P2" (medium, default), or "P3" (low).'),
+]
+
+OptionalCardPriorityInput = Annotated[
+    CardPriority | None,
+    BeforeValidator(_coerce_card_priority),
+    Field(description='Card priority: "P0" (critical), "P1" (high), "P2" (medium, default), or "P3" (low). Null/empty defaults to P2.'),
+]
+
+
 @McpTool.add(
     description=(
-        "Create a card in an active project column; use column_uid='leftmost' for the first active column. "
-        "Prefer structured A2UI v1.0 fenced blocks (```a2ui) in description for scannable layouts (overview, "
-        "KPI/status rows, decision cards) rather than plain prose walls; see skill://langboard/references/a2ui.md. "
-        "On solo/PRIVATE boards, pass assign_user_uids=null (PRIVATE cards are owned by the creator and do not support assignees)."
+        "Create a card in an active project column. "
+        "Required: project_uid, column_uid (exact UID or 'leftmost'), title. "
+        "Optional: description (Markdown or A2UI v1.0 ```a2ui block; see skill://langboard/references/a2ui.md), "
+        "assign_user_uids (list of project member UIDs from list_project_members/search_project_people, or null/omit; "
+        "must be null/omit on PRIVATE boards), priority ('P0'|'P1'|'P2'|'P3', default 'P2'), request_uuid. "
+        "Do NOT pass unsupported fields (labels, deadline_at, visibility, assignees) to create_card — set those via update_card afterward."
     ),
     modern_only=("request_uuid",),
 )
@@ -549,27 +610,28 @@ def create_card(
     project_uid: str,
     column_uid: str,
     title: str,
-    description: str | None,
-    assign_user_uids: list[str] | None,
-    user_or_bot: User | Bot,
-    service: DomainService,
-    priority: CardPriority = "P2",
+    description: str | None = None,
+    assign_user_uids: list[str] | None = None,
+    user_or_bot: User | Bot = None,
+    service: DomainService = None,
+    priority: OptionalCardPriorityInput = "P2",
     request_uuid: Annotated[
-        str,
+        str | None,
+        BeforeValidator(_coerce_optional_uuid),
         Field(
             json_schema_extra={"format": "uuid"},
             description="Reuse with identical input to recover the original card UID.",
         ),
-    ]
-    | None = None,
+    ] = None,
 ) -> dict:
+    effective_priority: CardPriority = priority or "P2"
     if request_uuid is not None:
         return create_once(
             service,
             user_or_bot,
             project_uid,
             request_uuid,
-            [column_uid, title, description, assign_user_uids, priority],
+            [column_uid, title, description, assign_user_uids, effective_priority],
             lambda: _create_native_card(
                 project_uid,
                 column_uid,
@@ -578,11 +640,11 @@ def create_card(
                 assign_user_uids,
                 user_or_bot,
                 service,
-                priority,
+                effective_priority,
             ),
         )
     return _create_native_card(
-        project_uid, column_uid, title, description, assign_user_uids, user_or_bot, service, priority
+        project_uid, column_uid, title, description, assign_user_uids, user_or_bot, service, effective_priority
     )[1]
 
 
@@ -597,7 +659,7 @@ def _create_native_card(project_uid, column_uid, title, description, assign_user
         raise CardInputRejected("Card title is required")
     normalized_users = (
         [uid.strip() if isinstance(uid, str) else "" for uid in assign_user_uids]
-        if assign_user_uids is not None
+        if assign_user_uids
         else None
     )
     if normalized_users is not None:
@@ -651,7 +713,7 @@ def change_card_details(
     user_or_bot: User | Bot,
     service: DomainService,
     title: str | None = None,
-    priority: CardPriority = None,
+    priority: OptionalCardPriorityInput = None,
     deadline_at: str | None = None,
 ) -> dict:
     try:

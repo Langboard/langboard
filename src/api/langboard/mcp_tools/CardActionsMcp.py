@@ -26,6 +26,7 @@ from ..mcp_integration.ExecutionHistory import execution_scope, safe_scope
 from ..mcp_integration.RoleFilter import McpRoleFilter
 from ..mcp_integration.Tool import McpTool
 from .CardMcp import (
+    CardPriorityInput,
     _adapter,
     _as_upload_request_uid,
     _card_delete_result,
@@ -65,7 +66,7 @@ class TitleCard(CardAction):
 
 class PriorityCard(CardAction):
     action: Literal["priority"]
-    priority: Literal["P0", "P1", "P2", "P3"]
+    priority: CardPriorityInput
 
 
 class DeadlineCard(CardAction):
