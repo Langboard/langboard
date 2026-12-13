@@ -26,6 +26,7 @@ from langboard_shared.domain.models import (
     CardAssignedUser,
     CardChangeReceipt,
     CardDecisionGate,
+    CardExecutionGeneration,
     CardReminderRule,
     Checkitem,
     CheckitemTimerRecord,
@@ -120,17 +121,19 @@ def flow(monkeypatch, request):
             WorkflowEffectRun,
             ProjectColumn,
             Card,
+            CardExecutionGeneration,
             CardReminderRule,
             UserCardNotificationPreference,
             CardChangeReceipt,
             CardAppOwnership,
             DecisionCase,
             CardDecisionGate,
+    CardExecutionGeneration,
             Checklist,
             Checkitem,
             CheckitemTimerRecord,
         ):
-            model.__table__.create(connection)
+            model.__table__.create(connection, checkfirst=True)
     monkeypatch.setattr(DbEngine, "get_main_engine", lambda: engine)
     monkeypatch.setattr(DbEngine, "get_readonly_engine", lambda: engine)
     project = Project(id=1, owner_id=1, title="QA")
