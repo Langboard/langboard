@@ -233,7 +233,7 @@ jobs:
         working-directory: src/ui
       - name: Verify native Markdown attachment roundtrip and text fallback
         if: matrix.suite == 'locale'
-        run: node --experimental-strip-types --test src/components/Editor/plugins/markdown/escape-angles.test.ts src/components/Editor/plugins/markdown/escape.test.ts
+        run: node scripts/run-store-tests.mjs /src/components/Editor/plugins/markdown/escape-angles.test.ts /src/components/Editor/plugins/markdown/escape.test.ts
         working-directory: src/ui
       - name: Verify board filters, deadline calendar and warning policies
         if: matrix.suite == 'locale'
