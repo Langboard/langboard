@@ -19,6 +19,7 @@ import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 const UserMoreMenu = memo(({ user }: { user: User.TModel }) => {
+    const [t] = useTranslation();
     const { currentUser } = useAppSetting();
     const settingRoleActions = currentUser.useField("setting_role_actions");
     const { hasRoleAction } = useRoleActionFilter(settingRoleActions);
