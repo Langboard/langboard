@@ -190,7 +190,8 @@ def test_application_uow_emits_only_ready_edges_and_freezes_payload(
                     "CREATE TABLE project (id bigint PRIMARY KEY, created_at timestamptz, updated_at timestamptz, "
                     "deleted_at timestamptz, owner_id bigint, organization_id bigint, title text, description text, "
                     "ai_description text, project_type text, archive_visible_days integer, dock_revision integer, "
-                    "avatar json, previous_avatar json, avatar_revision integer NOT NULL DEFAULT 0, identity json)"
+                    "avatar json, previous_avatar json, avatar_revision integer NOT NULL DEFAULT 0, identity json, "
+                    "archived_at timestamp, archived_by_user_id bigint, trashed_at timestamp, trashed_by_user_id bigint)"
                 )
             )
             connection.execute(
@@ -463,8 +464,8 @@ def test_ready_content_edit_drains_commit_snapshot_and_only_readiness_edges_supe
             for statement in (
                 "CREATE TABLE project_column (id bigint PRIMARY KEY, deleted_at timestamptz, is_archive boolean NOT NULL, workflow_stage text, project_id bigint)",
                 "CREATE TABLE workflow_stage_definition (key text PRIMARY KEY, counts_as_completed boolean NOT NULL)",
-                "CREATE TABLE project (id bigint PRIMARY KEY, deleted_at timestamptz)",
-                "INSERT INTO project VALUES (7, NULL)",
+                "CREATE TABLE project (id bigint PRIMARY KEY, deleted_at timestamptz, archived_at timestamp, trashed_at timestamp)",
+                "INSERT INTO project (id, deleted_at) VALUES (7, NULL)",
                 "INSERT INTO workflow_stage_definition VALUES ('closed',true),('released',true)",
                 "CREATE TABLE webhook_setting (id bigint PRIMARY KEY, secret_id bigint, events jsonb NOT NULL)",
                 # Baseline binding shape as the public main history leaves it;
