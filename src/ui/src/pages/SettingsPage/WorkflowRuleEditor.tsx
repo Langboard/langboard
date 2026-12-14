@@ -527,6 +527,8 @@ export default function WorkflowRuleEditor({
                         return (
                             <div
                                 key={rule.uid ?? ri}
+                                role="group"
+                                aria-label={t("settings.Rule {{number}}", { number: position(ri) })}
                                 className={`min-w-0 overflow-hidden rounded-xl border transition-colors ${
                                     rule.is_enabled
                                         ? "border-border bg-card shadow-sm"
@@ -743,6 +745,7 @@ export default function WorkflowRuleEditor({
                                                                 <span>{isKo ? "조건 항목" : "Condition"}</span>
                                                                 <select
                                                                     className={selectClassName}
+                                                                    aria-label={t("settings.Condition type {{number}}", { number: position(ci) })}
                                                                     value={condition.kind}
                                                                     onChange={(event) => {
                                                                         const kind = event.target.value as TConditionKind;
@@ -803,6 +806,7 @@ export default function WorkflowRuleEditor({
                                                                         min={1}
                                                                         step={1}
                                                                         required
+                                                                        aria-label={t("settings.Condition value {{number}}", { number: position(ci) })}
                                                                         value={condition.value}
                                                                         onChange={(event) =>
                                                                             update(ri, {
@@ -820,6 +824,7 @@ export default function WorkflowRuleEditor({
                                                                 ) : (
                                                                     <select
                                                                         className={selectClassName}
+                                                                        aria-label={t("settings.Condition value {{number}}", { number: position(ci) })}
                                                                         value={String(condition.value)}
                                                                         onChange={(event) =>
                                                                             update(ri, {
@@ -876,6 +881,8 @@ export default function WorkflowRuleEditor({
                                                         return (
                                                             <div
                                                                 key={action.uid ?? ai}
+                                                                role="group"
+                                                                aria-label={t("settings.Action {{number}}", { number: position(ai) })}
                                                                 className="space-y-2.5 rounded-lg border border-border bg-muted/15 p-3"
                                                             >
                                                                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1062,6 +1069,7 @@ export default function WorkflowRuleEditor({
                                                                             checked={Boolean(action.config?.best_effort)}
                                                                             onChange={(event) =>
                                                                                 update(ri, {
+                                                                                    ...(!event.target.checked ? { condition_match: "any" } : {}),
                                                                                     actions: orderActions(
                                                                                         rule.actions.map((item, i) =>
                                                                                             i === ai
@@ -1120,6 +1128,7 @@ export default function WorkflowRuleEditor({
                                                                                 <span>{isKo ? "실행 방식" : "Executor"}</span>
                                                                                 <select
                                                                                     className={selectClassName}
+                                                                                    aria-label={isKo ? "실행 방식" : "Executor"}
                                                                                     value={action.executor.kind}
                                                                                     onChange={(event) => {
                                                                                         const execKind = event.target.value as
@@ -1167,6 +1176,7 @@ export default function WorkflowRuleEditor({
                                                                             <span>{label("Bot")}</span>
                                                                             <select
                                                                                 className={selectClassName}
+                                                                                aria-label={label("Bot")}
                                                                                 value={botUID}
                                                                                 required
                                                                                 disabled={!canReadBots || botOptionsError}
@@ -1201,8 +1211,11 @@ export default function WorkflowRuleEditor({
                                                                                 <option value="" disabled>
                                                                                     {label("Select bot")}
                                                                                 </option>
+                                                                                {botUID && !botOptions.bots.some((bot) => bot.uid === botUID) && (
+                                                                                    <option value={botUID} disabled>{botUID}</option>
+                                                                                )}
                                                                                 {botOptions.bots.map((bot) => (
-                                                                                    <option key={bot.uid} value={bot.uid}>
+                                                                                    <option key={bot.uid} value={bot.uid} disabled={rule.trigger.kind === "interval" ? !bot.policy_available : !bot.entry_available}>
                                                                                         {bot.name}
                                                                                     </option>
                                                                                 ))}
@@ -1213,6 +1226,7 @@ export default function WorkflowRuleEditor({
                                                                                 <span>{label("Schedule")}</span>
                                                                                 <select
                                                                                     className={selectClassName}
+                                                                                    aria-label={label("Card schedule")}
                                                                                     value={action.config.schedule_uid ?? ""}
                                                                                     disabled={!canReadBots || botOptionsError || !botUID}
                                                                                     onChange={(event) =>
@@ -1241,6 +1255,7 @@ export default function WorkflowRuleEditor({
                                                                                             <option
                                                                                                 key={schedule.uid}
                                                                                                 value={schedule.uid}
+                                                                                                disabled={!schedule.is_available}
                                                                                             >
                                                                                                 {schedule.name}
                                                                                             </option>
@@ -1260,7 +1275,7 @@ export default function WorkflowRuleEditor({
                                             <div className="flex flex-wrap items-center gap-2 pt-1">
                                                 <select
                                                     className={`${selectClassName} sm:max-w-xs`}
-                                                    aria-label={isKo ? "동작 추가" : label("Add action")}
+                                                    aria-label={label("Add action")}
                                                     value=""
                                                     onChange={(event) => {
                                                         const kind = event.target.value as TActionKind;
@@ -1329,7 +1344,8 @@ export default function WorkflowRuleEditor({
                                                         <span>{isKo ? "조건 결합 방식" : label("Condition match")}</span>
                                                         <select
                                                             className={selectClassName}
-                                                            value={rule.condition_match}
+                                                            aria-label={label("Condition match")}
+                                                            value={strictCompact ? "any" : rule.condition_match}
                                                             disabled={strictCompact}
                                                             onChange={(event) =>
                                                                 update(ri, {
@@ -1341,7 +1357,7 @@ export default function WorkflowRuleEditor({
                                                                 {isKo ? "모든 조건 만족 (AND)" : label("All conditions")}
                                                             </option>
                                                             <option value="any">
-                                                                {isKo ? "하나라도 만족 (OR)" : label("Any condition")}
+                                                                {label("Any condition")}
                                                             </option>
                                                         </select>
                                                     </label>
@@ -1438,7 +1454,7 @@ export default function WorkflowRuleEditor({
                     }}
                 >
                     <Plus className="size-3.5" aria-hidden="true" />
-                    {isKo ? "직접 규칙 추가" : label("Add rule")}
+                    {label("Add rule")}
                 </Button>
             </div>
         </fieldset>
