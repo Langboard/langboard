@@ -27,7 +27,11 @@ async function stored(page: Page, user = "a", card = cardUID()) {
 async function edit(page: Page, content: string) {
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(editor(page)).toHaveAttribute("contenteditable", "true");
-    await expect(editor(page)).toHaveText(content);
+    if (content === "") {
+        await expect(editor(page).locator("[data-slate-string]")).toHaveCount(0);
+    } else {
+        await expect(editor(page)).toHaveText(content);
+    }
 }
 async function open(page: Page, query = "") {
     await page.goto(fixtureURL(query));
@@ -39,7 +43,7 @@ async function pauseDebounce(page: Page) {
     await page.clock.pauseAt(now + 1000);
 }
 async function close(page: Page) {
-    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("dialog", { name: "Original title" }).getByRole("button", { name: "Close", exact: true }).click();
     await expect(page.getByText("Card closed", { exact: true })).toBeVisible();
 }
 async function reopen(page: Page, content: string) {
@@ -339,7 +343,7 @@ test("rich draft PRIVATE card excludes mention choices despite legitimate projec
     await expect(page.getByText("No results", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(mention).toHaveCount(0);
-    await expect(page.getByText("Card closed", { exact: true })).toBeVisible();
+    await close(page);
     expect(await stored(page)).not.toContain("rich-draft-alice");
 });
 

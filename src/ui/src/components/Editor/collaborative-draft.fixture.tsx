@@ -9,6 +9,7 @@ import { AuthUser } from "@/core/models";
 import { EEditorType } from "@langboard/core/constants";
 import { api } from "@/core/helpers/Api";
 import { PlateEditor } from "./plate-editor";
+import { sourceModeKey } from "./plugins/markdown-source/useMarkdownSourceMode";
 import "@/assets/styles/main.css";
 import "@/i18n";
 
@@ -22,6 +23,9 @@ const user = AuthUser.Model.fromOne({
     created_at: new Date(),
     updated_at: new Date(),
 });
+// Keep the rich editor editable on desktop as well as mobile.
+localStorage.setItem(sourceModeKey(user.uid), "off");
+
 api.defaults.adapter = async (config) => {
     if (config.url === "/editor-sync/rich/patch-request") {
         // Test identity only; transport and arbitration use the real Phoenix owner.

@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AxiosError, getAdapter } from "axios";
+import { ungzip } from "pako";
 import Button from "@/components/base/Button";
 import Toast from "@/components/base/Toast";
 import { api } from "@/core/helpers/Api";
@@ -20,7 +21,13 @@ import { Routing } from "@langboard/core/constants";
 import BoardCardPage from "@/pages/BoardPage/BoardCardPage";
 import "@/core/injection/StringExtensions";
 import "@/i18n";
+import { sourceModeKey } from "./plugins/markdown-source/useMarkdownSourceMode";
 import "@/assets/styles/main.css";
+
+// These fixtures exercise rich-text editing. The Markdown split has its own browser contract.
+for (const uid of ["collaborative-card-draft-user-a", "collaborative-card-draft-user-b"]) {
+    localStorage.setItem(sourceModeKey(uid), "off");
+}
 
 const projectUID = "collaborative-card-draft-project";
 const cardUID = new URLSearchParams(window.location.search).get("card") ?? "collaborative-card-draft-card";
@@ -59,8 +66,13 @@ api.defaults.adapter = async (config) => {
                 headers: {},
             });
         }
-        const submitted = JSON.parse(config.data ?? "{}");
-        if (submitted.description) savedDescriptions[uid] = submitted.description.content;
+        const body = config.data instanceof Uint8Array ? ungzip(config.data, { to: "string" }) : config.data;
+        const submitted = JSON.parse(body ?? "{}");
+        if (submitted.description) {
+            savedDescriptions[uid] = submitted.description.content;
+            document.querySelector("[data-testid=saved-body]")!.textContent = submitted.description.content;
+            data = { description: submitted.description };
+        }
     } else if (config.url?.endsWith(`/card/${uid}`)) {
         data = {
             card: {
