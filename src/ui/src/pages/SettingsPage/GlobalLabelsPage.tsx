@@ -11,7 +11,13 @@ import { AuthUser } from "@/core/models";
 import useRoleActionFilter from "@/core/hooks/useRoleActionFilter";
 import { SettingRole } from "@/core/models/roles";
 import { usePageHeader } from "@/core/providers/PageHeaderProvider";
-import { IGlobalLabel, TGlobalLabelInput, useGetGlobalLabels, useSaveGlobalLabel } from "@/controllers/api/settings/globalLabels/useGlobalLabels";
+import {
+    IGlobalLabel,
+    TGlobalLabelInput,
+    useDeleteGlobalLabel,
+    useGetGlobalLabels,
+    useSaveGlobalLabel,
+} from "@/controllers/api/settings/globalLabels/useGlobalLabels";
 
 const LANGUAGES: Record<string, string> = { en: "English", ko: "한국어", ja: "日本語", zh: "中文" };
 const blank = (): TGlobalLabelInput => ({
@@ -35,11 +41,22 @@ export default function GlobalLabelsPage({ currentUser }: { currentUser: AuthUse
     const [newLanguage, setNewLanguage] = useState("");
     const [dirty, setDirty] = useState(false);
     const savingRef = useRef(false);
+    const draftSessionRef = useRef(0);
+    const draftRevisionRef = useRef(0);
+    const markDirty = () => {
+        draftRevisionRef.current++;
+        setDirty(true);
+    };
     const { mutateAsync: load, isPending: loading } = useGetGlobalLabels({ interceptToast: true });
     const { mutateAsync: save, isPending: saving } = useSaveGlobalLabel({ interceptToast: true });
+    const { mutateAsync: deleteLabel, isPending: deleting } = useDeleteGlobalLabel({ interceptToast: true });
     const canSave = hasRoleAction(draft.uid ? SettingRole.EAction.GlobalLabelUpdate : SettingRole.EAction.GlobalLabelCreate);
+    const canDelete = Boolean(draft.uid && !draft.is_builtin && hasRoleAction(SettingRole.EAction.GlobalLabelUpdate));
     useEffect(() => {
         setPageAliasRef.current(t("settings.Global labels"));
+    }, [setPageAliasRef, t]);
+
+    useEffect(() => {
         let active = true;
         load({})
             .then((items) => {
@@ -64,6 +81,7 @@ export default function GlobalLabelsPage({ currentUser }: { currentUser: AuthUse
     };
     const select = (label?: IGlobalLabel) => {
         if (dirty && !window.confirm(t("settings.Discard unsaved changes?"))) return;
+        draftSessionRef.current++;
         setDraft(
             label
                 ? {
@@ -83,16 +101,39 @@ export default function GlobalLabelsPage({ currentUser }: { currentUser: AuthUse
                 ? { ...item, [key]: value }
                 : { ...item, translations: { ...item.translations, [language]: { ...item.translations[language], [key]: value } } }
         );
-        setDirty(true);
+        markDirty();
+    };
+    const remove = async () => {
+        if (!draft.uid || draft.is_builtin || deleting) return;
+        if (!window.confirm(`"${draft.name}" 레이블을 삭제할까요?`)) return;
+        try {
+            await deleteLabel({ uid: draft.uid });
+            setLabels((items) => items.filter((item) => item.uid !== draft.uid));
+            setDraft(blank());
+            setDirty(false);
+            setLanguage("en");
+            Toast.Add.success(t("common.Deleted", { defaultValue: "삭제되었습니다." }));
+        } catch {
+            Toast.Add.error(t("errors.Internal server error"));
+        }
     };
     const submit = async () => {
         if (!canSave || savingRef.current) return;
         savingRef.current = true;
+        const session = draftSessionRef.current;
+        const revision = draftRevisionRef.current;
         try {
             const updated = await save({ ...draft, aliases: [...new Set((draft.aliases ?? []).map((alias) => alias.trim()).filter(Boolean))] });
             setLabels((items) => [...items.filter((item) => item.uid !== updated.uid), updated].sort((a, b) => a.name.localeCompare(b.name)));
-            setDraft(updated);
-            setDirty(false);
+            if (draftSessionRef.current === session) {
+                if (draftRevisionRef.current === revision) {
+                    setDraft(updated);
+                    setDirty(false);
+                } else {
+                    // Preserve newer edits, but retain the created identity for the next save.
+                    setDraft((item) => ({ ...item, uid: updated.uid }));
+                }
+            }
             Toast.Add.success(t("settings.Label saved"));
         } catch {
             Toast.Add.error(t("errors.Internal server error"));
@@ -208,7 +249,7 @@ export default function GlobalLabelsPage({ currentUser }: { currentUser: AuthUse
                             disabled={!canSave}
                             onChange={(event) => {
                                 setDraft((item) => ({ ...item, aliases: event.target.value.split("\n") }));
-                                setDirty(true);
+                                markDirty();
                             }}
                         />
                         <span className="text-xs text-muted-foreground">
@@ -226,7 +267,7 @@ export default function GlobalLabelsPage({ currentUser }: { currentUser: AuthUse
                             className="w-24 text-center text-lg"
                             onChange={(event) => {
                                 setDraft((item) => ({ ...item, emoji: event.target.value }));
-                                setDirty(true);
+                                markDirty();
                             }}
                         />
                     </label>
@@ -241,7 +282,7 @@ export default function GlobalLabelsPage({ currentUser }: { currentUser: AuthUse
                             onSave={(color, close) => {
                                 if (!/^#[0-9a-fA-F]{6}$/.test(color)) return;
                                 setDraft((item) => ({ ...item, color }));
-                                setDirty(true);
+                                markDirty();
                                 close();
                             }}
                         />
@@ -253,7 +294,7 @@ export default function GlobalLabelsPage({ currentUser }: { currentUser: AuthUse
                             className="w-28 font-mono text-xs uppercase"
                             onChange={(event) => {
                                 setDraft((item) => ({ ...item, color: event.target.value }));
-                                setDirty(true);
+                                markDirty();
                             }}
                         />
                     </label>
@@ -281,15 +322,31 @@ export default function GlobalLabelsPage({ currentUser }: { currentUser: AuthUse
                                     }));
                                     setLanguage(newLanguage);
                                     setNewLanguage("");
-                                    setDirty(true);
+                                    markDirty();
                                 }}
                             >
                                 {t("settings.Add language")}
                             </Button>
                         </div>
                     )}
-                    <div className="flex justify-end border-t pt-4">
-                        <Button type="submit" disabled={!canSave || saving || !draft.name.trim() || !/^#[0-9a-fA-F]{6}$/.test(draft.color) || !dirty}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+                        <div>
+                            {draft.uid && draft.is_builtin ? (
+                                <span className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/60 px-2.5 py-1 text-xs text-muted-foreground">
+                                    <IconComponent icon="lock" size="3.5" />
+                                    <span>기본 내장 레이블 (삭제 불가)</span>
+                                </span>
+                            ) : canDelete ? (
+                                <Button type="button" variant="destructive" disabled={saving || deleting} onClick={() => void remove()}>
+                                    <IconComponent icon="trash-2" size="4" className="mr-1.5" />
+                                    {t("common.Delete")}
+                                </Button>
+                            ) : null}
+                        </div>
+                        <Button
+                            type="submit"
+                            disabled={!canSave || saving || deleting || !draft.name.trim() || !/^#[0-9a-fA-F]{6}$/.test(draft.color) || !dirty}
+                        >
                             {saving ? t("common.Saving...") : t("common.Save")}
                         </Button>
                     </div>

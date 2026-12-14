@@ -1,6 +1,6 @@
 from dataclasses import asdict
 from fastapi import Request, status
-from langboard_shared.core.db import DbSession, SqlBuilder
+from langboard_shared.core.db import SqlBuilder
 from langboard_shared.core.filter import AuthFilter
 from langboard_shared.core.routing import (
     ApiErrorCode,
@@ -42,7 +42,7 @@ from langboard_shared.domain.services.factory.WorkflowStageService import Workfl
 from langboard_shared.filter import RoleFilter
 from langboard_shared.helpers import InfraHelper
 from langboard_shared.security import Auth, RoleFinder
-from langboard_shared.tasks.webhooks.ExecutionBindingPolicy import binding_invalid_reasons
+from langboard_shared.tasks.webhooks.ExecutionBindingPolicy import binding_for_project, binding_invalid_reasons
 from langboard_shared.tasks.webhooks.ExecutionReadinessUow import execution_readiness_uow
 from langboard_shared.tasks.webhooks.utils import WORK_EXECUTION_EVENTS
 from pydantic import ConfigDict, Field
@@ -59,18 +59,6 @@ from .forms import (
     UpdateRolesForm,
     UseGlobalProjectLabelForm,
 )
-
-
-def _execution_binding(project_uid: str) -> ProjectExecutionBinding | None:
-    project = InfraHelper.get_by_id_like(Project, project_uid)
-    if project is None:
-        return None
-    with DbSession.use(readonly=True) as db:
-        return db.exec(
-            SqlBuilder.select.table(ProjectExecutionBinding).where(
-                ProjectExecutionBinding.column("project_id") == project.id
-            )
-        ).first()
 
 
 def _validate_execution_binding(project: Project, form: UpdateProjectExecutionBindingForm) -> None:
@@ -97,6 +85,8 @@ def _validate_execution_binding(project: Project, form: UpdateProjectExecutionBi
     webhook = InfraHelper.get_by_id_like(WebhookSetting, form.webhook_uid)
     if webhook is None or not set(form.events) <= set(webhook.events or []):
         raise ValueError("Webhook must explicitly allow every execution event")
+    if not getattr(webhook, "is_enabled", True):
+        raise ValueError("Execution webhook is disabled")
     if not webhook.secret_id:
         raise ValueError("Execution webhook needs a signing secret")
     if not set(form.events) <= WORK_EXECUTION_EVENTS:
@@ -111,7 +101,7 @@ def _validate_execution_binding(project: Project, form: UpdateProjectExecutionBi
 @RoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
 @AuthFilter.add("user")
 def get_project_execution_binding(project_uid: str) -> JsonResponse:
-    binding = _execution_binding(project_uid)
+    binding = binding_for_project(project_uid)
     reasons = binding_invalid_reasons(binding, "io.langboard.work.ready.v1") if binding else []
     return JsonResponse(
         content={
@@ -395,10 +385,16 @@ def change_project_details(
     user_or_bot: User | Bot = Auth.scope("all"),
     service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
-    result = service.project.update(user_or_bot, project_uid, form.model_dump())
+    values = form.model_dump(exclude={"identity"})
+    update_identity = "identity" in form.model_fields_set
+    if update_identity:
+        values["identity"] = form.identity
+    result = service.project.update(user_or_bot, project_uid, values)
     if not result:
         raise ApiException.NotFound_404(ApiErrorCode.NF2001)
 
+    if update_identity:
+        return JsonResponse({"identity": form.identity.model_dump() if form.identity is not None else None})
     return JsonResponse()
 
 
@@ -633,6 +629,82 @@ def delete_label(
     return JsonResponse()
 
 
+def _require_project_lifecycle_actor(project_uid: str, user: User, service: DomainService) -> Project:
+    project = service.project.get_primary_by_id_like(project_uid)
+    if project is None:
+        raise ApiException.NotFound_404(ApiErrorCode.NF2001)
+    if project.owner_id != user.id and not user.is_admin:
+        raise ApiException.Forbidden_403(ApiErrorCode.PE2001)
+    return project
+
+
+def _project_lifecycle_response(project: Project) -> dict:
+    return {
+        "project": project.api_response(),
+        "lifecycle_state": project.lifecycle_state,
+        "purge_after_at": project.purge_after_at.isoformat() if project.purge_after_at else None,
+    }
+
+
+@AppRouter.api.post(
+    "/board/{project_uid}/settings/archive",
+    tags=["Board.Settings"],
+    responses=OpenApiSchema().auth().forbidden().err(403, ApiErrorCode.PE2001).err(404, ApiErrorCode.NF2001).get(),
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
+@AuthFilter.add("user")
+def archive_project(
+    project_uid: str, user: User = Auth.scope("user"), service: DomainService = DomainService.scope()
+) -> JsonResponse:
+    _require_project_lifecycle_actor(project_uid, user, service)
+    try:
+        updated = service.project.archive(user, project_uid)
+    except ValueError as exc:
+        raise ApiException.Conflict_409(ApiErrorCode.EX2002) from exc
+    if updated is None:
+        raise ApiException.NotFound_404(ApiErrorCode.NF2001)
+    return JsonResponse(content=_project_lifecycle_response(updated))
+
+
+@AppRouter.api.post(
+    "/board/{project_uid}/settings/restore",
+    tags=["Board.Settings"],
+    responses=OpenApiSchema().auth().forbidden().err(403, ApiErrorCode.PE2001).err(404, ApiErrorCode.NF2001).get(),
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
+@AuthFilter.add("user")
+def restore_project(
+    project_uid: str, user: User = Auth.scope("user"), service: DomainService = DomainService.scope()
+) -> JsonResponse:
+    _require_project_lifecycle_actor(project_uid, user, service)
+    updated = service.project.restore(user, project_uid)
+    if updated is None:
+        raise ApiException.NotFound_404(ApiErrorCode.NF2001)
+    return JsonResponse(content=_project_lifecycle_response(updated))
+
+
+@AppRouter.api.post(
+    "/board/{project_uid}/settings/trash",
+    tags=["Board.Settings"],
+    responses=OpenApiSchema().auth().forbidden().err(403, ApiErrorCode.PE2001).err(404, ApiErrorCode.NF2001).get(),
+)
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
+@AuthFilter.add("user")
+def trash_project(
+    project_uid: str,
+    confirmed_title: str | None = None,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+) -> JsonResponse:
+    project = _require_project_lifecycle_actor(project_uid, user, service)
+    if confirmed_title is not None and confirmed_title.strip() != project.title.strip():
+        raise ApiException.BadRequest_400(ApiErrorCode.VA0000)
+    updated = service.project.trash(user, project_uid)
+    if updated is None:
+        raise ApiException.NotFound_404(ApiErrorCode.NF2001)
+    return JsonResponse(content=_project_lifecycle_response(updated))
+
+
 @AppRouter.api.delete(
     "/board/{project_uid}/settings/delete",
     tags=["Board.Settings"],
@@ -641,16 +713,16 @@ def delete_label(
 @RoleFilter.add(ProjectRole, [ProjectRoleAction.Update], RoleFinder.project)
 @AuthFilter.add("user")
 def delete_project(
-    project_uid: str, user: User = Auth.scope("user"), service: DomainService = DomainService.scope()
+    project_uid: str,
+    confirmed_title: str | None = None,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
-    project = service.project.get_by_id_like(project_uid)
-    if project is None:
-        raise ApiException.NotFound_404(ApiErrorCode.NF2001)
-
-    if project.owner_id != user.id and not user.is_admin:
-        raise ApiException.Forbidden_403(ApiErrorCode.PE2001)
-
-    result = service.project.delete(user, project_uid)
+    _require_project_lifecycle_actor(project_uid, user, service)
+    try:
+        result = service.project.delete(user, project_uid, confirmed_title=confirmed_title)
+    except ValueError as exc:
+        raise ApiException.BadRequest_400(ApiErrorCode.VA0000) from exc
     if not result:
         raise ApiException.NotFound_404(ApiErrorCode.NF2001)
 
@@ -799,10 +871,12 @@ class AppPanelConsentForm(BaseFormModel):
 @AuthFilter.add("user")
 def get_board_app_panel(project_uid: str, app_key: str, user: User = Auth.scope("user"), service: DomainService = DomainService.scope()) -> JsonResponse:
     from langboard_shared.domain.services.AppPanel import get_panel
+    from ...apps.ConnectionReads import panel_read_keys
     result = get_panel(service.workflow_stage, user, project_uid, app_key)
     if result is None:
         raise ApiException.NotFound_404(ApiErrorCode.NF2001)
-    return JsonResponse(content=result)
+    return JsonResponse(content={**result, "connection_reads": panel_read_keys(result)},
+                        headers={"Cache-Control": "no-store"})
 
 
 @AppRouter.schema(form=AppPanelConsentForm, permission=ApiPermission.Edit)

@@ -156,6 +156,9 @@ const API = {
                 CHANGE_NAME: "/board/{uid}/card/{card_uid}/attachment/{attachment_uid}/name",
                 CHANGE_ORDER: "/board/{uid}/card/{card_uid}/attachment/{attachment_uid}/order",
                 DELETE: "/board/{uid}/card/{card_uid}/attachment/{attachment_uid}",
+                DELETE_IMPACT: "/board/{uid}/card/{card_uid}/attachment/{attachment_uid}/delete-impact",
+                DELETED_LIST: "/board/{uid}/card/{card_uid}/attachments/deleted",
+                RESTORE: "/board/{uid}/card/{card_uid}/attachment/{attachment_uid}/restore",
             },
             COMMENT: {
                 GET_LIST: "/board/{uid}/card/{card_uid}/comments",
@@ -192,6 +195,7 @@ const API = {
             GET_DETAILS: "/board/{uid}/wiki/{wiki_uid}",
             CREATE: "/board/{uid}/wiki",
             CREATE_LINKED_CARD: "/board/{uid}/wiki/{wiki_uid}/linked-card",
+            CONVERT_SELECTION_TO_SECRET: "/board/{uid}/wiki/{wiki_uid}/secret-selection",
             UPLOAD: "/board/{uid}/wiki/{wiki_uid}/attachment",
             CHANGE_DETAILS: "/board/{uid}/wiki/{wiki_uid}/details",
             CHANGE_ORDER: "/board/{uid}/wiki/{wiki_uid}/order",

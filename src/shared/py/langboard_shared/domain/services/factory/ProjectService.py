@@ -38,6 +38,14 @@ if TYPE_CHECKING:
     from .ProjectInvitationService import ProjectInvitationService
 
 
+class ProjectMemberCandidatesUnavailable(ValueError):
+    """Direct member discovery is unavailable; membership writes have not started."""
+
+
+class ProjectMemberNotEligible(ValueError):
+    """A direct member selection was rejected before membership writes started."""
+
+
 class ProjectService(BaseDomainService):
     @staticmethod
     def name() -> str:
@@ -48,15 +56,32 @@ class ProjectService(BaseDomainService):
         project = InfraHelper.get_by_id_like(Project, project)
         return project
 
+    def get_primary_by_id_like(self, project: TProjectParam | None) -> Project | None:
+        if isinstance(project, Project):
+            project_id = project.id
+        else:
+            project_id = InfraHelper.convert_id(project)
+        if not project_id:
+            return None
+        with DbSession.use(readonly=False) as db:
+            return db.exec(SqlBuilder.select.table(Project).where(Project.id == project_id)).first()
+
     def get_api_list(
-        self, user: User, limit: int | None = None, *, channel: CollaborationChannel = CollaborationChannel.Api,
+        self,
+        user: User,
+        limit: int | None = None,
+        *,
+        channel: CollaborationChannel = CollaborationChannel.Api,
         contexts: dict[int, CardVisibilityContext] | None = None,
+        lifecycle: Literal["active", "archived", "trashed", "all"] = "active",
     ) -> tuple[list[dict[str, Any]], list[SnowflakeID]]:
         if contexts is None:
             contexts = self._get_service_by_name("card").resolve_work_visibility_contexts(user, channel)
-        raw_projects = self.repo.project.get_all_by_user(user, limit=limit, contexts=contexts)
-        board_change = self.repo.project.get_max_card_change_seq([project.id for project, *_ in raw_projects], contexts=contexts)
-        return self.__convert_project_list(user, raw_projects, board_change)
+        raw_projects = self.repo.project.get_all_by_user(user, limit=limit, contexts=contexts, lifecycle=lifecycle)
+        project_ids = [project.id for project, *_ in raw_projects]
+        board_unread_counts = self.repo.project.get_unread_card_counts(user, project_ids, contexts=contexts)
+        unread_counts = self.repo.user_card_read_state.count_unread_cards_by_project(user.id, project_ids, contexts=contexts)
+        return self.__convert_project_list(user, raw_projects, board_unread_counts, unread_counts)
 
     def get_api_assigned_user_list(
         self,
@@ -86,17 +111,43 @@ class ProjectService(BaseDomainService):
         if not project:
             return None
 
+        # An empty search is the initial card-assignment list. Keep it scoped to
+        # members already authorized for this board, even when the board has no
+        # organization identity and the global directory is unavailable.
+        if not query.strip():
+            details = self.get_details(user, project, is_setting=False)
+            return details[1].get("all_members", []) if details else []
+
+        details = self.get_details(user, project, is_setting=False)
+        board_members = details[1].get("all_members", []) if details else []
+        normalized_query = query.strip().casefold()
+        board_matches = [
+            member
+            for member in board_members
+            if normalized_query in " ".join(
+                str(member.get(field, "")) for field in ("firstname", "lastname", "email")
+            ).casefold()
+        ]
+
         user_service = self._get_service_by_name("user")
         organization_identities = self.__organization_identities()
         if not organization_identities:
-            return []
+            return board_matches
+        can_search_all = user_service.can_search_all_users(user) or (
+            getattr(user_service, "is_internal_member", None) is not None and user_service.is_internal_member(user)
+        )
         users = self.repo.user.search_project_member_candidates(
             user,
             query,
-            can_search_all_users=user_service.can_search_all_users(user),
+            can_search_all_users=can_search_all,
             organization_identities=organization_identities,
         )
-        return [user.api_response() for user in users]
+        merged = {member["uid"]: member for member in board_matches if member.get("uid")}
+        for candidate in users:
+            response = candidate.api_response()
+            if response.get("uid"):
+                merged[response["uid"]] = response
+        return list(merged.values())
 
     @staticmethod
     def __organization_identities() -> list[tuple[IdentityProvider, str]]:
@@ -141,7 +192,9 @@ class ProjectService(BaseDomainService):
         project = InfraHelper.get_by_id_like(Project, project)
         if not project:
             return None
-        assignment = self.repo.project_assigned_internal_bot.find_with_internal_bot_by_project_and_type(project, bot_type)
+        assignment = self.repo.project_assigned_internal_bot.find_with_internal_bot_by_project_and_type(
+            project, bot_type
+        )
         if assignment:
             return assignment
 
@@ -189,7 +242,11 @@ class ProjectService(BaseDomainService):
         return schedules
 
     def get_api_starred_project_list(
-        self, user: User, limit: int | None = None, *, channel: CollaborationChannel = CollaborationChannel.Api,
+        self,
+        user: User,
+        limit: int | None = None,
+        *,
+        channel: CollaborationChannel = CollaborationChannel.Api,
     ) -> list[dict[str, Any]]:
         if not user or user.is_new():
             return []
@@ -203,7 +260,8 @@ class ProjectService(BaseDomainService):
         self,
         user: User,
         raw_projects: list[tuple[Project, ProjectAssignedUser, SafeDateTime | None, bool, SafeDateTime | None]],
-        board_change: dict[int, int] | None = None,
+        board_unread_counts: dict[int, int] | None = None,
+        unread_counts: dict[int, int] | None = None,
     ) -> tuple[list[dict[str, Any]], list[SnowflakeID]]:
         projects = []
         roles_dict = {}
@@ -230,10 +288,11 @@ class ProjectService(BaseDomainService):
             api_project["related_to_current_user"] = related_to_current_user
             api_project["related_activity_at"] = related_activity_at
             api_project["current_auth_role_actions"] = roles_dict[project.id] if not user.is_admin else [ALL_GRANTED]
-            if board_change is not None:
-                api_project["board_has_unread_change"] = board_change.get(project.id, 0) > (
-                    assigned_user.board_seen_seq or 0
-                )
+            if board_unread_counts is not None:
+                api_project["board_unread_card_count"] = board_unread_counts.get(project.id, 0)
+                api_project["board_has_unread_change"] = api_project["board_unread_card_count"] > 0
+            if unread_counts is not None:
+                api_project["user_unread_card_count"] = unread_counts.get(project.id, 0)
             projects.append(api_project)
 
         return projects, project_ids
@@ -265,11 +324,18 @@ class ProjectService(BaseDomainService):
             seen_member_uids.add(member_uid)
             all_members.append(member)
 
-        member_classification = self._get_service(ScimProvisioningService).classify_members(
-            [InfraHelper.convert_id(member["uid"]) for member in all_members]
-        )
+        member_ids = [InfraHelper.convert_id(member["uid"]) for member in all_members]
+        member_classification = self._get_service(ScimProvisioningService).classify_members(member_ids)
+        member_profiles = self.repo.user_profile.get_by_user_ids(member_ids)
         for member in all_members:
             member["membership_classification"] = member_classification.get(member["uid"], "unknown")
+            profile = member_profiles.get(InfraHelper.convert_id(member["uid"]))
+            if profile:
+                member["affiliation"] = profile.affiliation
+                member["position"] = profile.position
+                member["contact"] = profile.contact
+                member["bio"] = profile.bio
+                member["working_hours"] = profile.working_hours
         response["all_members"] = all_members
         response["invited_member_uids"] = [invitation["uid"] for invitation in invited_members]
         if isinstance(user_or_bot, User):
@@ -369,6 +435,7 @@ class ProjectService(BaseDomainService):
             "description": "default",
             "project_type": "not_empty",
             "archive_visible_days": "default",
+            "identity": "nullable",
             "ai_description": "default",
         }
 
@@ -391,6 +458,16 @@ class ProjectService(BaseDomainService):
         return model
 
     def update_assigned_users(
+        self,
+        user: User,
+        project: TProjectParam | None,
+        emails: list[str],
+        direct_members: list[User] | None = None,
+    ) -> bool:
+        with DbSession.atomic():
+            return self._update_assigned_users(user, project, emails, direct_members)
+
+    def _update_assigned_users(
         self,
         user: User,
         project: TProjectParam | None,
@@ -436,6 +513,9 @@ class ProjectService(BaseDomainService):
             "invited_members": invitation_service.get_api_invited_user_list_by_project(project),
         }
 
+        if old_assigned_user_ids != {assigned_user.id for assigned_user, _ in new_assigned_users}:
+            self._get_service_by_name("card").invalidate_source_project_mirrors(project)
+
         ProjectPublisher.assigned_users_updated(project, model)
         ProjectPublisher.assigned_to_users(project, newly_assigned_users)
         ProjectActivityTask.project_assigned_users_updated(
@@ -449,7 +529,7 @@ class ProjectService(BaseDomainService):
 
     def invite_assigned_users(
         self, user: User, project: TProjectParam | None, emails: list[str]
-    ) -> dict[str, int | str] | None:
+    ) -> dict[str, Any] | None:
         """Invite new project members without removing existing relationships."""
 
         project = InfraHelper.get_by_id_like(Project, project)
@@ -458,14 +538,49 @@ class ProjectService(BaseDomainService):
 
         invitation_service: "ProjectInvitationService" = self._get_service_by_name("project_invitation")
         invitation_data = invitation_service.get_additive_invitation_related_data(project, emails)
+
+        def _build_results() -> list[dict[str, Any]]:
+            items: list[dict[str, Any]] = []
+            for email in emails:
+                if email in invitation_data.already_assigned_emails:
+                    items.append(
+                        {"email": email, "outcome": "already_member", "invitation_uid": None, "mail_outcome": "skipped"}
+                    )
+                elif email in invitation_data.already_sent_user_emails:
+                    existing = invitation_data.already_sent_invitations.get(email)
+                    items.append(
+                        {
+                            "email": email,
+                            "outcome": "already_invited",
+                            "invitation_uid": existing.get_uid() if existing else None,
+                            "mail_outcome": "skipped",
+                        }
+                    )
+                elif email in invitation_data.direct_assigned_emails:
+                    items.append(
+                        {"email": email, "outcome": "assigned", "invitation_uid": None, "mail_outcome": "skipped"}
+                    )
+                elif email in invitation_data.created_invitations:
+                    inv = invitation_data.created_invitations[email]
+                    accepted = invitation_data.mail_accepted_by_email.get(email, False)
+                    items.append(
+                        {
+                            "email": email,
+                            "outcome": "invited",
+                            "invitation_uid": inv.get_uid(),
+                            "mail_outcome": "accepted" if accepted else "failed",
+                        }
+                    )
+            return items
+
         if not invitation_data.emails_should_invite:
-            return {"requested_count": len(emails), "changed_count": 0, "status": "unchanged"}
+            return {"requested_count": len(emails), "changed_count": 0, "status": "unchanged", "results": _build_results()}
 
         old_assigned_users = self.repo.project_assigned_user.get_all_by_project(project)
         invitation_service.invite_emails(user, project, invitation_data)
         changed_count = invitation_data.applied_count
         if not changed_count:
-            return {"requested_count": len(emails), "changed_count": 0, "status": "unchanged"}
+            return {"requested_count": len(emails), "changed_count": 0, "status": "unchanged", "results": _build_results()}
 
         new_assigned_users = self.repo.project_assigned_user.get_all_by_project(project)
         self.repo.project_user_relationship.ensure_project_relationships(
@@ -493,6 +608,7 @@ class ProjectService(BaseDomainService):
             "requested_count": len(emails),
             "changed_count": changed_count,
             "status": "updated" if changed_count else "unchanged",
+            "results": _build_results(),
         }
 
     def add_existing_assigned_users(
@@ -548,16 +664,19 @@ class ProjectService(BaseDomainService):
         user_service = self._get_service_by_name("user")
         organization_identities = self.__organization_identities()
         if not organization_identities:
-            raise ValueError("Federated organization identity is not configured")
+            raise ProjectMemberCandidatesUnavailable("Federated organization identity is not configured")
         unique_users = {user.id: user for user in users if user.id is not None}
+        can_search_all = user_service.can_search_all_users(actor) or (
+            getattr(user_service, "is_internal_member", None) is not None and user_service.is_internal_member(actor)
+        )
         eligible = self.repo.user.get_direct_project_member_candidates(
             actor,
             list(unique_users.values()),
-            can_search_all_users=user_service.can_search_all_users(actor),
+            can_search_all_users=can_search_all,
             organization_identities=organization_identities,
         )
         if {user.id for user in eligible} != unique_users.keys():
-            raise ValueError("One or more selected people are not eligible for direct addition")
+            raise ProjectMemberNotEligible("One or more selected people are not eligible for direct addition")
         return eligible
 
     def unassign_assignee(self, user: User, project: TProjectParam | None, target: TUserParam | None) -> bool:
@@ -584,6 +703,15 @@ class ProjectService(BaseDomainService):
         target_user: TUserParam | None,
         roles: list[ProjectRoleAction],
     ):
+        with DbSession.atomic():
+            return self._update_user_roles(project, target_user, roles)
+
+    def _update_user_roles(
+        self,
+        project: TProjectParam | None,
+        target_user: TUserParam | None,
+        roles: list[ProjectRoleAction],
+    ):
         project = InfraHelper.get_by_id_like(Project, project)
         target_user = InfraHelper.get_by_id_like(User, target_user)
         if not project or not target_user or not (self.is_assigned(target_user, project))[0]:
@@ -603,6 +731,7 @@ class ProjectService(BaseDomainService):
         else:
             role = self.repo.role.project.grant(actions=role_strs, user_id=target_user.id, project_id=project.id)
 
+        self._get_service_by_name("card").invalidate_source_project_mirrors(project)
         ProjectPublisher.user_roles_updated(project, target_user, role.actions)
 
         return True
@@ -669,15 +798,9 @@ class ProjectService(BaseDomainService):
 
         return True
 
-    def delete(self, user: User, project: TProjectParam | None) -> bool:
-        project = InfraHelper.get_by_id_like(Project, project)
-        if not project:
-            return False
-
+    def _stop_running_checkitems(self, user: User, project: Project, current_time: SafeDateTime) -> None:
         started_checkitems = self.repo.checkitem.get_all_started_checkitem_by_project(project)
-
         checkitem_service = self._get_service(CheckitemService)
-        current_time = SafeDateTime.now()
         for checkitem, card in started_checkitems:
             checkitem_service.change_status(
                 user,
@@ -689,12 +812,252 @@ class ProjectService(BaseDomainService):
                 should_publish=False,
             )
 
+    def archive(self, user: User, project: TProjectParam | None) -> Project | None:
+        project = self.get_primary_by_id_like(project)
+        if not project:
+            return None
+        if project.trashed_at is not None:
+            raise ValueError("Trashed board must be restored before archiving")
+        current_time = SafeDateTime.now()
+        self._stop_running_checkitems(user, project, current_time)
+        project.archived_at = current_time
+        project.archived_by_user_id = user.id
+        self.repo.project.update(project)
+        ProjectPublisher.updated(project, {"archived_at": project.archived_at})
+        return project
+
+    def trash(self, user: User, project: TProjectParam | None) -> Project | None:
+        project = self.get_primary_by_id_like(project)
+        if not project:
+            return None
+        current_time = SafeDateTime.now()
+        self._stop_running_checkitems(user, project, current_time)
+        project.trashed_at = current_time
+        project.trashed_by_user_id = user.id
+        self.repo.project.update(project)
+        ProjectPublisher.updated(project, {"trashed_at": project.trashed_at})
+        return project
+
+    def restore(self, user: User, project: TProjectParam | None) -> Project | None:
+        project = self.get_primary_by_id_like(project)
+        if not project:
+            return None
+        project.archived_at = None
+        project.archived_by_user_id = None
+        project.trashed_at = None
+        project.trashed_by_user_id = None
+        self.repo.project.update(project)
+        ProjectPublisher.updated(project, {"archived_at": None, "trashed_at": None})
+        return project
+
+    def delete(self, user: User, project: TProjectParam | None, *, confirmed_title: str | None = None) -> bool:
+        project = self.get_primary_by_id_like(project)
+        if not project:
+            return False
+        if confirmed_title is not None and confirmed_title.strip() != project.title.strip():
+            raise ValueError("Board title confirmation does not match")
+
+        current_time = SafeDateTime.now()
+        self._stop_running_checkitems(user, project, current_time)
+
         with DbSession.atomic():
+            from .ProjectDocumentService import ProjectDocumentService
+            from .WikiDocumentService import WikiDocumentService
+
+            self._get_service(ProjectDocumentService).record_scope_embedding_cleanup(project)
+            self._get_service(WikiDocumentService).record_scope_embedding_cleanup(project)
             self._get_service(DoclingMetadataService).record_scope_embedding_cleanup(project)
             self.repo.project.delete(project)
+            self._get_service_by_name("card").invalidate_source_project_mirrors(project)
 
         ProjectPublisher.deleted(project)
         ProjectActivityTask.project_deleted(user, project)
         ProjectBotTask.project_deleted(user, project)
 
         return True
+
+    def group_invitation(
+        self, actor_id, project_uid, group_uid, *, snapshot=None, request_id=None, confirmed_count=None
+    ):
+        """Preview or atomically apply a canonical group invitation with current authority."""
+        from hashlib import sha256
+        from json import dumps
+        from uuid import UUID
+        from sqlalchemy import text
+        from ....core.db.DbEngine import DbEngine
+        from ...models import (
+            GroupDirectoryAudit,
+            Organization,
+            ProjectInvitation,
+            ScimGroup,
+            ScimGroupMember,
+            SettingRole,
+            UserEmail,
+        )
+        from ...models.SettingRole import SettingRoleAction
+        from .GroupDirectoryService import GroupDirectoryConflict, GroupDirectoryDenied, GroupDirectoryMissing
+
+        directory = self._get_service_by_name("group_directory")
+        project_id, group_id = directory._uid(project_uid), directory._uid(group_uid)
+        applying = request_id is not None
+        if applying:
+            request_id = str(UUID(request_id))
+            if not isinstance(snapshot, str) or len(snapshot) != 64 or type(confirmed_count) is not int:
+                raise ValueError("Explicit snapshot and target count required")
+        with DbSession.atomic() as db:
+            dialect = DbEngine.get_main_engine().dialect.name
+            # Preview needs one coherent read snapshot, without blocking writers.
+            # Apply matches canonical directory writer order. Table locks also cover
+            # absent roles/membership/invitations; native writers share no row mutex.
+            # ponytail: narrow apply locks once every native writer shares a tenant mutex.
+            if dialect == "sqlite":
+                db.exec(text("BEGIN IMMEDIATE" if applying else "BEGIN"))
+            elif dialect == "postgresql":
+                if applying:
+                    db.exec(text("SET LOCAL lock_timeout = '3s'"))
+                    db.exec(text("SET LOCAL statement_timeout = '10s'"))
+                    db.exec(
+                        text(
+                            'LOCK TABLE organization, "user", setting_role, scim_group, scim_group_member, project, project_role, project_assigned_user, project_invitation, user_email, group_directory_audit IN SHARE ROW EXCLUSIVE MODE'
+                        )
+                    )
+                else:
+                    db.exec(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
+            else:
+                raise ValueError("Group invitations require SQLite or PostgreSQL")
+            actor = directory._authorized(db, actor_id, SettingRoleAction.GroupRead)
+            directory._tenant(db)
+            organization = db.exec(SqlBuilder.select.table(Organization)).first()
+            project = db.exec(SqlBuilder.select.table(Project).where(Project.id == project_id)).first()
+            group = db.exec(SqlBuilder.select.table(ScimGroup).where(ScimGroup.id == group_id)).first()
+            if project is None or group is None:
+                raise GroupDirectoryMissing()
+            if project.organization_id != organization.id:
+                raise GroupDirectoryDenied()
+            roles = db.exec(SqlBuilder.select.table(ProjectRole).where(ProjectRole.project_id == project.id)).all()
+            actor_roles = [role for role in roles if role.user_id == actor.id]
+            if not (
+                actor.is_admin
+                or project.owner_id == actor.id
+                or any(r.is_granted(ProjectRoleAction.Update) for r in actor_roles)
+            ):
+                raise GroupDirectoryDenied()
+            fingerprint = sha256(
+                dumps([str(actor.id), project_uid, group_uid, request_id, snapshot, confirmed_count]).encode()
+            ).hexdigest()
+            if applying:
+                receipt = db.exec(
+                    SqlBuilder.select.table(GroupDirectoryAudit).where(
+                        GroupDirectoryAudit.actor_uid == actor.get_uid(),
+                        GroupDirectoryAudit.action == "board_invitation",
+                        GroupDirectoryAudit.change_facts["request_id"].as_string() == request_id,
+                    )
+                ).first()
+                if receipt:
+                    if receipt.change_facts["fingerprint"] != fingerprint:
+                        raise GroupDirectoryConflict()
+                    return {**receipt.change_facts["result"], "replayed": True}
+            assignments = db.exec(
+                SqlBuilder.select.table(ProjectAssignedUser).where(ProjectAssignedUser.project_id == project.id)
+            ).all()
+            invitations = db.exec(
+                SqlBuilder.select.table(ProjectInvitation).where(ProjectInvitation.project_id == project.id)
+            ).all()
+            members = db.exec(
+                SqlBuilder.select.table(ScimGroupMember)
+                .where(ScimGroupMember.group_id == group.id)
+                .order_by(ScimGroupMember.user_id)
+            ).all()
+            ids = {member.user_id for member in members}
+            users = (
+                db.exec(
+                    SqlBuilder.select.table(User, with_deleted=True).where(User.id.in_(ids)).order_by(User.id)
+                ).all()
+                if ids
+                else []
+            )
+            aliases = db.exec(SqlBuilder.select.table(UserEmail).where(UserEmail.user_id.in_(ids))).all() if ids else []
+            assigned_ids = {a.user_id for a in assignments} | {project.owner_id}
+            pending_emails = {i.email.casefold() for i in invitations}
+            aliases_by_id = {}
+            for alias in aliases:
+                aliases_by_id.setdefault(alias.user_id, set()).add(alias.email.casefold())
+            classified = {key: [] for key in ("new", "existing", "inactive", "pending")}
+            targets = []
+            users_by_id = {u.id: u for u in users}
+            for member in members:
+                target = users_by_id.get(member.user_id)
+                if target is None or target.deleted_at or not target.activated_at:
+                    kind = "inactive"
+                elif target.id in assigned_ids:
+                    kind = "existing"
+                elif ({target.email.casefold()} | aliases_by_id.get(target.id, set())) & pending_emails:
+                    kind = "pending"
+                else:
+                    kind = "new"
+                    targets.append(target)
+                classified[kind].append(
+                    {
+                        "uid": member.user_id.to_short_code(),
+                        "name": target.get_fullname() if target and not target.deleted_at else "",
+                    }
+                )
+            facts = [
+                actor.model_dump(mode="json"),
+                organization.model_dump(mode="json"),
+                project.model_dump(mode="json"),
+                group.model_dump(mode="json"),
+                [m.model_dump(mode="json") for m in members],
+                [u.model_dump(mode="json") for u in users],
+                [a.model_dump(mode="json") for a in assignments],
+                [i.model_dump(mode="json") for i in invitations],
+                [r.model_dump(mode="json") for r in roles],
+                [
+                    r.model_dump(mode="json")
+                    for r in db.exec(SqlBuilder.select.table(SettingRole).where(SettingRole.user_id == actor.id)).all()
+                ],
+                [a.model_dump(mode="json") for a in aliases],
+                Env.SCIM_ISSUER,
+                list(Env.FULL_ADMIN_ACCESS_EMAILS),
+            ]
+            current_snapshot = sha256(dumps(facts, sort_keys=True, default=str).encode()).hexdigest()
+            result = {
+                "group_uid": group_uid,
+                "group_name": group.display_name,
+                "snapshot": current_snapshot,
+                "target_count": len(targets),
+                "member_count": len(members),
+                "counts": {key: len(value) for key, value in classified.items()},
+                "members": classified,
+            }
+            if not applying:
+                return result
+            if snapshot != current_snapshot or confirmed_count != len(targets):
+                raise GroupDirectoryConflict()
+            invitation_service = self._get_service_by_name("project_invitation")
+            data = invitation_service.get_additive_invitation_related_data(
+                project, [target.email for target in targets]
+            )
+            invitation_service.invite_emails(actor, project, data, defer_assignment_effects=True)
+            result = {
+                "group_uid": group_uid,
+                "target_count": len(targets),
+                "changed_count": len(data.emails_should_invite),
+                "replayed": False,
+            }
+            db.insert(
+                GroupDirectoryAudit(
+                    actor_uid=actor.get_uid(),
+                    group_uid=group_uid,
+                    action="board_invitation",
+                    revision=group.revision,
+                    change_facts={
+                        "request_id": request_id,
+                        "fingerprint": fingerprint,
+                        "project_uid": project_uid,
+                        "target_count": len(targets),
+                        "result": result,
+                    },
+                )
+            )
+            return result

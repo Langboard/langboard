@@ -31,8 +31,8 @@ class ActivityHistoryHelper:
             if user_or_bot.deleted_at:
                 return {
                     "type": User.UNKNOWN_USER_TYPE,
-                    "firstname": "",
-                    "lastname": "",
+                    "firstname": user_or_bot.firstname,
+                    "lastname": user_or_bot.lastname,
                     "avatar": None,
                 }
             return {
@@ -58,6 +58,7 @@ class ActivityHistoryHelper:
     @staticmethod
     def create_project_column_history(column: ProjectColumn):
         return {
+            "uid": column.get_uid(),
             "name": column.name,
         }
 

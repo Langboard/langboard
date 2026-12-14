@@ -8,6 +8,7 @@ export interface IGlobalLabel {
     description: string;
     emoji?: string;
     aliases?: string[];
+    is_builtin?: boolean;
     translations: Record<string, { name: string; description: string }>;
 }
 export type TGlobalLabelInput = Omit<IGlobalLabel, "uid"> & { uid?: string };
@@ -29,6 +30,15 @@ export const useSaveGlobalLabel = (options?: TMutationOptions<TGlobalLabelInput,
                 : await api.post<{ label: IGlobalLabel }>("/settings/global-labels", form);
             return response.data.label;
         },
+        { ...options, retry: 0 }
+    );
+};
+
+export const useDeleteGlobalLabel = (options?: TMutationOptions<{ uid: string }, { deleted: boolean; uid: string }>) => {
+    const { mutate } = useQueryMutation();
+    return mutate(
+        ["delete-global-label"],
+        async ({ uid }: { uid: string }) => (await api.delete<{ deleted: boolean; uid: string }>(`/settings/global-labels/${uid}`)).data,
         { ...options, retry: 0 }
     );
 };

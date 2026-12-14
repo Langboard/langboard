@@ -334,6 +334,7 @@ export interface IFormProps {
     createSearchKeywords: (item: TAssigneeValue) => string[];
     createLabel: (item: TAssigneeValue) => string;
     onSearchChange?: (search: string) => void;
+    inlineOptions?: bool;
     placeholder?: string;
     useEditorProps?: {
         canAddNew?: bool;
@@ -360,6 +361,7 @@ const Form = memo(
         createSearchKeywords,
         createLabel,
         onSearchChange,
+        inlineOptions,
         placeholder,
         useEditorProps,
     }: IFormProps) => {
@@ -494,7 +496,7 @@ const Form = memo(
                                 disabled={useEditorProps?.isValidating}
                                 placeholder={placeholder}
                             />
-                            <SelectEditorCombobox />
+                            <SelectEditorCombobox inline={inlineOptions} />
                         </SelectEditorContent>
                     </SelectEditor>
                     {useEditorProps && useEditorProps.useButton && (

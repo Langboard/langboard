@@ -16,7 +16,9 @@ from langboard_shared.domain.services.factory.IdentityLinkService import Identit
 
 
 def _user(user_id: int) -> Any:
-    return SimpleNamespace(id=user_id, activated_at=object(), deleted_at=None, firstname="A", lastname="B")
+    return SimpleNamespace(
+        id=user_id, auth_version=3, activated_at=object(), deleted_at=None, firstname="A", lastname="B"
+    )
 
 
 def test_existing_account_links_only_after_its_own_langboard_and_oidc_logins(
@@ -39,18 +41,26 @@ def test_existing_account_links_only_after_its_own_langboard_and_oidc_logins(
     monkeypatch.setattr(OidcAuthApi.Cache, "set", lambda key, value, _ttl: cache.__setitem__(key, value))
     monkeypatch.setattr(OidcAuthApi.Cache, "get", lambda key: cache.get(key))
     monkeypatch.setattr(OidcAuthApi.Cache, "delete", lambda key: cache.pop(key, None))
-    monkeypatch.setattr(OidcAuthApi.AuthSecurity, "authenticate", lambda _id: ("local-access", "local-refresh"))
+    issued = []
+    monkeypatch.setattr(
+        OidcAuthApi.AuthSecurity,
+        "authenticate",
+        lambda uid, *, auth_version: issued.append((uid, auth_version)) or ("local-access", "local-refresh"),
+    )
 
     account = _user(42)
     links: list[dict[str, Any]] = []
+    sign_ins: list[dict[str, Any]] = []
+    identity_reads = []
     service = SimpleNamespace(
         user=SimpleNamespace(
             get_by_id_like=lambda user_id: account if user_id == "42" else None,
             get_by_email=lambda _email: pytest.fail("email is not an identity join"),
             update=lambda *_args: None,
+            log_sign_in=lambda **kwargs: sign_ins.append(kwargs),
         ),
         identity_link=SimpleNamespace(
-            get_user_by_provider_external_id=lambda *_args: None,
+            get_user_by_provider_external_id=lambda *args, **kwargs: identity_reads.append((args, kwargs)),
             get_by_user_provider=lambda *_args: None,
             upsert_user_link=lambda **kwargs: links.append(kwargs),
         ),
@@ -61,10 +71,13 @@ def test_existing_account_links_only_after_its_own_langboard_and_oidc_logins(
     response = OidcAuthApi.oidc_callback(code="code", state=state, service=service)
 
     assert response.status_code == 200
+    assert issued == [(42, 3)]
+    assert identity_reads[0][1] == {"consistent": True}
     assert links[0]["user"] is account
     assert links[0]["external_id"] == "immutable-subject"
     assert links[0]["issuer"] == "https://idp.example/realm"
     assert cache == {}
+    assert sign_ins == [{"user": account, "is_success": True}]
 
 
 def test_existing_oidc_subject_cannot_be_taken_from_another_account(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -73,13 +86,18 @@ def test_existing_oidc_subject_cannot_be_taken_from_another_account(monkeypatch:
     monkeypatch.setattr(
         OidcAuthApi.OidcClient,
         "validate_id_token",
-        lambda *_args, **_kwargs: {"sub": "subject", "iss": "https://idp.example", "email": "x@example.com", "email_verified": True},
+        lambda *_args, **_kwargs: {
+            "sub": "subject",
+            "iss": "https://idp.example",
+            "email": "x@example.com",
+            "email_verified": True,
+        },
     )
     monkeypatch.setattr(OidcAuthApi.Cache, "get", lambda _key: {"nonce": "nonce", "link_user_id": "42"})
     monkeypatch.setattr(OidcAuthApi.Cache, "delete", lambda _key: None)
     service = SimpleNamespace(
         user=SimpleNamespace(get_by_id_like=lambda _id: _user(42)),
-        identity_link=SimpleNamespace(get_user_by_provider_external_id=lambda *_args: _user(7)),
+        identity_link=SimpleNamespace(get_user_by_provider_external_id=lambda *_args, **_kwargs: _user(7)),
     )
 
     with pytest.raises(Exception):
@@ -99,3 +117,33 @@ def test_oidc_upsert_refuses_reassigning_either_account_or_subject(monkeypatch: 
     monkeypatch.setattr(service, "get_by_provider_external_id", lambda *_args: None)
     with pytest.raises(ValueError, match="another OIDC identity"):
         service.upsert_user_link(42, IdentityProvider.Oidc, "different-subject", "https://idp.example")
+
+
+@pytest.mark.parametrize(
+    ("email", "verified"),
+    [("person@example.com", False), ("person@example.com", "true"), ("person@other.example", True)],
+)
+def test_company_policy_rejects_ineligible_email_before_identity_lookup(monkeypatch, email, verified):
+    monkeypatch.setattr(
+        OidcAuthApi,
+        "Env",
+        SimpleNamespace(OIDC_ISSUER="", OIDC_EMAIL_CLAIM="email", OIDC_ALLOWED_EMAIL_DOMAINS=["example.com"]),
+    )
+    monkeypatch.setattr(OidcAuthApi.OidcClient, "is_enabled", lambda: True)
+    monkeypatch.setattr(OidcAuthApi.OidcClient, "exchange_code", lambda _: {"id_token": "mock"})
+    monkeypatch.setattr(
+        OidcAuthApi.OidcClient,
+        "validate_id_token",
+        lambda *_args, **_kwargs: {
+            "iss": "https://id.example",
+            "sub": "subject",
+            "email": email,
+            "email_verified": verified,
+        },
+    )
+    monkeypatch.setattr(OidcAuthApi.Cache, "get", lambda _: {"nonce": "nonce", "link_user_id": "42"})
+    monkeypatch.setattr(OidcAuthApi.Cache, "delete", lambda _: None)
+
+    with pytest.raises(type(OidcAuthApi.ApiException.Unauthorized_401())) as error:
+        OidcAuthApi.oidc_callback(code="code", state="state", service=SimpleNamespace())
+    assert error.value.status_code == 401

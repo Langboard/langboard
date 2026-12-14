@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Popover from "@/components/base/Popover";
+import IconComponent from "@/components/base/IconComponent";
 import { AuthUser, Project } from "@/core/models";
 import SuspenseComponent from "@/components/base/SuspenseComponent";
 import { useTranslation } from "react-i18next";
@@ -102,7 +103,10 @@ function UserAvatarDefaultViewActivitiesAction({ scopeModels, currentUser }: IUs
     return (
         <Popover.Root modal={false} open={isOpened} onOpenChange={setIsOpened}>
             <Popover.Trigger asChild>
-                <UserAvatar.ListItem ref={triggerRef}>{t("common.avatarActions.View activities")}</UserAvatar.ListItem>
+                <UserAvatar.ListItem ref={triggerRef}>
+                    <IconComponent icon="activity" aria-hidden="true" />
+                    {t("common.avatarActions.View activities")}
+                </UserAvatar.ListItem>
             </Popover.Trigger>
             <Popover.Content
                 className="z-[999999] w-screen sm:max-w-screen-xs md:max-w-screen-sm lg:max-w-screen-md"

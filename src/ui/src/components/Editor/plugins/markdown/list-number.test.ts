@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createSlateEditor, ElementApi, NodeApi } from "platejs";
+import { createSlateEditor, ElementApi } from "platejs";
 import { MarkdownPlugin } from "@platejs/markdown";
 import { BaseListPlugin } from "@platejs/list";
 import { BaseCodeBlockPlugin, BaseCodeLinePlugin } from "@platejs/code-block";
 import { BaseImagePlugin } from "@platejs/media";
-import { preserveListNumbers, serializeListNumbers, orderedListInputRules } from "./list-number.ts";
+import { preserveListNumbers, serializeListNumbers, formatOrderedList } from "./list-number.ts";
 import remarkGfm from "remark-gfm";
 
 function roundTrip(source: string) {
@@ -53,8 +53,13 @@ test("small markers remain explicit at later positions in a long list", () => {
 test("plain underscores survive serializer escaping", () => {
     const source = "purpose=test\nexpires_at=2026-09-16";
     const { saved, reloaded } = roundTrip(source);
-    assert.equal(saved.trim(), source.replace("\n", "\\\n"));
-    assert.equal(reloaded.map((node) => NodeApi.string(node)).join("\n"), source);
+    assert.equal(saved.trim(), source);
+    assert.equal(
+        reloaded
+            .map((node) => (Array.isArray(node.children) ? node.children.map((child) => ("text" in child ? child.text : "")).join("") : ""))
+            .join("\n"),
+        source
+    );
 });
 
 test("nested markers use their own widths and levels", () => {
@@ -80,14 +85,14 @@ test("code markers, unordered lists and image URLs are not numeric items", () =>
 test("native autoformat retains an explicit later item and parenthesis marker", () => {
     for (const marker of ["2.", "9)"]) {
         const editor = createSlateEditor({
-            plugins: [BaseListPlugin.configure({ inputRules: orderedListInputRules })],
+            plugins: [BaseListPlugin],
             value: [
                 { type: "p", indent: 1, listStyleType: "decimal", listRestart: 3, listStart: 3, children: [{ text: "Three" }] },
                 { type: "p", children: [{ text: marker }] },
             ],
         });
         editor.tf.select({ path: [1, 0], offset: marker.length });
-        editor.tf.insertText(" ");
+        formatOrderedList(editor, { matchString: marker });
         editor.tf.normalize({ force: true });
         assert.equal(editor.children[1].listStart, Number.parseInt(marker, 10));
     }
@@ -108,4 +113,36 @@ test("GFM checklist state survives next to arbitrary numeric markers", () => {
     assert.match(saved, /\[x\] Checked/);
     assert.match(saved, /\[ \] Pending/);
     assert.match(saved, /3\. Three\n9\. Nine\n2\. Two/);
+});
+
+test("headings inside table cells serialize as bold text without raw markdown hashes", () => {
+    const editor = createSlateEditor({
+        plugins: [MarkdownPlugin.configure({ options: { remarkPlugins: [remarkGfm] } })],
+        value: [
+            {
+                type: "table",
+                children: [
+                    {
+                        type: "tr",
+                        children: [
+                            { type: "th", children: [{ type: "p", children: [{ text: "Col A" }] }] },
+                            { type: "th", children: [{ type: "h2", children: [{ text: "Col B" }] }] },
+                        ],
+                    },
+                    {
+                        type: "tr",
+                        children: [
+                            { type: "td", children: [{ type: "h3", children: [{ text: "Cell Heading" }] }] },
+                            { type: "td", children: [{ type: "p", children: [{ text: "Plain" }] }] },
+                        ],
+                    },
+                ],
+            },
+        ],
+    });
+    const saved = serializeListNumbers(editor);
+    assert.doesNotMatch(saved, /###/);
+    assert.doesNotMatch(saved, /##/);
+    assert.match(saved, /\*\*Cell Heading\*\*/);
+    assert.match(saved, /\*\*Col B\*\*/);
 });

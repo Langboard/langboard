@@ -1,5 +1,5 @@
 from secrets import token_urlsafe
-from fastapi import status
+from fastapi import Request, status
 from langboard_shared.core.caching import Cache
 from langboard_shared.core.filter import AuthFilter
 from langboard_shared.core.routing import ApiErrorCode, ApiException, AppRouter, JsonResponse
@@ -9,11 +9,11 @@ from langboard_shared.core.types import SafeDateTime
 from langboard_shared.core.utils.String import generate_random_string
 from langboard_shared.domain.models import IdentityProvider, User
 from langboard_shared.domain.services import DomainService
+from langboard_shared.domain.services.WebPushSubscription import revoke_browser_push_on_signout
 from langboard_shared.Env import Env
-from langboard_shared.core.logger import Logger
 from langboard_shared.security import Auth
 
-_logger = Logger.use("oidc-auth")
+
 
 @AppRouter.api.get(
     "/auth/oidc/login",
@@ -86,14 +86,12 @@ def oidc_callback(
     redirect = str(cached_state.get("redirect", "")).strip() or None
     link_user_id = str(cached_state.get("link_user_id", "")).strip()
 
-    phase = "exchange_code"
     try:
         token_payload = OidcClient.exchange_code(code)
         id_token = str(token_payload.get("id_token", "")).strip()
         if not id_token:
             raise RuntimeError("id_token is missing")
 
-        phase = "validate_id_token"
         claims = OidcClient.validate_id_token(id_token, nonce=nonce)
         subject = str(claims.get("sub", "")).strip()
         issuer = str(claims.get("iss", Env.OIDC_ISSUER)).strip().rstrip("/")
@@ -101,6 +99,7 @@ def oidc_callback(
             raise RuntimeError("OIDC subject or issuer is missing")
 
         claim_name = Env.OIDC_EMAIL_CLAIM or "email"
+        email_claims = claims
         email = claims.get(claim_name, claims.get("email", ""))
         if isinstance(email, list):
             email = email[0] if email else ""
@@ -110,6 +109,9 @@ def oidc_callback(
             access_token = str(token_payload.get("access_token", "")).strip()
             if access_token:
                 userinfo = OidcClient.fetch_userinfo(access_token)
+                if userinfo.get("sub") != subject:
+                    raise RuntimeError("OIDC UserInfo subject does not match the ID token")
+                email_claims = userinfo
                 email = userinfo.get(claim_name, userinfo.get("email", ""))
                 if isinstance(email, list):
                     email = email[0] if email else ""
@@ -118,10 +120,10 @@ def oidc_callback(
         if not email:
             raise RuntimeError("OIDC email claim is missing")
 
-        if claims.get("email_verified") is not True:
-            raise RuntimeError("OIDC email is not verified")
-
         allowed_domains = set(Env.OIDC_ALLOWED_EMAIL_DOMAINS)
+        if allowed_domains or link_user_id or Env.OIDC_AUTO_LINK_BY_EMAIL:
+            if email_claims.get("email_verified") is not True:
+                raise RuntimeError("OIDC email is not verified")
         if allowed_domains:
             email_domain = email.rsplit("@", 1)[-1].lower() if "@" in email else ""
             if email_domain not in allowed_domains:
@@ -138,11 +140,11 @@ def oidc_callback(
         firstname = firstname or "OIDC"
         lastname = lastname or "User"
 
-        phase = "resolve_user"
         user = service.identity_link.get_user_by_provider_external_id(
             IdentityProvider.Oidc,
             subject,
             issuer,
+            consistent=True,
         )
         if link_user_id:
             linking_user = service.user.get_by_id_like(link_user_id)
@@ -194,8 +196,8 @@ def oidc_callback(
             email=email,
         )
 
-        phase = "issue_session"
-        access_token, refresh_token = AuthSecurity.authenticate(user.id)
+        access_token, refresh_token = AuthSecurity.authenticate(user.id, auth_version=user.auth_version)
+        service.user.log_sign_in(user=user, is_success=True)
 
         response = JsonResponse(content={"access_token": access_token, "redirect": redirect})
         response.set_cookie(
@@ -207,13 +209,13 @@ def oidc_callback(
             secure=Env.PUBLIC_UI_URL.startswith("https"),
         )
         return response
-    except Exception as error:
-        _logger.warning("OIDC callback rejected at phase=%s error_type=%s", phase, type(error).__name__)
+    except Exception:
         raise ApiException.Unauthorized_401(ApiErrorCode.AU1004)
 
 
 @AppRouter.api.post("/auth/oidc/logout", tags=["Auth.OIDC"], responses=OpenApiSchema(202).get())
-def oidc_logout() -> JsonResponse:
+def oidc_logout(request: Request) -> JsonResponse:
+    revoke_browser_push_on_signout(request.cookies.get(Env.REFRESH_TOKEN_NAME))
     response = JsonResponse(status_code=status.HTTP_202_ACCEPTED)
     response.delete_cookie(
         Env.REFRESH_TOKEN_NAME,

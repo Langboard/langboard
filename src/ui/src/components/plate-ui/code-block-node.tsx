@@ -11,11 +11,43 @@ import Button from "@/components/base/Button";
 import Command from "@/components/base/Command";
 import Popover from "@/components/base/Popover";
 import { cn } from "@/core/utils/ComponentUtils";
+import A2uiBlock from "@/components/Markdown/A2uiBlock";
+import { getCodeBlockSource, isA2uiLanguage } from "@/components/Markdown/a2ui-code";
 import { useTranslation } from "react-i18next";
+
+const hasNestedDiff = (node: unknown): boolean => {
+    if (!node || typeof node !== "object") return false;
+    const record = node as { diff?: unknown; children?: unknown[] };
+    if (record.diff) return true;
+    if (Array.isArray(record.children)) {
+        return record.children.some((child) => hasNestedDiff(child));
+    }
+    return false;
+};
 
 export function CodeBlockElement(props: PlateElementProps<TCodeBlockElement>) {
     const [t] = useTranslation();
+    const readOnly = useReadOnly();
     const { editor, element } = props;
+    const isA2ui = isA2uiLanguage(element.lang);
+    const hasInnerDiff = readOnly && isA2ui && Array.isArray(element.children) && element.children.some((child) => hasNestedDiff(child));
+    const codeBlockSource = React.useMemo(
+        () => (readOnly && isA2ui && !hasInnerDiff ? getCodeBlockSource(element) : ""),
+        [element, hasInnerDiff, isA2ui, readOnly]
+    );
+
+    if (readOnly && isA2ui && !hasInnerDiff) {
+        return (
+            <PlateElement className="py-1" {...props}>
+                <div contentEditable={false}>
+                    <A2uiBlock code={codeBlockSource} />
+                </div>
+                <div className="hidden" aria-hidden="true">
+                    {props.children}
+                </div>
+            </PlateElement>
+        );
+    }
 
     return (
         <PlateElement
@@ -27,8 +59,11 @@ export function CodeBlockElement(props: PlateElementProps<TCodeBlockElement>) {
                     <code>{props.children}</code>
                 </pre>
 
-                <div className="absolute right-1 top-1 z-10 flex select-none gap-0.5" contentEditable={false}>
-                    {isLangSupported(element.lang) && (
+                <div className="absolute right-1 top-1 z-10 flex select-none items-center gap-0.5" contentEditable={false}>
+                    {readOnly && isA2ui && hasInnerDiff && (
+                        <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">A2UI Diff</span>
+                    )}
+                    {!readOnly && isLangSupported(element.lang) && (
                         <Button
                             size="icon"
                             variant="ghost"
@@ -88,6 +123,7 @@ function CodeBlockCombobox() {
                     size="sm"
                     variant="ghost"
                     className="h-6 select-none justify-between gap-1 px-2 text-xs text-muted-foreground"
+                    aria-label={t("editor.Code language")}
                     aria-expanded={open}
                     role="combobox"
                 >
@@ -138,9 +174,11 @@ function CopyButton({ value, ...props }: { value: (() => string) | string } & Om
     const [hasCopied, setHasCopied] = React.useState(false);
 
     React.useEffect(() => {
-        setTimeout(() => {
+        if (!hasCopied) return;
+        const timer = setTimeout(() => {
             setHasCopied(false);
         }, 2000);
+        return () => clearTimeout(timer);
     }, [hasCopied]);
 
     return (
@@ -170,6 +208,7 @@ export function CodeSyntaxLeaf(props: PlateLeafProps<TCodeSyntaxLeaf>) {
 const languages: { label: string; value: string }[] = [
     { label: "Auto", value: "auto" },
     { label: "Plain Text", value: "plaintext" },
+    { label: "A2UI", value: "a2ui" },
     { label: "ABAP", value: "abap" },
     { label: "Agda", value: "agda" },
     { label: "Arduino", value: "arduino" },

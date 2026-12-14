@@ -5,6 +5,7 @@ from ....core.domain import BaseRepository
 from ....core.types import SafeDateTime, SnowflakeID
 from ....domain.models import ProjectActivity, ProjectActivityEmailDelivery, ProjectWikiActivity
 from ....domain.models.NotificationEmailDelivery import NotificationEmailDeliveryStatus
+from ....domain.services.EmailDigestHelper import is_digest_batch_due
 
 
 FANOUT_MARKER_EMAIL = ""
@@ -115,6 +116,45 @@ class ProjectActivityEmailDeliveryRepository(BaseRepository[ProjectActivityEmail
                 delivery.claimed_at = claimed_at
                 db.update(delivery)
             return deliveries
+
+    def claim_due_pending(
+        self,
+        limit: int,
+        *,
+        now: SafeDateTime,
+        window_seconds: int,
+        max_wait_seconds: int,
+    ) -> list[ProjectActivityEmailDelivery]:
+        if window_seconds <= 0:
+            return self.claim_pending(limit)
+        with DbSession.use(readonly=False) as db:
+            pending = db.exec(
+                SqlBuilder.select.table(ProjectActivityEmailDelivery)
+                .where(ProjectActivityEmailDelivery.column("status") == NotificationEmailDeliveryStatus.Pending)
+                .order_by(ProjectActivityEmailDelivery.column("created_at"), ProjectActivityEmailDelivery.column("id"))
+                .limit(max(limit * 8, 64))
+                .with_for_update(skip_locked=True)
+            ).all()
+            if not pending:
+                return []
+            by_recipient: dict[str, list[ProjectActivityEmailDelivery]] = {}
+            for row in pending:
+                by_recipient.setdefault(row.recipient_email.casefold(), []).append(row)
+            due: list[ProjectActivityEmailDelivery] = []
+            for rows in by_recipient.values():
+                if is_digest_batch_due(
+                    [r.created_at for r in rows],
+                    now=now,
+                    window_seconds=window_seconds,
+                    max_wait_seconds=max_wait_seconds,
+                ):
+                    due.extend(rows)
+            claimed_at = SafeDateTime.now()
+            for delivery in due:
+                delivery.status = NotificationEmailDeliveryStatus.Preparing
+                delivery.claimed_at = claimed_at
+                db.update(delivery)
+            return due
 
     def accept_one(
         self, activity: ProjectActivity | ProjectWikiActivity, recipient_email: str

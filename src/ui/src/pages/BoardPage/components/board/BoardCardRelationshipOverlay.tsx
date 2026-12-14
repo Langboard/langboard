@@ -338,7 +338,7 @@ const BoardCardRelationshipOverlay = memo(({ scrollable }: IBoardCardRelationshi
 
     return createPortal(
         <>
-            <svg className="pointer-events-none fixed inset-0 z-40 size-full overflow-visible" aria-hidden="true">
+            <svg className="pointer-events-none fixed inset-0 z-[160] size-full overflow-visible" aria-hidden="true">
                 <defs>
                     <marker id="board-relationship-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
                         <path d="M 0 0 L 8 4 L 0 8 z" fill="hsl(var(--primary))" />
@@ -372,7 +372,7 @@ const BoardCardRelationshipOverlay = memo(({ scrollable }: IBoardCardRelationshi
                 <div
                     key={preview.side}
                     {...{ [RELATIONSHIP_PREVIEW_ATTR]: preview.side }}
-                    className="fixed z-40 overflow-y-auto rounded-lg border border-primary/30 bg-secondary shadow-lg"
+                    className="fixed z-[160] overflow-y-auto rounded-lg border border-primary/30 bg-secondary shadow-lg"
                     style={{ left: preview.left, top: preview.top, width: preview.width, maxHeight: preview.height }}
                     onPointerEnter={keepOpen}
                     onPointerLeave={scheduleClose}

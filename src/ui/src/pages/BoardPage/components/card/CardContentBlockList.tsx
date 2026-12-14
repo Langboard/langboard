@@ -1,11 +1,14 @@
 import { useTranslation } from "react-i18next";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Box from "@/components/base/Box";
 import Flex from "@/components/base/Flex";
 import IconComponent from "@/components/base/IconComponent";
 import { canRenderDiagram, renderDiagram } from "@/core/helpers/CodeDrawingRenderer";
 import type { CodeDrawingType } from "@platejs/code-drawing";
 import type { IContentBlock } from "@/core/models/ProjectCard";
+import { buildContentBlockChunks, type IContentBlockChunk, type IDescriptionChunk } from "./description/descriptionChunks";
+import A2uiBlock from "@/components/Markdown/A2uiBlock";
+import { isA2uiLanguage } from "@/components/Markdown/a2ui-parser";
 
 type TEngine = "mermaid" | "plantuml" | "graphviz" | "flowchart";
 
@@ -78,6 +81,7 @@ const DiagramBlockBody = memo(function DiagramBlockBody({ engine, source }: { en
 function CodeBlock({ block }: { block: IContentBlock }) {
     const language = asString(block.payload.language, "text");
     const source = asString(block.payload.source);
+    if (isA2uiLanguage(language)) return <A2uiBlock code={source} />;
     const title = asString(block.payload.title);
     return (
         <Box className="overflow-hidden rounded-lg border">
@@ -124,16 +128,17 @@ function DiagramBlock({ block }: { block: IContentBlock }) {
     );
 }
 
-function RichTextBlock({ block }: { block: IContentBlock }) {
+function RichTextBlock({ block, renderRichText }: { block: IContentBlock; renderRichText?: (text: string) => ReactNode }) {
     const text = asString(block.payload.text) || asString(block.payload.content);
     if (!text) return null;
+    if (renderRichText) return renderRichText(text);
     return <Box className="whitespace-pre-wrap break-words text-sm leading-relaxed">{text}</Box>;
 }
 
-function BlockDispatch({ block }: { block: IContentBlock }) {
+function BlockDispatch({ block, renderRichText }: { block: IContentBlock; renderRichText?: (text: string) => ReactNode }) {
     if (block.type === "code") return <CodeBlock block={block} />;
     if (block.type === "diagram") return <DiagramBlock block={block} />;
-    return <RichTextBlock block={block} />;
+    return <RichTextBlock block={block} renderRichText={renderRichText} />;
 }
 
 /**
@@ -141,14 +146,37 @@ function BlockDispatch({ block }: { block: IContentBlock }) {
  * code.source는 리터럴 데이터로만 출력하고 diagram.source는 rich-text 렌더러를
  * 거치지 않으며, 렌더 실패는 해당 블록 내부 오류로 국한된다.
  */
-function CardContentBlockList({ blocks }: { blocks: IContentBlock[] }): React.JSX.Element | null {
+function CardContentBlockList({
+    blocks,
+    renderRichText,
+    renderRichTextChunk,
+    renderVirtualized,
+}: {
+    blocks: IContentBlock[];
+    renderRichText?: (text: string) => ReactNode;
+    renderRichTextChunk?: (chunk: IDescriptionChunk) => ReactNode;
+    renderVirtualized?: (chunks: IContentBlockChunk[], renderChunk: (chunk: IDescriptionChunk, index: number) => ReactNode) => ReactNode;
+}): React.JSX.Element | null {
+    const ordered = useMemo(() => [...blocks].sort((a, b) => a.order - b.order), [blocks]);
+    const chunks = useMemo(() => buildContentBlockChunks(ordered), [ordered]);
     if (!blocks.length) return null;
-    const ordered = [...blocks].sort((a, b) => a.order - b.order);
+    // Small cards keep their full accessible DOM; long cards reuse the existing reader window and rail.
+    if (chunks.length >= 24 && renderVirtualized && renderRichTextChunk) {
+        return (
+            <Box data-card-content-blocks>
+                {renderVirtualized(chunks, (chunk, index) => (
+                    <Box data-card-block-uid={chunks[index].block.block_uid} tabIndex={-1}>
+                        {chunks[index].block.type === "rich_text" ? renderRichTextChunk(chunk) : <BlockDispatch block={chunks[index].block} />}
+                    </Box>
+                ))}
+            </Box>
+        );
+    }
     return (
         <Flex direction="col" gap="3" data-card-content-blocks>
             {ordered.map((block) => (
                 <Box key={block.block_uid} data-card-block-uid={block.block_uid} tabIndex={-1}>
-                    <BlockDispatch block={block} />
+                    <BlockDispatch block={block} renderRichText={renderRichText} />
                 </Box>
             ))}
         </Flex>

@@ -49,11 +49,12 @@ def create_global_relationship(
     form: CreateGlobalRelationshipTypeForm, service: DomainService = DomainService.scope()
 ) -> JsonResponse:
     global_relationship = service.app_setting.create_global_relationship(
-        form.parent_name, form.child_name, form.description
+        form.parent_name, form.child_name, form.description, form.translations
     )
-
+    payload = global_relationship.api_response()
+    payload["translations"] = form.translations or {}
     return JsonResponse(
-        content={"global_relationship": global_relationship.api_response()}, status_code=status.HTTP_201_CREATED
+        content={"global_relationship": payload}, status_code=status.HTTP_201_CREATED
     )
 
 

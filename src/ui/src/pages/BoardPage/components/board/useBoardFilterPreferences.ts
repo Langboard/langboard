@@ -4,6 +4,7 @@ import { api } from "@/core/helpers/Api";
 import { BOARD_FILTER_KEYS, type IFilterMap } from "@/core/providers/BoardProvider";
 
 import { isBoardDeadlinePreset } from "./BoardDeadlineFilter";
+import { CARD_PRIORITY_VALUES } from "@langboard/core/constants";
 
 export interface BoardFilterPin {
     key: keyof IFilterMap;
@@ -20,6 +21,7 @@ interface Preferences {
 }
 const queryKey = (userUID: string, projectUID: string) => ["board-filter-preferences", userUID, projectUID];
 const endpoint = (projectUID: string) => `/board/${projectUID}/filter-preferences`;
+const viewContents = (views: BoardFilterView[]) => views.map((view) => [view.name, view.filters.map((pin) => [pin.key, pin.value])]);
 function conditions(pins: BoardFilterPin[]) {
     return (
         Array.isArray(pins) &&
@@ -32,7 +34,8 @@ function conditions(pins: BoardFilterPin[]) {
                 typeof pin.value === "string" &&
                 !!pin.value.trim() &&
                 [...pin.value].length <= 256 &&
-                (pin.key !== "deadlines" || isBoardDeadlinePreset(pin.value))
+                (pin.key !== "deadlines" || isBoardDeadlinePreset(pin.value)) &&
+                (pin.key !== "priorities" || CARD_PRIORITY_VALUES.some((value) => value === pin.value))
         ) &&
         new Set(pins.map((pin) => JSON.stringify([pin.key, pin.value]))).size === pins.length
     );
@@ -89,7 +92,7 @@ export default function useBoardFilterPreferences(userUID: string, projectUID: s
                 saved.revision !== input.revision + 1 ||
                 saved.pinned_filters.length !== input.pins.length ||
                 saved.pinned_filters.some((pin, index) => pin.key !== input.pins[index].key || pin.value !== input.pins[index].value) ||
-                (input.views !== undefined && JSON.stringify(saved.saved_views) !== JSON.stringify(input.views))
+                (input.views !== undefined && JSON.stringify(viewContents(saved.saved_views)) !== JSON.stringify(viewContents(input.views)))
             )
                 throw new Error("Filter preference write was not confirmed");
             return saved;

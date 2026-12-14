@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ArrowUp, ArrowDown, ChevronRight, Pin, X } from "lucide-react";
+import { ArrowLeft, ArrowUp, ArrowDown, ChevronRight, Pin, Plug, Workflow, X } from "lucide-react";
 import AppPackageIcon, { type PackageInstallation } from "@/components/AppPackageIcon";
 import Button from "@/components/base/Button";
+import Input from "@/components/base/Input";
 import Loading from "@/components/base/Loading";
 import { DashboardStyledLayout } from "@/components/Layout";
 import { api } from "@/core/helpers/Api";
@@ -37,21 +39,28 @@ interface Catalog {
     can_manage_installation: boolean;
 }
 
+const categories = ["development", "collaboration", "operations"] as const;
+type TAppStoreGroup = "all" | "builtin" | "integrations" | "installed";
+
 export default function AppStore({ userUID }: { userUID: string }) {
     const [t] = useTranslation();
     const { appKey } = useParams();
-    const [search] = useSearchParams();
+    const [search, setSearch] = useSearchParams();
     const navigate = usePageNavigateRef();
     const projectUID = search.get("project_uid") ?? undefined;
     const compositionKey = appKey ? (search.get("composition_key") ?? undefined) : undefined;
     const pinnedApps = usePinnedAppRail({ userUID, projectUID });
     const after = appKey ? undefined : (search.get("after") ?? undefined);
+    const term = search.get("q")?.trim() ?? "";
+    const catalogSearch = appKey ? undefined : term || undefined;
+    const selectedCategory = categories.find((category) => category === search.get("category"));
+    const catalogCategory = appKey ? undefined : selectedCategory;
     const valid =
         (!compositionKey || (compositionKey === appKey && /^[a-z][a-z0-9_-]{0,31}$/.test(compositionKey))) &&
         (!appKey || /^[a-z][a-z0-9_-]{0,31}$/.test(appKey)) &&
         (!projectUID || /^[A-Za-z0-9]{11}$/.test(projectUID));
     const query = useQuery({
-        queryKey: ["user-app-catalog-compositions", userUID, projectUID, appKey, compositionKey, after],
+        queryKey: ["user-app-catalog-compositions", userUID, projectUID, appKey, compositionKey, after, catalogSearch, catalogCategory],
         enabled: valid,
         queryFn: async ({ signal }) =>
             (
@@ -63,6 +72,8 @@ export default function AppStore({ userUID }: { userUID: string }) {
                         key: compositionKey ? undefined : appKey,
                         composition_key: compositionKey,
                         after,
+                        q: catalogSearch,
+                        category: catalogCategory,
                     },
                 })
             ).data,
@@ -88,7 +99,19 @@ export default function AppStore({ userUID }: { userUID: string }) {
     const selected = appKey ? apps.get(`${compositionKey ? "composition" : "module"}:${appKey}`) : undefined;
     const isPinned = pinnedApps.pins.some((pin) => pin.key === selected?.key);
     const listURL = `${ROUTES.APPS.ROUTE}${suffix}`;
-    const nextSearch = new URLSearchParams({ ...(projectUID ? { project_uid: projectUID } : {}), after: catalog?.next_cursor ?? "" });
+    const nextSearch = new URLSearchParams(moduleSearch);
+    if (catalog?.next_cursor) nextSearch.set("after", catalog.next_cursor);
+    const updateCatalogFilters = (form: HTMLFormElement) => {
+        const data = new FormData(form);
+        const params = new URLSearchParams(search);
+        params.delete("after");
+        for (const name of ["q", "category"]) {
+            const value = String(data.get(name) ?? "").trim();
+            if (value) params.set(name, value);
+            else params.delete(name);
+        }
+        setSearch(params);
+    };
     const icon = (entry: CatalogApp) => {
         const app = entry.modules?.find((module) => module.installation) ?? entry.modules?.[0] ?? entry;
         return (
@@ -108,12 +131,22 @@ export default function AppStore({ userUID }: { userUID: string }) {
             />
         );
     };
+    const [appGroup, setAppGroup] = useState<TAppStoreGroup>("all");
+    const pinnedKeys = new Set(pinnedApps.pins.map((pin) => pin.key));
+    const allApps = [...apps.values()];
+    const filteredApps = allApps.filter((app) => {
+        if (appGroup === "builtin") return app.builtin === true;
+        if (appGroup === "integrations") return app.builtin !== true;
+        if (appGroup === "installed") return app.is_installed === true || !!app.installation || pinnedKeys.has(app.key);
+        return true;
+    });
+    const showBuiltinTools = !term && !selectedCategory && (appGroup === "all" || appGroup === "builtin");
     return (
         <DashboardStyledLayout
             headerNavs={[]}
             headerTitle={t("settings.App store")}
             activityRailItems={[
-                { icon: "folder-kanban", label: t("dashboard.Projects"), mobile: "primary", onClick: () => navigate(ROUTES.DASHBOARD.PROJECTS.ALL) },
+                { icon: "house", label: t("dashboard.Projects"), mobile: "primary", onClick: () => navigate(ROUTES.DASHBOARD.PROJECTS.ALL) },
                 ...(projectUID
                     ? [
                           {
@@ -125,11 +158,11 @@ export default function AppStore({ userUID }: { userUID: string }) {
                       ]
                     : []),
                 ...pinnedApps.items,
-                { icon: "plus", label: t("settings.App store"), mobile: "add", active: true, onClick: () => navigate(listURL) },
+                { icon: "store", label: t("settings.App store"), placement: "apps", mobile: "add", active: true, onClick: () => navigate(listURL) },
                 { icon: "settings", label: t("settings.App settings"), placement: "bottom", onClick: () => navigate(ROUTES.SETTINGS.ROUTE) },
             ]}
         >
-            <section className="mx-auto w-full max-w-4xl space-y-5 p-4 sm:p-6" aria-label={t("settings.App store")}>
+            <section className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6" aria-label={t("settings.App store")}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <h1 className="text-2xl font-semibold">{t("settings.App store")}</h1>
                     {catalog?.can_manage_installation && (
@@ -138,6 +171,47 @@ export default function AppStore({ userUID }: { userUID: string }) {
                         </Button>
                     )}
                 </div>
+                {!appKey && valid && catalog?.effective_mode !== "disabled" && (
+                    <form
+                        role="search"
+                        className="flex flex-wrap items-center gap-2"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            updateCatalogFilters(event.currentTarget);
+                        }}
+                    >
+                        <Input
+                            key={term}
+                            type="search"
+                            name="q"
+                            defaultValue={term}
+                            maxLength={120}
+                            aria-label={t("settings.Search apps")}
+                            placeholder={t("settings.Search apps")}
+                            className="input min-h-11"
+                            wrapperProps={{ className: "min-w-0 flex-1" }}
+                        />
+                        <Button type="submit" variant="outline" className="min-h-11">
+                            {t("dashboard.Search")}
+                        </Button>
+                        <select
+                            name="category"
+                            aria-label={t("appStore.Category")}
+                            value={selectedCategory ?? ""}
+                            className="select h-11 max-w-full rounded-md border border-input bg-background px-3 text-sm"
+                            onChange={(event) => {
+                                if (event.currentTarget.form) updateCatalogFilters(event.currentTarget.form);
+                            }}
+                        >
+                            <option value="">{t("appStore.All categories")}</option>
+                            {categories.map((category) => (
+                                <option key={category} value={category}>
+                                    {t(`appStore.categories.${category}`)}
+                                </option>
+                            ))}
+                        </select>
+                    </form>
+                )}
                 {!!pinnedApps.pins.length && (
                     <section aria-label={t("appStore.Your shortcuts")} className="rounded-xl border bg-card p-4">
                         <h2 className="mb-3 font-semibold">{t("appStore.Your shortcuts")}</h2>
@@ -211,7 +285,7 @@ export default function AppStore({ userUID }: { userUID: string }) {
                     <p role="status">{t("appStore.Disabled by policy")}</p>
                 ) : appKey ? (
                     selected ? (
-                        <article className="space-y-5 rounded-xl border bg-card p-5">
+                        <article className="space-y-6 rounded-xl border bg-card p-6">
                             <Button asChild variant="ghost" className="min-h-11">
                                 <Link to={listURL}>
                                     <ArrowLeft className="mr-2 size-4" />
@@ -315,31 +389,102 @@ export default function AppStore({ userUID }: { userUID: string }) {
                 ) : (
                     <>
                         <p className="text-sm text-muted-foreground">{t("appStore.Discovery description")}</p>
-                        <div className="grid gap-3 md:grid-cols-2">
-                            {[...apps.values()].map((app) => (
-                                <Link
-                                    key={`${app.kind ?? "module"}:${app.key}`}
-                                    to={detailURL(app)}
-                                    className={
-                                        "flex min-h-24 min-w-0 items-center gap-4 rounded-xl border bg-card p-4 transition-colors " +
-                                        "hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                    }
+                        <div role="tablist" aria-label={t("appStore.Category")} className="flex flex-wrap items-center gap-1.5">
+                            {(
+                                [
+                                    { id: "all", label: t("appStore.All apps") },
+                                    { id: "builtin", label: t("appStore.groups.builtin") },
+                                    { id: "integrations", label: t("appStore.groups.integrations") },
+                                    { id: "installed", label: t("appStore.groups.installed") },
+                                ] as const
+                            ).map((tab) => (
+                                <Button
+                                    key={tab.id}
+                                    type="button"
+                                    size="sm"
+                                    role="tab"
+                                    aria-selected={appGroup === tab.id}
+                                    variant={appGroup === tab.id ? "default" : "outline"}
+                                    onClick={() => setAppGroup(tab.id)}
                                 >
-                                    {icon(app)}
-                                    <div className="min-w-0 flex-1">
-                                        <h2 className="truncate font-semibold">{app.name}</h2>
-                                        <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">{app.description}</p>
-                                        <p className="mt-1 text-xs text-muted-foreground">
-                                            {app.kind === "composition"
-                                                ? t("appStore.Modules", { count: app.modules?.length ?? 0 })
-                                                : t(app.is_installed ? "appStore.Installed" : "appStore.Not installed")}
-                                        </p>
-                                    </div>
-                                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                                </Link>
+                                    {tab.label}
+                                </Button>
                             ))}
                         </div>
-                        {!apps.size && <p role="status">{t("appStore.No apps")}</p>}
+                        {showBuiltinTools && (
+                            <section aria-label={t("appStore.groups.builtin")} className="space-y-2.5">
+                                <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                    {t("appStore.groups.builtin")}
+                                </h2>
+                                <div className="grid gap-3 md:grid-cols-2">
+                                    <Link
+                                        to={ROUTES.SETTINGS.ROUTE}
+                                        className="flex min-h-20 min-w-0 items-center gap-4 rounded-xl border bg-card p-4 transition-colors hover:bg-accent"
+                                    >
+                                        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
+                                            <Plug className="size-5" aria-hidden="true" />
+                                        </span>
+                                        <div className="min-w-0 flex-1">
+                                            <h3 className="truncate font-semibold">{t("appStore.builtinTools.mcpTitle")}</h3>
+                                            <p className="mt-0.5 line-clamp-1 text-sm text-muted-foreground">
+                                                {t("appStore.builtinTools.mcpDescription")}
+                                            </p>
+                                        </div>
+                                        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                                    </Link>
+                                    <Link
+                                        to={ROUTES.SETTINGS.WORKFLOW_STAGES}
+                                        className="flex min-h-20 min-w-0 items-center gap-4 rounded-xl border bg-card p-4 transition-colors hover:bg-accent"
+                                    >
+                                        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
+                                            <Workflow className="size-5" aria-hidden="true" />
+                                        </span>
+                                        <div className="min-w-0 flex-1">
+                                            <h3 className="truncate font-semibold">{t("appStore.builtinTools.workflowTitle")}</h3>
+                                            <p className="mt-0.5 line-clamp-1 text-sm text-muted-foreground">
+                                                {t("appStore.builtinTools.workflowDescription")}
+                                            </p>
+                                        </div>
+                                        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                                    </Link>
+                                </div>
+                            </section>
+                        )}
+                        {(appGroup !== "builtin" || filteredApps.length > 0) && (
+                            <section aria-label={t("appStore.groups.integrations")} className="space-y-2.5">
+                                {appGroup === "all" && (
+                                    <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                        {t("appStore.groups.integrations")}
+                                    </h2>
+                                )}
+                                <div className="grid gap-3 md:grid-cols-2">
+                                    {filteredApps.map((app) => (
+                                        <Link
+                                            key={`${app.kind ?? "module"}:${app.key}`}
+                                            to={detailURL(app)}
+                                            className={
+                                                "flex min-h-24 min-w-0 items-center gap-4 rounded-xl border bg-card p-4 transition-colors " +
+                                                "hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                            }
+                                        >
+                                            {icon(app)}
+                                            <div className="min-w-0 flex-1">
+                                                <h2 className="truncate font-semibold">{app.name}</h2>
+                                                <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">{app.description}</p>
+                                                <p className="mt-1 text-xs text-muted-foreground">
+                                                    {app.kind === "composition"
+                                                        ? t("appStore.Modules", { count: app.modules?.length ?? 0 })
+                                                        : t(app.is_installed ? "appStore.Installed" : "appStore.Not installed")}
+                                                </p>
+                                            </div>
+                                            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                                        </Link>
+                                    ))}
+                                </div>
+                            </section>
+                        )}
+                        {!filteredApps.length && !showBuiltinTools && <p role="status">{t("appStore.No apps")}</p>}
+                        {!apps.size && appGroup === "all" && <p role="status">{t("appStore.No apps")}</p>}
                         {catalog.next_cursor && (
                             <Button asChild variant="outline" className="min-h-11">
                                 <Link to={`${ROUTES.APPS.ROUTE}?${nextSearch}`}>{t("appStore.Next page")}</Link>

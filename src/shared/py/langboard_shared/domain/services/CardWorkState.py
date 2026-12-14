@@ -25,6 +25,7 @@ def project_work_state(
     direct_blockers: list[dict[str, Any]] | None = None,
     workflow_policy: dict[str, Any] | None = None,
     external_signals: list[dict[str, Any]] | None = None,
+    active_lease: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Interpret native facts equally for every authorized reader.
 
@@ -70,6 +71,8 @@ def project_work_state(
         )
     if started:
         execution = "human_active"
+    elif active_lease is not None:
+        execution = "agent_active"
     elif paused:
         execution = "paused"
     elif linked_resource:
@@ -84,15 +87,15 @@ def project_work_state(
     if direct_blockers is not None:
         for blocker in direct_blockers:
             visible = blocker.get("accessible") is True and blocker.get("card_uid") is not None
-            reasons.append(
-                {
-                    "code": "dependency_unfinished" if visible else "dependency_unavailable",
-                    "message": "Prerequisite is not closed."
-                    if visible
-                    else "An inaccessible prerequisite prevents execution.",
-                    "source_ref": f"card:{blocker['card_uid']}" if visible else f"card:{card_uid}/blockers",
-                }
-            )
+            if not visible:
+                reasons.append(reason("dependency_unavailable", "An inaccessible prerequisite prevents execution.", "blockers"))
+                continue
+            archived_prerequisite = blocker.get("code") == "dependency_archived"
+            reasons.append({
+                "code": "dependency_archived" if archived_prerequisite else "dependency_unfinished",
+                "message": "Prerequisite is archived." if archived_prerequisite else "Prerequisite is not closed.",
+                "source_ref": f"card:{blocker['card_uid']}",
+            })
         if not direct_blockers:
             reasons.append(reason("dependencies_clear", "No unsatisfied readable blocks prerequisites.", "blockers"))
     if pending_approval_count:
@@ -150,6 +153,7 @@ def project_work_state(
         deployment = kind == "deployment"
         issue_observation = kind == "issue_observation"
         external_observation = kind == "external_observation"
+        external_event = kind == "external_event"
         reasons.append(
             {
                 "code": (
@@ -159,6 +163,10 @@ def project_work_state(
                     if issue_observation
                     else "external_observation_"
                     if external_observation
+                    else "external_event_"
+                    if external_event
+                    else "external_signal_"
+                    if kind is None
                     else "external_check_"
                 )
                 + item["state"],
@@ -168,6 +176,10 @@ def project_work_state(
                 if issue_observation
                 else "External observation does not grant reviewer approval or change workflow."
                 if external_observation
+                else "External event evidence does not grant reviewer approval or change workflow."
+                if external_event
+                else "External signal semantics are unavailable or ambiguous; evidence does not grant reviewer approval or change workflow."
+                if kind is None
                 else "External check evidence does not grant reviewer approval or change workflow.",
                 "source_ref": "app_signal_binding:" + item["binding_uid"],
             }
@@ -199,6 +211,7 @@ def project_work_state(
         "human_execution_state": execution,
         "external_signal_evidence": external_signals,
         "execution_generation": execution_generation,
+        **({"active_lease": active_lease} if active_lease is not None else {}),
         "blocker_state": "blocked"
         if direct_blockers or signal_blocked
         else "needs_approval"

@@ -43,6 +43,9 @@ function ProfilePage(): React.JSX.Element {
             },
             affiliation: {},
             position: {},
+            contact: {},
+            bio: {},
+            working_hours: {},
             avatar: { mimeType: "image/*" },
             delete_avatar: {},
             expected_avatar_revision: {},
@@ -77,14 +80,14 @@ function ProfilePage(): React.JSX.Element {
     });
 
     useEffect(() => {
-        setPageAliasRef.current("Profile");
-    }, []);
+        setPageAliasRef.current(t("myAccount.Profile"));
+    }, [setPageAliasRef, t]);
 
     return (
         <>
-            <h2 className="scroll-m-20 border-b pb-2 text-3xl font-semibold tracking-tight">{t("myAccount.Profile")}</h2>
+            <h2 className="scroll-m-20 border-b pb-3 text-2xl font-semibold">{t("myAccount.Profile")}</h2>
             <Form.Root onSubmit={handleSubmit} ref={formRef}>
-                <Flex justify="center" mt="11">
+                <Flex justify="center" mt="8">
                     <AvatarUploader
                         userInitials={Utils.String.getInitials(currentUser.firstname, currentUser.lastname)}
                         key={avatarVersion}
@@ -126,6 +129,10 @@ function ProfilePage(): React.JSX.Element {
                             <Box>{t("user.Username")}</Box>
                             <Input disabled defaultValue={currentUser.username} />
                         </Label>
+                        <Label display="grid" w="full" items="center" gap="1.5">
+                            <Box>{t("user.Email")}</Box>
+                            <Input disabled defaultValue={currentUser.email} />
+                        </Label>
                         <Form.Field name="firstname">
                             <Label display="grid" w="full" items="center" gap="1.5">
                                 <Box>{t("user.First Name")}</Box>
@@ -164,9 +171,43 @@ function ProfilePage(): React.JSX.Element {
                                 />
                             </Label>
                         </Form.Field>
+                        <Form.Field name="contact">
+                            <Label display="grid" w="full" items="center" gap="1.5">
+                                <Box>{t("user.Contact")}</Box>
+                                <Input
+                                    autoComplete="tel"
+                                    isFormControl
+                                    placeholder={t("user.Contact placeholder")}
+                                    disabled={isValidating}
+                                    defaultValue={currentUser.contact}
+                                />
+                            </Label>
+                        </Form.Field>
+                        <Form.Field name="working_hours">
+                            <Label display="grid" w="full" items="center" gap="1.5">
+                                <Box>{t("user.Working hours")}</Box>
+                                <Input
+                                    isFormControl
+                                    placeholder={t("user.Working hours placeholder")}
+                                    disabled={isValidating}
+                                    defaultValue={currentUser.working_hours}
+                                />
+                            </Label>
+                        </Form.Field>
+                        <Form.Field name="bio">
+                            <Label display="grid" w="full" items="center" gap="1.5">
+                                <Box>{t("user.Bio")}</Box>
+                                <Input
+                                    isFormControl
+                                    placeholder={t("user.Bio placeholder")}
+                                    disabled={isValidating}
+                                    defaultValue={currentUser.bio}
+                                />
+                            </Label>
+                        </Form.Field>
                     </Flex>
                 </Flex>
-                <Flex items="center" justify="center" gap="8" mt="16">
+                <Flex items="center" justify="center" gap="3" mt="8">
                     <SubmitButton type="submit" isValidating={isValidating}>
                         {t("common.Save")}
                     </SubmitButton>

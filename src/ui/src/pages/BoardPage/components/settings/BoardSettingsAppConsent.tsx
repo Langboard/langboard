@@ -102,11 +102,7 @@ export default function BoardSettingsAppConsent({ app, onRefresh }: { app: Catal
                         {t("project.settings.Prepare App permissions")}
                     </Button>
                 )}
-                {failed && (
-                    <p role="alert" className="text-sm">
-                        {t("project.settings.Inbound connection refresh required")}
-                    </p>
-                )}
+                {failed && <p role="alert" className="text-sm">{t("project.settings.Inbound connection refresh required")}</p>}
             </div>
         );
     return (
@@ -120,7 +116,7 @@ export default function BoardSettingsAppConsent({ app, onRefresh }: { app: Catal
                     {[...new Set([...app.capabilities, ...app.binding.granted_capabilities])].map((capability) => (
                         <Checkbox
                             key={capability}
-                            label={capability}
+                            label={t(`project.settings.App capability ${capability.replaceAll(".", " ")}`, { defaultValue: capability })}
                             description={
                                 capability === "signals.read"
                                     ? t("project.settings.App signal source consent help", {

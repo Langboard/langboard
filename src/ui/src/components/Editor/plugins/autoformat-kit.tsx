@@ -1,19 +1,12 @@
 "use client";
 
-import { CODE_DRAWING_TYPE_ARRAY, type CodeDrawingType, VIEW_MODE } from "@platejs/code-drawing";
 import {
-    createBlockStartInputRule,
     createSlatePlugin,
-    createTextSubstitutionInputRule,
-    KEYS,
-    type SlateEditor,
-    type TextSubstitutionPattern,
 } from "platejs";
-
-const enabled = ({ editor }: { editor: SlateEditor }) => !editor.api.some({ match: { type: editor.getType(KEYS.codeBlock) } });
+import { AutoformatPlugin } from "@platejs/autoformat";
 
 // Preserve the existing symbol substitutions using Plate's native input-rule runtime.
-const patterns: TextSubstitutionPattern[] = [
+const patterns = [
     {
         match: String.fromCharCode(34),
         format: ["“", "”"],
@@ -138,82 +131,7 @@ const patterns: TextSubstitutionPattern[] = [
         match: ["%%%", "‰%"],
         format: "‱",
     },
-    {
-        match: "//",
-        format: "÷",
-    },
-    {
-        match: "1/2",
-        format: "½",
-    },
-    {
-        match: "1/3",
-        format: "⅓",
-    },
-    {
-        match: "1/4",
-        format: "¼",
-    },
-    {
-        match: "1/5",
-        format: "⅕",
-    },
-    {
-        match: "1/6",
-        format: "⅙",
-    },
-    {
-        match: "1/7",
-        format: "⅐",
-    },
-    {
-        match: "1/8",
-        format: "⅛",
-    },
-    {
-        match: "1/9",
-        format: "⅑",
-    },
-    {
-        match: "1/10",
-        format: "⅒",
-    },
-    {
-        match: "2/3",
-        format: "⅔",
-    },
-    {
-        match: "2/5",
-        format: "⅖",
-    },
-    {
-        match: "3/4",
-        format: "¾",
-    },
-    {
-        match: "3/5",
-        format: "⅗",
-    },
-    {
-        match: "3/8",
-        format: "⅜",
-    },
-    {
-        match: "4/5",
-        format: "⅘",
-    },
-    {
-        match: "5/6",
-        format: "⅚",
-    },
-    {
-        match: "5/8",
-        format: "⅝",
-    },
-    {
-        match: "7/8",
-        format: "⅞",
-    },
+    // Bare slashes belong to plain text, dates and paths. Use the equation editor for fractions.
     {
         match: "^o",
         format: "°",
@@ -317,39 +235,7 @@ const patterns: TextSubstitutionPattern[] = [
 ];
 
 export const AutoformatKit = [
-    createSlatePlugin({
-        key: "editorShortcuts",
-        inputRules: [
-            createTextSubstitutionInputRule({ enabled, patterns }),
-            createTextSubstitutionInputRule({ enabled, patterns: [{ match: "[[", format: "{{" }] }),
-            createBlockStartInputRule({
-                enabled,
-                match: "$$e",
-                trigger: "q",
-                node: KEYS.equation,
-                apply: ({ editor }, match) => {
-                    editor.tf.delete({ at: match.range });
-                    editor.tf.setNodes({ type: KEYS.equation });
-                    editor.tf.insertNodes({ type: KEYS.p, children: [{ text: "" }] });
-                    return true;
-                },
-            }),
-            ...CODE_DRAWING_TYPE_ARRAY.map(({ value: drawingType }) =>
-                createBlockStartInputRule({
-                    enabled,
-                    match: `$$${drawingType.slice(0, -1)}`,
-                    trigger: drawingType.slice(-1),
-                    node: KEYS.codeDrawing,
-                    apply: ({ editor }, match) => {
-                        editor.tf.delete({ at: match.range });
-                        editor.tf.setNodes({
-                            type: KEYS.codeDrawing,
-                            data: { drawingType: drawingType as unknown as CodeDrawingType, drawingMode: VIEW_MODE.Both, code: "" },
-                        });
-                        return true;
-                    },
-                })
-            ),
-        ],
+    AutoformatPlugin.configure({
+        options: { rules: patterns.map(({ match, format }) => ({ match, mode: "text" as const, format })) },
     }),
 ];

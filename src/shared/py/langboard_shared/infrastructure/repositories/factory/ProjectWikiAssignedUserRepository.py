@@ -29,6 +29,25 @@ class ProjectWikiAssignedUserRepository(BaseRepository[ProjectWikiAssignedUser])
             users = result.all()
         return users
 
+    def get_all_by_wiki_ids(
+        self, wiki_ids: list[int] | set[int]
+    ) -> dict[int, list[tuple[User, ProjectWikiAssignedUser]]]:
+        if not wiki_ids:
+            return {}
+        grouped: dict[int, list[tuple[User, ProjectWikiAssignedUser]]] = {}
+        with DbSession.use(readonly=True) as db:
+            rows = db.exec(
+                SqlBuilder.select.tables(User, ProjectWikiAssignedUser)
+                .join(
+                    ProjectWikiAssignedUser,
+                    User.column("id") == ProjectWikiAssignedUser.column("user_id"),
+                )
+                .where(ProjectWikiAssignedUser.column("project_wiki_id").in_(list(wiki_ids)))
+            ).all()
+        for user, assigned in rows:
+            grouped.setdefault(int(assigned.project_wiki_id), []).append((user, assigned))
+        return grouped
+
     def find_by_user_and_wiki(self, user: TUserParam, wiki: TWikiParam):
         user_id = InfraHelper.convert_id(user)
         wiki_id = InfraHelper.convert_id(wiki)

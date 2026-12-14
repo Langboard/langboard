@@ -29,7 +29,13 @@ export interface Interface extends IBaseModel {
     purpose: string;
     affiliation?: string;
     position?: string;
+    contact?: string;
+    bio?: string;
+    working_hours?: string;
     activated_at?: Date;
+    last_signed_in_at?: Date | null;
+    latest_business_activity_at?: Date | null;
+    identity_sources?: ("oidc" | "scim")[];
     setting_role_actions: SettingRole.TActions[];
     mcp_role_actions: McpRole.TActions[];
 }
@@ -60,8 +66,6 @@ class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & 
     }
 
     constructor(model: Record<string, unknown>) {
-        super(model);
-
         if (!Utils.Type.isNullOrUndefined(model.api_key_role_actions)) {
             const newActions = [...(model.api_key_role_actions as string[])].map((action) =>
                 Utils.String.convertSafeEnum(ApiKeyRole.EAction, action)
@@ -87,6 +91,8 @@ class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & 
             model.mcp_role_actions = [];
         }
 
+        // BaseModel snapshots the input, so normalize permissions before creating its store.
+        super(model);
         this.#subscribeUser();
     }
 
@@ -107,6 +113,9 @@ class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & 
             purpose: "",
             affiliation: undefined,
             position: undefined,
+            contact: undefined,
+            bio: undefined,
+            working_hours: undefined,
             api_key_role_actions: [],
             setting_role_actions: [],
             mcp_role_actions: [],
@@ -132,6 +141,9 @@ class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & 
             purpose: "",
             affiliation: undefined,
             position: undefined,
+            contact: undefined,
+            bio: undefined,
+            working_hours: undefined,
             api_key_role_actions: [],
             setting_role_actions: [],
             mcp_role_actions: [],
@@ -151,6 +163,12 @@ class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & 
         if (Utils.Type.isString(model.activated_at)) {
             model.activated_at = new Date(model.activated_at);
         }
+        if (Utils.Type.isString(model.last_signed_in_at)) {
+            model.last_signed_in_at = new Date(model.last_signed_in_at);
+        }
+        if (Utils.Type.isString(model.latest_business_activity_at)) {
+            model.latest_business_activity_at = new Date(model.latest_business_activity_at);
+        }
         return model;
     }
 
@@ -166,17 +184,21 @@ class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & 
     public setDeleted() {
         this.update({
             type: User.UNKNOWN_TYPE,
-            firstname: "",
-            lastname: "",
             email: "",
             username: "",
             avatar: undefined,
             activated_at: undefined,
+            last_signed_in_at: undefined,
+            latest_business_activity_at: undefined,
+            identity_sources: undefined,
             is_admin: undefined,
             industry: "",
             purpose: "",
             affiliation: undefined,
             position: undefined,
+            contact: undefined,
+            bio: undefined,
+            working_hours: undefined,
         });
     }
 
@@ -264,11 +286,44 @@ class User<TInherit extends Interface = Interface> extends BaseModel<TInherit & 
         this.update({ position: value });
     }
 
+    public get contact() {
+        return this.getValue("contact");
+    }
+    public set contact(value) {
+        this.update({ contact: value });
+    }
+
+    public get bio() {
+        return this.getValue("bio");
+    }
+    public set bio(value) {
+        this.update({ bio: value });
+    }
+
+    public get working_hours() {
+        return this.getValue("working_hours");
+    }
+    public set working_hours(value) {
+        this.update({ working_hours: value });
+    }
+
     public get activated_at(): Date | undefined {
         return this.getValue("activated_at");
     }
     public set activated_at(value: string | Date | undefined) {
         this.update({ activated_at: value as unknown as Date });
+    }
+
+    public get latest_business_activity_at(): Date | null | undefined {
+        return this.getValue("latest_business_activity_at");
+    }
+
+    public get identity_sources(): Interface["identity_sources"] {
+        return this.getValue("identity_sources");
+    }
+
+    public get last_signed_in_at(): Date | null | undefined {
+        return this.getValue("last_signed_in_at");
     }
 
     public get api_key_role_actions() {

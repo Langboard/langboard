@@ -1,9 +1,10 @@
-import { memo, useCallback, useEffect, useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { EHttpStatus } from "@langboard/core/enums";
 import { useDashboard } from "@/core/providers/DashboardProvider";
 import ProjectDiscoveryPage from "@/pages/DashboardPage/components/ProjectDiscoveryPage";
 import { usePageHeader } from "@/core/providers/PageHeaderProvider";
-import useGetProjects from "@/controllers/api/dashboard/useGetProjects";
+import useGetProjects, { type TProjectLifecycleFilter } from "@/controllers/api/dashboard/useGetProjects";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import { ROUTES } from "@/core/routing/constants";
@@ -18,8 +19,10 @@ interface IProjectPageProps {
 const ProjectPage = memo(({ updateStarredProjects, scrollAreaUpdater }: IProjectPageProps): React.JSX.Element => {
     const navigate = usePageNavigateRef();
     const { setPageAliasRef } = usePageHeader();
+    const [t] = useTranslation();
     const { currentUser, socket } = useDashboard();
-    const { data, error, isFetching, isLoading, refetch } = useGetProjects();
+    const [lifecycle, setLifecycle] = useState<TProjectLifecycleFilter>("active");
+    const { data, error, isFetching, isLoading, refetch } = useGetProjects(undefined, lifecycle);
 
     const handleLoadError = useCallback(
         (error: unknown) => {
@@ -48,8 +51,8 @@ const ProjectPage = memo(({ updateStarredProjects, scrollAreaUpdater }: IProject
     }, [handleLoadError, refetch]);
 
     useEffect(() => {
-        setPageAliasRef.current("Dashboard");
-    }, [setPageAliasRef]);
+        setPageAliasRef.current(t("dashboard.Dashboard"));
+    }, [setPageAliasRef, t]);
 
     useEffect(() => {
         if (error) {
@@ -77,6 +80,8 @@ const ProjectPage = memo(({ updateStarredProjects, scrollAreaUpdater }: IProject
             isProjectsLoading={isLoading}
             hasProjectsError={!!error}
             onRetryProjects={reloadProjects}
+            lifecycle={lifecycle}
+            onLifecycleChange={setLifecycle}
             updateStarredProjects={updateStarredProjects}
             scrollAreaUpdater={scrollAreaUpdater}
         />

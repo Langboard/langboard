@@ -1,5 +1,6 @@
 import Button from "@/components/base/Button";
 import Flex from "@/components/base/Flex";
+import IconComponent from "@/components/base/IconComponent";
 import Input from "@/components/base/Input";
 import Popover from "@/components/base/Popover";
 import Select from "@/components/base/Select";
@@ -86,7 +87,10 @@ function UserAvatarUserCreateAssignedCardAction({ user, project }: IUserAvatarUs
     return (
         <Popover.Root modal={false} open={isOpened} onOpenChange={setIsOpened}>
             <Popover.Trigger asChild>
-                <UserAvatar.ListItem>{t("common.avatarActions.Create & assign a card")}</UserAvatar.ListItem>
+                <UserAvatar.ListItem>
+                    <IconComponent icon="list-plus" aria-hidden="true" />
+                    {t("common.avatarActions.Create & assign a card")}
+                </UserAvatar.ListItem>
             </Popover.Trigger>
             <Popover.Content className="z-[999999]" ref={containerRef} {...getAvatarHoverCardAttrs()}>
                 <Select.Root onValueChange={(value) => (columnUidValueRef.current = value)} {...getAvatarHoverCardAttrs()}>

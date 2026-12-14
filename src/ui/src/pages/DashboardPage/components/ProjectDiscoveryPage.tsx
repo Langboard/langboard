@@ -4,12 +4,14 @@ import { Search } from "lucide-react";
 import Box from "@/components/base/Box";
 import Input from "@/components/base/Input";
 import Skeleton from "@/components/base/Skeleton";
-import type { IGetProjectsResponse } from "@/controllers/api/dashboard/useGetProjects";
+import type { IGetProjectsResponse, TProjectLifecycleFilter } from "@/controllers/api/dashboard/useGetProjects";
 import { SkeletonProjectList } from "@/pages/DashboardPage/components/ProjectList";
 import { Project, ProjectColumn } from "@/core/models";
 import Button from "@/components/base/Button";
 import Flex from "@/components/base/Flex";
 import IconComponent from "@/components/base/IconComponent";
+import { usePageLocation } from "@/core/hooks/usePageLocation";
+import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import { workloadTotal } from "./ProjectWorkload";
 import ProjectCompactList from "@/pages/DashboardPage/components/ProjectCompactList";
 import {
@@ -18,6 +20,8 @@ import {
     projectListViewStorageKey,
     selectDiscoveryProjects,
     buildProjectSearchSections,
+    parseProjectDiscoverySort,
+    projectDiscoverySortStorageKey,
     type TProjectDiscoveryFilter,
     type TProjectDiscoverySort,
     PROJECT_QUICK_SWITCHER_EVENT,
@@ -48,31 +52,56 @@ interface IProjectDiscoveryPageProps {
     isProjectsLoading: bool;
     hasProjectsError?: bool;
     onRetryProjects?: () => Promise<unknown>;
+    lifecycle?: TProjectLifecycleFilter;
+    onLifecycleChange?: (lifecycle: TProjectLifecycleFilter) => void;
     updateStarredProjects: React.DispatchWithoutAction;
     scrollAreaUpdater: [number, React.DispatchWithoutAction];
 }
 
 function ProjectDiscoveryObserver({ project, onChange }: { project: Project.TModel; onChange: () => void }) {
     const title = project.useField("title");
+    const projectType = project.useField("project_type");
     const starred = project.useField("starred");
     const lastActivityAt = project.useField("last_activity_at");
     const viewed = project.useField("last_viewed_at");
     const related = project.useField("related_to_current_user");
     const unread = project.useField("board_has_unread_change");
-    useEffect(onChange, [title, starred, lastActivityAt, viewed, related, unread, onChange]);
+    useEffect(onChange, [title, projectType, starred, lastActivityAt, viewed, related, unread, onChange]);
     return null;
 }
 
+const lifecycleKeys = ["active", "archived", "trashed"] as const;
+const lifecycleLabels: Record<TProjectLifecycleFilter, string> = {
+    active: "Active boards",
+    archived: "Archived boards",
+    trashed: "Trashed boards",
+};
 const filterKeys = ["unread", "related", "favorites", "unfinished"] as const;
-const sortKeys = ["default", "activity", "viewed", "name", "unread"] as const;
+const sortKeys = ["default", "activity", "activity-oldest", "viewed", "name", "name-desc", "unread"] as const;
 const filterLabels = { unread: "Unread changes", related: "Related to me", favorites: "Favorites", unfinished: "Unfinished work" };
-const sortLabels = { default: "Default order", activity: "Recent activity", viewed: "Recently viewed", name: "Name", unread: "Unread first" };
+const sortLabels = {
+    default: "Default order",
+    activity: "Recent activity",
+    "activity-oldest": "Oldest activity",
+    viewed: "Recently viewed",
+    name: "Name (ascending)",
+    "name-desc": "Name (descending)",
+    unread: "Unread first",
+};
 
 function readView(userUID: string): TProjectListView {
     try {
         return parseProjectListView(localStorage.getItem(projectListViewStorageKey(userUID)));
     } catch {
         return "compact";
+    }
+}
+
+function readSort(userUID: string): TProjectDiscoverySort {
+    try {
+        return parseProjectDiscoverySort(localStorage.getItem(projectDiscoverySortStorageKey(userUID)));
+    } catch {
+        return "default";
     }
 }
 
@@ -83,18 +112,24 @@ function ProjectDiscoverySession({
     isProjectsLoading,
     hasProjectsError = false,
     onRetryProjects,
+    lifecycle = "active",
+    onLifecycleChange,
     updateStarredProjects: updateHeaderStarredProjects,
     scrollAreaUpdater,
 }: IProjectDiscoveryPageProps): React.JSX.Element {
     const [t] = useTranslation();
+    const navigate = usePageNavigateRef();
+    const location = usePageLocation();
     const [revision, refresh] = useReducer((value) => value + 1, 0);
     const onChange = useCallback(() => refresh(), []);
     const [searchQuery, setSearchQuery] = useState("");
     const searchRef = useRef<HTMLInputElement>(null);
     const [view, setView] = useState<TProjectListView>(() => readView(userUID));
     const [filters, setFilters] = useState<TProjectDiscoveryFilter[]>([]);
-    const [sort, setSort] = useState<TProjectDiscoverySort>("default");
+    const [projectType, setProjectType] = useState("");
+    const [sort, setSort] = useState<TProjectDiscoverySort>(() => readSort(userUID));
     const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+    const [pages, setPages] = useState<Record<string, number>>({});
     const projectUIDs = useMemo(() => [...new Set((projectsData?.projects ?? []).map((project) => project.uid))], [projectsData]);
     const authorizedUIDs = useMemo(() => new Set(projectUIDs), [projectUIDs]);
     const loaded = Project.Model.useModels((model) => authorizedUIDs.has(model.uid), [authorizedUIDs, revision]);
@@ -113,8 +148,15 @@ function ProjectDiscoverySession({
         return new Set([...byProject].filter(([, group]) => (workloadTotal(group) ?? 0) > 0).map(([uid]) => uid));
     }, [columns, revision]);
     const results = useMemo(
-        () => selectDiscoveryProjects(projects, searchQuery, filters, sort, unfinishedUIDs),
-        [projects, searchQuery, filters, sort, unfinishedUIDs, revision]
+        () =>
+            selectDiscoveryProjects(
+                projectType ? projects.filter((project) => project.project_type === projectType) : projects,
+                searchQuery,
+                filters,
+                sort,
+                unfinishedUIDs
+            ),
+        [projects, projectType, searchQuery, filters, sort, unfinishedUIDs, revision]
     );
     const searching = !!searchQuery.trim();
     const sections = useMemo(
@@ -136,6 +178,14 @@ function ProjectDiscoverySession({
             /* Storage can be unavailable in private sessions. */
         }
     };
+    const changeSort = (next: TProjectDiscoverySort) => {
+        setSort(next);
+        try {
+            localStorage.setItem(projectDiscoverySortStorageKey(userUID), next);
+        } catch {
+            /* Storage can be unavailable in private sessions. */
+        }
+    };
     const list = (key: string, title: string, items: Project.TModel[], initialVisibleCount?: number) => (
         <ProjectCompactList
             key={key}
@@ -147,7 +197,15 @@ function ProjectDiscoverySession({
             expanded={expanded[key] ?? false}
             onExpandedChange={(value) => setExpanded((previous) => ({ ...previous, [key]: value }))}
             showRelatedBadge={searching}
-            listClassName={key === "favorites" || key === "recent" ? "xl:grid-cols-2" : undefined}
+            pagination={[
+                pages[`${key}:${view}`] ?? 1,
+                (next) =>
+                    setPages((current) => ({
+                        ...current,
+                        [`${key}:${view}`]: typeof next === "function" ? next(current[`${key}:${view}`] ?? 1) : next,
+                    })),
+            ]}
+            listClassName={key === "favorites" || key === "recent" ? "xl:grid-cols-2" : "xl:grid-cols-2 2xl:grid-cols-3"}
             scrollAreaUpdater={scrollAreaUpdater}
         />
     );
@@ -195,28 +253,48 @@ function ProjectDiscoverySession({
                 >
                     <IconComponent icon="search" size="4" />
                 </Button>
+                <Button
+                    type="button"
+                    size="sm"
+                    className="shrink-0 gap-1.5"
+                    onClick={() => navigate(`${location.pathname}/new-project`)}
+                >
+                    <IconComponent icon="plus" size="4" />
+                    <span className="hidden sm:inline">{t("dashboard.Create New Project")}</span>
+                </Button>
             </Flex>
-            <Flex role="group" justify="end" gap="1" px="2" mt="2" aria-label={t("dashboard.Project view") as string}>
-                {(["compact", "cards"] as const).map((mode) => (
-                    <Button
-                        key={mode}
-                        type="button"
-                        size="icon-sm"
-                        variant={view === mode ? "secondary" : "ghost"}
-                        aria-label={t(mode === "compact" ? "dashboard.Compact view" : "dashboard.Card view")}
-                        aria-pressed={view === mode}
-                        onClick={() => changeView(mode)}
-                    >
-                        <IconComponent icon={mode === "compact" ? "list" : "layout-grid"} size="4" />
-                    </Button>
-                ))}
-            </Flex>
-            <Flex className="flex-wrap" gap="2" px="2" mt="2" role="group" aria-label={t("dashboard.Project filters") as string}>
+            <Flex
+                className="min-w-0 flex-wrap gap-y-2"
+                items="center"
+                gap="2"
+                px="2"
+                mt="2"
+                role="toolbar"
+                aria-label={t("dashboard.Project filters") as string}
+            >
+                {onLifecycleChange && (
+                    <Flex items="center" gap="1" className="shrink-0">
+                        {lifecycleKeys.map((key) => (
+                            <Button
+                                key={key}
+                                type="button"
+                                size="sm"
+                                className="shrink-0"
+                                variant={lifecycle === key ? "default" : "outline"}
+                                aria-pressed={lifecycle === key}
+                                onClick={() => onLifecycleChange(key)}
+                            >
+                                {t(`dashboard.${lifecycleLabels[key]}`)}
+                            </Button>
+                        ))}
+                    </Flex>
+                )}
                 {filterKeys.map((filter) => (
                     <Button
                         key={filter}
                         type="button"
                         size="sm"
+                        className="shrink-0"
                         variant={filters.includes(filter) ? "secondary" : "outline"}
                         aria-pressed={filters.includes(filter)}
                         onClick={() =>
@@ -227,13 +305,13 @@ function ProjectDiscoverySession({
                         {filters.includes(filter) && <IconComponent icon="x" size="3" />}
                     </Button>
                 ))}
-                <label className="flex items-center gap-2 text-sm">
+                <label className="flex shrink-0 items-center gap-2 text-sm">
                     {t("dashboard.Sort projects")}
                     <select
                         className="h-8 max-w-full rounded-md border bg-background px-2 text-sm"
                         aria-label={t("dashboard.Sort projects")}
                         value={sort}
-                        onChange={(event) => setSort(event.currentTarget.value as TProjectDiscoverySort)}
+                        onChange={(event) => changeSort(parseProjectDiscoverySort(event.currentTarget.value))}
                     >
                         {sortKeys.map((key) => (
                             <option key={key} value={key}>
@@ -242,11 +320,50 @@ function ProjectDiscoverySession({
                         ))}
                     </select>
                 </label>
-                {filters.length > 0 && (
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setFilters([])}>
+                <label className="flex shrink-0 items-center gap-2 text-sm">
+                    {t("project.Project type")}
+                    <select
+                        className="h-8 max-w-full rounded-md border bg-background px-2 text-sm"
+                        value={projectType}
+                        onChange={(event) => setProjectType(event.currentTarget.value)}
+                    >
+                        <option value="">{t("dashboard.tabs.all")}</option>
+                        {Project.TYPES.map((type) => (
+                            <option key={type} value={type}>
+                                {t(type === "Other" ? "common.Other" : `project.types.${type}`)}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                {(filters.length > 0 || projectType) && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="shrink-0"
+                        onClick={() => {
+                            setFilters([]);
+                            setProjectType("");
+                        }}
+                    >
                         {t("dashboard.Reset filters")}
                     </Button>
                 )}
+                <Flex role="group" className="ml-auto shrink-0" gap="1" aria-label={t("dashboard.Project view") as string}>
+                    {(["compact", "cards"] as const).map((mode) => (
+                        <Button
+                            key={mode}
+                            type="button"
+                            size="icon-sm"
+                            variant={view === mode ? "secondary" : "ghost"}
+                            aria-label={t(mode === "compact" ? "dashboard.Compact view" : "dashboard.Card view")}
+                            aria-pressed={view === mode}
+                            onClick={() => changeView(mode)}
+                        >
+                            <IconComponent icon={mode === "compact" ? "list" : "layout-grid"} size="4" />
+                        </Button>
+                    ))}
+                </Flex>
             </Flex>
             {hasProjectsError && (
                 <Flex role="alert" items="center" justify="center" gap="2" px="2" py="3">

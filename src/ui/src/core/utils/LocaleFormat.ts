@@ -1,13 +1,29 @@
 import { normalizeLocale } from "./LocalePolicy.ts";
 
-/** Locale affects presentation only; callers retain the existing browser timezone unless explicitly supplied. */
-export function formatDateTime(date: Date, locale: unknown, options: Intl.DateTimeFormatOptions = {}) {
-    return new Intl.DateTimeFormat(normalizeLocale(locale), { dateStyle: "medium", timeStyle: "short", ...options }).format(date);
+function toValidDate(date: unknown): Date | null {
+    if (date instanceof Date) {
+        return Number.isNaN(date.getTime()) ? null : date;
+    }
+    if (typeof date === "string" || typeof date === "number") {
+        const parsed = new Date(date);
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+    return null;
 }
 
-export function formatDateDistance(date: Date, locale: unknown, now: number = Date.now()) {
-    const delta = date.getTime() - now;
-    if (Math.abs(delta) >= 86400000) return formatDateTime(date, locale);
+/** Locale affects presentation only; callers retain the existing browser timezone unless explicitly supplied. */
+export function formatDateTime(date: Date | string | number | null | undefined, locale: unknown, options: Intl.DateTimeFormatOptions = {}) {
+    const valid = toValidDate(date);
+    if (!valid) return "";
+    return new Intl.DateTimeFormat(normalizeLocale(locale), { dateStyle: "medium", timeStyle: "short", ...options }).format(valid);
+}
+
+export function formatDateDistance(date: Date | string | number | null | undefined, locale: unknown, now: number = Date.now()) {
+    const valid = toValidDate(date);
+    if (!valid) return "";
+    const delta = valid.getTime() - now;
+    if (!Number.isFinite(delta)) return "";
+    if (Math.abs(delta) >= 86400000) return formatDateTime(valid, locale);
     // Keep metadata compact; seconds remain available in the exact timestamp tooltip.
     if (Math.abs(delta) < 60000) return new Intl.RelativeTimeFormat(normalizeLocale(locale), { numeric: "auto" }).format(0, "second");
     const unit = Math.abs(delta) >= 3600000 ? "hour" : "minute";
