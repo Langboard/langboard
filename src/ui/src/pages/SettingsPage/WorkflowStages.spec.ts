@@ -1037,7 +1037,7 @@ for (const width of [1440, 390]) {
         const runs = history.locator("article");
         await expect(runs).toHaveCount(8);
         for (const status of ["Queued", "Running", "Dispatch accepted", "Succeeded", "Failed", "Skipped", "Cancelled", "Uncertain"])
-            await expect(runs.getByText(status, { exact: true })).toHaveCount(1);
+            await expect(runs.locator("[data-run-status]").filter({ hasText: new RegExp(`^${status}$`) })).toHaveCount(1);
         const accepted = runs.filter({ hasText: "event-accepted" });
         await accepted.getByText("Rule details", { exact: true }).click();
         await expect(accepted).toContainText("Rule: Original admitted rule (rule-history)");
@@ -1198,6 +1198,7 @@ for (const width of [1440, 390]) {
             const rule = rules.getByRole("group", { name: ruleTitle, exact: true });
             await rule.getByRole("button", { name: /Advanced|고급 설정/ }).click();
             await rule.getByRole("checkbox").last().uncheck();
+            await rule.getByRole("group", { name: actionTitle, exact: true }).getByRole("button", { name: /Remove action|액션 삭제|アクションを削除|删除操作/ }).click();
             await rule.getByRole("combobox", { name: conditionType, exact: true }).selectOption("uncompacted_characters");
             await expect(rules.getByLabel(matchLabel, { exact: true })).toHaveValue("any");
             await expect(rules.getByLabel(matchLabel, { exact: true }).locator("option:checked")).toHaveText(anyLabel);
@@ -1236,6 +1237,7 @@ for (const eventType of [DomainEventType.CardDeleted, DomainEventType.BotCreated
         });
         await page.goto("/src/pages/SettingsPage/WorkflowStages.fixture.html");
         await page.getByRole("button", { name: /^Closed/ }).click();
+        await page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
         const eventSelect = page.getByLabel("Event type", { exact: true });
         for (const unsupported of Object.values(DomainEventType).filter(
             (value) => !value.startsWith("card_") || value === DomainEventType.CardDeleted
