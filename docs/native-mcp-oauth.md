@@ -112,9 +112,9 @@ permission policy; it is not inferred from organization membership.
 
 To restrict native MCP OAuth to current employees, set
 `MCP_OAUTH_REQUIRE_EMPLOYEE=true` after configuring the SCIM employee group
-policy. Each MCP request checks current SCIM membership after resolving the active
+policy. Each request to the employee-facing OAuth endpoint checks current SCIM membership after resolving the active
 account. Upstream OIDC sessions require an explicit issuer and subject link.
 Langboard-issued sessions resolve the active Langboard account directly. Missing or unknown membership denies access, and
 email-based account lookup is disabled on this path. Existing OAuth scopes
 and board and card roles still apply. The default leaves employee-only access
-disabled so installations can continue to serve external collaborators.
+disabled. The separate customer OAuth endpoint retains its customer audience checks.

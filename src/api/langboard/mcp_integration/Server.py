@@ -203,7 +203,7 @@ class McpServer:
             mask_error_details=True,
             middleware=[
                 AuthMiddleware(auth=require_scopes(*required_scopes)),
-                NativeOAuthMiddleware(),
+                NativeOAuthMiddleware(check_employee_policy=False),
                 CustomerAudienceMiddleware(),
                 ToolTelemetryMiddleware("customer_oauth"),
                 MutationReceiptMiddleware(),

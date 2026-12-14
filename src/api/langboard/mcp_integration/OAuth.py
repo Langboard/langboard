@@ -840,7 +840,7 @@ def create_customer_oauth_provider(*, client_storage=None):
     )
 
 
-def resolve_principal(access_token, service):
+def resolve_principal(access_token, service, check_employee_policy=True):
     """Resolve verified native or OIDC claims; never infer identity from names or email."""
     claims = access_token.claims if access_token else None
     if not isinstance(claims, dict):
@@ -871,7 +871,11 @@ def resolve_principal(access_token, service):
         if not user or not user.activated_at or user.deleted_at:
             raise AuthorizationError("An active linked user is required")
 
-    if getattr(Env, "MCP_OAUTH_REQUIRE_EMPLOYEE", False) and service.scim_provisioning.is_employee(user) is not True:
+    if (
+        check_employee_policy
+        and getattr(Env, "MCP_OAUTH_REQUIRE_EMPLOYEE", False)
+        and service.scim_provisioning.is_employee(user) is not True
+    ):
         raise AuthorizationError("Current employee group membership is required")
 
     from langboard_shared.domain.services.NativeMcpConsent import connect_native_client
@@ -889,10 +893,15 @@ def resolve_principal(access_token, service):
 class NativeOAuthMiddleware(Middleware):
     """Refresh linked-user status on each authenticated MCP request."""
 
+    def __init__(self, *, check_employee_policy: bool = True):
+        self._check_employee_policy = check_employee_policy
+
     async def on_request(self, context, call_next):
         service = DomainService()
         try:
-            principal = await call_sync_fn_in_threadpool(resolve_principal, get_access_token(), service)
+            principal = await call_sync_fn_in_threadpool(
+                resolve_principal, get_access_token(), service, self._check_employee_policy
+            )
         finally:
             service.close()
         token = mcp_auth_context.set(principal)

@@ -632,3 +632,5 @@ def test_employee_policy_rechecks_membership_before_connecting(monkeypatch, nati
         with pytest.raises(AuthorizationError, match="Current employee group membership"):
             OAuth.resolve_principal(token, service)
     assert connections == [(user, "client")]
+    # Customer OAuth applies its existing audience restrictions separately.
+    assert OAuth.resolve_principal(token, service, check_employee_policy=False)["user_or_bot"] is user
