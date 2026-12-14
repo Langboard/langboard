@@ -21,6 +21,8 @@ class ReactionService(BaseDomainService):
 
         reactions: dict[int, dict[str, list[str]]] = {}
         for reaction, reacted_user, reacted_bot in records:
+            if not reacted_user and not reacted_bot:
+                continue
             reaction_type = reaction.reaction_type
             reaction_target_column_name = model_cls.get_target_column_name()
             reaction_target_id = getattr(reaction, reaction_target_column_name)
@@ -49,3 +51,14 @@ class ReactionService(BaseDomainService):
             self.repo.reaction.toggle(user_or_bot, model_cls, target, True, reaction_type)
 
         return not bool(reaction)
+
+
+    def set_active(
+        self, user_or_bot: TUserOrBot, model_cls: type[_TReactionModel],
+        target: BaseDbModel | TBaseParam, reaction_type: str, active: bool,
+    ) -> None:
+        reaction = self.repo.reaction.get_one(user_or_bot, model_cls, target, reaction_type)
+        if active and reaction is None:
+            self.repo.reaction.toggle(user_or_bot, model_cls, target, True, reaction_type)
+        elif not active and reaction is not None:
+            self.repo.reaction.toggle(user_or_bot, model_cls, target, False, reaction_type, reaction)

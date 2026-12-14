@@ -52,6 +52,7 @@ from .CardChangeReceipt import CardChangeReceipt
 from .CardComment import CardComment
 from .CardCommentCompaction import CardCommentCompaction
 from .CardCommentReaction import CardCommentReaction
+from .CardReaction import CardReaction
 from .CardContentBlock import CardContentBlock
 from .CardDocumentArtifact import CardDocumentArtifact
 from .CardExecutionGeneration import CardExecutionGeneration, CardExecutionIntent
@@ -246,6 +247,7 @@ __all__ = [
     "CardComment",
     "CardCommentCompaction",
     "CardCommentReaction",
+    "CardReaction",
     "CardContentBlock",
     "CardMetadata",
     "DocumentVectorCleanup",

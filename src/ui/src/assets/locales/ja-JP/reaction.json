@@ -11,5 +11,7 @@
   "confusing": "困惑",
   "heart": "ハート",
   "rocket": "ロケット",
-  "eyes": "目"
+  "eyes": "目",
+  "Card reactions": "カードのリアクション",
+  "Card reaction failed": "カードのリアクションを更新できませんでした。"
 }
