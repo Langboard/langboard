@@ -57,6 +57,7 @@ class CardVisibilityContext:
     internal_member: bool | None
     can_update_card: bool = False
     actor_user_id: int | None = None
+    employee_member: bool | None = None
 
     @property
     def can_read_internal(self) -> bool:
@@ -95,7 +96,7 @@ class CardVisibilityContext:
     def can_use_whisper(self) -> bool:
         if _customer_only_audience.get():
             return False
-        return self.channel == CollaborationChannel.HumanUI and self.can_read_internal
+        return self.channel == CollaborationChannel.HumanUI and self.can_read_internal and self.employee_member is not False
 
     def can_use_card_whisper(self, visibility: CardVisibility) -> bool:
         return visibility in (CardVisibility.Internal, CardVisibility.Shared) and self.can_use_whisper

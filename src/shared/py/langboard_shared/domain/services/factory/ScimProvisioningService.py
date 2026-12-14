@@ -11,7 +11,9 @@ from ....Env import Env
 from ....helpers import InfraHelper
 from ....security import Auth
 from ...models import (
+    DirectoryGroupEdge,
     EmployeeMembershipPolicy,
+    GroupDirectoryAudit,
     IdentityProvider,
     Project,
     ScimGroup,
@@ -21,6 +23,7 @@ from ...models import (
 )
 from ...models.ProjectRole import ProjectRoleAction
 from ..IdentityConnections import current_scim_connection, current_scim_issuer
+from ..PlatformOperators import contains_group, eligible_groups, normalized_domains, operator_user_ids
 from .IdentityLinkService import IdentityLinkService
 from .UserService import UserService
 
@@ -53,167 +56,125 @@ class ScimProvisioningService(BaseDomainService):
             ).first()
 
     def classify_members(self, user_ids: list[SnowflakeID]) -> dict[str, str]:
-        """Bounded primary reads for avatar projection; never one query per avatar."""
         if not user_ids:
             return {}
         policy = self._employee_policy()
-        issuer = (Env.SCIM_ISSUER or "").strip().rstrip("/")
-        scim_configured = policy is not None or bool(Env.MCP_EMPLOYEE_GROUP_IDS)
-        oidc_configured = Env.CARD_INTERNAL_ACCESS_MODE == "oidc_issuers" and bool(Env.CARD_INTERNAL_OIDC_ISSUERS)
+        configured = policy is not None or bool(Env.MCP_EMPLOYEE_GROUP_IDS and Env.SCIM_ISSUER)
         with DbSession.use(readonly=False) as db:
             users = db.exec(SqlBuilder.select.table(User).where(User.id.in_(user_ids))).all()
-            links = (
-                db.exec(SqlBuilder.select.table(UserIdentityLink).where(UserIdentityLink.user_id.in_(user_ids))).all()
-                if scim_configured or oidc_configured
-                else []
+            if configured:
+                internal = {user.id for user in db.exec(SqlBuilder.select.table(User).where(
+                    User.id.in_(user_ids), User.id.in_(operator_user_ids(policy))
+                )).all()}
+            elif Env.CARD_INTERNAL_ACCESS_MODE == "oidc_issuers" and Env.CARD_INTERNAL_OIDC_ISSUERS:
+                links = db.exec(SqlBuilder.select.table(UserIdentityLink).where(
+                    UserIdentityLink.user_id.in_(user_ids),
+                    UserIdentityLink.provider == IdentityProvider.Oidc,
+                    UserIdentityLink.issuer.in_(Env.CARD_INTERNAL_OIDC_ISSUERS),
+                    UserIdentityLink.external_id != "",
+                )).all()
+                configured = True
+                internal = {link.user_id for link in links}
+            else:
+                internal = set()
+        return {
+            user.get_uid(): (
+                "unknown" if not configured or not user.activated_at or user.deleted_at
+                else "internal" if user.id in internal else "external"
             )
-            groups = (
-                db.exec(
-                    SqlBuilder.select.tables(ScimGroupMember, ScimGroup)
-                    .join(ScimGroup, ScimGroup.id == ScimGroupMember.group_id)
-                    .where(ScimGroupMember.user_id.in_(user_ids), *ScimGroup.authority_filters(issuer))
-                ).all()
-                if scim_configured
-                else []
-            )
-        selected = {
-            (member.user_id)
-            for member, group in groups
-            if (group.get_uid() in policy.group_uids if policy else group.external_id in Env.MCP_EMPLOYEE_GROUP_IDS)
+            for user in users
         }
-        scim_linked = {
-            link.user_id
-            for link in links
-            if link.provider == IdentityProvider.Scim and link.issuer.rstrip("/") == issuer
-        }
-        oidc_internal = {
-            link.user_id
-            for link in links
-            if link.provider == IdentityProvider.Oidc
-            and link.external_id
-            and link.issuer.rstrip("/") in Env.CARD_INTERNAL_OIDC_ISSUERS
-        }
-        result = {}
-        for user in users:
-            status = "unknown"
-            if user.activated_at and user.deleted_at is None:
-                if scim_configured:
-                    status = (
-                        "internal"
-                        if issuer
-                        and (policy is None or policy.issuer == issuer)
-                        and user.id in selected
-                        and user.id in scim_linked
-                        else "external"
-                    )
-                elif Env.CARD_INTERNAL_ACCESS_MODE == "oidc_issuers" and Env.CARD_INTERNAL_OIDC_ISSUERS:
-                    status = "internal" if user.id in oidc_internal else "external"
-            result[user.get_uid()] = status
-        return result
 
     def get_employee_membership_settings(self) -> dict[str, Any]:
         policy = self._employee_policy()
         with DbSession.use(readonly=False) as db:
-            groups = db.exec(
-                SqlBuilder.select.table(ScimGroup)
-                .where(*ScimGroup.authority_filters(Env.SCIM_ISSUER))
-                .order_by(ScimGroup.display_name, ScimGroup.id)
-            ).all()
-        selected = (
-            (policy.group_uids if policy.issuer == (Env.SCIM_ISSUER or "").strip().rstrip("/") else [])
-            if policy
-            else [g.get_uid() for g in groups if g.external_id in Env.MCP_EMPLOYEE_GROUP_IDS]
-        )
+            groups = db.exec(SqlBuilder.select.table(ScimGroup).where(eligible_groups()).order_by(
+                ScimGroup.display_name, ScimGroup.id
+            )).all()
+        issuer = Env.SCIM_ISSUER.strip().rstrip("/")
+        selected = policy.group_uids if policy else [
+            group.get_uid() for group in groups
+            if group.belongs_to_scim(issuer) and group.external_id in Env.MCP_EMPLOYEE_GROUP_IDS
+        ]
         return {
-            "issuer": (Env.SCIM_ISSUER or "").strip().rstrip("/"),
+            "issuer": issuer,
             "configured": policy is not None,
-            "group_uids": [uid for uid in selected if uid in {g.get_uid() for g in groups}],
+            "revision": policy.revision if policy else 0,
+            "email_domains": policy.email_domains if policy else [],
+            "group_uids": [uid for uid in selected if uid in {group.get_uid() for group in groups}],
             "groups": [
-                {"uid": g.get_uid(), "display_name": g.display_name, "external_id": g.external_id} for g in groups
+                {"uid": group.get_uid(), "display_name": group.display_name, "external_id": group.external_id,
+                 "source": group.source, "issuer": group.issuer}
+                for group in groups
             ],
         }
 
-    def save_employee_membership_settings(self, group_uids: list[str]) -> dict[str, Any]:
+    def save_employee_membership_settings(
+        self, group_uids: list[str], email_domains: list[str] | None = None,
+        expected_revision: int | None = None, actor_uid: str | None = None,
+    ) -> dict[str, Any]:
         selected = list(dict.fromkeys(group_uids))
-        if selected and not (Env.SCIM_ISSUER or "").strip():
-            raise ValueError("Configure the SCIM identity authority before selecting groups")
+        domains = normalized_domains(email_domains) if email_domains is not None else None
         with DbSession.atomic() as db:
-            groups = db.exec(
-                SqlBuilder.select.table(ScimGroup).where(*ScimGroup.authority_filters(Env.SCIM_ISSUER))
-            ).all()
-            if not set(selected).issubset({g.get_uid() for g in groups}):
-                raise ValueError("Select existing synchronized SCIM groups")
-            policy = self._employee_policy()
+            groups = db.exec(SqlBuilder.select.table(ScimGroup).where(eligible_groups())).all()
+            if not set(selected).issubset({group.get_uid() for group in groups}):
+                raise ValueError("Select existing directory groups")
+            policy = db.exec(SqlBuilder.select.table(EmployeeMembershipPolicy).where(
+                EmployeeMembershipPolicy.key == "global"
+            ).with_for_update()).first()
+            if expected_revision is not None and expected_revision != (policy.revision if policy else 0):
+                raise ValueError("Platform operator policy changed")
+            previous_groups = policy.group_uids if policy else []
+            previous_domains = policy.email_domains if policy else []
+            creating = policy is None
             if policy is None:
-                db.insert(
-                    EmployeeMembershipPolicy(
-                        key="global", issuer=(Env.SCIM_ISSUER or "").strip().rstrip("/"), group_uids=selected
-                    )
-                )
+                policy = EmployeeMembershipPolicy(key="global", issuer=Env.SCIM_ISSUER.strip().rstrip("/"))
+            policy.group_uids = selected
+            policy.email_domains = domains if domains is not None else previous_domains
+            policy.revision += 1
+            if creating:
+                db.insert(policy)
             else:
-                policy.issuer = (Env.SCIM_ISSUER or "").strip().rstrip("/")
-                policy.group_uids = selected
                 db.update(policy)
+            if actor_uid:
+                db.insert(GroupDirectoryAudit(
+                    actor_uid=actor_uid,
+                    group_uid=policy.get_uid(),
+                    action="platform_operators.update",
+                    revision=policy.revision,
+                    change_facts={
+                        "group_uids": {"before": previous_groups, "after": selected},
+                        "email_domains": {"before": previous_domains, "after": policy.email_domains},
+                    },
+                ))
         return self.get_employee_membership_settings()
 
     def employee_policy_status(self) -> str:
-        """Return configured only when an operator explicitly selected SCIM groups."""
-        policy = self._employee_policy()
-        issuer = (Env.SCIM_ISSUER or "").strip().rstrip("/")
-        if policy is not None and policy.issuer != issuer:
-            return "unknown"
-        return "configured" if (policy is not None or Env.MCP_EMPLOYEE_GROUP_IDS) and issuer else "unknown"
+        return "configured" if self._employee_policy() or (Env.MCP_EMPLOYEE_GROUP_IDS and Env.SCIM_ISSUER) else "unknown"
 
     def is_employee(self, user: User) -> bool | None:
-        """Classify a user from explicit SCIM group membership; never infer from email/name."""
         policy = self._employee_policy()
-        expected_issuer = (Env.SCIM_ISSUER or "").strip().rstrip("/")
-        if not expected_issuer or (policy is None and not Env.MCP_EMPLOYEE_GROUP_IDS):
+        if policy is None and not (Env.MCP_EMPLOYEE_GROUP_IDS and Env.SCIM_ISSUER):
             return None
-        if user.deleted_at is not None or not user.activated_at:
-            return False
-        if policy is not None and policy.issuer != expected_issuer:
-            return False
-        identity_link = self.repo.user_identity_link.get_by_user_provider(user, IdentityProvider.Scim, consistent=True)
-        expected_issuer = (Env.SCIM_ISSUER or "").strip().rstrip("/")
-        if not identity_link or (identity_link.issuer or "").strip().rstrip("/") != expected_issuer:
-            return False
-        groups = self.repo.scim_group_member.get_groups_by_user(user, consistent=True)
-        groups = [(member, group) for member, group in groups if group.belongs_to_scim(expected_issuer)]
-        if policy is not None:
-            return any(group.get_uid() in policy.group_uids for _, group in groups)
-        configured = set(Env.MCP_EMPLOYEE_GROUP_IDS)
-        return any((group.external_id or "") in configured for _, group in groups)
+        with DbSession.use(readonly=False) as db:
+            return db.exec(SqlBuilder.select.table(User).where(
+                User.id == user.id, User.id.in_(operator_user_ids(policy))
+            )).first() is not None
 
     def list_employees(self, *, page: int = 1, limit: int = 50) -> dict[str, Any]:
-        """Return bounded public fields for members of configured employee groups."""
         if not 1 <= page <= 10000 or not 1 <= limit <= 50:
             raise ValueError("page must be between 1 and 10000 and limit between 1 and 50")
-        if self.employee_policy_status() != "configured":
-            return {"policy_status": "unknown", "items": [], "page": page, "limit": limit, "has_more": False}
         policy = self._employee_policy()
-        if policy is not None and policy.issuer != (Env.SCIM_ISSUER or "").strip().rstrip("/"):
+        if policy is None and not (Env.MCP_EMPLOYEE_GROUP_IDS and Env.SCIM_ISSUER):
             return {"policy_status": "unknown", "items": [], "page": page, "limit": limit, "has_more": False}
-        selected = self.repo.scim_group_member.get_employee_users(
-            Env.MCP_EMPLOYEE_GROUP_IDS,
-            (Env.SCIM_ISSUER or "").strip().rstrip("/"),
-            offset=(page - 1) * limit,
-            limit=limit + 1,
-            **({"group_ids": [InfraHelper.convert_id(uid) for uid in policy.group_uids]} if policy else {}),
-        )
+        with DbSession.use(readonly=False) as db:
+            selected = db.exec(SqlBuilder.select.table(User).where(
+                User.id.in_(operator_user_ids(policy))
+            ).order_by(User.id).offset((page - 1) * limit).limit(limit + 1)).all()
         return {
             "policy_status": "configured",
             "items": [
-                {
-                    key: value
-                    for key, value in {
-                        "uid": user.get_uid(),
-                        "username": user.username,
-                        "firstname": user.firstname,
-                        "lastname": user.lastname,
-                    }.items()
-                    if value is not None
-                }
+                {"uid": user.get_uid(), "username": user.username, "firstname": user.firstname, "lastname": user.lastname}
                 for user in selected[:limit]
             ],
             "page": page,
@@ -296,6 +257,11 @@ class ScimProvisioningService(BaseDomainService):
             }
             for _, user in members
         ]
+        for child in self._group_children(group):
+            member_resources.append({
+                "value": child.get_uid(), "display": child.display_name, "type": "Group",
+                "$ref": f"/scim/v2/Groups/{child.get_uid()}",
+            })
         content = {
             "schemas": [self.SCIM_GROUP_SCHEMA],
             "id": group.get_uid(),
@@ -540,7 +506,9 @@ class ScimProvisioningService(BaseDomainService):
         if external_id and self.repo.scim_group.get_by_external_id(external_id, consistent=True):
             raise ScimProvisioningException.Conflict()
 
-        user_ids = self._extract_group_member_user_ids(payload) if "members" in payload else []
+        user_ids, child_ids = self._resolve_group_members(payload) if "members" in payload else ([], [])
+        if child_ids and self._parse_project_role_external_id(external_id):
+            raise ScimProvisioningException.InvalidRequest()
         self._validate_project_role_members(external_id, user_ids)
 
         group = ScimGroup(
@@ -551,9 +519,12 @@ class ScimProvisioningService(BaseDomainService):
         )
         try:
             with DbSession.atomic():
+                if child_ids:
+                    self._lock_group_hierarchy(group.issuer)
                 self.repo.scim_group.insert(group)
                 if "members" in payload:
                     self.repo.scim_group_member.replace_group_members(group, user_ids)
+                    self._replace_group_children(group, child_ids)
         except IntegrityError as error:
             if (
                 external_id
@@ -575,11 +546,13 @@ class ScimProvisioningService(BaseDomainService):
         has_external_id = "externalId" in payload
         next_external_id = external_id if has_external_id else old_external_id
         self._validate_connection_group(next_external_id)
-        next_user_ids = (
-            self._extract_group_member_user_ids(payload)
+        next_user_ids, child_ids = (
+            self._resolve_group_members(payload)
             if "members" in payload
-            else [member.user_id for member, _ in self.repo.scim_group_member.get_users_by_group(group)]
+            else ([member.user_id for member, _ in self.repo.scim_group_member.get_users_by_group(group)], [])
         )
+        if (child_ids or ("members" not in payload and self._group_children(group))) and self._parse_project_role_external_id(next_external_id):
+            raise ScimProvisioningException.InvalidRequest()
         self._validate_project_role_members(next_external_id, next_user_ids)
 
         if display_name and display_name != group.display_name:
@@ -594,9 +567,12 @@ class ScimProvisioningService(BaseDomainService):
             group.external_id = external_id
 
         with DbSession.atomic():
+            if "members" in payload:
+                self._lock_group_hierarchy(group.issuer)
             self.repo.scim_group.update(group)
             if "members" in payload:
                 self.repo.scim_group_member.replace_group_members(group, next_user_ids)
+                self._replace_group_children(group, child_ids)
         self._reconcile_bound_external_ids(old_external_id, group.external_id or "")
 
     def delete_group(self, group: ScimGroup) -> None:
@@ -657,6 +633,7 @@ class ScimProvisioningService(BaseDomainService):
             {"value": user.get_uid(), "display": user.get_fullname()}
             for _, user in self.repo.scim_group_member.get_users_by_group(group)
         ]
+        current_members.extend({"value": child.get_uid(), "type": "Group"} for child in self._group_children(group))
         next_members = current_members
         members_changed = False
 
@@ -874,19 +851,46 @@ class ScimProvisioningService(BaseDomainService):
         display_name = payload.get("displayName")
         return str(display_name).strip() if display_name is not None else ""
 
-    def _extract_group_member_user_ids(self, payload: dict[str, Any]) -> list[SnowflakeID]:
-        members = self._normalize_member_payload(payload.get("members"))
+    def _group_children(self, group: ScimGroup) -> list[ScimGroup]:
+        with DbSession.use(readonly=False) as db:
+            return db.exec(SqlBuilder.select.table(ScimGroup)
+                           .join(DirectoryGroupEdge, DirectoryGroupEdge.child_id == ScimGroup.id)
+                           .where(DirectoryGroupEdge.parent_id == group.id)).all()
+
+    def _lock_group_hierarchy(self, issuer: str) -> None:
+        # Acquire the ordered locks before mutating either group in an edge.
+        with DbSession.atomic() as db:
+            db.exec(SqlBuilder.select.table(ScimGroup).where(
+                *ScimGroup.authority_filters(issuer)
+            ).order_by(ScimGroup.id).with_for_update()).all()
+
+    def _replace_group_children(self, group: ScimGroup, child_ids: list[SnowflakeID]) -> None:
+        with DbSession.atomic() as db:
+            if any(contains_group(child_id, group.id) for child_id in child_ids):
+                raise ScimProvisioningException.InvalidRequest()
+            db.exec(SqlBuilder.delete.table(DirectoryGroupEdge).where(DirectoryGroupEdge.parent_id == group.id))
+            for child_id in child_ids:
+                db.insert(DirectoryGroupEdge(parent_id=group.id, child_id=child_id))
+
+    def _resolve_group_members(self, payload: dict[str, Any]) -> tuple[list[SnowflakeID], list[SnowflakeID]]:
         user_ids: list[SnowflakeID] = []
-        for member in members:
+        child_ids: list[SnowflakeID] = []
+        for member in self._normalize_member_payload(payload.get("members")):
             value = str(member.get("value", "")).strip()
             if not value:
                 continue
-
-            user = self.resolve_user(value)
-            if not user:
-                raise ScimProvisioningException.InvalidRequest()
-            user_ids.append(user.id)
-        return list(dict.fromkeys(user_ids))
+            ref = str(member.get("$ref") or member.get("ref") or "")
+            if str(member.get("type") or "").lower() == "group" or "/Groups/" in ref:
+                child = self.resolve_group(value)
+                if not child:
+                    raise ScimProvisioningException.InvalidRequest()
+                child_ids.append(child.id)
+            else:
+                user = self.resolve_user(value)
+                if not user:
+                    raise ScimProvisioningException.InvalidRequest()
+                user_ids.append(user.id)
+        return list(dict.fromkeys(user_ids)), list(dict.fromkeys(child_ids))
 
     def _normalize_member_payload(self, value: Any) -> list[dict[str, Any]]:
         if value is None:

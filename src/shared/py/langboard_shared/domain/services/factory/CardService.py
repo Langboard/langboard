@@ -394,6 +394,7 @@ class CardService(BaseDomainService):
             project_member=member,
             internal_member=internal,
             actor_user_id=int(current_user.id),
+            employee_member=self._resolve_whisper_employee(current_user, internal, channel) if member else False,
         )
         return project, context
 
@@ -445,7 +446,10 @@ class CardService(BaseDomainService):
                 query = query.where(Project.id.in_(project_ids))
             projects = db.exec(query).all()
         internal = self._resolve_internal_access(current)
-        context = CardVisibilityContext(channel, True, True, internal, actor_user_id=int(current.id))
+        context = CardVisibilityContext(
+            channel, True, True, internal, actor_user_id=int(current.id),
+            employee_member=self._resolve_whisper_employee(current, internal, channel),
+        )
         return {int(project_id): context for project_id in projects}
 
     def _resolve_legacy_bot_visibility_contexts(
@@ -475,6 +479,15 @@ class CardService(BaseDomainService):
         # The Bot channel and absent User ID exclude PRIVATE and human-only whispers.
         context = CardVisibilityContext(CollaborationChannel.Bot, True, True, True)
         return {int(project.id): (project, context) for project in projects}
+
+    def _resolve_whisper_employee(
+        self, user: User, internal: bool | None, channel: CollaborationChannel
+    ) -> bool | None:
+        if channel != CollaborationChannel.HumanUI or internal is not True:
+            return None
+        if Env.CARD_INTERNAL_ACCESS_MODE == "scim":
+            return internal
+        return self._get_service(ScimProvisioningService).is_employee(user)
 
     def _resolve_internal_access(self, user: User) -> bool | None:
         """Resolve card access independently of employee classification.

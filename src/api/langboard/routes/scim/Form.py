@@ -26,6 +26,7 @@ class ScimGroupMember(BaseModel):
 
     value: str
     display: str | None = None
+    type: str | None = None
     ref: str | None = Field(default=None, alias="$ref")
 
 
