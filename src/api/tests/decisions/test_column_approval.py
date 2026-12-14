@@ -79,8 +79,8 @@ def test_cycle_cancel_and_requester_quorum(column_native):
 
 
 def test_overlapping_human_conditions_and_required_bot_move_once(column_native):
-    from langboard_shared.domain.models.BaseBotModel import BotPlatform, BotPlatformRunningType
     from langboard_shared.core.types import SafeDateTime
+    from langboard_shared.domain.models.BaseBotModel import BotPlatform, BotPlatformRunningType
 
     native, _, old, target = column_native
     engine, flow, users, board, _, card = native
@@ -89,8 +89,11 @@ def test_overlapping_human_conditions_and_required_bot_move_once(column_native):
     channel = CollaborationChannel.HumanUI
     team = m.BoardTeam(project_id=board.id, name="QA")
     bot = m.Bot(
-        name="Review bot", bot_uname="bot-review", platform=BotPlatform.Default,
-        platform_running_type=BotPlatformRunningType.Default, app_api_token="test-only",
+        name="Review bot",
+        bot_uname="bot-review",
+        platform=BotPlatform.Default,
+        platform_running_type=BotPlatformRunningType.Default,
+        app_api_token="test-only",
     )
     with DbSession.atomic() as db:
         db.insert(team)
@@ -98,8 +101,10 @@ def test_overlapping_human_conditions_and_required_bot_move_once(column_native):
         db.insert(bot)
         db.insert(m.ProjectBotScope(project_id=board.id, bot_id=bot.id, conditions=[]))
     rule = ColumnApprovalRule(
-        people=[approver.get_uid()], groups=[{"kind": "team", "uid": team.get_uid(), "required": 1}],
-        bots=[bot.get_uid()], approved={"kind": "column", "column_uid": target.get_uid()},
+        people=[approver.get_uid()],
+        groups=[{"kind": "team", "uid": team.get_uid(), "required": 1}],
+        bots=[bot.get_uid()],
+        approved={"kind": "column", "column_uid": target.get_uid()},
     )
     approvals.save(owner, board.get_uid(), target.get_uid(), rule, _hash(None), channel)
     pending = flow.service.card.change_order(owner, board, card, 0, target, channel=channel)
