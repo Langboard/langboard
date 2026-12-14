@@ -73,7 +73,12 @@ def test_existing_oidc_subject_cannot_be_taken_from_another_account(monkeypatch:
     monkeypatch.setattr(
         OidcAuthApi.OidcClient,
         "validate_id_token",
-        lambda *_args, **_kwargs: {"sub": "subject", "iss": "https://idp.example", "email": "x@example.com", "email_verified": True},
+        lambda *_args, **_kwargs: {
+            "sub": "subject",
+            "iss": "https://idp.example",
+            "email": "x@example.com",
+            "email_verified": True,
+        },
     )
     monkeypatch.setattr(OidcAuthApi.Cache, "get", lambda _key: {"nonce": "nonce", "link_user_id": "42"})
     monkeypatch.setattr(OidcAuthApi.Cache, "delete", lambda _key: None)
@@ -99,3 +104,33 @@ def test_oidc_upsert_refuses_reassigning_either_account_or_subject(monkeypatch: 
     monkeypatch.setattr(service, "get_by_provider_external_id", lambda *_args: None)
     with pytest.raises(ValueError, match="another OIDC identity"):
         service.upsert_user_link(42, IdentityProvider.Oidc, "different-subject", "https://idp.example")
+
+
+@pytest.mark.parametrize(
+    ("email", "verified"),
+    [("person@example.com", False), ("person@example.com", "true"), ("person@other.example", True)],
+)
+def test_company_policy_rejects_ineligible_email_before_identity_lookup(monkeypatch, email, verified):
+    monkeypatch.setattr(
+        OidcAuthApi,
+        "Env",
+        SimpleNamespace(OIDC_ISSUER="", OIDC_EMAIL_CLAIM="email", OIDC_ALLOWED_EMAIL_DOMAINS=["example.com"]),
+    )
+    monkeypatch.setattr(OidcAuthApi.OidcClient, "is_enabled", lambda: True)
+    monkeypatch.setattr(OidcAuthApi.OidcClient, "exchange_code", lambda _: {"id_token": "mock"})
+    monkeypatch.setattr(
+        OidcAuthApi.OidcClient,
+        "validate_id_token",
+        lambda *_args, **_kwargs: {
+            "iss": "https://id.example",
+            "sub": "subject",
+            "email": email,
+            "email_verified": verified,
+        },
+    )
+    monkeypatch.setattr(OidcAuthApi.Cache, "get", lambda _: {"nonce": "nonce", "link_user_id": "42"})
+    monkeypatch.setattr(OidcAuthApi.Cache, "delete", lambda _: None)
+
+    with pytest.raises(type(OidcAuthApi.ApiException.Unauthorized_401())) as error:
+        OidcAuthApi.oidc_callback(code="code", state="state", service=SimpleNamespace())
+    assert error.value.status_code == 401

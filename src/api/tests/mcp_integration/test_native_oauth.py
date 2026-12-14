@@ -22,7 +22,6 @@ from starlette.testclient import TestClient
 
 @pytest.mark.parametrize("authorized", [True, False])
 async def test_oauth_workflow_resource_uses_domain_authorization_without_legacy_group(monkeypatch, authorized):
-
     calls = []
 
     async def bundle(**kwargs):
@@ -54,7 +53,6 @@ async def test_oauth_workflow_resource_uses_domain_authorization_without_legacy_
 
 
 def test_mounted_discovery_and_callback_urls_use_native_fastmcp_routes(monkeypatch):
-
     monkeypatch.setattr(OAuth, "Env", settings())
     configuration = OIDCConfiguration(
         issuer="https://id.example",
@@ -173,7 +171,6 @@ def settings(**changes):
 
 
 async def test_native_storage_preserves_registration_and_encrypts_state(monkeypatch, tmp_path):
-
     monkeypatch.setattr(OAuth, "Env", settings())
     monkeypatch.setattr(proxy.settings, "home", tmp_path)
     configuration = OIDCConfiguration(
@@ -357,3 +354,32 @@ async def test_request_resets_context_and_closes_service_on_handler_failure(monk
         await OAuth.NativeOAuthMiddleware().on_request(None, handler)
     assert mcp_auth_context.get() is previous
     service.close.assert_called_once()
+
+
+@pytest.mark.parametrize("membership", [True, False, None])
+def test_employee_policy_rechecks_scim_membership(monkeypatch, membership):
+    monkeypatch.setattr(OAuth, "Env", settings(MCP_OAUTH_REQUIRE_EMPLOYEE=True))
+    user, service = service_fixture()
+    service.scim_provisioning = SimpleNamespace(is_employee=lambda current: membership if current is user else None)
+    token = SimpleNamespace(claims={"iss": "https://id.example", "sub": "stable-sub"})
+    if membership is True:
+        assert OAuth.resolve_principal(token, service)["user_or_bot"] is user
+        service.scim_provisioning.is_employee = lambda _: False
+    with pytest.raises(AuthorizationError, match="Current employee group membership"):
+        OAuth.resolve_principal(token, service)
+
+
+def test_employee_policy_requires_subject_link_even_with_verified_email(monkeypatch):
+    monkeypatch.setattr(OAuth, "Env", settings(MCP_OAUTH_REQUIRE_EMPLOYEE=True, OIDC_AUTO_LINK_BY_EMAIL=True))
+    _, service = service_fixture()
+    service.identity_link.get_user_by_provider_external_id.return_value = None
+    token = SimpleNamespace(
+        claims={
+            "iss": "https://id.example",
+            "sub": "stable-sub",
+            "email": "member@example.invalid",
+            "email_verified": True,
+        }
+    )
+    with pytest.raises(AuthorizationError, match="active linked user"):
+        OAuth.resolve_principal(token, service)
