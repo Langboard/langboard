@@ -98,6 +98,7 @@
     "@radix-ui/react-tooltip": "^1.2.8",
     "@slate-yjs/react": "^1.1.0",
     "@tanstack/react-query": "^5.90.21",
+    "@tanstack/react-table": "8.21.3",
     "@tanstack/react-virtual": "^3.13.19",
     "@udecode/cmdk": "^1.0.2",
     "@udecode/cn": "^52.0.11",

@@ -8,5 +8,6 @@
   "More Pages": "更多页",
   "Page {page}": "第{{page, number}}页",
   "No data available": "暂无数据",
-  "Try adjusting your search or filter criteria": "请尝试调整搜索或筛选条件"
+  "Try adjusting your search or filter criteria": "请尝试调整搜索或筛选条件",
+  "Rows per page": "每页行数"
 }

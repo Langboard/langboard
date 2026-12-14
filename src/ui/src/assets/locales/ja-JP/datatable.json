@@ -8,5 +8,6 @@
   "More Pages": "その他のページ",
   "Page {page}": "{{page, number}}ページ",
   "No data available": "データがありません",
-  "Try adjusting your search or filter criteria": "検索条件やフィルターを調整してください"
+  "Try adjusting your search or filter criteria": "検索条件やフィルターを調整してください",
+  "Rows per page": "ページあたりの行数"
 }
