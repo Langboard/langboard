@@ -9,6 +9,7 @@ services:
     environment:
       CAIO_IMPL: thread
       OIDC_ALLOWED_EMAIL_DOMAINS: yamon.io
+      APP_CONNECTION_ALLOWED_BASE_URLS: ${APP_CONNECTION_ALLOWED_BASE_URLS:-https://dokploy.yamon.io,https://devtron.yamon.io}
     networks:
       default: {}
     build: &python-build
@@ -17,6 +18,8 @@ services:
       target: development
   worker:
     image: langboard-worker-development:canary
+    environment:
+      APP_CONNECTION_ALLOWED_BASE_URLS: ${APP_CONNECTION_ALLOWED_BASE_URLS:-https://dokploy.yamon.io,https://devtron.yamon.io}
     networks:
       default: {}
     build:
