@@ -44,7 +44,7 @@ api.interceptors.request.use((config) => {
                       current_auth_role_actions: params.has("readonly") ? ["read"] : ["read", "card_update"],
                       count_comment: 0,
                       last_change_seq: 7,
-                      description: { content: "" },
+                      description: { content: params.has("with-body") ? "Approval widget placement fixture" : "" },
                       work_state: {
                           execution_generation: 0,
                           material_kind: "work",
@@ -61,7 +61,11 @@ api.interceptors.request.use((config) => {
                   bot_scopes: [],
                   global_relationships: [],
               }
-            : { records: [], items: [], next_cursor: null, comments: [] },
+            : config.url?.endsWith("/reactions")
+              ? { reactions: {} }
+              : config.url?.endsWith("/approvers")
+                ? { user_ids: [] }
+                : { records: [], items: [], next_cursor: null, comments: [] },
         status: 200,
         statusText: "OK",
         headers: {},

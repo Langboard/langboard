@@ -1,5 +1,4 @@
 import { refreshCardChecklistProgress } from "@/controllers/api/card/refreshCardChecklistProgress";
-import BoardCardApprovers from "./decision/BoardCardApprovers";
 import { DecisionProvider } from "./decision/DecisionContext";
 import BoardCardDecisionGroup from "./decision/BoardCardDecisionGroup";
 import BoardCardReactions from "./BoardCardReactions";
@@ -727,12 +726,14 @@ function BoardTaskCardContent({
                                             {!sectionLoading && (
                                                 <>
                                                     <BoardCardReactions key={card.uid} />
-                                                    <BoardCardDecisionGroup />
                                                     {isCheckCardView ? (
-                                                        <BoardCardCheckBody
-                                                            key={`board-card-check-body-${card.uid}`}
-                                                            scrollParentRef={contentViewportRef}
-                                                        />
+                                                        <>
+                                                            <BoardCardCheckBody
+                                                                key={`board-card-check-body-${card.uid}`}
+                                                                scrollParentRef={contentViewportRef}
+                                                            />
+                                                            <BoardCardDecisionGroup />
+                                                        </>
                                                     ) : (
                                                         <>
                                                             <Flex direction={{ initial: "col", sm: "row" }} gap="4">
@@ -742,10 +743,7 @@ function BoardTaskCardContent({
                                                                         className="sm:w-1/2"
                                                                         contentClassName="flex gap-1"
                                                                     >
-                                                                        <div className="space-y-2">
-                                                                            <BoardCardMemberList key={`board-card-member-list-${card.uid}`} />
-                                                                            {!card.source_type && <BoardCardApprovers />}
-                                                                        </div>
+                                                                        <BoardCardMemberList key={`board-card-member-list-${card.uid}`} />
                                                                     </BoardCardSection>
                                                                 )}
                                                                 <BoardCardSection title="card.Deadline" className="sm:w-1/2">
@@ -780,6 +778,7 @@ function BoardTaskCardContent({
                                                                     scrollParentRef={contentViewportRef}
                                                                 />
                                                             </BoardCardSection>
+                                                            <BoardCardDecisionGroup allowAdditionalApprovers={!card.source_type} />
                                                             <CardAppArchiveReceipts
                                                                 projectUID={projectUID}
                                                                 cardUID={card.uid}

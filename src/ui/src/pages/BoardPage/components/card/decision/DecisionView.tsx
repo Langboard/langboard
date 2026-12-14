@@ -1,4 +1,6 @@
 import Button from "@/components/base/Button";
+import IconComponent from "@/components/base/IconComponent";
+import { cn } from "@/core/utils/ComponentUtils";
 import { api } from "@/core/helpers/Api";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,8 +10,8 @@ export function DecisionStatus() {
     const [t] = useTranslation();
     const { message, pending, busy, retry, reload, stale } = useDecisions();
     return (
-        <div className="space-y-2">
-            <p role="status" aria-live="polite">
+        <div className="space-y-2 has-[p:empty]:has-[p:only-child]:hidden">
+            <p role="status" aria-live="polite" className="text-sm text-muted-foreground empty:hidden">
                 {message}
             </p>
             {pending && (
@@ -60,14 +62,26 @@ export default function DecisionView({ decision }: { decision: Decision }) {
     const hitl = decision.source_kind === "graph_approval";
     const canRespond = decision.allowed_actions.includes("respond");
     return (
-        <article aria-label={decision.question} className="min-w-0 space-y-3 break-words rounded border p-3">
-            <h3 className="whitespace-pre-wrap font-semibold">
-                {columnApproval ? t("board.columnApproval.Request title", { column: decision.question }) : decision.question}
-            </h3>
-            <p>
-                {t(hitl ? "card.decision.HITL policy state" : "card.decision.State")}:{" "}
-                {t(`card.decision.${decision.state}`, { defaultValue: decision.state })}
-            </p>
+        <article aria-label={decision.question} className="min-w-0 space-y-3 break-words rounded-lg border bg-background p-3 sm:p-4">
+            <header className="flex flex-wrap items-start justify-between gap-2">
+                <h3 className="min-w-0 whitespace-pre-wrap text-sm font-semibold">
+                    {columnApproval ? t("board.columnApproval.Request title", { column: decision.question }) : decision.question}
+                </h3>
+                <span
+                    className={
+                        decision.state === "passed"
+                            ? "rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+                            : decision.state === "rejected"
+                              ? "rounded-full bg-destructive/10 px-2.5 py-1 text-xs font-medium text-destructive"
+                              : decision.state === "pending"
+                                ? "rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
+                                : "rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground"
+                    }
+                >
+                    <span className="sr-only">{t(hitl ? "card.decision.HITL policy state" : "card.decision.State")}: </span>
+                    {t(`card.decision.${decision.state}`, { defaultValue: decision.state })}
+                </span>
+            </header>
             {hitl && (
                 <div className="space-y-1">
                     <p>{t("card.decision.HITL")}</p>
@@ -80,38 +94,47 @@ export default function DecisionView({ decision }: { decision: Decision }) {
                     {t("card.decision.Reason")}: {t(`card.decision.${decision.blocked_reason}`, { defaultValue: decision.blocked_reason })}
                 </p>
             )}
-            <p>
-                {t("card.decision.Deadline")}: {decision.deadline ? new Date(decision.deadline).toLocaleString() : t("card.decision.No deadline")}
-            </p>
+            {(!columnApproval || decision.deadline) && (
+                <p className="text-sm text-muted-foreground">
+                    {t("card.decision.Deadline")}: {decision.deadline ? new Date(decision.deadline).toLocaleString() : t("card.decision.No deadline")}
+                </p>
+            )}
             {columnApproval ? (
-                <div className="space-y-2 text-sm">
-                    {decision.people?.map((person) => (
-                        <p key={person.uid}>
-                            {person.label} · {t(`board.columnApproval.${person.vote}`)}
-                        </p>
-                    ))}
-                    {decision.groups?.map((group) => (
-                        <p key={`${group.kind}:${group.uid}`}>
-                            {group.label} · {group.approved}/{group.required}
-                        </p>
-                    ))}
-                    {Object.entries(decision.bots ?? {}).map(([uid, vote]) => (
-                        <p key={uid}>
-                            {decision.bot_labels?.[uid] ?? uid} · {vote === "unavailable" ? "△ " : ""}
-                            {t(`board.columnApproval.${vote}`)}
-                        </p>
-                    ))}
+                <div className="space-y-3 text-sm">
+                    <ul className="flex flex-wrap gap-1.5 empty:hidden">
+                        {decision.people?.map((person) => (
+                            <li key={person.uid} className="rounded-full bg-muted px-2.5 py-1">
+                                {person.label} · {t(`board.columnApproval.${person.vote}`)}
+                            </li>
+                        ))}
+                        {decision.groups?.map((group) => (
+                            <li key={`${group.kind}:${group.uid}`} className="rounded-full bg-muted px-2.5 py-1">
+                                {group.label} · {group.approved}/{group.required}
+                            </li>
+                        ))}
+                        {Object.entries(decision.bots ?? {}).map(([uid, vote]) => (
+                            <li key={uid} className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1">
+                                <IconComponent icon={vote === "unavailable" ? "triangle-alert" : "bot"} size="3.5" aria-hidden="true" />
+                                {decision.bot_labels?.[uid] ?? uid} · {t(`board.columnApproval.${vote}`)}
+                            </li>
+                        ))}
+                    </ul>
                     {decision.effect_result?.status === "blocked" && (
-                        <p role="status">
+                        <p role="status" className="rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2">
                             {t("board.columnApproval.Move blocked")} · {t(`board.columnApproval.${decision.effect_result.reason}`)}
                         </p>
                     )}
                     {decision.destinations && (
-                        <p>
-                            {t("board.columnApproval.On approval")} · {decision.destinations.passed.label ?? t("board.columnApproval.column")}
-                            {" / "}
-                            {t("board.columnApproval.On rejection")} · {decision.destinations.rejected.label ?? t("board.columnApproval.column")}
-                        </p>
+                        <dl className="grid grid-cols-2 gap-2 rounded-lg bg-muted/50 px-3 py-2">
+                            <div className="min-w-0">
+                                <dt className="text-xs text-muted-foreground">{t("board.columnApproval.On approval")}</dt>
+                                <dd className="font-medium">{decision.destinations.passed.label ?? t("board.columnApproval.column")}</dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="text-xs text-muted-foreground">{t("board.columnApproval.On rejection")}</dt>
+                                <dd className="font-medium">{decision.destinations.rejected.label ?? t("board.columnApproval.column")}</dd>
+                            </div>
+                        </dl>
                     )}
                     {decision.can_cancel && (
                         <Button type="button" variant="secondary" disabled={locked || cancelling} onClick={() => void cancel()}>
@@ -183,8 +206,8 @@ export default function DecisionView({ decision }: { decision: Decision }) {
                         });
                     }}
                 >
-                    <fieldset disabled={locked} className="space-y-2">
-                        <legend>{t("card.decision.Response")}</legend>
+                    <fieldset disabled={locked} className="min-w-0 space-y-2">
+                        <legend className="mb-2 text-xs font-medium text-muted-foreground">{t("card.decision.Response")}</legend>
                         {poll?.options.map((option) => (
                             <label key={option.uid} className="flex items-start gap-2">
                                 <input
@@ -201,31 +224,61 @@ export default function DecisionView({ decision }: { decision: Decision }) {
                                 {option.label}
                             </label>
                         ))}
-                        {(poll
-                            ? ["abstain", "needs_info"]
-                            : columnApproval
-                              ? ["approve", "reject"]
-                              : ["approve", "reject", "abstain", "needs_info"]
-                        ).map((value) => (
-                            <label key={value} className="flex items-start gap-2">
-                                <input
-                                    type="radio"
-                                    name={`response-${decision.uid}`}
-                                    value={value}
-                                    checked={choice === value}
-                                    onChange={() => {
-                                        setChoice(value);
-                                        setConfirmed(false);
-                                    }}
-                                />
-                                {t(`card.decision.${value}`)}
-                            </label>
-                        ))}
+                        {columnApproval ? (
+                            <div className="grid grid-cols-2 gap-2">
+                                {(["approve", "reject"] as const).map((value) => (
+                                    <label key={value} className="relative min-w-0">
+                                        <input
+                                            type="radio"
+                                            className="peer sr-only"
+                                            name={`response-${decision.uid}`}
+                                            value={value}
+                                            checked={choice === value}
+                                            onChange={() => {
+                                                setChoice(value);
+                                                setConfirmed(false);
+                                            }}
+                                        />
+                                        <span
+                                            className={cn(
+                                                "flex cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 py-2.5",
+                                                "text-sm font-medium hover:bg-muted",
+                                                "peer-checked:border-primary peer-checked:bg-primary/10 peer-checked:text-primary",
+                                                "peer-focus-visible:ring-2 peer-focus-visible:ring-ring",
+                                                "peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
+                                            )}
+                                        >
+                                            <IconComponent icon={value === "approve" ? "check" : "x"} size="4" aria-hidden="true" />
+                                            {t(`card.decision.${value}`)}
+                                        </span>
+                                    </label>
+                                ))}
+                            </div>
+                        ) : (
+                            (poll ? ["abstain", "needs_info"] : ["approve", "reject", "abstain", "needs_info"]).map((value) => (
+                                <label key={value} className="flex items-start gap-2">
+                                    <input
+                                        type="radio"
+                                        name={`response-${decision.uid}`}
+                                        value={value}
+                                        checked={choice === value}
+                                        onChange={() => {
+                                            setChoice(value);
+                                            setConfirmed(false);
+                                        }}
+                                    />
+                                    {t(`card.decision.${value}`)}
+                                </label>
+                            ))
+                        )}
                         {choice === "reject" && (
-                            <label className="block space-y-1">
-                                <span>{t("card.decision.Rejection reason")}</span>
+                            <label className="block space-y-1.5 rounded-lg border border-destructive/20 bg-destructive/5 p-3">
+                                <span className="text-sm font-medium">{t("card.decision.Rejection reason")}</span>
                                 <textarea
-                                    className="block w-full rounded border bg-background p-2"
+                                    className={cn(
+                                        "block w-full rounded-md border bg-background px-3 py-2 text-sm",
+                                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    )}
                                     rows={3}
                                     required
                                     maxLength={4000}
@@ -237,12 +290,21 @@ export default function DecisionView({ decision }: { decision: Decision }) {
                                 />
                             </label>
                         )}
-                        <label className="flex items-start gap-2">
-                            <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+                        <label className="flex items-start gap-2 text-sm text-muted-foreground">
+                            <input
+                                className="mt-0.5 accent-primary"
+                                type="checkbox"
+                                checked={confirmed}
+                                onChange={(event) => setConfirmed(event.target.checked)}
+                            />
                             {t("card.decision.Confirm response")}
                         </label>
                     </fieldset>
-                    <Button type="submit" disabled={locked || !choice || !confirmed || (choice === "reject" && !reason.trim())}>
+                    <Button
+                        type="submit"
+                        variant={choice === "reject" ? "destructive" : "default"}
+                        disabled={locked || !choice || !confirmed || (choice === "reject" && !reason.trim())}
+                    >
                         {t(
                             choice === "reject"
                                 ? "card.decision.Confirm rejection"
