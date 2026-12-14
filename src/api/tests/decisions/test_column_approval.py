@@ -78,7 +78,12 @@ def test_cycle_cancel_and_requester_quorum(column_native):
         flow.service.card.change_order(owner, board, card, 0, target, channel=channel)
 
 
-def test_overlapping_human_conditions_and_required_bot_move_once(column_native):
+@pytest.mark.parametrize("bot_choice", ["approve", "reject", "timeout"])
+def test_overlapping_human_conditions_and_required_bot_move_once(column_native, monkeypatch, bot_choice):
+    from langboard_shared.tasks.bots import ColumnApprovalBotTask
+
+    enqueued = []
+    monkeypatch.setattr(ColumnApprovalBotTask, "dispatch_column_approval", enqueued.append)
     from langboard_shared.core.types import SafeDateTime
     from langboard_shared.domain.models.BaseBotModel import BotPlatform, BotPlatformRunningType
 
@@ -111,18 +116,34 @@ def test_overlapping_human_conditions_and_required_bot_move_once(column_native):
     result = flow.respond_to_round(approver, card.get_uid(), pending["round_id"], "approve", channel=channel)
     assert result["state"] == "pending" and result["groups"][0]["approved"] == 1
     assert result["bots"][bot.get_uid()] == "pending"
-    # Advance the native timeout without waiting for the scheduler.
-    with DbSession.atomic() as db:
-        from langboard_shared.core.db import SqlBuilder
+    assert enqueued == [pending["decision_uid"]]
+    assert approvals.bot_rounds(bot, board.get_uid())["items"][0]["round_id"] == pending["round_id"]
+    if bot_choice == "timeout":
+        # Advance the native timeout without waiting for the scheduler.
+        with DbSession.atomic() as db:
+            from langboard_shared.core.db import SqlBuilder
 
-        case = db.exec(SqlBuilder.select.table(m.DecisionCase)).first()
-        case.deadline = SafeDateTime.now()
-        db.update(case)
-    approvals.sweep()
+            case = db.exec(SqlBuilder.select.table(m.DecisionCase)).first()
+            case.deadline = SafeDateTime.now()
+            db.update(case)
+        approvals.sweep()
+    else:
+        reason = "Review blocked" if bot_choice == "reject" else None
+        response = approvals.respond_bot(bot, board.get_uid(), card.get_uid(), pending["round_id"], bot_choice, reason)
+        assert response["state"] == ("rejected" if reason else "passed")
+        assert approvals.respond_bot(bot, board.get_uid(), card.get_uid(), pending["round_id"], bot_choice, reason)[
+            "replayed"
+        ]
+    expected_column = old if bot_choice == "reject" else target
     with engine.connect() as conn:
-        assert conn.execute(select(m.Card.project_column_id).where(m.Card.id == card.id)).scalar_one() == target.id
+        assert (
+            conn.execute(select(m.Card.project_column_id).where(m.Card.id == card.id)).scalar_one()
+            == expected_column.id
+        )
     result = flow.list(owner, board.get_uid(), card.get_uid(), channel=channel)["items"][0]
-    assert result["state"] == "passed"
-    assert result["bots"][bot.get_uid()] == "unavailable"
-    assert result["effect_result"]["status"] == "moved"
-    assert old.id != target.id
+    assert result["state"] == ("rejected" if bot_choice == "reject" else "passed")
+    assert result["bots"][bot.get_uid()] == ("unavailable" if bot_choice == "timeout" else bot_choice)
+    assert result["effect_result"]["status"] == ("unchanged" if bot_choice == "reject" else "moved")
+    if bot_choice == "reject":
+        assert result["rejections"][0]["actor_uid"] == bot.get_uid()
+        assert result["rejections"][0]["reason"] == "Review blocked"

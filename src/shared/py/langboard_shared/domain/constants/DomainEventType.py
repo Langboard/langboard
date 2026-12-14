@@ -31,6 +31,7 @@ class DomainEventType(Enum):
     CardCreated = "card_created"
     CardUpdated = "card_updated"
     CardMoved = "card_moved"
+    CardColumnApprovalRequested = "card_column_approval_requested"
     CardLabelsUpdated = "card_labels_updated"
     CardRelationshipsUpdated = "card_relationships_updated"
     CardDeleted = "card_deleted"

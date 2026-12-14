@@ -323,6 +323,10 @@ class ColumnApprovals:
             deadline=SafeDateTime.now() + timedelta(minutes=5) if rule.bots else None,
         )
         db.insert(case)
+        if rule.bots:
+            from ...tasks.bots.ColumnApprovalBotTask import dispatch_column_approval
+
+            db.after_commit(lambda: dispatch_column_approval(case.get_uid()))
         return {"approval_required": True, "round_id": case.round_id, "decision_uid": case.get_uid()}
 
     def evaluate(self, db, project, card, case, channel, now, rows, authorization=None):
@@ -490,7 +494,7 @@ class ColumnApprovals:
                     and case.deadline
                     and _aware(case.deadline) > SafeDateTime.now()
                     and self.flow.service.card.resolve_readable_card(
-                        project, case.card_id, bot, CollaborationChannel.Bot
+                        project, case.card_id, bot, CollaborationChannel.Mcp
                     )
                 ]
             }
@@ -505,7 +509,7 @@ class ColumnApprovals:
         reason = rejection_reason(choice, reason)
         with self.flow._transaction(column_approval=True) as db:
             resolved = self.flow.service.card.resolve_readable_card(
-                project_uid, card_uid, bot, CollaborationChannel.Bot
+                project_uid, card_uid, bot, CollaborationChannel.Mcp
             )
             if resolved is None:
                 raise DecisionDenied()

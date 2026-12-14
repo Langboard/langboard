@@ -36,6 +36,7 @@ class RunBrokerCommand(BaseCommand):
         return bool
 
     def execute(self, _: RunBrokerCommandOptions) -> None:
+        from langboard_shared.tasks.bots import ColumnApprovalBotTask  # noqa: F401
         from ..apps import GitHubHealthTask  # noqa: F401
 
         Broker.start(argv=["worker", "--loglevel=info", "--concurrency=1", "--pool=solo"])
