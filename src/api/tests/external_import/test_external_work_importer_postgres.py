@@ -115,7 +115,7 @@ def test_imported_card_shares_native_creation_invariants(
             })
             connection.execute(UserIdentityLink.__table__.insert(), {
                 "id": SnowflakeID(5001), "user_id": actor_id, "provider": IdentityProvider.Scim,
-                "external_id": "scim-actor", "issuer": "test-issuer",
+                "external_id": "scim-actor", "issuer": "test-issuer", "email_verified": False,
             })
         comment_time = datetime(2020, 1, 2, 3, 4, tzinfo=timezone.utc)
         deadline_time = datetime(2030, 1, 2, 3, 4, tzinfo=timezone.utc)
