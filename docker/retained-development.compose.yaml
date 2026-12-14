@@ -8,6 +8,7 @@ services:
         required: false
     environment:
       CAIO_IMPL: thread
+      OIDC_ALLOWED_EMAIL_DOMAINS: yamon.io
     networks:
       default: {}
     build: &python-build
