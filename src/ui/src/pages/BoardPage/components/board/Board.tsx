@@ -1,5 +1,7 @@
-import Toast from "@/components/base/Toast";
 ("use client");
+
+import Toast from "@/components/base/Toast";
+import { isAxiosError } from "axios";
 
 import { useBoardViewport } from "@/core/providers/BoardViewportProvider";
 
@@ -129,7 +131,7 @@ function BoardDisplay({
 }) {
     const { chatResizableSidebar } = useBoardController();
     const [t] = useTranslation();
-    const { project, columns: flatColumns, cardsMap, socket, canDragAndDrop, canDragCards, hasRoleAction } = useBoard();
+    const { project, columns: flatColumns, cardsMap, socket, canDragAndDrop, canDragCards, hasRoleAction, navigateWithFilters } = useBoard();
     const [, setSearchParams] = usePageSearchParams();
     const canCreate = hasRoleAction(ProjectRole.EAction.CardWrite);
     const compose = useCallback(() => {
@@ -187,17 +189,26 @@ function BoardDisplay({
             changeCardOrderMutate(
                 { project_uid: project.uid, parent_uid: parentUID, card_uid: rowUID, order },
                 {
-                    onError: (error) => setupApiErrors(error, undo),
+                    onError: (error) => {
+                        const data = isAxiosError<{ code?: string; reason?: string }>(error) ? error.response?.data : undefined;
+                        if (data?.code === "decision_gate_blocked" && data.reason && t(`board.columnApproval.${data.reason}`, { defaultValue: "" })) {
+                            undo();
+                            Toast.Add.error(t(`board.columnApproval.${data.reason}`));
+                            return;
+                        }
+                        setupApiErrors(error, undo);
+                    },
                     onSuccess: (result) => {
                         if (!result?.approval_required) return;
                         undo();
                         Toast.Add.info(t("board.columnApproval.Request opened"));
+                        navigateWithFilters(`/board/${project.uid}/${rowUID}`);
                     },
                     onSettled: forceUpdate,
                 }
             );
         },
-        [changeCardOrderMutate, forceUpdate, project, setupApiErrors, t]
+        [changeCardOrderMutate, forceUpdate, navigateWithFilters, project, setupApiErrors, t]
     );
 
     useBoardTouchCardDnd({

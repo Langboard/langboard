@@ -11,7 +11,7 @@ export default function BoardCardDecisionGroup() {
     if (!page?.items.length && !hasPrevious) return null;
     return (
         <section aria-label={t("card.decision.Decisions")} className="min-w-0" data-card-outline-section="decisions">
-            <details>
+            <details open={page?.items.some((decision) => decision.source_kind === "column_approval" && decision.state === "pending") || undefined}>
                 <summary className="font-semibold">
                     {t("card.decision.Decisions")} ({page?.items.length ?? 0})
                 </summary>

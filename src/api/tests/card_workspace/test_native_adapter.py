@@ -503,8 +503,8 @@ def test_card_mcp_creation_selects_server_side_leftmost_active_column() -> None:
     created: list[tuple[Any, ...]] = []
     card = {"uid": "card-one", "title": "First task"}
 
-    def create(*args, next_action, channel):
-        created.append((*args, next_action))
+    def create(*args, channel):
+        created.append(args)
         assert channel == CollaborationChannel.Mcp
         return object(), card
 
