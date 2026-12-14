@@ -21,6 +21,13 @@ from ..mcp_integration.Tool import McpTool
 
 
 Uid = Annotated[str, Field(pattern=r"^[0-9A-Za-z]{11}$")]
+RoundId = Annotated[
+    str,
+    Field(
+        pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+        json_schema_extra={"format": "uuid"},
+    ),
+]
 
 
 def _execute(operation, *args, **kwargs):
@@ -63,21 +70,21 @@ def list_card_approval_rounds(
 
 
 @McpTool.add("user")
-def approval_approve(card_id: Uid, round_id: UUID, user: User, service: DomainService) -> dict:
+def approval_approve(card_id: Uid, round_id: RoundId, user: User, service: DomainService) -> dict:
     """Record your approval in the exact named card approval round."""
-    return _execute(DecisionFlow(service).respond_to_round, user, card_id, str(round_id), "approve")
+    return _execute(DecisionFlow(service).respond_to_round, user, card_id, round_id, "approve")
 
 
 @McpTool.add("user")
 def approval_reject(
     card_id: Uid,
-    round_id: UUID,
+    round_id: RoundId,
     reason: Annotated[str, Field(min_length=1, max_length=4000)],
     user: User,
     service: DomainService,
 ) -> dict:
     """Record your rejection with a reason in the exact round and the card timeline."""
-    return _execute(DecisionFlow(service).respond_to_round, user, card_id, str(round_id), "reject", reason)
+    return _execute(DecisionFlow(service).respond_to_round, user, card_id, round_id, "reject", reason)
 
 
 @McpTool.add("bot")
@@ -90,7 +97,7 @@ def list_bot_approval_rounds(project_uid: Uid, bot: Bot, service: DomainService)
 def respond_bot_approval(
     project_uid: Uid,
     card_id: Uid,
-    round_id: UUID,
+    round_id: RoundId,
     choice: Literal["approve", "reject", "unavailable"],
     bot: Bot,
     service: DomainService,
@@ -102,7 +109,7 @@ def respond_bot_approval(
         bot,
         project_uid,
         card_id,
-        str(round_id),
+        str(UUID(round_id)),
         choice,
         reason,
     )
