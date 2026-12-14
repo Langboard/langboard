@@ -1,4 +1,12 @@
+import { TEditorCollaborationType } from "@/constants/Editor";
+
 type TStringCase = "flat" | "upper" | "camel" | "pascal" | "snake" | "upperSnake" | "kebab";
+
+export interface IEditorCollaborationDocumentIDParams {
+    collaborationType: TEditorCollaborationType;
+    uid: number | string;
+    section?: number | string;
+}
 
 class Case {
     #str: string;
@@ -147,6 +155,20 @@ const format = <TString extends string, TMap extends TExtractPlaceholders<TStrin
     });
 };
 
+const createEditorCollaborationDocumentID = ({ collaborationType, uid, section }: IEditorCollaborationDocumentIDParams): string => {
+    return [collaborationType, uid, section]
+        .filter((value): value is number | string => value !== undefined && value !== null && `${value}`.length > 0)
+        .join(":");
+};
+
+const createEditorDocumentRouteKey = (documentID: string): string => {
+    let hash = 0x811c9dc5;
+    for (const byte of new TextEncoder().encode(documentID)) {
+        hash = Math.imul(hash ^ byte, 0x01000193);
+    }
+    return (hash >>> 0).toString(16).padStart(8, "0");
+};
+
 const formatBytes = (
     bytes: number,
     opts: {
@@ -257,6 +279,8 @@ class Crontab {
 export const StringUtils = {
     Case,
     Token,
+    createEditorCollaborationDocumentID,
+    createEditorDocumentRouteKey,
     getInitials,
     format,
     formatBytes,

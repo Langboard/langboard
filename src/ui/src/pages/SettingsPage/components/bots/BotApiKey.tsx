@@ -1,8 +1,10 @@
-import Box from "@/components/base/Box";
+import Button from "@/components/base/Button";
+import Flex from "@/components/base/Flex";
+import IconComponent from "@/components/base/IconComponent";
 import Toast from "@/components/base/Toast";
 import PasswordInput from "@/components/PasswordInput";
 import useUpdateBot from "@/controllers/api/settings/bots/useUpdateBot";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import useRoleActionFilter from "@/core/hooks/useRoleActionFilter";
 import { useAppSetting } from "@/core/providers/AppSettingProvider";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
@@ -43,20 +45,7 @@ const BotApiKey = memo(() => {
 
         Toast.Add.promise(promise, {
             loading: t("common.Changing..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler(
-                    {
-                        [EHttpStatus.HTTP_403_FORBIDDEN]: {
-                            after: () => navigate(ROUTES.ERROR(EHttpStatus.HTTP_403_FORBIDDEN), { replace: true }),
-                        },
-                    },
-                    messageRef
-                );
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(() => navigate(ROUTES.ERROR(EHttpStatus.HTTP_403_FORBIDDEN), { replace: true })),
             success: () => {
                 return t("successes.Bot API key changed successfully.");
             },
@@ -76,18 +65,20 @@ const BotApiKey = memo(() => {
     };
 
     return (
-        <Box>
+        <Flex items="center" gap="1">
             <PasswordInput
                 label={t("settings.Bot API key")}
                 isValidating={isValidating}
                 autoComplete="off"
                 defaultValue={apiKey}
-                onBlur={change}
                 onKeyDown={handleKeyDown}
                 disabled={!canUpdateBot}
                 ref={inputRef}
             />
-        </Box>
+            <Button type="button" size="icon-sm" variant="ghost" onClick={change} disabled={!canUpdateBot || isValidating} title={t("common.Save")}>
+                <IconComponent icon="check" size="4" />
+            </Button>
+        </Flex>
     );
 });
 

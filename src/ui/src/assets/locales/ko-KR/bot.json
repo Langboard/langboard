@@ -1,0 +1,223 @@
+{
+  "Scope bot": "범위 봇",
+  "Schedules": "일정",
+  "Triggers": "트리거",
+  "Using default scope branch": "기본 범위 분기 사용 중",
+  "Apply default scope branch": "기본 범위 분기 적용",
+  "Custom": "사용자 지정",
+  "Switch to Custom": "사용자 지정으로 전환",
+  "Add bot defaults": "봇 기본값 추가",
+  "Replace bot defaults": "봇 기본값 교체",
+  "Logs": "로그",
+  "No logs found": "로그가 없습니다",
+  "Scoped": "범위 지정됨",
+  "Scheduled": "예약됨",
+  "Onboarding": "초기 설정",
+  "Frozen": "동결됨",
+  "Freeze": "동결",
+  "Unfreeze": "동결 해제",
+  "Human input required": "사용자 입력 필요",
+  "Editor approval requested": "편집기 승인 요청됨",
+  "Approval request": "승인 요청",
+  "Pending approvals": "대기 중인 승인",
+  "{count} pending approvals": "승인 {{count, number}}건 대기 중",
+  "{count} more in Bots": "봇에 {{count, number}}건 더 있음",
+  "Approve": "승인",
+  "Reject": "거부",
+  "Tell graph what to do instead": "그래프에 대신 수행할 작업을 알려주세요...",
+  "Submitted instruction": "제출된 지시",
+  "Resuming...": "재개 중...",
+  "Run outcome unknown": "작업이 완료됐을 수 있지만 결과를 확인하지 못했습니다. 다른 작업을 시작하기 전에 관련 데이터를 확인하세요.",
+  "runStatuses": {
+    "accepted": "대기 중",
+    "streaming": "실행 중",
+    "awaiting_approval": "승인 대기 중",
+    "resuming": "재개 중...",
+    "completed": "완료됨",
+    "failed": "실패함",
+    "cancelled": "취소됨",
+    "uncertain": "결과 미확인"
+  },
+  "Approval could not be resumed": "승인 후 실행을 재개하지 못했습니다. 다시 시도하기 전에 실행 상태를 확인하세요.",
+  "Resolved by": "{{user}} 님이 해결함",
+  "approvalStatuses": {
+    "approved": "승인됨",
+    "rejected": "거부됨",
+    "expired": "만료됨",
+    "cancelled": "취소됨",
+    "resolved": "해결됨"
+  },
+  "approvalOriginTypes": {
+    "chat": "채팅",
+    "editor": "편집기",
+    "trigger": "트리거",
+    "schedule": "일정",
+    "manual_scope_run": "수동 실행"
+  },
+  "approvalPermissions": {
+    "read": "읽기",
+    "create": "생성",
+    "edit": "편집",
+    "delete": "삭제"
+  },
+  "Search bots": "봇 검색",
+  "Search bots...": "봇 검색...",
+  "Select running type": "실행 유형 선택",
+  "platforms": {
+    "default": "기본값",
+    "langflow": "LangFlow",
+    "n8n": "N8N"
+  },
+  "platformRunningTypes": {
+    "default": "기본값",
+    "endpoint": "엔드포인트"
+  },
+  "target_tables": {
+    "project": "프로젝트",
+    "project_column": "프로젝트 열",
+    "card": "카드",
+    "project_wiki": "프로젝트 위키"
+  },
+  "schedules": {
+    "Schedule": "일정",
+    "Set start time": "시작 시간 설정",
+    "Set end time": "종료 시간 설정",
+    "Reschedule": "일정 변경",
+    "Unschedule": "일정 취소",
+    "Scheduling...": "일정 등록 중...",
+    "Rescheduling...": "일정 변경 중...",
+    "cronRunningTypes": {
+      "infinite": "무기한",
+      "duration": "기간",
+      "reserved": "예약 실행",
+      "onetime": "한 번"
+    },
+    "cronStatus": {
+      "pending": "대기 중",
+      "started": "실행 중",
+      "stopped": "중지됨"
+    },
+    "cronHeaders": {
+      "Interval": "간격",
+      "Type": "유형",
+      "Status": "상태",
+      "Start at": "시작 시간",
+      "End at": "종료 시간",
+      "Execute at": "실행 시간",
+      "Manage": "관리"
+    },
+    "errors": {
+      "Cron start time is required.": "Cron 시작 시간이 필요합니다.",
+      "Cron end time is required.": "Cron 종료 시간이 필요합니다."
+    },
+    "admission": {
+      "Previous occurrence": "이전 예약 회차",
+      "Title": "접수 상태",
+      "Attempts": "시도: {{count}} / {{max}}",
+      "Next attempt": "다음 시도",
+      "Expires": "재시도 유효기간",
+      "Reason": "사유",
+      "Admission is not completion": "접수는 실행 성공을 의미하지 않습니다.",
+      "states": {
+        "pending": "재시도 대기",
+        "dispatching": "접수 요청 중",
+        "accepted": "실행 접수됨",
+        "failed": "접수 실패",
+        "uncertain": "접수 여부 불확실 — 재시도 전 로그 확인",
+        "cancelled": "취소됨",
+        "unknown": "알 수 없는 접수 상태"
+      }
+    }
+  },
+  "logs": {
+    "types": {
+      "info": "정보",
+      "success": "성공",
+      "error": "오류"
+    }
+  },
+  "agent": {
+    "Access Key ID": "액세스 키 ID",
+    "Secret Access Key": "보안 액세스 키",
+    "Session Token": "세션 토큰",
+    "Region": "리전",
+    "API key": "API 키",
+    "Project ID": "프로젝트 ID",
+    "URL": "URL",
+    "Base URL": "기본 URL",
+    "Input key": "입력 키",
+    "Output key": "출력 키",
+    "File key": "파일 키",
+    "Agent settings": "에이전트 설정",
+    "Select a provider": "제공자 선택",
+    "System prompt": "시스템 프롬프트",
+    "Comfort tools": "편의 도구",
+    "Base tools": "기본 도구",
+    "Select comfort tool(s) to use": "사용할 편의 도구 선택",
+    "Add comfort tool description": "{{tool}} 설명 추가",
+    "Select API(s) to use": "사용할 API 선택",
+    "Action suggestion help": "봇을 저장하지 않고 현재 프롬프트를 바탕으로 도구를 제안합니다.",
+    "Add actions from prompt": "프롬프트에서 작업 추가",
+    "Apply action": "적용",
+    "Applied": "적용됨",
+    "Review action": "검토",
+    "Create text draft only": "텍스트 초안만 생성",
+    "Generate draft and avatar": "초안과 아바타 생성",
+    "Draft generation failed": "초안을 생성하지 못했습니다. 봇을 직접 편집할 수 있습니다.",
+    "Bot creation assistant": "봇 생성 도우미",
+    "Draft only": "초안만 생성",
+    "Describe the bot to create": "생성할 봇을 설명하세요...",
+    "Create draft": "초안 생성",
+    "Bot draft applied": "{{name}}에 초안이 적용되었습니다.",
+    "actionSuggestionSources": {
+      "comfort_tool": "편의",
+      "api": "API",
+      "mcp_tool": "MCP 도구",
+      "mcp_tool_group": "MCP 그룹"
+    },
+    "actionSuggestionRisks": {
+      "low": "낮은 위험",
+      "medium": "데이터 변경",
+      "high": "높은 위험"
+    },
+    "errors": {
+      "missing": {
+        "agent_llm": "에이전트 제공자가 필요합니다.",
+        "api_key": "API 키가 필요합니다.",
+        "api_version": "API 버전이 필요합니다.",
+        "azure_endpoint": "엔드포인트가 필요합니다.",
+        "azure_deployment": "배포 이름이 필요합니다.",
+        "aws_access_key_id": "액세스 키 ID가 필요합니다.",
+        "aws_secret_access_key": "비밀 액세스 키가 필요합니다.",
+        "model_name": "모델이 필요합니다.",
+        "model_id": "모델이 필요합니다.",
+        "region_name": "리전이 필요합니다.",
+        "project_id": "프로젝트 ID가 필요합니다.",
+        "url": "URL이 필요합니다.",
+        "base_url": "기본 URL이 필요합니다.",
+        "input_key": "입력 키가 필요합니다.",
+        "output_key": "출력 키가 필요합니다.",
+        "file_key": "파일 키가 필요합니다."
+      }
+    },
+    "Refresh models": "모델 목록 새로고침",
+    "Model list unavailable": "모델 목록을 가져올 수 없습니다. 모델 ID를 직접 입력할 수 있습니다.",
+    "Choose a model": "모델 선택",
+    "Provider": "프로바이더",
+    "Model": "모델"
+  },
+  "Edit tool arguments": "도구 인수 수정",
+  "Edits require a new approval": "수정하면 새 승인 대기 계획이 생성됩니다. 실행하려면 별도로 승인하세요.",
+  "Tool arguments JSON": "도구 인수 JSON",
+  "Enter a valid JSON object": "올바른 JSON 객체를 입력하세요",
+  "Submit edit for approval": "수정 후 새 승인 요청",
+  "graph_progress": {
+    "node_started": "단계 처리 중",
+    "node_completed": "단계 완료",
+    "node_failed": "단계 실패",
+    "tool_started": "도구 실행 중",
+    "tool_completed": "도구 완료",
+    "tool_failed": "도구 실패",
+    "node_paused": "입력 대기 중"
+  }
+}

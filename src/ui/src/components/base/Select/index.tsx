@@ -15,9 +15,10 @@ const Value = SelectPrimitive.Value;
 const Trigger = React.forwardRef<React.ComponentRef<typeof SelectPrimitive.Trigger>, React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>>(
     ({ className, children, ...props }, ref) => (
         <SelectPrimitive.Trigger
+            data-ui-control=""
             ref={ref}
             className={cn(
-                "flex h-10 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
+                "flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
                 "[&[data-state=open]>svg.lucide-chevron-down]:rotate-180",
                 className
             )}
@@ -25,7 +26,7 @@ const Trigger = React.forwardRef<React.ComponentRef<typeof SelectPrimitive.Trigg
         >
             {children}
             <SelectPrimitive.Icon asChild>
-                <IconComponent icon="chevron-down" size="4" className="opacity-50 transition-all" />
+                <IconComponent icon="chevron-down" size="4" className="opacity-50 transition-transform duration-150 motion-reduce:transition-none" />
             </SelectPrimitive.Icon>
         </SelectPrimitive.Trigger>
     )
@@ -62,7 +63,7 @@ const Content = React.forwardRef<React.ComponentRef<typeof SelectPrimitive.Conte
             <SelectPrimitive.Content
                 ref={ref}
                 className={cn(
-                    "relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
+                    "relative z-50 max-h-96 min-w-[8rem] max-w-[var(--radix-select-content-available-width)] overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
                     position === "popper" &&
                         "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
                     className
@@ -98,7 +99,7 @@ const Item = React.forwardRef<React.ComponentRef<typeof SelectPrimitive.Item>, R
         <SelectPrimitive.Item
             ref={ref}
             className={cn(
-                "relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+                "relative flex w-full min-w-0 cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&>span:last-child]:min-w-0 [&>span:last-child]:whitespace-normal [&>span:last-child]:break-words",
                 className
             )}
             {...props}

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import * as React from "react";
 import { ArrowDown } from "lucide-react";
 import Box from "@/components/base/Box";
@@ -15,6 +16,7 @@ interface ChatMessageListProps extends React.HTMLAttributes<HTMLDivElement> {
 
 const ChatMessageList = React.forwardRef<HTMLDivElement, ChatMessageListProps>(
     ({ className, children, smooth = false, scrollToBottomRef, isAtBottomRef, ...props }, ref) => {
+        const [t] = useTranslation();
         const { scrollRef, isAtBottom, scrollToBottom, disableAutoScroll } = useAutoScroll({
             smooth,
             content: children,
@@ -29,12 +31,15 @@ const ChatMessageList = React.forwardRef<HTMLDivElement, ChatMessageListProps>(
         }
 
         return (
-            <Box position="relative" size="full">
+            <Box position="relative" size="full" className="min-h-0 bg-gradient-to-b from-background via-muted/20 to-background">
                 <Flex
                     size="full"
                     direction="col"
-                    p="4"
-                    className={cn("overflow-y-auto", className)}
+                    p={{
+                        initial: "3",
+                        md: "4",
+                    }}
+                    className={cn("min-h-0 overflow-y-auto", className)}
                     ref={(el) => {
                         scrollRef.current = el;
                         if (Utils.Type.isFunction(ref)) {
@@ -47,7 +52,7 @@ const ChatMessageList = React.forwardRef<HTMLDivElement, ChatMessageListProps>(
                     onTouchMove={disableAutoScroll}
                     {...props}
                 >
-                    <Flex direction="col" gap="5">
+                    <Flex direction="col" gap="4" w="full" minW="0">
                         {children}
                     </Flex>
                 </Flex>
@@ -60,7 +65,7 @@ const ChatMessageList = React.forwardRef<HTMLDivElement, ChatMessageListProps>(
                         size="icon"
                         variant="outline"
                         className="absolute bottom-2 left-1/2 inline-flex -translate-x-1/2 transform rounded-full shadow-md"
-                        aria-label="Scroll to bottom"
+                        aria-label={t("common.Scroll to bottom")}
                     >
                         <ArrowDown className="size-4" />
                     </Button>

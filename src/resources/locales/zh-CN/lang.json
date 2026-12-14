@@ -1,0 +1,15 @@
+{
+  "subjects": {
+    "recovery": "重置密码",
+    "signup": "激活您的账号",
+    "subemail": "验证您的新邮箱",
+    "project_invitation": "{sender} 邀请您加入项目",
+    "assigned_to_card": "{sender} 将卡片指派给了您",
+    "mentioned_in_card": "{sender} 在卡片中提到了您",
+    "mentioned_in_comment": "{sender} 在评论中提到了您",
+    "mentioned_in_wiki": "{sender} 在维基中提到了您",
+    "notified_from_checklist": "{sender} 在清单中通知了您",
+    "reacted_to_comment": "{sender} 回应了您的评论",
+    "project_activity_updated": "{project_name}: {activity_name}"
+  }
+}

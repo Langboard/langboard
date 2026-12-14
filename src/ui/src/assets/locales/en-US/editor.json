@@ -1,4 +1,8 @@
 {
+  "Add an audio file": "Add an audio file",
+  "Add a file": "Add a file",
+  "Add an image": "Add an image",
+  "Add a video": "Add a video",
   "Accept": "Accept",
   "Cancel": "Cancel",
   "Continue writing": "Continue writing",
@@ -130,6 +134,7 @@
   "Loading...": "Loading...",
   "Rendering...": "Rendering...",
   "Preview will appear here": "Preview will appear here",
+  "Navigate description": "Go to description {{position, number}} of {{total, number}}",
   "Show less": "Show less",
   "Show more": "Show more",
   "Show all": "Show all",
@@ -176,5 +181,28 @@
     "upload": {
       "unknown": "Something went wrong, please try again later."
     }
-  }
+  },
+  "Auto": "Auto",
+  "Plain Text": "Plain Text",
+  "Both": "Both",
+  "deletion": "deletion",
+  "insertion": "insertion",
+  "update": "update",
+  "Added {properties}": "Added {{properties}}",
+  "Removed {properties}": "Removed {{properties}}",
+  "Updated {property} from {previous} to {next}": "Updated {{property}} from {{previous}} to {{next}}",
+  "Watch": "Watch",
+  "Code language": "Code language",
+  "Diagram engine": "Diagram engine",
+  "Diagram view": "Diagram view",
+  "Markdown split": "Markdown split",
+  "Markdown source": "Markdown source",
+  "Markdown preview": "Markdown preview",
+  "Markdown draft preserved": "Draft preserved. Preview will update when the Markdown can be parsed.",
+  "Markdown draft conflict": "Remote changes overlap this draft. Choose the current document or explicitly apply your draft.",
+  "Use current document": "Use current document",
+  "Apply my draft": "Apply my draft",
+  "Swap panes": "Swap panes",
+  "Type something...": "Type something...",
+  "Rich text editor": "Rich text editor"
 }

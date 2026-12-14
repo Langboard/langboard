@@ -11,7 +11,7 @@ services:
       - PROJECT_NAME=${PROJECT_NAME}
     volumes:
       - ./vault/entrypoint.sh:/entrypoint.sh:ro
-      - ./volumes/vault/file:/openbao/file
+      - ${VAULT_DATA_MOUNT:-./volumes/vault/file}:/openbao/file
       - ./volumes/vault/logs:/openbao/logs
       - ./volumes/vault/config:/bao/config
       - ./volumes/.vault-credentials:/openbao/.vault-credentials
@@ -20,7 +20,11 @@ services:
       - IPC_LOCK
     command: ["sh", "/entrypoint.sh"]
     healthcheck:
-      test: ["CMD", "bao", "status"]
+      test:
+        [
+          "CMD-SHELL",
+          "test -s /openbao/.vault-credentials && wget -qO- 'http://127.0.0.1:8200/v1/sys/health?standbyok=true' >/dev/null",
+        ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -28,3 +32,8 @@ services:
     networks:
       - net
     restart: always
+
+volumes:
+  vault_data:
+    external: true
+    name: ${PROJECT_NAME}_vault_data

@@ -16,7 +16,8 @@ import { HighlightLeaf } from "@/components/plate-ui/highlight-node";
 import { KbdLeaf } from "@/components/plate-ui/kbd-node";
 
 export const BasicMarksKit = [
-    BoldPlugin,
+    BoldPlugin.configure({
+    }),
     ItalicPlugin,
     UnderlinePlugin,
     CodePlugin.configure({

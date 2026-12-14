@@ -3,11 +3,9 @@
     "composite": true,
     "useDefineForClassFields": true,
     "target": "ESNext",
-    "lib": ["ESNext"],
+    "lib": ["ESNext", "DOM"],
     "module": "ESNext",
     "skipLibCheck": true,
-    "baseUrl": ".",
-    "ignoreDeprecations": "6.0",
     "outDir": "dist",
     "paths": {
       "@/*": ["./src/*"]

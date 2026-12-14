@@ -1,4 +1,5 @@
 import Popover from "@/components/base/Popover";
+import IconComponent from "@/components/base/IconComponent";
 import NotificationSetting from "@/components/NotificationSetting";
 import UserAvatar from "@/components/UserAvatar";
 import UserAvatarUserCreateAssignedCardAction from "@/components/UserAvatarDefaultList/actions/UserCreateAssignedCardAction";
@@ -52,7 +53,7 @@ const getNotificationForm = (scopeModels: IUserAvatarDefaultListContext["scopeMo
 };
 
 function UserAvatarDefaultUserList({ user }: IUserAvatarDefaultUserListProps): React.JSX.Element {
-    const { getAvatarHoverCardAttrs } = useUserAvatar();
+    const { getAvatarHoverCardAttrs, setIsOpened } = useUserAvatar();
     const { scopeModels, currentUser, hasRoleAction, isAssignee, setIsAssignee } = useUserAvatarDefaultList();
     const [t] = useTranslation();
     const {
@@ -60,17 +61,14 @@ function UserAvatarDefaultUserList({ user }: IUserAvatarDefaultUserListProps): R
         toString: filtersToString,
         unique: uniqueFilters,
         forceUpdate: forceUpdateFilters,
-    } = useSearchFilters<IFilterMap>({ filterKeys: BOARD_FILTER_KEYS, searchKey: "filters" }, [user, scopeModels.project]);
+    } = useSearchFilters<IFilterMap>({ filterKeys: BOARD_FILTER_KEYS, searchKey: "filters" }, [user, scopeModels]);
     const navigate = usePageNavigateRef();
     const notificationForm = useMemo(() => getNotificationForm(scopeModels), [scopeModels]);
 
     return (
         <>
             {scopeModels.project && isAssignee && (hasRoleAction(ProjectRole.EAction.CardWrite) || currentUser?.is_admin) && (
-                <>
-                    <UserAvatarUserCreateAssignedCardAction user={user} project={scopeModels.project} />
-                    <UserAvatar.ListSeparator />
-                </>
+                <UserAvatarUserCreateAssignedCardAction user={user} project={scopeModels.project} />
             )}
             {scopeModels.project && (
                 <>
@@ -84,6 +82,7 @@ function UserAvatarDefaultUserList({ user }: IUserAvatarDefaultUserListProps): R
 
                             uniqueFilters();
                             const newFiltersString = filtersToString();
+                            setIsOpened(false);
                             navigate({
                                 pathname: ROUTES.BOARD.MAIN(scopeModels.project!.uid),
                                 search: `?filters=${newFiltersString}`,
@@ -91,25 +90,26 @@ function UserAvatarDefaultUserList({ user }: IUserAvatarDefaultUserListProps): R
                             forceUpdateFilters();
                         }}
                     >
+                        <IconComponent icon="list" aria-hidden="true" />
                         {t("common.avatarActions.View cards")}
                     </UserAvatar.ListItem>
-                    <UserAvatar.ListSeparator />
                 </>
             )}
             {scopeModels?.project && (
-                <>
-                    <UserAvatarDefaultViewActivitiesAction
-                        scopeModels={scopeModels as Required<IUserAvatarDefaultListContext["scopeModels"]> & { project: Project.TModel }}
-                        currentUser={currentUser}
-                    />
-                    <UserAvatar.ListSeparator />
-                </>
+                <UserAvatarDefaultViewActivitiesAction
+                    scopeModels={scopeModels as Required<IUserAvatarDefaultListContext["scopeModels"]> & { project: Project.TModel }}
+                    currentUser={currentUser}
+                />
             )}
             {notificationForm && currentUser && currentUser.uid === user.uid && hasRoleAction(ProjectRole.EAction.Read) && (
                 <>
+                    <UserAvatar.ListSeparator />
                     <Popover.Root modal={false}>
                         <Popover.Trigger asChild>
-                            <UserAvatar.ListItem>{t("common.avatarActions.Set notifications")}</UserAvatar.ListItem>
+                            <UserAvatar.ListItem>
+                                <IconComponent icon="bell" aria-hidden="true" />
+                                {t("common.avatarActions.Set notifications")}
+                            </UserAvatar.ListItem>
                         </Popover.Trigger>
                         <Popover.Content className="z-[999999]" {...getAvatarHoverCardAttrs()}>
                             <NotificationSetting.SpecificScopedPopover
@@ -121,7 +121,6 @@ function UserAvatarDefaultUserList({ user }: IUserAvatarDefaultUserListProps): R
                             />
                         </Popover.Content>
                     </Popover.Root>
-                    <UserAvatar.ListSeparator />
                 </>
             )}
             {scopeModels.project &&
@@ -129,8 +128,8 @@ function UserAvatarDefaultUserList({ user }: IUserAvatarDefaultUserListProps): R
                 isAssignee &&
                 (hasRoleAction(ProjectRole.EAction.Update) || currentUser?.is_admin) && (
                     <>
-                        <UserAvatarUserUnassignAction project={scopeModels.project} setIsAssignee={setIsAssignee} />
                         <UserAvatar.ListSeparator />
+                        <UserAvatarUserUnassignAction project={scopeModels.project} setIsAssignee={setIsAssignee} />
                     </>
                 )}
         </>

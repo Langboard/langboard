@@ -1,17 +1,17 @@
-import { createContext, useContext, useEffect, useRef } from "react";
-import { APP_SHORT_NAME } from "@/constants";
+import BrandLoading from "@/components/BrandLoading";
+import { normalizeLocale } from "@/core/utils/LocalePolicy";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import { Routing } from "@langboard/core/constants";
 import { api, refresh } from "@/core/helpers/Api";
-import { useQueryMutation } from "@/core/helpers/QueryMutation";
 import { AuthUser } from "@/core/models";
+import { QUERY_NAMES } from "@/constants";
 import { ROUTES } from "@/core/routing/constants";
-import { cleanModels } from "@/core/models/Base";
 import { useTranslation } from "react-i18next";
-import useAuthStore, { getAuthStore } from "@/core/stores/AuthStore";
+import useAuthStore from "@/core/stores/AuthStore";
+import { unsubscribeReminderPush } from "@/controllers/api/notification/reminderBrowserPush";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import Progress from "@/components/base/Progress";
-import useGetNotificationList from "@/controllers/api/notification/useGetNotificationList";
-import { useUserSettings } from "@/core/stores/UserSettingsStore";
+import { useLocation } from "react-router";
 
 export interface IAuthContext {
     signIn: (accessToken: string, redirectCallback?: () => void) => Promise<void>;
@@ -33,98 +33,89 @@ const initialContext = {
 
 const AuthContext = createContext<IAuthContext>(initialContext);
 
-const HAS_SET_LANG_STORAGE_KEY = `has-set-lang-${APP_SHORT_NAME}`;
-
 export const AuthProvider = ({ children }: IAuthProviderProps): React.ReactNode => {
     const [_, i18n] = useTranslation();
-    const { queryClient } = useQueryMutation();
     const { state, currentUser, pageLoaded, updateToken, removeToken } = useAuthStore();
-    const { mutateAsync } = useGetNotificationList();
-    const timeRange = useUserSettings("notifications_time_range");
     const navigate = usePageNavigateRef();
-    const hadAuthenticatedUserRef = useRef(false);
+    const { pathname, search } = useLocation();
+    const preferredLanguageUserRef = useRef<string | null>(null);
 
     useEffect(() => {
-        if (state !== "loaded" || !currentUser) {
+        if (state !== "loaded") return;
+        if (!currentUser) {
+            preferredLanguageUserRef.current = null;
             return;
         }
-
-        const hasSetLang = localStorage.getItem(HAS_SET_LANG_STORAGE_KEY);
-        if (!hasSetLang) {
-            i18n.changeLanguage(currentUser.preferred_lang);
-            localStorage.setItem(HAS_SET_LANG_STORAGE_KEY, "true");
+        if (preferredLanguageUserRef.current !== currentUser.uid) {
+            if (currentUser.preferred_lang) i18n.changeLanguage(normalizeLocale(currentUser.preferred_lang));
+            preferredLanguageUserRef.current = currentUser.uid;
         }
-    }, [state]);
+    }, [state, currentUser, i18n]);
 
     useEffect(() => {
         const shouldSkip =
-            location.pathname.startsWith(ROUTES.SIGN_IN.EMAIL) ||
-            location.pathname.startsWith(ROUTES.SIGN_IN.OIDC_CALLBACK) ||
-            location.pathname.startsWith(ROUTES.SIGN_UP.ROUTE) ||
-            location.pathname.startsWith(ROUTES.ACCOUNT_RECOVERY.NAME);
+            pathname.startsWith(ROUTES.SIGN_IN.EMAIL) ||
+            pathname.startsWith(ROUTES.SIGN_IN.OIDC_CALLBACK) ||
+            pathname.startsWith(ROUTES.SIGN_UP.ROUTE) ||
+            pathname.startsWith(ROUTES.ACCOUNT_RECOVERY.NAME) ||
+            pathname.startsWith(ROUTES.REDIRECT) ||
+            pathname.startsWith("/error");
 
         switch (state) {
             case "initial":
-                refresh().finally(() => {
-                    if (!getAuthStore().pageLoaded) {
-                        return;
-                    }
-
-                    mutateAsync({
-                        time_range: timeRange || "3d",
-                    });
-                });
+                void refresh();
                 return;
             case "loaded":
                 if (!currentUser && !shouldSkip) {
-                    navigate(ROUTES.SIGN_IN.EMAIL);
+                    if (pathname && pathname !== "/") {
+                        const redirectParams = new URLSearchParams();
+                        redirectParams.set(QUERY_NAMES.REDIRECT, `${pathname}${search}`);
+                        navigate(`${ROUTES.SIGN_IN.EMAIL}?${redirectParams.toString()}`, { replace: true });
+                    } else {
+                        navigate(ROUTES.SIGN_IN.EMAIL, { replace: true });
+                    }
                 }
                 return;
         }
-    }, [state]);
+    }, [state, currentUser, pathname, search, navigate]);
 
-    useEffect(() => {
-        if (currentUser) {
-            hadAuthenticatedUserRef.current = true;
-            return;
-        }
-
-        if (state !== "loaded" || !hadAuthenticatedUserRef.current) {
-            return;
-        }
-
-        cleanModels();
-        queryClient.clear();
-        hadAuthenticatedUserRef.current = false;
-    }, [currentUser, state, queryClient]);
-
-    const updatedUser = () => {
+    const updatedUser = useCallback(() => {
         refresh();
-    };
+    }, []);
 
-    const signIn = async (accessToken: string, redirectCallback?: () => void) => {
-        await updateToken(accessToken, api);
-        redirectCallback?.();
-    };
+    const signIn = useCallback(
+        async (accessToken: string, redirectCallback?: () => void) => {
+            await updateToken(accessToken, api);
+            redirectCallback?.();
+        },
+        [updateToken]
+    );
 
-    const signOut = async () => {
+    const signOut = useCallback(async () => {
+        const session = useAuthStore.getState().getSessionVersion();
         try {
             await api.post(Routing.API.AUTH.SIGN_OUT);
         } finally {
-            removeToken();
+            if (useAuthStore.getState().getSessionVersion() === session) {
+                await unsubscribeReminderPush().catch(() => undefined);
+                if (useAuthStore.getState().getSessionVersion() === session) removeToken();
+            }
         }
-    };
+    }, [removeToken]);
+
+    const contextValue = useMemo<IAuthContext>(
+        () => ({
+            signIn,
+            updatedUser,
+            signOut,
+            currentUser,
+        }),
+        [signIn, updatedUser, signOut, currentUser]
+    );
 
     return (
-        <AuthContext.Provider
-            value={{
-                signIn,
-                updatedUser,
-                signOut,
-                currentUser,
-            }}
-        >
-            {(!pageLoaded || state !== "loaded") && <Progress indeterminate height="1" className="fixed top-0 z-[9999999]" />}
+        <AuthContext.Provider value={contextValue}>
+            {state !== "loaded" ? <BrandLoading /> : !pageLoaded && <Progress indeterminate height="1" className="fixed top-0 z-[9999999]" />}
             {state === "loaded" ? children : null}
         </AuthContext.Provider>
     );

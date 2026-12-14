@@ -2,9 +2,9 @@ import Avatar from "@/components/base/Avatar";
 import Box from "@/components/base/Box";
 import Button from "@/components/base/Button";
 import Checkbox from "@/components/base/Checkbox";
+import Collaborative from "@/components/Collaborative";
 import Dialog from "@/components/base/Dialog";
 import Flex from "@/components/base/Flex";
-import Floating from "@/components/base/Floating";
 import IconComponent from "@/components/base/IconComponent";
 import Label from "@/components/base/Label";
 import Select from "@/components/base/Select";
@@ -15,9 +15,10 @@ import useChangeProjectInternalBotSettings from "@/controllers/api/board/setting
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import { InternalBotModel, Project } from "@/core/models";
 import { useBoardSettings } from "@/core/providers/BoardSettingsProvider";
+import { EEditorCollaborationType } from "@langboard/core/constants";
 import { Utils } from "@langboard/core/utils";
 import { CheckedState } from "@radix-ui/react-checkbox";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 interface IBoardSettingsInternalBotProps {
@@ -26,6 +27,7 @@ interface IBoardSettingsInternalBotProps {
 
 const BoardSettingsInternalBot = memo(({ botType }: IBoardSettingsInternalBotProps) => {
     const [t] = useTranslation();
+    const labelId = useId();
     const { project } = useBoardSettings();
     const internalBots = InternalBotModel.Model.useModels((model) => model.bot_type === botType);
     const projectInternalBots = project.useForeignFieldArray("internal_bots");
@@ -67,12 +69,12 @@ const BoardSettingsInternalBot = memo(({ botType }: IBoardSettingsInternalBotPro
 
     return (
         <Box>
-            <Box weight="semibold" textSize="base">
+            <Box id={labelId} weight="semibold" textSize="base">
                 {t(`internalBot.botTypes.${botType}`)}
             </Box>
             <Flex items="center" justify="between" gap="3">
                 <Select.Root value={currentInternalBot.uid} onValueChange={handleValueChange}>
-                    <Select.Trigger>
+                    <Select.Trigger aria-labelledby={labelId}>
                         <Select.Value />
                     </Select.Trigger>
                     <Select.Content>
@@ -118,7 +120,7 @@ const BoardSettingsInternalBotSettings = memo(({ botType }: IBoardSettingsIntern
     const [t] = useTranslation();
     const { project } = useBoardSettings();
     const internalBotSettings = project.useField("internal_bot_settings");
-    const settings = useMemo(() => internalBotSettings[botType] || { prompt: "", use_default_prompt: true }, [internalBotSettings, botType]);
+    const settings = useMemo(() => internalBotSettings?.[botType] || { prompt: "", use_default_prompt: true }, [internalBotSettings, botType]);
     const [isValidating, setIsValidating] = useState(false);
     const { mutateAsync } = useChangeProjectInternalBotSettings(project.uid);
 
@@ -229,15 +231,19 @@ function BoardSettingsInternalBotSettingsPromptDialog({ botType, settings }: IBo
                     <Dialog.Title>{t("project.Edit prompt")}</Dialog.Title>
                 </Dialog.Header>
                 <Box mt="4">
-                    <Floating.LabelTextarea
-                        label={t("project.Prompt")}
+                    <Collaborative.Textarea
+                        collaborationType={EEditorCollaborationType.BoardSettings}
+                        uid={project.uid}
+                        section={`internal-bot-prompt-${botType}`}
+                        field="prompt"
                         defaultValue={settings.prompt}
+                        resetSyncedValueToDefault
                         autoFocus
                         resize="none"
                         className="h-36"
                         autoComplete="off"
                         disabled={isValidating}
-                        required
+                        placeholder={t("project.Prompt")}
                         ref={promptInputRef}
                     />
                 </Box>

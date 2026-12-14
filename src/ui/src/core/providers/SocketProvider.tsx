@@ -11,7 +11,9 @@ import useSocketStore, {
 } from "@/core/stores/SocketStore";
 import useAuthStore from "@/core/stores/AuthStore";
 import { ESocketTopic } from "@langboard/core/enums";
-import { createSocketRuntime, removeStreamErrorCallback, setStreamErrorCallback } from "@/core/providers/socket/runtime";
+import { createSocketRuntime } from "@/core/providers/socket/runtime";
+import { removeStreamErrorCallback, setStreamErrorCallback } from "@/core/providers/socket/streamErrorCallbacks";
+import { closeSocketConnection, createAuthorizedWebSocketUrl } from "@/core/stores/socket/transport";
 
 interface IBaseSocketSendProps {
     topic?: ESocketTopic;
@@ -37,13 +39,15 @@ export interface IStreamCallbackMap<TStartResponse = unknown, TBufferResponse = 
     buffer: ISocketEvent<TBufferResponse>;
     end: ISocketEvent<TEndResponse>;
     error: ISocketCreateSocketProps<unknown>["onError"];
+    progress?: ISocketEvent<{ uid?: string; task_id?: string; progress: { stage: string; node?: string } }>;
 }
 
 export interface ISocketContext {
     isConnected: () => bool;
     reconnect: () => void;
+    getAuthorizedWebSocketUrl: (path?: string) => string | null;
     on: <TResponse>(props: TSocketAddEventProps<TResponse>) => void;
-    off: (props: TSocketRemoveEventProps) => void;
+    off: <TResponse>(props: TSocketRemoveEventProps<TResponse>) => void;
     send: (props: TSocketSendProps) => { isConnected: bool };
     stream: <TStartResponse = unknown, TBufferResponse = unknown, TEndResponse = unknown>(
         props: Omit<TSocketAddEventProps<unknown>, "callback"> & { callbacks: IStreamCallbackMap<TStartResponse, TBufferResponse, TEndResponse> }
@@ -64,6 +68,7 @@ interface ISocketProviderProps {
 const initialContext = {
     isConnected: () => false,
     reconnect: () => {},
+    getAuthorizedWebSocketUrl: () => null,
     on: () => {},
     off: () => {},
     send: () => ({ isConnected: false }),
@@ -95,11 +100,16 @@ const createSharedSocketHandlers = () => {
 
     const isConnected = () => {
         const socket = getSocket();
-        return !!socket && socket.readyState !== WebSocket.CLOSING && socket.readyState !== WebSocket.CLOSED;
+        return !!socket && socket.readyState === WebSocket.OPEN;
+    };
+
+    const getAuthorizedWebSocketUrl: ISocketContext["getAuthorizedWebSocketUrl"] = (path) => {
+        const token = useAuthStore.getState().getToken();
+        return token ? createAuthorizedWebSocketUrl(token, path) : null;
     };
 
     const on: ISocketContext["on"] = (props) => {
-        addEvent(props as never);
+        addEvent(props);
     };
 
     const off: ISocketContext["off"] = (props) => {
@@ -108,51 +118,69 @@ const createSharedSocketHandlers = () => {
 
     const stream: ISocketContext["stream"] = (props) => {
         const { callbacks } = props;
-        on({
-            ...props,
-            topic: props.topic as never,
-            event: `${props.event}:start`,
-            callback: callbacks.start,
-        });
-        on({
-            ...props,
-            topic: props.topic as never,
-            event: `${props.event}:buffer`,
-            callback: callbacks.buffer,
-        });
-        on({
-            ...props,
-            topic: props.topic as never,
-            event: `${props.event}:end`,
-            callback: callbacks.end,
-        });
+        const addStreamEvent = <TResponse,>(suffix: "start" | "buffer" | "progress" | "end", callback: ISocketEvent<TResponse>) => {
+            const event = `${props.event}:${suffix}`;
+            if (props.topic === undefined || props.topic === ESocketTopic.None || props.topic === ESocketTopic.Global) {
+                on({
+                    topic: props.topic ?? ESocketTopic.None,
+                    event,
+                    eventKey: props.eventKey,
+                    callback,
+                });
+                return;
+            }
+            if (props.topicId === undefined) {
+                throw new Error(`Socket topic ${props.topic} requires a topic ID`);
+            }
 
-        const topic = props.topic ?? ESocketTopic.None;
-        setStreamErrorCallback(topic, props.event, callbacks.error);
+            on({
+                topic: props.topic,
+                topicId: props.topicId,
+                event,
+                eventKey: props.eventKey,
+                callback,
+            });
+        };
+
+        addStreamEvent("start", callbacks.start);
+        addStreamEvent("buffer", callbacks.buffer);
+        addStreamEvent("end", callbacks.end);
+        if (callbacks.progress) addStreamEvent("progress", callbacks.progress);
+
+        setStreamErrorCallback(props.topic ?? ESocketTopic.None, props.event, props.eventKey, callbacks.error);
     };
 
     const streamOff: ISocketContext["streamOff"] = (props) => {
-        off({
-            ...props,
-            topic: props.topic as never,
-            event: `${props.event}:start`,
-            callback: props.callbacks.start,
-        });
-        off({
-            ...props,
-            topic: props.topic as never,
-            event: `${props.event}:buffer`,
-            callback: props.callbacks.buffer,
-        });
-        off({
-            ...props,
-            topic: props.topic as never,
-            event: `${props.event}:end`,
-            callback: props.callbacks.end,
-        });
+        const removeStreamEvent = <TResponse,>(suffix: "start" | "buffer" | "progress" | "end", callback: ISocketEvent<TResponse>) => {
+            const event = `${props.event}:${suffix}`;
+            if (props.topic === undefined || props.topic === ESocketTopic.None || props.topic === ESocketTopic.Global) {
+                off({
+                    topic: props.topic ?? ESocketTopic.None,
+                    event,
+                    eventKey: props.eventKey,
+                    callback,
+                });
+                return;
+            }
+            if (props.topicId === undefined) {
+                throw new Error(`Socket topic ${props.topic} requires a topic ID`);
+            }
 
-        const topic = props.topic ?? ESocketTopic.None;
-        removeStreamErrorCallback(topic, props.event);
+            off({
+                topic: props.topic,
+                topicId: props.topicId,
+                event,
+                eventKey: props.eventKey,
+                callback,
+            });
+        };
+
+        removeStreamEvent("start", props.callbacks.start);
+        removeStreamEvent("buffer", props.callbacks.buffer);
+        removeStreamEvent("end", props.callbacks.end);
+        if (props.callbacks.progress) removeStreamEvent("progress", props.callbacks.progress);
+
+        removeStreamErrorCallback(props.topic ?? ESocketTopic.None, props.event, props.eventKey);
     };
 
     const send = (props: TSocketSendProps) => {
@@ -162,13 +190,14 @@ const createSharedSocketHandlers = () => {
 
         const { topic, topicId, eventName, data } = props;
 
-        return { isConnected: sendSocket(JSON.stringify({ event: eventName, topic, topic_id: topicId, data })) };
+        return { isConnected: sendSocket(JSON.stringify({ event: eventName, topic, topic_id: topicId, data }), false) };
     };
 
     return {
         isConnected,
         on,
         off,
+        getAuthorizedWebSocketUrl,
         send,
         stream,
         streamOff,
@@ -185,27 +214,30 @@ const sharedSocketHandlers = createSharedSocketHandlers();
 
 export const SocketProvider = ({ children }: ISocketProviderProps): React.ReactNode => {
     const { currentUser } = useAuth();
-    const { createSocket, getStore, close } = useSocketStore.getState();
-    const currentUserRef = useRef(currentUser);
-    currentUserRef.current = currentUser;
+    const sessionVersion = useAuthStore((state) => state.getSessionVersion());
+    const hydratedSessionVersion = useAuthStore((state) => state.hydratedSessionVersion);
+    const { createSocket, getStore, close, subscribe } = useSocketStore.getState();
     const connectRef = useRef<() => void>(() => {});
     const reconnect = useCallback(() => {
         connectRef.current();
     }, []);
 
-    const runtime = useMemo(
-        () =>
-            createSocketRuntime({
-                createSocket,
-                getStore,
-                closeSocket: close,
-                getAccessToken: () => useAuthStore.getState().getToken() ?? undefined,
-                removeAccessToken: () => useAuthStore.getState().removeToken(),
-                reconnect,
-                shouldReconnect: () => !!currentUserRef.current,
-            }),
-        [createSocket, getStore, close, reconnect]
-    );
+    const runtime = useMemo(() => {
+        const getUserUID = () => {
+            const auth = useAuthStore.getState();
+            return auth.hydratedSessionVersion === auth.getSessionVersion() ? auth.currentUser?.uid : undefined;
+        };
+        return createSocketRuntime({
+            createSocket,
+            getStore,
+            closeSocket: close,
+            getAccessToken: () => useAuthStore.getState().getToken() ?? undefined,
+            getUserUID,
+            removeAccessToken: () => useAuthStore.getState().removeToken(),
+            reconnect,
+            shouldReconnect: () => !!getUserUID(),
+        });
+    }, [createSocket, getStore, close, reconnect]);
     connectRef.current = runtime.connect;
     const contextValue = useMemo(
         () => ({
@@ -220,9 +252,14 @@ export const SocketProvider = ({ children }: ISocketProviderProps): React.ReactN
             close();
             return;
         }
+        if (hydratedSessionVersion !== sessionVersion) {
+            closeSocketConnection({ preserveSubscriptions: true });
+            return;
+        }
 
         connectRef.current();
-    }, [close, currentUser]);
+        subscribe(ESocketTopic.UserPrivate, [currentUser.uid]);
+    }, [close, currentUser, hydratedSessionVersion, sessionVersion, subscribe]);
 
     if (!currentUser) {
         return children;

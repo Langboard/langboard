@@ -9,10 +9,11 @@ import { AudioLines, FileUp, Film, ImageIcon, Loader2Icon } from "lucide-react";
 import { KEYS } from "platejs";
 import { PlateElement, useEditorPlugin, withHOC } from "platejs/react";
 import { useFilePicker } from "use-file-picker";
+import Button from "@/components/base/Button";
 import { cn } from "@/core/utils/ComponentUtils";
 import { useUploadFile } from "@/components/plate-ui/uploadthing";
 import { useTranslation } from "react-i18next";
-import { Utils } from "@langboard/core/utils";
+import { formatFileSize, formatNumber } from "@/core/utils/LocaleFormat";
 
 const CONTENT: Record<
     string,
@@ -45,10 +46,10 @@ const CONTENT: Record<
 };
 
 export const PlaceholderElement = withHOC(PlaceholderProvider, function PlaceholderElement(props: PlateElementProps<TPlaceholderElement>) {
-    const [t] = useTranslation();
+    const [t, i18n] = useTranslation();
     const { editor, element } = props;
     const { api } = useEditorPlugin(PlaceholderPlugin);
-    const { isUploading, progress, uploadedFile, uploadFile, uploadingFile } = useUploadFile();
+    const { isUploading, progress, uploadedFile, uploadFile, uploadingFile, decisionDialog, retryUpload } = useUploadFile();
     const loading = isUploading && uploadingFile;
     const currentContent = CONTENT[element.mediaType];
     const isImage = element.mediaType === KEYS.img;
@@ -57,21 +58,28 @@ export const PlaceholderElement = withHOC(PlaceholderProvider, function Placehol
     const { openFilePicker } = useFilePicker({
         accept: currentContent.accept,
         multiple: true,
-        onFilesSelected: (({ plainFiles: updatedFiles }: { plainFiles: File[] }) => {
+        readFilesContent: false,
+        onFilesSelected: ({ plainFiles: updatedFiles }) => {
+            if (!updatedFiles?.length) return;
             const firstFile = updatedFiles[0];
             const restFiles = updatedFiles.slice(1);
 
+            if (!firstFile) return;
             replaceCurrentPlaceholder(firstFile);
 
             if (restFiles.length > 0) {
-                editor.getTransforms(PlaceholderPlugin).insert.media(restFiles as unknown as FileList);
+                const transfer = new DataTransfer();
+                restFiles.forEach((file) => transfer.items.add(file));
+                editor.getTransforms(PlaceholderPlugin).insert.media(transfer.files);
             }
-        }) as any,
+        },
     });
 
     const replaceCurrentPlaceholder = React.useCallback(
         (file: File) => {
-            void uploadFile(file);
+            void uploadFile(file)
+                .finally(() => api.placeholder.removeUploadingFile(element.id as string))
+                .catch(() => {});
             api.placeholder.addUploadingFile(element.id as string, file);
         },
         [api.placeholder, element.id, uploadFile]
@@ -138,18 +146,18 @@ export const PlaceholderElement = withHOC(PlaceholderProvider, function Placehol
                         <div>
                             {loading
                                 ? uploadingFile?.name
-                                : Utils.Type.isString(currentContent.content)
+                                : typeof currentContent.content === "string"
                                   ? t(currentContent.content)
                                   : currentContent.content}
                         </div>
 
                         {loading && !isImage && (
                             <div className="mt-1 flex items-center gap-1.5">
-                                <div>{Utils.String.formatBytes(uploadingFile?.size ?? 0)}</div>
+                                <div>{formatFileSize(uploadingFile?.size ?? 0, i18n.language)}</div>
                                 <div>–</div>
                                 <div className="flex items-center">
                                     <Loader2Icon className="mr-1 size-3.5 animate-spin text-muted-foreground" />
-                                    {progress ?? 0}%
+                                    {formatNumber((progress ?? 0) / 100, i18n.language, { style: "percent", maximumFractionDigits: 0 })}
                                 </div>
                             </div>
                         )}
@@ -159,6 +167,14 @@ export const PlaceholderElement = withHOC(PlaceholderProvider, function Placehol
 
             {isImage && loading && <ImageProgress file={uploadingFile} imageRef={imageRef} progress={progress} />}
 
+            {retryUpload && !isUploading && (
+                <div contentEditable={false}>
+                    <Button variant="outline" onClick={() => void retryUpload()}>
+                        {t("common.Retry")}
+                    </Button>
+                </div>
+            )}
+            {decisionDialog}
             {props.children}
         </PlateElement>
     );
@@ -175,6 +191,7 @@ export function ImageProgress({
     imageRef?: React.RefObject<HTMLImageElement | null>;
     progress?: number;
 }) {
+    const [, i18n] = useTranslation();
     const [objectUrl, setObjectUrl] = React.useState<string | null>(null);
 
     React.useEffect(() => {
@@ -196,7 +213,9 @@ export function ImageProgress({
             {progress < 100 && (
                 <div className="absolute bottom-1 right-1 flex items-center space-x-2 rounded-full bg-black/50 px-1 py-0.5">
                     <Loader2Icon className="size-3.5 animate-spin text-muted-foreground" />
-                    <span className="text-xs font-medium text-white">{Math.round(progress)}%</span>
+                    <span className="text-xs font-medium text-white">
+                        {formatNumber(progress / 100, i18n.language, { style: "percent", maximumFractionDigits: 0 })}
+                    </span>
                 </div>
             )}
         </div>

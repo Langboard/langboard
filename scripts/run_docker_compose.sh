@@ -7,18 +7,23 @@ case "$(uname -s)" in
     *)        CURRENT_OS="linux" ;;
 esac
 
-if ! command -v docker >/dev/null 2>&1 || ! command -v docker-compose >/dev/null 2>&1; then
-    echo Docker is not installed or not found in PATH. Please install Docker to proceed.
+if ! command -v docker >/dev/null 2>&1; then
+    echo "Docker is not installed or not found in PATH. Please install Docker to proceed." >&2
     if [ "$CURRENT_OS" = "linux" ]; then
         DOCKER_URL="https://docs.docker.com/desktop/setup/install/linux/"
     else
         DOCKER_URL="https://docs.docker.com/desktop/setup/install/$CURRENT_OS-install/"
     fi
-    echo You can download it from $DOCKER_URL
+    echo "You can download it from $DOCKER_URL" >&2
     exit 1
 fi
 
-cd ../
+if ! docker compose version >/dev/null 2>&1; then
+    echo "Docker is installed, but Docker Compose is unavailable. Install or repair the Docker Compose plugin, then run 'docker compose version' before retrying." >&2
+    exit 1
+fi
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." || exit 1
 
 if [ ! -f .env ]; then
     cp .env.example .env
@@ -43,8 +48,9 @@ for arg in "$@"; do
     fi
 done
 
-# Get compose args from script
-COMPOSE_ARGS=$(bash scripts/utils/get-compose-args.sh)
-
-# Run docker compose
-docker compose $COMPOSE_ARGS up -d --build
+make start_docker \
+    WITH_DOCS="$WITH_DOCS" \
+    WITH_UI_WATCHER="$WITH_UI_WATCHER" \
+    WITH_OLLAMA_CPU="$WITH_OLLAMA_CPU" \
+    WITH_OLLAMA_GPU="$WITH_OLLAMA_GPU" \
+    WITH_OTEL=true

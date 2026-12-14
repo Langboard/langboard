@@ -14,6 +14,7 @@ export interface ICreateDndRowEventsProps<TRowModel extends TOrderableModel<TOrd
     symbolSet: TColumnRowSymbolSet;
     draggable: HTMLElement;
     dropTarget: HTMLElement;
+    canDropRow?: (row: TRowModel) => boolean;
     setState: React.Dispatch<React.SetStateAction<TRowState>>;
     renderPreview: Parameters<typeof setCustomNativeDragPreview>[0]["render"];
 }
@@ -41,13 +42,16 @@ const createDndRowEvents = <TRowModel extends TOrderableModel<TOrderableModelNam
         };
     };
 
-    const { isRowData, isDraggingARow, shouldHideIndicator } = createDndColumnRowDataHelper<TOrderableModel<TOrderableModelName>, TRowModel>({
+    const { isRowData, shouldHideIndicator } = createDndColumnRowDataHelper<TOrderableModel<TOrderableModelName>, TRowModel>({
         symbolSet,
     });
 
     return combine(
         draggableFn({
             element: draggable,
+            // React DnD's global backend otherwise cancels unrecognized native drags.
+            // Keep model data in Pragmatic DnD; export only an empty text marker.
+            getInitialDataForExternal: () => ({ "text/plain": "" }),
             getInitialData: ({ element }) => getRowData({ row, rect: element.getBoundingClientRect() }),
             onGenerateDragPreview({ nativeSetDragImage, location, source }) {
                 const data = source.data;
@@ -68,7 +72,7 @@ const createDndRowEvents = <TRowModel extends TOrderableModel<TOrderableModelNam
         dropTargetForElements({
             element: dropTarget,
             getIsSticky: () => true,
-            canDrop: isDraggingARow,
+            canDrop: ({ source }) => isRowData(source.data) && (props.canDropRow?.(source.data.row) ?? true),
             getData: ({ element, input }) => {
                 const data = getRowDroppableTargetData({ row });
                 return attachClosestEdge(data, { element, input, allowedEdges: ["top", "bottom"] });

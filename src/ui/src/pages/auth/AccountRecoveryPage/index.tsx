@@ -30,7 +30,10 @@ function AccountRecoveryPage(): React.JSX.Element {
     };
 
     useEffect(() => {
-        setPageAliasRef.current("Account Recovery");
+        setPageAliasRef.current(t("accountRecovery.Password recovery"));
+    }, [setPageAliasRef, t]);
+
+    useEffect(() => {
         const searchParams = new URLSearchParams(location.search);
         const signTokenParam = searchParams.get(QUERY_NAMES.SIGN_IN_TOKEN);
         const emailTokenParam = searchParams.get(QUERY_NAMES.EMAIL_TOKEN);
@@ -127,7 +130,14 @@ function AccountRecoveryPage(): React.JSX.Element {
                 <Box mt="4" textSize="base">
                     {description}
                 </Box>
-                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={backToSignin} title={`Sign in with ${email}`}>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-4"
+                    onClick={backToSignin}
+                    title={t("common.Sign in with email", { email })}
+                >
                     {email}
                 </Button>
             </>

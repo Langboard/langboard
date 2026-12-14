@@ -1,25 +1,31 @@
 name: Lint Python
 
-on:
-  push:
-    paths: &py_paths
-      - "**/*.py"
-      - "**/uv.lock"
-      - "**/pyproject.toml"
-      - "src/shared/py/**"
-      - "src/flows/**"
-      - ".github/workflows/lint-py.yaml"
-  pull_request:
-    paths: *py_paths
+on: workflow_dispatch
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   run-core-linter:
     name: Lint (src/shared/py via uv)
-    runs-on: ubuntu-latest
+    if: vars.CI_RUNNER != ''
+    timeout-minutes: 20
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"unconfigured"') }}
+    container: ubuntu:24.04
     defaults:
       run:
+        shell: bash
         working-directory: src/shared/py
     steps:
+      - name: Prepare standard job tools
+        working-directory: /
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git libsqlite3-0 tar unzip xz-utils pipx
+          printf '%s/.local/bin\n' "$HOME" >> "$GITHUB_PATH"
       - name: Checkout
         uses: actions/checkout@v4
       - name: Set up Python
@@ -48,7 +54,13 @@ jobs:
           uv run ruff check .
   run-root-linter:
     name: Lint (root via uv)
-    runs-on: ubuntu-latest
+    if: vars.CI_RUNNER != ''
+    timeout-minutes: 20
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"unconfigured"') }}
+    container: ubuntu:24.04
+    defaults:
+      run:
+        shell: bash
     strategy:
       matrix:
         python-version:
@@ -57,6 +69,13 @@ jobs:
           - "3.11"
           - "3.10"
     steps:
+      - name: Prepare standard job tools
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git libsqlite3-0 tar unzip xz-utils pipx
+          printf '%s/.local/bin\n' "$HOME" >> "$GITHUB_PATH"
       - name: Checkout
         uses: actions/checkout@v4
       - name: Set up Python
@@ -83,13 +102,25 @@ jobs:
       - name: Lint (root)
         run: |
           uv run ruff check .
-  run-flows-linter:
-    name: Lint (src/flows via uv)
-    runs-on: ubuntu-latest
+  run-graph-linter:
+    name: Lint (src/graph via uv)
+    if: vars.CI_RUNNER != ''
+    timeout-minutes: 20
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"unconfigured"') }}
+    container: ubuntu:24.04
     defaults:
       run:
-        working-directory: src/flows
+        shell: bash
+        working-directory: src/graph
     steps:
+      - name: Prepare standard job tools
+        working-directory: /
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git libsqlite3-0 tar unzip xz-utils pipx
+          printf '%s/.local/bin\n' "$HOME" >> "$GITHUB_PATH"
       - name: Checkout
         uses: actions/checkout@v4
       - name: Set up Python
@@ -103,15 +134,15 @@ jobs:
         with:
           path: |
             ~/.cache/uv
-            src/flows/.venv
-          key: uv-venv-${{ runner.os }}-${{ hashFiles('src/flows/uv.lock', 'src/flows/pyproject.toml') }}
+            src/graph/.venv
+          key: uv-venv-${{ runner.os }}-${{ hashFiles('src/graph/uv.lock', 'src/graph/pyproject.toml') }}
           restore-keys: uv-venv-${{ runner.os }}-
-      - name: Sync dependencies (flows)
+      - name: Sync dependencies (graph)
         run: |
           if [ -f uv.lock ]; then
             uv sync --frozen
           else
             uv sync
           fi
-      - name: Lint (flows)
+      - name: Lint (graph)
         run: uv run ruff check .

@@ -5,9 +5,14 @@ from .bases import BaseRoleModel
 class SettingRoleAction(Enum):
     # User Management
     UserRead = "user_read"
+    UserAuditRead = "user_audit_read"
     UserCreate = "user_create"
     UserUpdate = "user_update"
     UserDelete = "user_delete"
+
+    # Global Group Directory
+    GroupRead = "group_read"
+    GroupManage = "group_manage"
 
     # Bot Management
     BotRead = "bot_read"
@@ -21,6 +26,17 @@ class SettingRoleAction(Enum):
     InternalBotUpdate = "internal_bot_update"
     InternalBotDelete = "internal_bot_delete"
 
+    # Workflow Stage Management
+    WorkflowStageRead = "workflow_stage_read"
+    WorkflowStageCreate = "workflow_stage_create"
+    WorkflowStageUpdate = "workflow_stage_update"
+    WorkflowStageDeactivate = "workflow_stage_deactivate"
+
+    # Global Label Management
+    GlobalLabelRead = "global_label_read"
+    GlobalLabelCreate = "global_label_create"
+    GlobalLabelUpdate = "global_label_update"
+
     # Global Relationship Management
     GlobalRelationshipRead = "global_relationship_read"
     GlobalRelationshipCreate = "global_relationship_create"
@@ -33,16 +49,33 @@ class SettingRoleAction(Enum):
     WebhookUpdate = "webhook_update"
     WebhookDelete = "webhook_delete"
 
+    # Notification Schedule Management
+    NotificationScheduleRead = "notification_schedule_read"
+    NotificationScheduleCreate = "notification_schedule_create"
+    NotificationScheduleUpdate = "notification_schedule_update"
+    NotificationScheduleDelete = "notification_schedule_delete"
+
+    # API Comfort Tool Management
+    ApiComfortToolRead = "api_comfort_tool_read"
+    ApiComfortToolCreate = "api_comfort_tool_create"
+    ApiComfortToolUpdate = "api_comfort_tool_update"
+    ApiComfortToolDelete = "api_comfort_tool_delete"
+
     # Ollama Management
     OllamaRead = "ollama_read"
 
 
 class SettingRoleCategory(Enum):
     User = "user"
+    Group = "group"
     Bot = "bot"
     InternalBot = "internal_bot"
     GlobalRelationship = "global_relationship"
+    GlobalLabel = "global_label"
+    WorkflowStage = "workflow_stage"
     Webhook = "webhook"
+    NotificationSchedule = "notification_schedule"
+    ApiComfortTool = "api_comfort_tool"
     Ollama = "ollama"
 
 
@@ -59,11 +92,17 @@ class SettingRole(BaseRoleModel, table=True):
             SettingRoleAction.BotRead,
             SettingRoleAction.InternalBotRead,
             SettingRoleAction.GlobalRelationshipRead,
+            SettingRoleAction.GlobalLabelRead,
+            SettingRoleAction.WorkflowStageRead,
             SettingRoleAction.WebhookRead,
+            SettingRoleAction.NotificationScheduleRead,
+            SettingRoleAction.ApiComfortToolRead,
             SettingRoleAction.OllamaRead,
         ]
 
     def has_category_permission(self, category: SettingRoleCategory) -> bool:
+        if self.is_all_granted():
+            return True
         category_prefix = f"{category.value}_"
         for action in self.actions:
             action_value = action.value if isinstance(action, Enum) else action

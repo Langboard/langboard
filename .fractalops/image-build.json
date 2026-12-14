@@ -1,0 +1,327 @@
+{
+  "schemaVersion": 2,
+  "profiles": {
+    "socket": {
+      "context": "src",
+      "dockerfile": "socket/Dockerfile",
+      "platform": "linux/amd64",
+      "network": "default",
+      "buildTarget": "runtime",
+      "validation": {
+        "target": "validation-results",
+        "cachePolicy": "fresh",
+        "freshStages": [
+          "validation"
+        ]
+      },
+      "migrationIdentity": {
+        "version": 1,
+        "paths": [
+          "alembic.ini",
+          "Dockerfile",
+          "pyproject.toml",
+          "uv.lock",
+          "src/api/langboard/migrations",
+          "src/api/langboard/CLI.py",
+          "src/api/langboard/Constants.py",
+          "src/api/langboard/Loader.py",
+          "src/api/langboard/commands/CommandUtils.py",
+          "src/api/langboard/commands/DbUpgradeCommand.py",
+          "src/shared/py/pyproject.toml",
+          "src/shared/py/uv.lock",
+          "src/shared/py/langboard_shared/Env.py",
+          "src/shared/py/langboard_shared/ModuleLoader.py",
+          "src/shared/py/langboard_shared/core/bootstrap",
+          "src/shared/py/langboard_shared/core/db",
+          "src/shared/py/langboard_shared/core/types",
+          "src/shared/py/langboard_shared/core/utils/Converter.py",
+          "src/shared/py/langboard_shared/core/utils/String.py",
+          "src/shared/py/langboard_shared/core/utils/StringCase.py",
+          "src/shared/py/langboard_shared/core/utils/decorators",
+          "src/shared/py/langboard_shared/domain/models",
+          "src/shared/py/langboard_shared/domain/services/RelationshipTypeBootstrap.py",
+          "src/shared/py/langboard_shared/domain/services/WorkflowStageBootstrap.py",
+          "src/shared/py/langboard_shared/helpers/ModelHelper.py"
+        ]
+      }
+    },
+    "default": {
+      "context": ".",
+      "dockerfile": "docker/phoenix-validation.Dockerfile",
+      "platform": "linux/amd64",
+      "network": "default",
+      "buildTarget": "integration-test",
+      "validation": {
+        "target": "validation-results",
+        "cachePolicy": "fresh",
+        "freshStages": [
+          "validation-static"
+        ]
+      },
+      "integration": {
+        "imageTarget": "integration-test",
+        "services": [
+          "postgres"
+        ],
+        "timeoutSeconds": 1800,
+        "envRefs": {
+          "LANGBOARD_FILE_TEST_DATABASE_URL": "postgres.sqlalchemy-url",
+          "LANGBOARD_OUTBOX_TEST_DATABASE_URL": "postgres.sqlalchemy-url",
+          "LANGBOARD_EFFECT_TEST_DATABASE": "postgres.sqlalchemy-url",
+          "LANGBOARD_TEMPLATE_TEST_DATABASE_URL": "postgres.sqlalchemy-url"
+        }
+      }
+    },
+    "api": {
+      "context": ".",
+      "dockerfile": "Dockerfile",
+      "buildTarget": "with-cron",
+      "integration": {
+        "imageTarget": "integration-api",
+        "services": [
+          "postgres"
+        ],
+        "timeoutSeconds": 1200,
+        "envRefs": {
+          "LANGBOARD_FILE_TEST_DATABASE_URL": "postgres.sqlalchemy-url"
+        }
+      },
+      "validation": {
+        "target": "validation-api-results",
+        "cachePolicy": "fresh",
+        "freshStages": [
+          "validation-api"
+        ]
+      },
+      "network": "default",
+      "platform": "linux/amd64",
+      "migrationIdentity": {
+        "version": 1,
+        "paths": [
+          "alembic.ini",
+          "Dockerfile",
+          "pyproject.toml",
+          "uv.lock",
+          "src/api/langboard/migrations",
+          "src/api/langboard/CLI.py",
+          "src/api/langboard/Constants.py",
+          "src/api/langboard/Loader.py",
+          "src/api/langboard/commands/CommandUtils.py",
+          "src/api/langboard/commands/DbUpgradeCommand.py",
+          "src/shared/py/pyproject.toml",
+          "src/shared/py/uv.lock",
+          "src/shared/py/langboard_shared/Env.py",
+          "src/shared/py/langboard_shared/ModuleLoader.py",
+          "src/shared/py/langboard_shared/core/bootstrap",
+          "src/shared/py/langboard_shared/core/db",
+          "src/shared/py/langboard_shared/core/types",
+          "src/shared/py/langboard_shared/core/utils/Converter.py",
+          "src/shared/py/langboard_shared/core/utils/String.py",
+          "src/shared/py/langboard_shared/core/utils/StringCase.py",
+          "src/shared/py/langboard_shared/core/utils/decorators",
+          "src/shared/py/langboard_shared/domain/models",
+          "src/shared/py/langboard_shared/domain/services/RelationshipTypeBootstrap.py",
+          "src/shared/py/langboard_shared/domain/services/WorkflowStageBootstrap.py",
+          "src/shared/py/langboard_shared/helpers/ModelHelper.py"
+        ]
+      }
+    },
+    "worker": {
+      "context": ".",
+      "dockerfile": "Dockerfile",
+      "buildTarget": "with-document-processing",
+      "validation": {
+        "target": "validation-worker-results",
+        "cachePolicy": "fresh",
+        "freshStages": [
+          "validation-worker"
+        ]
+      },
+      "network": "default",
+      "platform": "linux/amd64",
+      "migrationIdentity": {
+        "version": 1,
+        "paths": [
+          "alembic.ini",
+          "Dockerfile",
+          "pyproject.toml",
+          "uv.lock",
+          "src/api/langboard/migrations",
+          "src/api/langboard/CLI.py",
+          "src/api/langboard/Constants.py",
+          "src/api/langboard/Loader.py",
+          "src/api/langboard/commands/CommandUtils.py",
+          "src/api/langboard/commands/DbUpgradeCommand.py",
+          "src/shared/py/pyproject.toml",
+          "src/shared/py/uv.lock",
+          "src/shared/py/langboard_shared/Env.py",
+          "src/shared/py/langboard_shared/ModuleLoader.py",
+          "src/shared/py/langboard_shared/core/bootstrap",
+          "src/shared/py/langboard_shared/core/db",
+          "src/shared/py/langboard_shared/core/types",
+          "src/shared/py/langboard_shared/core/utils/Converter.py",
+          "src/shared/py/langboard_shared/core/utils/String.py",
+          "src/shared/py/langboard_shared/core/utils/StringCase.py",
+          "src/shared/py/langboard_shared/core/utils/decorators",
+          "src/shared/py/langboard_shared/domain/models",
+          "src/shared/py/langboard_shared/domain/services/RelationshipTypeBootstrap.py",
+          "src/shared/py/langboard_shared/domain/services/WorkflowStageBootstrap.py",
+          "src/shared/py/langboard_shared/helpers/ModelHelper.py"
+        ]
+      }
+    },
+    "ui": {
+      "context": ".",
+      "dockerfile": "docker/ui-production.Dockerfile",
+      "buildTarget": "runtime",
+      "buildArgs": {
+        "NODE_BUILD_HEAP_MB": "6144"
+      },
+      "validation": {
+        "target": "validation-ui-results",
+        "cachePolicy": "fresh",
+        "freshStages": [
+          "validation-ui"
+        ]
+      },
+      "network": "default",
+      "platform": "linux/amd64",
+      "migrationIdentity": {
+        "version": 1,
+        "paths": [
+          "alembic.ini",
+          "Dockerfile",
+          "pyproject.toml",
+          "uv.lock",
+          "src/api/langboard/migrations",
+          "src/api/langboard/CLI.py",
+          "src/api/langboard/Constants.py",
+          "src/api/langboard/Loader.py",
+          "src/api/langboard/commands/CommandUtils.py",
+          "src/api/langboard/commands/DbUpgradeCommand.py",
+          "src/shared/py/pyproject.toml",
+          "src/shared/py/uv.lock",
+          "src/shared/py/langboard_shared/Env.py",
+          "src/shared/py/langboard_shared/ModuleLoader.py",
+          "src/shared/py/langboard_shared/core/bootstrap",
+          "src/shared/py/langboard_shared/core/db",
+          "src/shared/py/langboard_shared/core/types",
+          "src/shared/py/langboard_shared/core/utils/Converter.py",
+          "src/shared/py/langboard_shared/core/utils/String.py",
+          "src/shared/py/langboard_shared/core/utils/StringCase.py",
+          "src/shared/py/langboard_shared/core/utils/decorators",
+          "src/shared/py/langboard_shared/domain/models",
+          "src/shared/py/langboard_shared/domain/services/RelationshipTypeBootstrap.py",
+          "src/shared/py/langboard_shared/domain/services/WorkflowStageBootstrap.py",
+          "src/shared/py/langboard_shared/helpers/ModelHelper.py"
+        ]
+      }
+    },
+    "graph": {
+      "context": "src",
+      "dockerfile": "graph/Dockerfile",
+      "platform": "linux/amd64",
+      "network": "default",
+      "buildTarget": "runtime",
+      "validation": {
+        "target": "validation-results",
+        "cachePolicy": "fresh",
+        "freshStages": [
+          "validation"
+        ]
+      },
+      "migrationIdentity": {
+        "version": 1,
+        "paths": [
+          "alembic.ini",
+          "Dockerfile",
+          "pyproject.toml",
+          "uv.lock",
+          "src/api/langboard/migrations",
+          "src/api/langboard/CLI.py",
+          "src/api/langboard/Constants.py",
+          "src/api/langboard/Loader.py",
+          "src/api/langboard/commands/CommandUtils.py",
+          "src/api/langboard/commands/DbUpgradeCommand.py",
+          "src/shared/py/pyproject.toml",
+          "src/shared/py/uv.lock",
+          "src/shared/py/langboard_shared/Env.py",
+          "src/shared/py/langboard_shared/ModuleLoader.py",
+          "src/shared/py/langboard_shared/core/bootstrap",
+          "src/shared/py/langboard_shared/core/db",
+          "src/shared/py/langboard_shared/core/types",
+          "src/shared/py/langboard_shared/core/utils/Converter.py",
+          "src/shared/py/langboard_shared/core/utils/String.py",
+          "src/shared/py/langboard_shared/core/utils/StringCase.py",
+          "src/shared/py/langboard_shared/core/utils/decorators",
+          "src/shared/py/langboard_shared/domain/models",
+          "src/shared/py/langboard_shared/domain/services/RelationshipTypeBootstrap.py",
+          "src/shared/py/langboard_shared/domain/services/WorkflowStageBootstrap.py",
+          "src/shared/py/langboard_shared/helpers/ModelHelper.py"
+        ]
+      }
+    },
+    "work-plan-diagnostics": {
+      "context": ".",
+      "dockerfile": "Dockerfile",
+      "platform": "linux/amd64",
+      "network": "default",
+      "buildTarget": "integration-work-plan-lock-cost",
+      "integration": {
+        "imageTarget": "integration-work-plan-lock-cost",
+        "services": [
+          "postgres"
+        ],
+        "timeoutSeconds": 1200,
+        "envRefs": {
+          "LANGBOARD_FILE_TEST_DATABASE_URL": "postgres.sqlalchemy-url"
+        }
+      }
+    },
+    "ui-development": {
+      "context": ".",
+      "dockerfile": "docker/ui-production.Dockerfile",
+      "network": "default",
+      "platform": "linux/amd64",
+      "migrationIdentity": {
+        "version": 1,
+        "paths": [
+          "alembic.ini",
+          "Dockerfile",
+          "pyproject.toml",
+          "uv.lock",
+          "src/api/langboard/migrations",
+          "src/api/langboard/CLI.py",
+          "src/api/langboard/Constants.py",
+          "src/api/langboard/Loader.py",
+          "src/api/langboard/commands/CommandUtils.py",
+          "src/api/langboard/commands/DbUpgradeCommand.py",
+          "src/shared/py/pyproject.toml",
+          "src/shared/py/uv.lock",
+          "src/shared/py/langboard_shared/Env.py",
+          "src/shared/py/langboard_shared/ModuleLoader.py",
+          "src/shared/py/langboard_shared/core/bootstrap",
+          "src/shared/py/langboard_shared/core/db",
+          "src/shared/py/langboard_shared/core/types",
+          "src/shared/py/langboard_shared/core/utils/Converter.py",
+          "src/shared/py/langboard_shared/core/utils/String.py",
+          "src/shared/py/langboard_shared/core/utils/StringCase.py",
+          "src/shared/py/langboard_shared/core/utils/decorators",
+          "src/shared/py/langboard_shared/domain/models",
+          "src/shared/py/langboard_shared/domain/services/RelationshipTypeBootstrap.py",
+          "src/shared/py/langboard_shared/domain/services/WorkflowStageBootstrap.py",
+          "src/shared/py/langboard_shared/helpers/ModelHelper.py"
+        ]
+      },
+      "buildTarget": "development",
+      "buildArgs": {
+        "UI_NODE_IMAGE": "public.ecr.aws/docker/library/node:22@sha256:0e5f906573693feaa1e21057ebdcfdb5bd5021f050b2dc7c9deceb629c7da2a8",
+        "NODE_BUILD_HEAP_MB": "512",
+        "UI_BUILD_MINIFY": "false",
+        "API_URL": "https://api-langboard.yamon.io",
+        "PUBLIC_UI_URL": "https://langboard.yamon.io",
+        "SOCKET_URL": "https://ws-langboard.yamon.io"
+      }
+    }
+  }
+}

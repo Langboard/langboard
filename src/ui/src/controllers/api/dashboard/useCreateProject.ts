@@ -6,6 +6,8 @@ interface ICreateProjectForm {
     title: string;
     description?: string;
     project_type: string;
+    template_name?: string;
+    request_uuid?: string;
 }
 
 interface ICreateProjectResponse {

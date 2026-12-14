@@ -7,6 +7,7 @@
     "card_delete": "Card Delete"
   },
   "setting": {
+    "group_read": "Read",
     "user_read": "Read",
     "user_create": "Create",
     "user_update": "Update",
@@ -23,18 +24,30 @@
     "global_relationship_create": "Create",
     "global_relationship_update": "Update",
     "global_relationship_delete": "Delete",
+    "api_comfort_tool_read": "Read",
+    "api_comfort_tool_create": "Create",
+    "api_comfort_tool_update": "Update",
+    "api_comfort_tool_delete": "Delete",
     "webhook_read": "Read",
     "webhook_create": "Create",
     "webhook_update": "Update",
     "webhook_delete": "Delete",
-    "ollama_read": "Read"
+    "notification_schedule_read": "Read",
+    "notification_schedule_create": "Create",
+    "notification_schedule_update": "Update",
+    "notification_schedule_delete": "Delete",
+    "ollama_read": "Read",
+    "user_audit_read": "Read security audit"
   },
   "setting_categories": {
+    "group": "Groups",
     "user": "User Management",
     "bot": "Bot Management",
     "internal_bot": "Internal Bot Management",
     "global_relationship": "Global Relationship Management",
+    "api_comfort_tool": "API Comfort Tool Management",
     "webhook": "Webhook Management",
+    "notification_schedule": "Notification Schedule Management",
     "ollama": "Ollama Management"
   },
   "action_types": {

@@ -1,98 +1,146 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useBoardViewport } from "@/core/providers/BoardViewportProvider";
+
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import invariant from "tiny-invariant";
 import BoardColumn, { SkeletonBoardColumn } from "@/pages/BoardPage/components/board/BoardColumn";
-import { bindAll } from "bind-event-listener";
-import { CleanupFn } from "@atlaskit/pragmatic-drag-and-drop/dist/types/internal-types";
 import { useBoard } from "@/core/providers/BoardProvider";
 import Box from "@/components/base/Box";
 import Flex from "@/components/base/Flex";
 import ScrollArea from "@/components/base/ScrollArea";
 import BoardColumnAdd from "@/pages/BoardPage/components/board/BoardColumnAdd";
 import useChangeProjectColumnOrder from "@/controllers/api/board/useChangeProjectColumnOrder";
+import CardFamilyMoveConfirmation from "./CardFamilyMoveConfirmation";
 import useChangeCardOrder from "@/controllers/api/board/useChangeCardOrder";
-import { BLOCK_BOARD_PANNING_ATTR, BOARD_DND_SETTINGS, BOARD_DND_SYMBOL_SET } from "@/pages/BoardPage/components/board/BoardConstants";
+import { BOARD_DND_SETTINGS, BOARD_DND_SYMBOL_SET } from "@/pages/BoardPage/components/board/BoardConstants";
 import { SkeletonUserAvatarList } from "@/components/UserAvatarList";
 import { SkeletonBoardFilter } from "@/pages/BoardPage/components/board/BoardFilter";
-import { Utils } from "@langboard/core/utils";
+import { useTranslation } from "react-i18next";
 import { columnRowDndHelpers } from "@/core/helpers/dnd";
 import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
 import useColumnReordered from "@/core/hooks/useColumnReordered";
 import { useBoardController } from "@/core/providers/BoardController";
+import useBoardTouchCardDnd from "@/pages/BoardPage/components/board/useBoardTouchCardDnd";
+import BoardCardRelationshipOverlay from "@/pages/BoardPage/components/board/BoardCardRelationshipOverlay";
+import BoardMinimap from "@/pages/BoardPage/components/board/BoardMinimap";
+import useBoardPanning from "./useBoardPanning";
+import useBoardSplit from "@/core/hooks/useBoardSplit";
+import BoardSplitChooser from "@/pages/BoardPage/BoardSplitChooser";
+import { usePageSearchParams } from "@/core/hooks/usePageSearchParams";
+import { ProjectRole } from "@/core/models/roles";
+import Button from "@/components/base/Button";
+import IconComponent from "@/components/base/IconComponent";
 
 export function SkeletonBoard() {
-    const [cardCounts, setCardCounts] = useState([1, 3, 2]);
-
-    useEffect(() => {
-        let timeout: NodeJS.Timeout | null = null;
-
-        const updateCardCounts = () => {
-            setCardCounts((prev) => {
-                return prev.map((count) => {
-                    if (count === 1) {
-                        count = 3;
-                    } else if (count === 3) {
-                        count = 2;
-                    } else {
-                        count = 1;
-                    }
-
-                    return count;
-                });
-            });
-        };
-
-        timeout = setTimeout(updateCardCounts, 2000);
-
-        return () => {
-            clearTimeout(timeout!);
-            timeout = null;
-        };
-    }, []);
+    const [t] = useTranslation();
+    const cardCounts = [2, 3, 2];
 
     return (
-        <>
-            <Flex justify="between" px="4" pt="4" wrap>
-                <SkeletonUserAvatarList count={6} size={{ initial: "sm", xs: "default" }} spacing="none" />
-                <Flex items="center" gap="1">
-                    <SkeletonBoardFilter />
-                </Flex>
-            </Flex>
-
-            <Box position="relative" h="full" className="max-h-[calc(100vh_-_theme(spacing.28)_-_theme(spacing.2))] overflow-hidden">
-                <Box size="full" className="rounded-[inherit]">
-                    <Flex direction="row" items="start" gap="10" p="4">
-                        {cardCounts.map((count) => (
-                            <SkeletonBoardColumn key={Utils.String.Token.shortUUID()} cardCount={count} />
-                        ))}
+        <Flex direction="col" h="full" minH="0" data-board-loading="">
+            <span role="status" className="sr-only">
+                {t("common.Loading...")}
+            </span>
+            <Box aria-hidden="true" className="flex min-h-0 flex-1 flex-col">
+                <Flex justify="between" px="4" pt="4" wrap className="shrink-0">
+                    <SkeletonUserAvatarList count={6} size={{ initial: "sm", xs: "default" }} spacing="none" />
+                    <Flex items="center" gap="1">
+                        <SkeletonBoardFilter />
                     </Flex>
+                </Flex>
+
+                <Box position="relative" className="min-h-0 flex-1 overflow-hidden">
+                    <Box size="full" className="rounded-[inherit]">
+                        <Flex direction="row" items="start" gap="4" p="4">
+                            {cardCounts.map((count, index) => (
+                                <SkeletonBoardColumn key={index} cardCount={count} />
+                            ))}
+                        </Flex>
+                    </Box>
                 </Box>
             </Box>
-        </>
+        </Flex>
     );
 }
 
 export function Board() {
+    const [t] = useTranslation();
+    const { project } = useBoard();
+    const split = useBoardSplit();
+    const [splitChooserOpen, setSplitChooserOpen] = useState(false);
+    const chooseSplit = useCallback(() => setSplitChooserOpen(true), []);
+    const { scrollportId, registerViewport } = useBoardViewport();
     const scrollableRef = useRef<HTMLDivElement | null>(null);
+    const [scrollable, setScrollable] = useState<HTMLDivElement | null>(null);
+    const setScrollableRef = useCallback(
+        (node: HTMLDivElement | null) => {
+            scrollableRef.current = node;
+            setScrollable(node);
+            registerViewport(node);
+        },
+        [registerViewport]
+    );
 
     return (
-        <ScrollArea.Root
-            className="h-[calc(100vh_-_theme(spacing.28)_-_theme(spacing.2))]"
-            viewportClassName="!overflow-x-auto"
-            viewportRef={scrollableRef}
-        >
-            <Flex direction="row" items="start" gap={{ initial: "6", sm: "8" }} p="4" h="full">
-                <BoardDisplay scrollableRef={scrollableRef} />
-            </Flex>
-            <ScrollArea.Bar orientation="horizontal" />
-        </ScrollArea.Root>
+        <div className="relative flex min-h-0 flex-1 flex-col">
+            <ScrollArea.Root
+                viewportId={scrollportId}
+                className="min-h-0 flex-1"
+                viewportClassName="!overflow-x-auto !overflow-y-hidden"
+                viewportRef={setScrollableRef}
+            >
+                <Flex direction="row" items="start" gap="4" p="4" h="full" className="min-h-0">
+                    <BoardDisplay scrollable={scrollable} scrollableRef={scrollableRef} chooseSplit={chooseSplit} />
+                </Flex>
+                <ScrollArea.Bar orientation="horizontal" />
+            </ScrollArea.Root>
+            <BoardMinimap scrollable={scrollable} scrollportId={scrollportId} />
+            {split && split.panes.length < 2 && (
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    className="absolute right-2 top-1/2 z-20 hidden -translate-y-1/2 rounded-full shadow-md md:inline-flex"
+                    aria-label={t("common.Split view")}
+                    title={t("common.Split view")}
+                    data-block-board-panning="true"
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={chooseSplit}
+                >
+                    <IconComponent icon="columns-2" size="4" />
+                </Button>
+            )}
+            {splitChooserOpen && split && split.panes.length < 2 && (
+                <BoardSplitChooser currentProjectUID={project.uid} onClose={() => setSplitChooserOpen(false)} />
+            )}
+        </div>
     );
 }
 
-function BoardDisplay({ scrollableRef }: { scrollableRef: React.RefObject<HTMLDivElement | null> }) {
+function BoardDisplay({
+    scrollable,
+    scrollableRef,
+    chooseSplit,
+}: {
+    scrollable: HTMLDivElement | null;
+    scrollableRef: React.RefObject<HTMLDivElement | null>;
+    chooseSplit: () => void;
+}) {
     const { chatResizableSidebar } = useBoardController();
-    const { project, columns: flatColumns, cardsMap, socket, canDragAndDrop } = useBoard();
+    const { project, columns: flatColumns, cardsMap, socket, canDragAndDrop, canDragCards, hasRoleAction } = useBoard();
+    const [, setSearchParams] = usePageSearchParams();
+    const canCreate = hasRoleAction(ProjectRole.EAction.CardWrite);
+    const compose = useCallback(() => {
+        setSearchParams(
+            (params) => {
+                params.set("new-card", "1");
+                return params;
+            },
+            { replace: true }
+        );
+    }, [setSearchParams]);
+    const split = useBoardSplit();
+    useBoardPanning(scrollableRef, canCreate ? compose : undefined, split && split.panes.length < 2 ? chooseSplit : undefined);
     const updater = useReducer((x) => x + 1, 0);
     const [_, forceUpdate] = updater;
     const { columns } = useColumnReordered({
@@ -104,24 +152,58 @@ function BoardDisplay({ scrollableRef }: { scrollableRef: React.RefObject<HTMLDi
         updater,
     });
     const { mutate: changeColumnOrderMutate } = useChangeProjectColumnOrder();
-    const { mutate: changeCardOrderMutate } = useChangeCardOrder();
+    const { mutate: changeCardOrderMutate, confirmation } = useChangeCardOrder();
+
+    const setupApiErrors = useCallback((error: unknown, undo: () => void) => {
+        const { handle } = setupApiErrorHandler({
+            code: {
+                after: undo,
+            },
+            wildcard: {
+                after: undo,
+            },
+        });
+
+        handle(error);
+    }, []);
+
+    const changeColumnOrder = useCallback(
+        ({ columnUID, order, undo }: { columnUID: string; order: number; undo: () => void }) => {
+            changeColumnOrderMutate(
+                { project_uid: project.uid, project_column_uid: columnUID, order },
+                {
+                    onError: (error) => setupApiErrors(error, undo),
+                    onSettled: forceUpdate,
+                }
+            );
+        },
+        [changeColumnOrderMutate, forceUpdate, project, setupApiErrors]
+    );
+
+    const changeRowOrder = useCallback(
+        ({ rowUID, order, parentUID, undo }: { rowUID: string; order: number; parentUID?: string; undo: () => void }) => {
+            changeCardOrderMutate(
+                { project_uid: project.uid, parent_uid: parentUID, card_uid: rowUID, order },
+                {
+                    onError: (error) => setupApiErrors(error, undo),
+                    onSettled: forceUpdate,
+                }
+            );
+        },
+        [changeCardOrderMutate, forceUpdate, project, setupApiErrors]
+    );
+
+    useBoardTouchCardDnd({
+        enabled: canDragCards,
+        scrollableRef,
+        columns,
+        rowsMap: cardsMap,
+        changeRowOrder,
+    });
 
     useEffect(() => {
         const scrollable = scrollableRef.current;
         invariant(scrollable);
-
-        const setupApiErrors = (error: unknown, undo: () => void) => {
-            const { handle } = setupApiErrorHandler({
-                code: {
-                    after: undo,
-                },
-                wildcard: {
-                    after: undo,
-                },
-            });
-
-            handle(error);
-        };
 
         return columnRowDndHelpers.root({
             columns,
@@ -130,89 +212,22 @@ function BoardDisplay({ scrollableRef }: { scrollableRef: React.RefObject<HTMLDi
             symbolSet: BOARD_DND_SYMBOL_SET,
             scrollable,
             settings: BOARD_DND_SETTINGS,
-            changeColumnOrder: ({ columnUID, order, undo }) => {
-                changeColumnOrderMutate(
-                    { project_uid: project.uid, project_column_uid: columnUID, order },
-                    {
-                        onError: (error) => setupApiErrors(error, undo),
-                        onSettled: forceUpdate,
-                    }
-                );
-            },
-            changeRowOrder: ({ rowUID, order, parentUID, undo }) => {
-                changeCardOrderMutate(
-                    { project_uid: project.uid, parent_uid: parentUID, card_uid: rowUID, order },
-                    {
-                        onError: (error) => setupApiErrors(error, undo),
-                        onSettled: forceUpdate,
-                    }
-                );
-            },
+            changeColumnOrder,
+            changeRowOrder,
         });
-    }, [cardsMap, changeCardOrderMutate, changeColumnOrderMutate, chatResizableSidebar, columns, forceUpdate, project]);
-
-    // Panning the board
-    useEffect(() => {
-        let cleanupActive: CleanupFn | null = null;
-        const scrollable = scrollableRef.current;
-        invariant(scrollable);
-
-        function begin({ startX }: { startX: number }) {
-            let lastX = startX;
-
-            const cleanupEvents = bindAll(
-                window,
-                [
-                    {
-                        type: "pointermove",
-                        listener(event) {
-                            const currentX = event.clientX;
-                            const diffX = lastX - currentX;
-
-                            lastX = currentX;
-                            scrollable?.scrollBy({ left: diffX });
-                        },
-                    },
-                    // stop panning if we see any of these events
-                    ...(["pointercancel", "pointerup", "pointerdown", "keydown", "resize", "click", "visibilitychange"] as const).map(
-                        (eventName) => ({ type: eventName, listener: () => cleanupEvents() })
-                    ),
-                ],
-                // need to make sure we are not after the "pointerdown" on the scrollable
-                // Also this is helpful to make sure we always hear about events from this point
-                { capture: true }
-            );
-
-            cleanupActive = cleanupEvents;
-        }
-
-        const cleanupStart = bindAll(scrollable, [
-            {
-                type: "pointerdown",
-                listener(event) {
-                    if (!(event.target instanceof HTMLElement)) {
-                        return;
-                    }
-                    // ignore interactive elements
-                    if (event.target.closest(`[${BLOCK_BOARD_PANNING_ATTR}]`)) {
-                        return;
-                    }
-
-                    begin({ startX: event.clientX });
-                },
-            },
-        ]);
-
-        return () => {
-            cleanupStart();
-            cleanupActive?.();
-        };
-    }, []);
+    }, [cardsMap, changeColumnOrder, changeRowOrder, chatResizableSidebar, columns, scrollableRef]);
 
     return (
         <>
+            <CardFamilyMoveConfirmation {...confirmation} />
+            <BoardCardRelationshipOverlay scrollable={scrollable} />
             {columns.map((column) => (
-                <BoardColumn key={`board-columnr-${column.uid}`} column={column} updateBoard={forceUpdate} />
+                <BoardColumn
+                    key={`board-columnr-${column.uid}`}
+                    column={column}
+                    updateBoard={forceUpdate}
+                    isDefaultCardColumn={column.uid === columns.find((item) => !item.is_archive)?.uid}
+                />
             ))}
             {canDragAndDrop && <BoardColumnAdd />}
         </>

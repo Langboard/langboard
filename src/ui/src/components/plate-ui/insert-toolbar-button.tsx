@@ -21,17 +21,25 @@ import {
     TableOfContentsIcon,
     ImageIcon,
     FilmIcon,
+    LinkIcon,
     Cable,
     ExternalLink,
     Code2,
 } from "lucide-react";
+import { PlaceholderPlugin } from "@platejs/media/react";
 import { KEYS } from "platejs";
 import { type PlateEditor, useEditorRef } from "platejs/react";
+import { useFilePicker } from "use-file-picker";
 import DropdownMenu from "@/components/base/DropdownMenu";
 import { insertBlock, insertInlineElement } from "@/components/Editor/transforms";
+import { AlertDialog, AlertDialogContent } from "@/components/plate-ui/alert-dialog";
+import { MEDIA_CONFIG, MediaUrlDialogContent } from "@/components/plate-ui/media-toolbar-button";
 import { ToolbarButton, ToolbarMenuGroup } from "@/components/plate-ui/toolbar";
 import { useTranslation } from "react-i18next";
 import { INTERNAL_LINK_KEY } from "@/components/Editor/plugins/customs/internal-link/InternalLinkPlugin";
+
+const IMAGE_UPLOAD_VALUE = "image-upload";
+const IMAGE_URL_VALUE = "image-url";
 
 type Group = {
     group: string;
@@ -48,7 +56,7 @@ interface Item {
 
 const groups: Group[] = [
     {
-        group: "Basic blocks",
+        group: "editor.Basic blocks",
         items: [
             {
                 icon: <PilcrowIcon className="size-4" />,
@@ -98,7 +106,7 @@ const groups: Group[] = [
         })),
     },
     {
-        group: "Lists",
+        group: "editor.Lists",
         items: [
             {
                 icon: <ListIcon className="size-4" />,
@@ -123,12 +131,17 @@ const groups: Group[] = [
         })),
     },
     {
-        group: "Media",
+        group: "cloud.Media",
         items: [
             {
                 icon: <ImageIcon className="size-4" />,
-                label: "editor.Image",
-                value: KEYS.img,
+                label: "editor.Upload from computer",
+                value: IMAGE_UPLOAD_VALUE,
+            },
+            {
+                icon: <LinkIcon className="size-4" />,
+                label: "editor.Insert via URL",
+                value: IMAGE_URL_VALUE,
             },
             {
                 icon: <FilmIcon className="size-4" />,
@@ -143,7 +156,7 @@ const groups: Group[] = [
         })),
     },
     {
-        group: "Advanced blocks",
+        group: "editor.Advanced blocks",
         items: [
             {
                 icon: <TableOfContentsIcon className="size-4" />,
@@ -173,7 +186,7 @@ const groups: Group[] = [
         })),
     },
     {
-        group: "Inline",
+        group: "editor.Inline",
         items: [
             {
                 icon: <ExternalLink className="size-4" />,
@@ -213,36 +226,70 @@ export function InsertToolbarButton(props: DropdownMenuProps) {
     const [t] = useTranslation();
     const editor = useEditorRef();
     const [open, setOpen] = React.useState(false);
+    const [imageUrlDialogOpen, setImageUrlDialogOpen] = React.useState(false);
+
+    const { openFilePicker } = useFilePicker({
+        accept: ["image/*"],
+        multiple: true,
+        readFilesContent: false,
+        onFilesSelected: ({ plainFiles: updatedFiles }) => {
+            if (!updatedFiles?.length) return;
+            const transfer = new DataTransfer();
+            updatedFiles.forEach((file) => transfer.items.add(file));
+            editor.getTransforms(PlaceholderPlugin).insert.media(transfer.files);
+        },
+    });
 
     return (
-        <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false} {...props}>
-            <DropdownMenu.Trigger asChild>
-                <ToolbarButton pressed={open} tooltip={t("editor.Insert")} isDropdown>
-                    <PlusIcon />
-                </ToolbarButton>
-            </DropdownMenu.Trigger>
+        <>
+            <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false} {...props}>
+                <DropdownMenu.Trigger asChild>
+                    <ToolbarButton pressed={open} tooltip={t("editor.Insert")} isDropdown>
+                        <PlusIcon />
+                    </ToolbarButton>
+                </DropdownMenu.Trigger>
 
-            <DropdownMenu.Content className="flex max-h-[min(70vh,300px)] min-w-0 flex-col overflow-y-auto" align="start">
-                {groups.map(({ group, items: nestedItems }) => (
-                    <ToolbarMenuGroup key={group} label={group}>
-                        {nestedItems.map(({ icon, label, value, onSelect, focusEditor }) => (
-                            <DropdownMenu.Item
-                                key={value}
-                                className="min-w-[180px]"
-                                onSelect={() => {
-                                    onSelect(editor, value);
-                                    if (focusEditor) {
-                                        editor.tf.focus();
-                                    }
-                                }}
-                            >
-                                {icon}
-                                {label && t(label)}
-                            </DropdownMenu.Item>
-                        ))}
-                    </ToolbarMenuGroup>
-                ))}
-            </DropdownMenu.Content>
-        </DropdownMenu.Root>
+                <DropdownMenu.Content className="flex max-h-[min(70vh,300px)] min-w-0 flex-col overflow-y-auto" align="start">
+                    {groups.map(({ group, items: nestedItems }) => (
+                        <ToolbarMenuGroup key={group} label={t(group)}>
+                            {nestedItems.map(({ icon, label, value, onSelect, focusEditor }) => (
+                                <DropdownMenu.Item
+                                    key={value}
+                                    className="min-w-[180px]"
+                                    onSelect={() => {
+                                        if (value === IMAGE_UPLOAD_VALUE) {
+                                            openFilePicker();
+                                            return;
+                                        }
+                                        if (value === IMAGE_URL_VALUE) {
+                                            setImageUrlDialogOpen(true);
+                                            return;
+                                        }
+                                        onSelect(editor, value);
+                                        if (focusEditor) {
+                                            editor.tf.focus();
+                                        }
+                                    }}
+                                >
+                                    {icon}
+                                    {label && t(label)}
+                                </DropdownMenu.Item>
+                            ))}
+                        </ToolbarMenuGroup>
+                    ))}
+                </DropdownMenu.Content>
+            </DropdownMenu.Root>
+
+            <AlertDialog open={imageUrlDialogOpen} onOpenChange={setImageUrlDialogOpen}>
+                <AlertDialogContent className="gap-6">
+                    <MediaUrlDialogContent
+                        currentConfig={MEDIA_CONFIG[KEYS.img]}
+                        nodeType={KEYS.img}
+                        isOpened={imageUrlDialogOpen}
+                        setOpen={setImageUrlDialogOpen}
+                    />
+                </AlertDialogContent>
+            </AlertDialog>
+        </>
     );
 }

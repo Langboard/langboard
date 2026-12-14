@@ -1,8 +1,10 @@
 from typing import Sequence
 from ....core.db import DbSession, SqlBuilder
 from ....core.domain import BaseOrderRepository
+from ....core.types import SafeDateTime
 from ....core.types.ParamTypes import TBaseParam, TCardParam, TProjectLabelParam, TProjectParam
-from ....domain.models import CardAssignedProjectLabel, Project, ProjectLabel
+from ....domain.models import Card, CardAssignedProjectLabel, Project, ProjectLabel
+from ....domain.services.CardVisibilityPolicy import CardVisibilityContext, card_visibility_scope
 from ....helpers import InfraHelper
 
 
@@ -20,15 +22,17 @@ class ProjectLabelRepository(BaseOrderRepository[ProjectLabel, Project]):
         return "project_label"
 
     def get_all_by_project(
-        self, project: TProjectParam, where_in: Sequence[TProjectLabelParam] | None = None
+        self,
+        project: TProjectParam,
+        where_in: Sequence[TProjectLabelParam] | None = None,
+        limit: int | None = None,
     ) -> list[ProjectLabel]:
         project_id = InfraHelper.convert_id(project)
         labels = []
         query = (
             SqlBuilder.select.table(ProjectLabel)
             .where(ProjectLabel.column("project_id") == project_id)
-            .order_by(ProjectLabel.column("order").asc())
-            .group_by(ProjectLabel.column("id"), ProjectLabel.column("order"))
+            .order_by(ProjectLabel.column("order").asc(), ProjectLabel.column("id").asc())
         )
 
         if where_in is not None:
@@ -36,13 +40,22 @@ class ProjectLabelRepository(BaseOrderRepository[ProjectLabel, Project]):
                 where_in = [where_in]
             label_ids = [InfraHelper.convert_id(label) for label in where_in]
             query = query.where(ProjectLabel.column("id").in_(label_ids))
+        if limit is not None:
+            query = query.limit(limit)
 
         with DbSession.use(readonly=True) as db:
             result = db.exec(query)
             labels = result.all()
         return labels
 
-    def get_all_by_card(self, card: TCardParam, where_in: list[TBaseParam] | None = None) -> list[ProjectLabel]:
+    def get_all_by_card(
+        self,
+        card: TCardParam,
+        where_in: list[TBaseParam] | None = None,
+        limit: int | None = None,
+    ) -> list[ProjectLabel]:
+        """Return card labels, optionally enforcing a database row limit."""
+
         card_id = InfraHelper.convert_id(card)
         labels = []
         query = (
@@ -57,6 +70,9 @@ class ProjectLabelRepository(BaseOrderRepository[ProjectLabel, Project]):
         if where_in is not None:
             label_ids = [InfraHelper.convert_id(label) for label in where_in]
             query = query.where(ProjectLabel.column("id").in_(label_ids))
+        query = query.order_by(ProjectLabel.column("order").asc(), ProjectLabel.column("id").asc())
+        if limit is not None:
+            query = query.limit(limit)
 
         with DbSession.use(readonly=True) as db:
             result = db.exec(query)
@@ -64,20 +80,31 @@ class ProjectLabelRepository(BaseOrderRepository[ProjectLabel, Project]):
         return labels
 
     def get_all_card_labels_by_project(
-        self, project: TProjectParam
+        self, project: TProjectParam, archive_visible_since: SafeDateTime | None = None,
+        *, context: CardVisibilityContext | None = None,
     ) -> list[tuple[ProjectLabel, CardAssignedProjectLabel]]:
         project_id = InfraHelper.convert_id(project)
 
         labels = []
         with DbSession.use(readonly=True) as db:
-            result = db.exec(
+            query = (
                 SqlBuilder.select.tables(ProjectLabel, CardAssignedProjectLabel)
                 .join(
                     CardAssignedProjectLabel,
                     ProjectLabel.column("id") == CardAssignedProjectLabel.column("project_label_id"),
                 )
+                .join(Card, CardAssignedProjectLabel.column("card_id") == Card.column("id"))
                 .where(ProjectLabel.column("project_id") == project_id)
+                .where(Card.column("project_id") == project_id)
             )
+            if context is not None:
+                query = query.where(Card.deleted_at.is_(None), card_visibility_scope(context))
+            if archive_visible_since is not None:
+                query = query.where(
+                    (Card.column("archived_at") == None)  # noqa: E711
+                    | (Card.column("archived_at") >= archive_visible_since)
+                )
+            result = db.exec(query)
             labels = result.all()
         return labels
 

@@ -1,3 +1,4 @@
+import { LANGUAGE_LOCALES } from "@/constants";
 import { useTranslation } from "react-i18next";
 import Button, { type ButtonProps } from "@/components/base/Button";
 import DropdownMenu from "@/components/base/DropdownMenu";
@@ -11,9 +12,12 @@ export interface ILanguageSwitcherProps {
     buttonClassNames?: string;
     hideTriggerIcon?: bool;
     size?: ButtonProps["size"];
+    contentAttrs?: Record<string, string>;
+    onOpenChange?: (open: boolean) => void;
     asForm?: {
         initialValue: string;
         disabled?: bool;
+        includeCurrent?: bool;
         onChange: (lang: string) => void;
     };
 }
@@ -24,6 +28,8 @@ function LanguageSwitcher({
     buttonClassNames,
     hideTriggerIcon,
     size = "default",
+    contentAttrs,
+    onOpenChange,
     asForm,
 }: ILanguageSwitcherProps): React.JSX.Element {
     const [t, i18n] = useTranslation();
@@ -35,17 +41,17 @@ function LanguageSwitcher({
             return;
         }
 
-        if (!i18n.languages.includes(lang)) {
+        if (!LANGUAGE_LOCALES.includes(lang)) {
             return;
         }
 
         i18n.changeLanguage(lang);
     };
 
-    const langs = i18n.languages.filter((locale) => locale !== curLang);
+    const langs = LANGUAGE_LOCALES.filter((locale) => asForm?.includeCurrent || locale !== curLang);
 
     return (
-        <DropdownMenu.Root>
+        <DropdownMenu.Root onOpenChange={onOpenChange}>
             <DropdownMenu.Trigger asChild>
                 <Button
                     variant={variant ?? "default"}
@@ -60,15 +66,25 @@ function LanguageSwitcher({
             </DropdownMenu.Trigger>
 
             {langs.length === 0 ? null : (
-                <DropdownMenu.Content>
-                    {langs.map((locale) => {
-                        return (
-                            <DropdownMenu.Item onClick={() => changeLanguageHandler(locale)} key={locale}>
-                                <IconComponent icon={`country-${locale.split("-").pop()}`} className="mr-2" />
-                                {t(`locales.${locale}`)}
-                            </DropdownMenu.Item>
-                        );
-                    })}
+                <DropdownMenu.Content
+                    {...contentAttrs}
+                    align="end"
+                    className="min-w-44 max-w-[calc(100vw-1rem)] rounded-2xl border-border/70 p-1.5 shadow-xl shadow-black/20"
+                >
+                    <DropdownMenu.RadioGroup value={curLang} onValueChange={changeLanguageHandler}>
+                        {langs.map((locale) => {
+                            return (
+                                <DropdownMenu.RadioItem
+                                    value={locale}
+                                    key={locale}
+                                    className="min-h-10 gap-3 rounded-xl py-2 pl-8 pr-3 data-[state=checked]:bg-accent/60 data-[state=checked]:font-medium"
+                                >
+                                    <IconComponent icon={`country-${locale.split("-").pop()}`} className="shrink-0" />
+                                    {t(`locales.${locale}`)}
+                                </DropdownMenu.RadioItem>
+                            );
+                        })}
+                    </DropdownMenu.RadioGroup>
                 </DropdownMenu.Content>
             )}
         </DropdownMenu.Root>

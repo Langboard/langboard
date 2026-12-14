@@ -2,7 +2,7 @@ import AvatarUploader from "@/components/AvatarUploader";
 import Flex from "@/components/base/Flex";
 import Toast from "@/components/base/Toast";
 import useUpdateBot from "@/controllers/api/settings/bots/useUpdateBot";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import useRoleActionFilter from "@/core/hooks/useRoleActionFilter";
 import { useAppSetting } from "@/core/providers/AppSettingProvider";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
@@ -10,7 +10,7 @@ import { ModelRegistry } from "@/core/models/ModelRegistry";
 import { SettingRole } from "@/core/models/roles";
 import { ROUTES } from "@/core/routing/constants";
 import { EHttpStatus } from "@langboard/core/enums";
-import { memo, useCallback, useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 const BotAvatar = memo(() => {
@@ -26,31 +26,28 @@ const BotAvatar = memo(() => {
     const [isValidating, setIsValidating] = useState(false);
     const { mutateAsync } = useUpdateBot(bot, { interceptToast: true });
 
-    const onChange = useCallback(
-        (files: File[] | FileList) => {
-            if (isValidating || !files.length || !canUpdateBot) {
-                return;
+    const onChange = (files: File[] | FileList) => {
+        if (isValidating || !files.length || !canUpdateBot) {
+            return;
+        }
+
+        setIsValidating(true);
+
+        const file = files[0];
+        const hasAvatar = !!avatar;
+
+        const promise = mutateAsync({
+            avatar: file,
+        });
+
+        showToast(promise, () => {
+            if (hasAvatar) {
+                return t("successes.Bot avatar changed successfully.");
+            } else {
+                return t("successes.Bot avatar uploaded successfully.");
             }
-
-            setIsValidating(true);
-
-            const file = files[0];
-            const hasAvatar = !!avatar;
-
-            const promise = mutateAsync({
-                avatar: file,
-            });
-
-            showToast(promise, () => {
-                if (hasAvatar) {
-                    return t("successes.Bot avatar changed successfully.");
-                } else {
-                    return t("successes.Bot avatar uploaded successfully.");
-                }
-            });
-        },
-        [isValidating]
-    );
+        });
+    };
 
     const onDeleted = () => {
         if (isValidating || !canUpdateBot) {
@@ -71,20 +68,7 @@ const BotAvatar = memo(() => {
     const showToast = (promise: Promise<unknown>, onSuccess: () => string) => {
         Toast.Add.promise(promise, {
             loading: t("common.Changing..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler(
-                    {
-                        [EHttpStatus.HTTP_403_FORBIDDEN]: {
-                            after: () => navigate(ROUTES.ERROR(EHttpStatus.HTTP_403_FORBIDDEN), { replace: true }),
-                        },
-                    },
-                    messageRef
-                );
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(() => navigate(ROUTES.ERROR(EHttpStatus.HTTP_403_FORBIDDEN), { replace: true })),
             success: onSuccess,
             finally: () => {
                 setIsValidating(false);

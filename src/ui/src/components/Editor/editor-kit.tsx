@@ -1,5 +1,8 @@
 "use client";
 
+import { NativeComboboxPlugin } from "./plugins/native-combobox-kit";
+import { SecretReferenceKit } from "./plugins/secret-reference-kit";
+
 import { type Value, TrailingBlockPlugin } from "platejs";
 import { type TPlateEditor } from "platejs/react";
 import { AutoformatKit } from "@/components/Editor/plugins/autoformat-kit";
@@ -27,6 +30,8 @@ import { TocKit } from "@/components/Editor/plugins/toc-kit";
 import { CodeDrawingKit } from "@/components/Editor/plugins/code-drawing-kit";
 import { InternalLinkKit } from "@/components/Editor/plugins/internal-link-kit";
 
+import { MarkdownSourcePlugin } from "./plugins/markdown-source/markdown-source-plugin";
+
 export const EditorKit = [
     ...BlockMenuKit,
 
@@ -41,6 +46,7 @@ export const EditorKit = [
     ...MathKit,
     ...DateKit,
     ...LinkKit,
+    ...SecretReferenceKit,
     ...MentionKit,
 
     // Marks
@@ -50,6 +56,7 @@ export const EditorKit = [
     ...ListKit,
 
     // Editing
+    NativeComboboxPlugin,
     ...SlashKit,
     ...AutoformatKit,
     ...CursorOverlayKit,
@@ -59,6 +66,7 @@ export const EditorKit = [
 
     // Parsers
     ...MarkdownKit,
+    MarkdownSourcePlugin,
 
     // UI
     ...BlockPlaceholderKit,

@@ -6,11 +6,11 @@ export interface IActivateUserForm {
     signup_token: string;
 }
 
-const useActivateUser = (options?: TMutationOptions<IActivateUserForm>) => {
+const useActivateUser = (options?: TMutationOptions<IActivateUserForm, { email: string }>) => {
     const { mutate } = useQueryMutation();
 
     const activateUser = async (params: IActivateUserForm) => {
-        const res = await api.post(Routing.API.AUTH.SIGN_UP.ACTIVATE, params, {
+        const res = await api.post<{ email: string }>(Routing.API.AUTH.SIGN_UP.ACTIVATE, params, {
             env: {
                 interceptToast: options?.interceptToast,
             } as never,

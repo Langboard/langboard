@@ -50,6 +50,29 @@ async def project_assigned_users_updated(
 
 
 @Broker.wrap_async_task_decorator
+async def project_email_notification_policy_updated(
+    user: User,
+    project: Project,
+    added_external_recipient_count: int,
+    removed_external_recipient_count: int,
+):
+    """Record external recipient changes without exposing email addresses."""
+
+    helper = ActivityTaskHelper(ProjectActivity)
+    activity_history = {
+        **helper.create_project_default_history(project),
+        "added_external_recipient_count": added_external_recipient_count,
+        "removed_external_recipient_count": removed_external_recipient_count,
+    }
+    activity = helper.record(
+        user,
+        activity_history,
+        **_get_activity_params(ProjectActivityType.ProjectEmailNotificationPolicyUpdated, project),
+    )
+    record_project_activity(user, activity)
+
+
+@Broker.wrap_async_task_decorator
 async def project_invited_user_accepted(user: User, project: Project):
     helper = ActivityTaskHelper(ProjectActivity)
     activity_history = helper.create_project_default_history(project)

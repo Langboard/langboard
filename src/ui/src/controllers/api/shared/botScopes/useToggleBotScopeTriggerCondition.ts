@@ -1,8 +1,9 @@
 import { TBotScopeRelatedParams } from "@/controllers/api/shared/botScopes/types";
 import { Routing } from "@langboard/core/constants";
 import { api } from "@/core/helpers/Api";
+import { BOT_SCOPES } from "@/core/constants/BotRelatedConstants";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
-import { EBotTriggerCondition } from "@/core/models/botScopes/EBotTriggerCondition";
+import { DomainEventType } from "@/core/events/DomainEventType";
 import { Utils } from "@langboard/core/utils";
 
 export type TUseToggleBotScopeTriggerConditionParams = TBotScopeRelatedParams & {
@@ -10,7 +11,7 @@ export type TUseToggleBotScopeTriggerConditionParams = TBotScopeRelatedParams & 
 };
 
 export interface IToggleBotScopeTriggerConditionForm {
-    condition: EBotTriggerCondition;
+    condition: DomainEventType;
 }
 
 const useToggleBotScopeTriggerCondition = (
@@ -36,6 +37,11 @@ const useToggleBotScopeTriggerCondition = (
                 } as never,
             }
         );
+
+        const targetModel = BOT_SCOPES[res.data.scope_table as keyof typeof BOT_SCOPES];
+        if (targetModel) {
+            targetModel.Model.fromOne(res.data.bot_scope, true);
+        }
 
         return res.data;
     };
