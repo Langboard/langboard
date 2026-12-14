@@ -6,11 +6,11 @@ from uuid import uuid4
 import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from langboard.card_workspace.application.creation_replay import create_once
+from langboard.card_workspace.application.creation_replay import create_once, lookup_creation
 from langboard.card_workspace.domain import CardInputRejected
 from langboard_shared.core.db import DbSession, SqlBuilder
 from langboard_shared.core.db.DbEngine import DbEngine
-from langboard_shared.domain.models import Card
+from langboard_shared.domain.models import Card, Project, User
 from langboard_shared.domain.models.CardCreationReceipt import CardCreationReceipt
 from langboard_shared.domain.services import DomainService
 from langboard_shared.Env import Env
@@ -98,3 +98,44 @@ def test_concurrent_requests_return_one_card(creation_board):
     assert sum(result.get("replayed", False) for result in (first, second)) == 1
     with DbSession.atomic() as db:
         assert len(db.exec(SqlBuilder.select.table(Card)).all()) == 1
+
+
+def test_lost_response_lookup_checks_actor_board_and_current_membership(creation_board, board):
+    call, _, member = creation_board
+    _, actor, project, *_ = board
+    request = uuid4()
+    service = DomainService()
+    unknown = {"request_id": request.hex, "outcome": "unknown"}
+    try:
+        assert lookup_creation(service, actor, project.get_uid(), str(request)) == unknown
+        with DbSession.atomic() as db:
+            assert db.exec(SqlBuilder.select.table(CardCreationReceipt)).all() == []
+        created = call(str(request))
+        assert lookup_creation(service, actor, project.get_uid(), request.hex) == {
+            **created,
+            "request_id": request.hex,
+            "outcome": "applied",
+        }
+        assert lookup_creation(service, User.model_construct(id=2), project.get_uid(), request.hex) == unknown
+        assert lookup_creation(service, actor, Project.model_construct(id=11).get_uid(), request.hex) == unknown
+        with DbSession.atomic() as db:
+            db.delete(member)
+        assert lookup_creation(service, actor, project.get_uid(), request.hex) == unknown
+        with DbSession.atomic() as db:
+            assert len(db.exec(SqlBuilder.select.table(Card)).all()) == 1
+    finally:
+        service.close()
+
+
+def test_replay_of_retired_optional_field_only_accepts_original_null(creation_board):
+    call, _, _ = creation_board
+    key = str(uuid4())
+    intent = ["leftmost", "QA", None, None, "P2"]
+    first = call(key, [*intent[:-1], None, "P2"])
+    assert call(key, intent) == {**first, "replayed": True}
+    with pytest.raises(CardInputRejected, match="different input"):
+        call(key, [*intent[:-1], "P1"])
+    other = str(uuid4())
+    call(other, [*intent[:-1], "historical value", "P2"])
+    with pytest.raises(CardInputRejected, match="different input"):
+        call(other, intent)

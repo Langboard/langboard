@@ -1,11 +1,11 @@
 {
   "change_card_details": {
     "baseline": "10a96029bd4e7918cdd5c6c2525568f1479678209e524e5bdba85b21d56d357f",
-    "candidate": "ce5d827edce8a3261bc76d70ae18d10a900d66f9cfca091ffc51d10a4e129d52"
+    "candidate": "e71d678a7d353bdc7f7ed55841e03ef78c3d826545171fd0a6506e93600876fa"
   },
   "create_card": {
     "baseline": "330b4826edd8cc11263afb6058e66c9c32871c6f6775d54c28adbb0afdeb8e7d",
-    "candidate": "5f623222bd5836d07e73593822d347ca47e6b2e49e519025d7ffdb09546c1e8c"
+    "candidate": "a8b2e3488d6acd62b5bd6dce694d0c32047b33a8f45d07cd34019a97dac2f34d"
   },
   "search_project_cards": {
     "baseline": "8440e132cc7bc5db81883bf04c7708cb3b7ab77e527c1bdbda812a8e19bb9d95",

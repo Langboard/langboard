@@ -45,6 +45,7 @@ READ_ONLY_TOOLS = frozenset(
         "query_langboard",
         "get_card_bundle",
         "get_card_timeline",
+        "get_card_creation_receipt",
         "get_card_execution_receipts",
         "get_card_delta",
         "preview_card_work_plan",

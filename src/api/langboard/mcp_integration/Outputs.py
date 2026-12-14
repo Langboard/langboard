@@ -11,7 +11,13 @@ class CommandOutput(BaseModel):
 
     @model_serializer(mode="wrap")
     def compact_optional_fields(self, handler):
-        return {key: value for key, value in handler(self).items() if value is not None and value != {}}
+        # Required nullable fields and empty result objects are part of the wire contract.
+        fields = type(self).model_fields
+        return {
+            key: value
+            for key, value in handler(self).items()
+            if (key in fields and fields[key].is_required()) or (value is not None and value != {})
+        }
 
     @field_validator("changed", "read", "deleted", "moved", "is_reacted", mode="before", check_fields=False)
     @classmethod

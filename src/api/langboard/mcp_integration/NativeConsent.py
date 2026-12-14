@@ -15,6 +15,10 @@ from .Annotations import READ_ONLY_TOOLS
 # continue through the same shared SQL boundary, including raw commands.
 EXTERNAL_UNSUPPORTED_TOOLS = frozenset(
     {
+        # Slot leases have no reviewed external grant contract.
+        "claim_card_slot",
+        "heartbeat_card_slot",
+        "release_card_slot",
         "get_unread_notifications",
         "mark_notification_read",
         "mark_notifications_read",
@@ -103,6 +107,7 @@ EXTERNAL_SUPPORTED_TOOLS = frozenset(
         "get_card_app_resources",
         "get_card_bundle",
         "get_card_delta",
+        "get_card_creation_receipt",
         "get_card_execution_receipts",
         "get_card_linked_wikis",
         "get_card_metadata",

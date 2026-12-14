@@ -2,17 +2,17 @@
   "add_card_comment": {
     "baseline": "3abb13892039f6dc448c06eec193751c53e8112611110749a4cddaf70f154442",
     "replacement": "change_card_comment",
-    "candidate": "038ac926da07a798d2d6cca92fbc023611224aaafa6503214ae6bca88711e3e5"
+    "candidate": "0d6f2ab7fc70557cf5ea59232d579e3bfba850c6d04c6ae56897385ebe83e801"
   },
   "create_card_in_leftmost_column": {
     "baseline": "b816361d03eef1e96f57a2c86789137a0eac35eb532889b84b71ad7f4ccc739b",
     "replacement": "create_card",
-    "candidate": "57a2d19ae3d82292e3b66c75b7a9fc88256fa4a32d18bae6f98763b881a42a7b"
+    "candidate": "bf7e29ffc8a65edf100c2f5f78b243273888d4451a876d51145da234f5005c0d"
   },
   "delete_card_comment": {
     "baseline": "11fc48581a303d7c5c070300a06b1c1798da965725f10c89ec08ecb96b57579b",
     "replacement": "change_card_comment",
-    "candidate": "038ac926da07a798d2d6cca92fbc023611224aaafa6503214ae6bca88711e3e5"
+    "candidate": "0d6f2ab7fc70557cf5ea59232d579e3bfba850c6d04c6ae56897385ebe83e801"
   },
   "get_card": {
     "baseline": "d871c075e49e4a8d8bfc933ba70f4cc1eee2880481406f152ae81fa62d207500",
@@ -32,11 +32,11 @@
   "toggle_card_comment_reaction": {
     "baseline": "13e10cc4f42ee079d9a5156bf5d9f283d529304a0eab285af72cad852412351d",
     "replacement": "change_card_comment",
-    "candidate": "038ac926da07a798d2d6cca92fbc023611224aaafa6503214ae6bca88711e3e5"
+    "candidate": "0d6f2ab7fc70557cf5ea59232d579e3bfba850c6d04c6ae56897385ebe83e801"
   },
   "update_card_comment": {
     "baseline": "200017426912aa45f80a6cf816346b0c779740acb930f1e02a2b87c3e4dd458e",
     "replacement": "change_card_comment",
-    "candidate": "038ac926da07a798d2d6cca92fbc023611224aaafa6503214ae6bca88711e3e5"
+    "candidate": "0d6f2ab7fc70557cf5ea59232d579e3bfba850c6d04c6ae56897385ebe83e801"
   }
 }
