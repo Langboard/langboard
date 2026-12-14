@@ -2,7 +2,9 @@ import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 async function pullLeft(page: Page, { x = 12, y = 120, dx = 130, dy = 0 } = {}) {
-    const box = (await page.getByTestId("pan").boundingBox())!;
+    const pan = page.getByTestId("pan");
+    await pan.scrollIntoViewIfNeeded();
+    const box = (await pan.boundingBox())!;
     await page.mouse.move(box.x + x, box.y + y);
     await page.mouse.down();
     await page.mouse.move(box.x + x + dx, box.y + y + dy, { steps: 8 });
@@ -37,7 +39,7 @@ test("short, vertical, central and protected drags do not compose; background st
     await pullLeft(page, { x: 180 });
     await pullLeft(page, { y: 10 });
     await expect(page.getByPlaceholder("Enter a title")).toHaveCount(0);
-    await pullLeft(page, { x: 220, dx: -150 });
+    await pullLeft(page, { x: 220, y: 60, dx: -150 });
     await expect.poll(() => page.getByTestId("pan").evaluate((e) => e.scrollLeft)).toBeGreaterThan(100);
     await pullLeft(page);
     await expect(page.getByPlaceholder("Enter a title")).toHaveCount(0);

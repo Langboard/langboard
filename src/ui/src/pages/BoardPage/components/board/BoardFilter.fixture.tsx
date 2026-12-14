@@ -196,7 +196,7 @@ function AddCardFixture() {
     return (
         <BoardAddCardProvider column={ProjectColumn.Model.getModel("ready")!} viewportRef={viewportRef} toLastPage={() => {}} isDefaultCardColumn>
             <div ref={panRef} data-testid="pan" className="h-48 w-full overflow-x-auto">
-                <div className="h-full w-[1600px]">
+                <div className="h-full" style={{ width: 2400 }}>
                     <button data-block-board-panning="">Protected card</button>
                 </div>
             </div>
