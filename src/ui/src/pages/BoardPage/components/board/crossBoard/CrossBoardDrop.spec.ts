@@ -134,7 +134,7 @@ async function setup(page: Page, canCrossBoard = true, location?: { moved: boole
 
 async function dropCard(page: Page, eligible = true, beforeDrop?: () => Promise<void>) {
     if (!(await page.locator("[data-workbench-explorer]").isVisible())) await page.getByRole("button", { name: "Explorer", exact: true }).click();
-    await page.getByRole("button", { name: "Open right board in split view" }).first().click({ force: true });
+    await page.getByRole("button", { name: "Open right board in split view" }).first().press("Enter");
     const panes = page.locator("[data-board-pane]");
     await expect(panes).toHaveCount(2);
     const source = panes.first().getByText("left draggable card", { exact: true });

@@ -53,7 +53,7 @@ test("page and panel, folders, list/grid, download, preview and source", async (
     await attachments.getByRole("button", { name: "Source: Source card", exact: true }).click();
     await expect(page.locator("output")).toHaveText("/board/cloud-board/source-card");
     await page.getByRole("button", { name: "Links", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText("No links in the scanned sources");
+    await expect(page.getByRole("status").filter({ hasText: "No links in the scanned sources" })).toBeVisible();
     expect(requests.some((url) => url.includes("view=links"))).toBe(true);
     await expect(page.getByRole("button", { name: "Upload", exact: true })).toHaveCount(0);
 });
@@ -71,7 +71,7 @@ test("empty filtered continuation keeps opaque cursor and category scope", async
     });
     await page.goto(fixture);
     await page.getByRole("button", { name: "Files", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText("Continue loading");
+    await expect(page.getByRole("status").filter({ hasText: "Continue loading" })).toBeVisible();
     await page.getByRole("button", { name: "Load more", exact: true }).click();
     await expect(page.getByRole("list").getByText("older.pdf", { exact: true })).toBeVisible();
     expect(requests.find((url) => url.searchParams.has("cursor"))?.searchParams.get("cursor")).toBe("opaque+/=cursor");
@@ -96,7 +96,7 @@ test("loading, denied read, retry, actor and board isolation", async ({ page }) 
         return r.fulfill({ json: response([item(`read-${calls}`, "documents", board)]) });
     });
     await page.goto(fixture);
-    await expect(page.getByRole("status")).toContainText("Loading");
+    await expect(page.getByRole("status").filter({ hasText: "Loading" })).toBeVisible();
     release();
     await expect(page.getByRole("alert")).toContainText("Could not load");
     await page.getByRole("button", { name: "Retry", exact: true }).click();
@@ -246,7 +246,7 @@ test("link continuation preserves cursor, deduplicates loaded items and exposes 
     await page.getByRole("button", { name: "Load more", exact: true }).click();
     const links = page.getByRole("list", { name: "Links" });
     await expect(links.getByRole("link")).toHaveCount(2);
-    await expect(page.getByRole("status")).toContainText("1 sources exceed the scan budget");
+    await expect(page.getByRole("status").filter({ hasText: "1 sources exceed the scan budget" })).toBeVisible();
     await page.getByRole("button", { name: "Source: Large source", exact: true }).click();
     await expect(page.locator("output")).toHaveText("/board/cloud-board/source-card");
     expect(requests.find((url) => url.searchParams.has("cursor"))?.searchParams.get("cursor")).toBe("links+/=opaque");
@@ -671,7 +671,7 @@ test("wiki document uses its own process, read and search routes with native cit
         wikiDocumentSource.name
     );
     await page.getByRole("button", { name: "Process document", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText("Processing queued");
+    await expect(page.getByRole("status").filter({ hasText: "Processing queued" })).toBeVisible();
     expect(calls).toEqual(["read", "search", "process"]);
 });
 
@@ -705,9 +705,8 @@ for (const status of ["pending", "processing", "failed"] as const) {
             await page.getByRole("button", { name: "Read document", exact: true }).click();
             await expect(page.getByLabel("Document text", { exact: true })).toHaveText("Private native fixture text");
             await expectDocumentDownload(page, page.getByRole("button", { name: `Source: ${source.name}`, exact: true }), source.url, source.name);
-            await expect(page.getByRole("status")).toContainText(
-                status === "pending" ? "Processing queued" : status === "processing" ? "Processing document" : "Document processing failed"
-            );
+            const message = status === "pending" ? "Processing queued" : status === "processing" ? "Processing document" : "Document processing failed";
+            await expect(page.getByRole("status").filter({ hasText: message })).toBeVisible();
             await expectDocumentDownload(
                 page,
                 page.getByRole("button", { name: "Original file", exact: true }),
@@ -803,7 +802,7 @@ test("native document explicit read, bounded pages, process receipt and semantic
     );
     expect(searches).toEqual([{ query: "native query", max_tokens: 2000 }]);
     await page.getByRole("button", { name: "Process document", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText("Processing queued");
+    await expect(page.getByRole("status").filter({ hasText: "Processing queued" })).toBeVisible();
     await expect(page.getByText("Native semantic fixture excerpt", { exact: true })).toHaveCount(0);
     expect(processes).toEqual([""]);
 });
@@ -836,7 +835,7 @@ for (const change of ["Switch actor", "Switch board"] as const) {
         });
         await documentCatalog(page);
         await page.getByRole("button", { name: "Read document", exact: true }).click();
-        await expect(page.getByRole("status")).toContainText("Loading document");
+        await expect(page.getByRole("status").filter({ hasText: "Loading document" })).toBeVisible();
         await page.getByRole("button", { name: change, exact: true, includeHidden: true }).evaluate((button: HTMLButtonElement) => button.click());
         await expect(page.getByRole("dialog")).toHaveCount(0);
         release();
