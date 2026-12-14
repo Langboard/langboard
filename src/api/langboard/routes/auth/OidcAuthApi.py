@@ -118,6 +118,9 @@ def oidc_callback(
         if not email:
             raise RuntimeError("OIDC email claim is missing")
 
+        if claims.get("email_verified") is not True:
+            raise RuntimeError("OIDC email is not verified")
+
         allowed_domains = set(Env.OIDC_ALLOWED_EMAIL_DOMAINS)
         if allowed_domains:
             email_domain = email.rsplit("@", 1)[-1].lower() if "@" in email else ""
