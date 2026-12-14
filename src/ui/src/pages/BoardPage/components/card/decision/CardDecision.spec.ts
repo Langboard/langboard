@@ -360,6 +360,28 @@ for (const width of [320, 390])
         expect(calls.some((call) => call.path.includes("/candidates") && call.query.get("source_kind") === "proposal")).toBe(true);
     });
 
+test("column approval below the description with a required rejection reason", async ({ page }) => {
+    const calls = await transport(page, { initial: [{ ...proposal(), source_kind: "column_approval", question: "Review" }] });
+    await loaded(page, "?with-body=1");
+    const widget = page.locator("[data-card-outline-section=description] + [data-card-outline-section=decisions]");
+    await expect(widget).toBeVisible();
+    const reject = widget.getByRole("radio", { name: "Reject", exact: true });
+    await reject.focus();
+    await reject.press("Space");
+    const confirm = widget.getByLabel("I confirm this response for the displayed round and target", { exact: true });
+    const submit = widget.getByRole("button", { name: "Confirm rejection", exact: true });
+    await confirm.check();
+    await expect(submit).toBeDisabled();
+    await widget.getByRole("textbox", { name: "Rejection reason (required)", exact: true }).fill("Review evidence is missing.");
+    await expect(confirm).not.toBeChecked();
+    await confirm.check();
+    await submit.click();
+    expect(calls.find((call) => call.path.endsWith("/responses"))?.data).toMatchObject({
+        choice: "reject",
+        reason: "Review evidence is missing.",
+    });
+});
+
 test("proposal explicit response, immutable UUID retry, duplicate click lock and effect separation", async ({ page }) => {
     const calls = await transport(page, { initial: [proposal()], ambiguous: true });
     await loaded(page);
