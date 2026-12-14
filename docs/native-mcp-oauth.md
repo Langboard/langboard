@@ -73,6 +73,21 @@ response with `status: ready`. That endpoint confirms an encrypted storage round
 trip. Verify public discovery, browser consent, authenticated reads/writes and
 restart/refresh separately.
 
+## Organization admission and roles
+
+An installation may set `OIDC_ALLOWED_EMAIL_DOMAINS` to a comma-separated list
+such as `yamon.io`. This is an OIDC admission check only. It does not link an
+existing Langboard account automatically and it does not grant employee, MCP,
+or project permissions. Existing accounts link their OIDC subject from the
+authenticated account page, while employee membership remains the responsibility
+of the configured SCIM group policy.
+
+Use SCIM groups as the source for organization membership and map them to
+Langboard roles explicitly. Keep employee, MCP reader, MCP operator, and MCP
+administrator roles separate. A domain match or successful OAuth login must
+never imply an MCP write role. Project and card authorization continues to be
+checked on each operation.
+
 ## Employee classification
 
 Set `SCIM_ISSUER` to the provisioning authority and select synchronized SCIM
