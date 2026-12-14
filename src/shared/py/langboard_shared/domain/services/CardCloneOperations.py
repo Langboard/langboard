@@ -131,6 +131,10 @@ def clone_card(
                 or column.project_id != destination.id
             ):
                 return None
+            if column.approval_policy:
+                from .DecisionGate import DecisionGateBlocked
+
+                raise DecisionGateBlocked("destination_requires_approval")
             original = readable_original(service, actor, source.get_uid(), channel)
             context = service.resolve_visibility_context(destination, actor, channel)
             if (

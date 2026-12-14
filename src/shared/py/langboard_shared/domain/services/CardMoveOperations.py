@@ -141,6 +141,10 @@ def move_card(
             if card.project_id != destination.id or readable_original(service, actor, card.get_uid(), channel) is None:
                 return None
             return {"card": card.api_response(), "moved": False, "excluded": receipt.activity_history["excluded"]}
+        if column.approval_policy:
+            from .DecisionGate import DecisionGateBlocked
+
+            raise DecisionGateBlocked("destination_requires_approval")
         from_column = column_map.get(card.project_column_id)
         if (
             card.project_id != source_board.id

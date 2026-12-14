@@ -11,6 +11,7 @@ export interface ICreateCardForm {
     title: string;
     description?: IEditorContent;
     assign_users?: string[];
+    approver_uids?: string[];
     require_private?: true;
     priority?: TCardPriority;
 }
@@ -29,6 +30,7 @@ const useCreateCard = (options?: TMutationOptions<ICreateCardForm, { uid: string
                 title: params.title,
                 ...(params.description ? { description: params.description } : {}),
                 assign_users: params.assign_users,
+                ...(params.approver_uids?.length ? { approver_uids: params.approver_uids } : {}),
                 ...(params.require_private ? { require_private: true } : {}),
                 ...(params.priority ? { priority: params.priority } : {}),
             },

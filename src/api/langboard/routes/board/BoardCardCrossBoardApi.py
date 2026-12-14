@@ -7,6 +7,7 @@ from langboard_shared.core.security.CollaborationChannel import CollaborationCha
 from langboard_shared.domain.models import ProjectRole, User
 from langboard_shared.domain.models.ProjectRole import ProjectRoleAction
 from langboard_shared.domain.services import DomainService
+from langboard_shared.domain.services.DecisionGate import DecisionGateBlocked
 from langboard_shared.filter import RoleFilter
 from langboard_shared.security import Auth, RoleFinder
 from pydantic import BaseModel
@@ -54,6 +55,8 @@ def cross_board_card(
                 confirmation_token=form.confirmation_token,
                 channel=request.scope.get("collaboration_channel", CollaborationChannel.Api),
             )
+        except DecisionGateBlocked as exc:
+            return JsonResponse(content=exc.payload(), status_code=409)
         except (TypeError, ValueError):
             raise ApiException.BadRequest_400() from None
         if result is None:

@@ -25,6 +25,8 @@ export interface IBoardAddCardContext {
     disableChangeModeAttr: string;
     canWrite: bool;
     privateDefault: boolean;
+    approverUIDs: string[];
+    setApproverUIDs: (uids: string[]) => void;
     titleDraft: string;
     saveTitleDraft: (content: string) => void;
     description: string;
@@ -49,6 +51,8 @@ const initialContext = {
     disableChangeModeAttr: "data-disable-change-mode",
     canWrite: false,
     privateDefault: false,
+    approverUIDs: [],
+    setApproverUIDs: () => {},
     titleDraft: "",
     saveTitleDraft: () => {},
     description: "",
@@ -81,6 +85,7 @@ export const BoardAddCardProvider = ({
     const scopeKey = buildDraftScopeKey(titleDraftScope);
     const [titleDraft, setTitleDraft] = useState("");
     const [description, setDescription] = useState("");
+    const [approverUIDs, setApproverUIDs] = useState<string[]>([]);
     const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const pendingDraft = useRef<{ scope: IDraftScope; content: string; description: string; request_uid: string } | null>(null);
     const composer = useRef({ scopeKey, session: crypto.randomUUID(), title: "", description: "", requestUID: "", submitting: false });
@@ -205,6 +210,7 @@ export const BoardAddCardProvider = ({
                 project_uid: project.uid,
                 project_column_uid: column.uid,
                 title: value,
+                approver_uids: requirePrivate ? [] : approverUIDs,
                 ...(requirePrivate ? { require_private: true } : {}),
                 ...(body.length ? { description: { content: body } } : {}),
             });
@@ -239,6 +245,7 @@ export const BoardAddCardProvider = ({
                     Object.assign(submittedSession, { title: "", description: "", requestUID: "" });
                     setTitleDraft("");
                     setDescription("");
+                    setApproverUIDs([]);
                     if (valueRef.current) valueRef.current.value = "";
                     // Card creation stays lightweight: insert into the board without opening the viewer.
                     // The user opens the viewer only through an explicit card or widget interaction.
@@ -287,6 +294,7 @@ export const BoardAddCardProvider = ({
         if (valueRef.current) valueRef.current.value = composer.current.title;
         setTitleDraft(composer.current.title);
         setDescription(composer.current.description);
+        setApproverUIDs([]);
         setIsValidating(false);
         // The exact scope key includes actor, project and column.
     }, [scopeKey, authUID, accountVersion, flushDraft]);
@@ -348,6 +356,8 @@ export const BoardAddCardProvider = ({
                 disableChangeModeAttr,
                 canWrite,
                 privateDefault,
+                approverUIDs,
+                setApproverUIDs,
                 titleDraft,
                 saveTitleDraft,
                 description,

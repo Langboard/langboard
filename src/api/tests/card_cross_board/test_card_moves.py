@@ -91,7 +91,11 @@ def move_board(clone_board, monkeypatch):  # noqa: F811
     b.activity_notifications = Mock()
     original = b.service._raw_get_service
     b.service._raw_get_service = lambda kind: (
-        SimpleNamespace(notify_card_activity=b.activity_notifications)
+        SimpleNamespace(
+            notify_card_activity=b.activity_notifications,
+            recent_workflow_stage_notified_user_ids=lambda *_: set(),
+            notify_column_activity=lambda *args, **kwargs: None,
+        )
         if kind is NotificationService
         else b.metadata
         if kind is DoclingMetadataService
@@ -170,7 +174,7 @@ def test_move_preserves_identity_history_relations_and_whispers(move_board):
     b.removed.assert_not_called()
     assert b.refreshed.call_count == 2
     b.activity_notifications.assert_called_once()
-    assert b.activity_notifications.call_args.kwargs == {"new_column": b.column}
+    assert b.activity_notifications.call_args.kwargs == {"new_column": b.column, "exclude_user_ids": set(), "notified_user_ids": set()}
 
     b.execution.watch_card_and_dependents.assert_called_once_with(original_id)
     assert all(call.args[1] == {"card_visibility_changed": True} for call in b.refreshed.call_args_list)

@@ -18,6 +18,7 @@ from langboard_shared.domain.services.CardVisibilityPolicy import (
     CardVisibilityDenied,
     CardVisibilityInputRejected,
 )
+from langboard_shared.domain.services.DecisionGate import DecisionGateBlocked
 from langboard_shared.Env import Env
 from langboard_shared.security import RoleFinder
 from pydantic import BaseModel, ConfigDict, Field
@@ -147,6 +148,8 @@ def cross_board_card(
             card, changed = result["card"], result["created" if operation == "clone" else "moved"]
         else:
             raise ToolError("Cross-board operation unavailable")
+    except DecisionGateBlocked as exc:
+        raise ToolError(exc.reason) from None
     except Exception:
         raise ToolError("Cross-board operation unavailable; verify current access and request identity") from None
     card_uid = card["uid"]

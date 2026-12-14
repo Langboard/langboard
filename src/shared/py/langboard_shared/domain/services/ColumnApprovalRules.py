@@ -32,6 +32,10 @@ class ApprovalDestination(BaseModel):
         return self
 
 
+class InvalidApprovalDestination(ValueError):
+    pass
+
+
 class ColumnApprovalRule(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -74,7 +78,7 @@ def check_column_approval_graph(columns, rules):
                 continue
             column = destination_column(destination, columns)
             if column is None:
-                raise ValueError("The selected approval destination is unavailable")
+                raise InvalidApprovalDestination("The selected approval destination is unavailable")
             target = column.get_uid()
             if target != uid and target in rules:
                 edges[uid].append(target)
@@ -94,7 +98,9 @@ def check_column_approval_graph(columns, rules):
                 continue
             if uid in visiting:
                 cycle = path[path.index(uid) :] + [uid]
-                raise ValueError("Approval policy cycle: " + " → ".join(columns[key].name for key in cycle))
+                raise InvalidApprovalDestination(
+                    "Approval policy cycle: " + " → ".join(columns[key].name for key in cycle)
+                )
             visiting.add(uid)
             path.append(uid)
             stack.append((uid, True))

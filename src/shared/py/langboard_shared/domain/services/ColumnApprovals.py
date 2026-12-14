@@ -216,6 +216,28 @@ class ColumnApprovals:
             }
         )
 
+    def current_round(self, db, card):
+        from sqlalchemy import update
+        from ...core.db.DbEngine import DbEngine
+        from ..models import Card
+
+        if DbEngine.get_main_engine().dialect.name == "sqlite":
+            db.exec(update(Card.__table__).where(Card.id == card.id).values(updated_at=Card.updated_at))
+
+        pending = db.exec(
+            SqlBuilder.select.table(DecisionCase).where(
+                DecisionCase.card_id == card.id,
+                DecisionCase.source_kind == "column_approval",
+                DecisionCase.state == "pending",
+            )
+        ).first()
+        if pending and pending.target_revision != self.target_revision(db, card):
+            pending.state = "cancelled"
+            pending.revision += 1
+            db.update(pending)
+            return None
+        return pending
+
     def open(self, db, actor, project, card, target, channel):
         from .DecisionGate import DecisionGateBlocked, fence_move_authority
 
@@ -224,18 +246,7 @@ class ColumnApprovals:
             raise DecisionGateBlocked("human_move_request_required")
         self.flow._authorized(db, actor, project.get_uid(), card.get_uid(), channel, manage=True)
         revision = self.target_revision(db, card)
-        pending = db.exec(
-            SqlBuilder.select.table(DecisionCase).where(
-                DecisionCase.card_id == card.id,
-                DecisionCase.source_kind == "column_approval",
-                DecisionCase.state == "pending",
-            )
-        ).first()
-        if pending and pending.target_revision != revision:
-            pending.state = "cancelled"
-            pending.revision += 1
-            db.update(pending)
-            pending = None
+        pending = self.current_round(db, card)
         if pending:
             if pending.snapshot["column_uid"] != target.get_uid():
                 raise DecisionGateBlocked("cancel_existing_approval")

@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .forms.Decision import CreateDecisionForm, DecisionResponseForm
 
 
-def _result(operation):
+def _result(operation, *, explain_validation=False):
     try:
         return JsonResponse(content=operation(), headers={"Cache-Control": "no-store"})
     except DecisionMissing as exc:
@@ -28,6 +28,8 @@ def _result(operation):
     except DecisionConflict as exc:
         raise ApiException.Conflict_409() from exc
     except ValueError as exc:
+        if explain_validation:
+            return JsonResponse(status_code=400, content={"message": str(exc)}, headers={"Cache-Control": "no-store"})
         raise ApiException.BadRequest_400() from exc
 
 

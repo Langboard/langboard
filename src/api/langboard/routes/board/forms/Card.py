@@ -13,6 +13,7 @@ class CreateCardForm(BaseFormModel):
     project_column_uid: str = Field(..., title="UID of the column")
     description: EditorContentModel | None = Field(default=None, title="Description of the card")
     assign_users: list[str] | None = Field(default=None, title="List of user UIDs to assign to the card")
+    approver_uids: list[str] | None = Field(default=None, max_length=256)
 
 
 @form_model

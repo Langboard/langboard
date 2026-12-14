@@ -2798,6 +2798,7 @@ class CardService(BaseDomainService):
         channel: CollaborationChannel = CollaborationChannel.Api,
         priority: str = "P2",
         require_private: bool = False,
+        approver_uids: list[str] | None = None,
     ) -> tuple[Card, dict[str, Any]] | None:
         from ...contracts.CardPriority import validate_card_priority
 
@@ -2832,6 +2833,20 @@ class CardService(BaseDomainService):
                 if order_override is not None
                 else self.repo.card.get_next_order(column, {"project_id": project.id}),
             )
+            if approver_uids:
+                from types import SimpleNamespace
+                from ..DecisionFlow import DecisionFlow, _uid
+
+                approver_uids = list(dict.fromkeys(approver_uids))
+                if len(approver_uids) > 256:
+                    raise ValueError("Too many card approvers")
+                for uid in approver_uids:
+                    _uid(uid)
+                if not isinstance(user_or_bot, User) or set(approver_uids) != DecisionFlow(
+                    SimpleNamespace(card=self)
+                )._authorization(execution.db, approver_uids, project.id, card, channel):
+                    raise PermissionError("Card approvers must have current read authority")
+                card.approver_uids = approver_uids
             self.repo.card.insert(card)
             if deadline_at is not None and isinstance(user_or_bot, User) and not app_owned:
                 from ..CardReminderPersistence import create_automatic_deadline_reminder
@@ -3613,10 +3628,17 @@ class CardService(BaseDomainService):
                 target = InfraHelper.get_by_id_like(ProjectColumn, new_column) if new_column else None
                 if target is None or not target.is_archive:
                     return None
-            if new_column and new_column.id != card.project_column_id and new_column.approval_policy:
+            if new_column and new_column.id != card.project_column_id:
                 from ..ColumnApprovals import ColumnApprovals
 
-                return ColumnApprovals(self).open(db, user_or_bot, project, card, new_column, channel)
+                approvals = ColumnApprovals(self)
+                if new_column.approval_policy:
+                    return approvals.open(db, user_or_bot, project, card, new_column, channel)
+                pending = approvals.current_round(db, card)
+                if pending:
+                    if pending.snapshot["column_uid"] == new_column.get_uid():
+                        return {"approval_required": True, "round_id": pending.round_id, "decision_uid": pending.get_uid()}
+                    raise DecisionGateBlocked("cancel_existing_approval")
             family = self._root_move_family(db, project, card, new_column)
             if family:
                 descendants, revision = family

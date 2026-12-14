@@ -41,7 +41,8 @@ def save_column_approval(
     return _result(
         lambda: ColumnApprovals(service).save(
             actor, project_uid, column_uid, form.policy, form.expected_revision, _channel(request)
-        )
+        ),
+        explain_validation=True,
     )
 
 

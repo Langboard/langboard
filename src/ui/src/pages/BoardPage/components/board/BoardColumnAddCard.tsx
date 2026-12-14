@@ -17,7 +17,7 @@ import {
 } from "./similarCardNavigation";
 
 const BoardColumnAddCard = memo(() => {
-    const { project, currentUser, navigateWithFilters } = useBoard();
+    const { project, currentUser, members, navigateWithFilters } = useBoard();
     const {
         isEditing,
         setIsEditing,
@@ -25,6 +25,9 @@ const BoardColumnAddCard = memo(() => {
         changeMode,
         scrollToBottom,
         canWrite,
+        privateDefault,
+        approverUIDs,
+        setApproverUIDs,
         textareaRef,
         disableChangeModeAttr,
         titleDraft,
@@ -116,6 +119,44 @@ const BoardColumnAddCard = memo(() => {
                             onChange={(event) => saveDescriptionDraft(event.currentTarget.value)}
                         />
                     </details>
+                    {!privateDefault && members.some((member) => member.uid !== currentUser.uid) && (
+                        <fieldset className="mt-2 space-y-1 text-sm">
+                            <legend>{t("card.decision.Additional approvers")}</legend>
+                            <div className="flex flex-wrap gap-1">
+                                {members
+                                    .filter((member) => approverUIDs.includes(member.uid))
+                                    .map((member) => (
+                                        <button
+                                            key={member.uid}
+                                            type="button"
+                                            className="rounded border px-2 py-1"
+                                            disabled={isValidating}
+                                            onClick={() => setApproverUIDs(approverUIDs.filter((uid) => uid !== member.uid))}
+                                        >
+                                            {member.firstname} {member.lastname} ×
+                                        </button>
+                                    ))}
+                            </div>
+                            <select
+                                value=""
+                                disabled={isValidating}
+                                aria-label={t("card.decision.Additional approvers")}
+                                className="rounded border bg-background px-2 py-1"
+                                onChange={(event) => {
+                                    if (event.target.value) setApproverUIDs([...approverUIDs, event.target.value]);
+                                }}
+                            >
+                                <option value="">{t("board.columnApproval.Add")}</option>
+                                {members
+                                    .filter((member) => member.uid !== currentUser.uid && member.isValidUser() && !approverUIDs.includes(member.uid))
+                                    .map((member) => (
+                                        <option key={member.uid} value={member.uid}>
+                                            {member.firstname} {member.lastname}
+                                        </option>
+                                    ))}
+                            </select>
+                        </fieldset>
+                    )}
                     {similarCards.length > 0 && (
                         <div
                             data-similar-cards-banner
