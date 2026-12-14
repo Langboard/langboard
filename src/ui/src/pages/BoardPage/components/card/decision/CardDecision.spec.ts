@@ -376,10 +376,9 @@ test("column approval below the description with a required rejection reason", a
     await expect(confirm).not.toBeChecked();
     await confirm.check();
     await submit.click();
-    expect(calls.find((call) => call.path.endsWith("/responses"))?.data).toMatchObject({
-        choice: "reject",
-        reason: "Review evidence is missing.",
-    });
+    await expect
+        .poll(() => calls.find((call) => call.path.endsWith("/responses"))?.data)
+        .toMatchObject({ choice: "reject", reason: "Review evidence is missing." });
 });
 
 test("proposal explicit response, immutable UUID retry, duplicate click lock and effect separation", async ({ page }) => {
