@@ -1172,6 +1172,9 @@ export default function WorkflowRuleEditor({
 
                                                                 {action.kind === "bot.invoke" && (
                                                                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                                                        <p className="text-xs text-muted-foreground sm:col-span-2">
+                                                                            {label("Native bot conditions, scope, active state and frozen state remain independent eligibility checks. Interval actions also require an available card schedule.")}
+                                                                        </p>
                                                                         <label className="block min-w-0 space-y-1 text-xs font-medium text-muted-foreground">
                                                                             <span>{label("Bot")}</span>
                                                                             <select

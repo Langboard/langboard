@@ -661,6 +661,7 @@ for (const width of [1440, 390]) {
         await page.getByRole("button", { name: "Add rule", exact: true }).click();
         await page.getByLabel("Trigger", { exact: true }).selectOption("interval");
         await page.getByRole("button", { name: /^Advanced/ }).click();
+        await page.getByLabel("Check interval unit", { exact: true }).selectOption("minutes");
         await page.getByLabel("Check interval", { exact: true }).fill("3");
         await page.getByLabel("Rule name", { exact: true }).fill("Compact and archive");
         await page.getByLabel("Add action", { exact: true }).selectOption("comments.compact");
@@ -878,7 +879,9 @@ for (const width of [1440, 390]) {
         await rule.getByLabel("Rule name", { exact: true }).fill("Scheduled bot");
         await rule.getByLabel("Trigger", { exact: true }).selectOption("interval");
         await rule.getByRole("button", { name: /^Advanced/ }).click();
+        await rule.getByLabel("Check interval unit", { exact: true }).selectOption("minutes");
         await rule.getByLabel("Check interval", { exact: true }).fill("3");
+        await rule.getByRole("group", { name: "Action 1", exact: true }).getByRole("button", { name: "Remove action", exact: true }).click();
         await rule.getByLabel("Add action", { exact: true }).selectOption("bot.invoke");
         await rule.getByLabel("Bot", { exact: true }).selectOption(bot.uid);
         await expect(rule.getByLabel("Card schedule", { exact: true })).toHaveValue("active-schedule");
@@ -1049,7 +1052,7 @@ for (const width of [1440, 390]) {
         await expect(snapshot).toBeVisible();
         expect(JSON.parse(await snapshot.locator("pre").innerText())).toEqual(historicalSnapshot);
         await expect(accepted).toContainText("Executor: Bot bot-history");
-        await expect(accepted).toContainText("Invoke bot · Dispatch accepted");
+        await expect(accepted).toContainText(/Invoke bot\s*Dispatch accepted/);
         await expect(accepted).toContainText("Attempt: 2");
         const attempts = accepted.getByRole("region", { name: "Attempt history", exact: true });
         await expect(attempts).toContainText("Attempt: 1");
@@ -1069,6 +1072,7 @@ for (const width of [1440, 390]) {
         await expect(accepted.getByRole("link", { name: "Open card" })).toHaveAttribute("href", "/board/board-source/card-source");
         expect(writes).toBe(0);
         await page.getByRole("tab", { name: "Settings", exact: true }).click();
+        await page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
         await page.getByLabel("Rule name", { exact: true }).fill("Current modified rule");
         await page.getByRole("button", { name: "Save", exact: true }).click();
         await expect.poll(() => writes).toBe(1);
@@ -1168,7 +1172,7 @@ for (const width of [1440, 390]) {
             "Condition match",
             "Any condition",
         ],
-        ["ko-KR", "완료", "워크플로우 규칙", "규칙 추가", "트리거", "규칙 이름", "액션 추가", "댓글 압축", "조건 결합", "하나 이상 충족"],
+        ["ko-KR", "완료", "워크플로우 규칙", "규칙 추가", "트리거", "규칙 이름", "액션 추가", "댓글 자동 압축", "조건 결합", "하나 이상 충족"],
         [
             "ja-JP",
             "完了",
