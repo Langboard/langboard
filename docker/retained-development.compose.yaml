@@ -10,7 +10,10 @@ services:
       CAIO_IMPL: thread
       OIDC_ALLOWED_EMAIL_DOMAINS: yamon.io
       MCP_OAUTH_REQUIRE_EMPLOYEE: "true"
+      LANGBOARD_STAFF_DIRECTORY_CONFIG: /run/langboard-directory/config.json
       APP_CONNECTION_ALLOWED_BASE_URLS: ${APP_CONNECTION_ALLOWED_BASE_URLS:-https://dokploy.yamon.io,https://devtron.yamon.io}
+    volumes:
+      - /etc/dokploy/langboard-retained/staff-directory:/run/langboard-directory
     networks:
       default: {}
     build: &python-build

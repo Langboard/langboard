@@ -10,6 +10,7 @@ from langboard_shared.Env import Env
 from langboard_shared.FastAPIAppConfig import FastAPIAppConfig
 from .Constants import APP_CONFIG_FILE
 from .Loader import ModuleLoader
+from .StaffDirectory import staff_directory_lifespan
 from .mcp_integration import McpServer
 from .middlewares import (
     ApiAuthMiddleware,
@@ -146,6 +147,7 @@ class App:
             raise
 
         async with AsyncExitStack() as stack:
+            await stack.enter_async_context(staff_directory_lifespan())
             for app in (self.mcp_http_app, *self.mcp_profile_apps.values()):
                 await stack.enter_async_context(app.router.lifespan_context(app))
             if self.mcp_oauth_http_app is not None:
