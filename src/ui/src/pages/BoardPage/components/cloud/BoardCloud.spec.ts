@@ -566,9 +566,9 @@ async function expectDocumentDownload(page: Page, button: Locator, path: string,
     const [request, download] = await Promise.all([requested, started]);
     expect(request.method()).toBe("GET");
     expect(download.suggestedFilename()).toBe(filename);
-    const downloadedPath = await download.path();
-    expect(downloadedPath).not.toBeNull();
-    expect(await readFile(downloadedPath!, "utf8")).toBe(contents);
+    const downloadedPath = test.info().outputPath(filename);
+    await download.saveAs(downloadedPath);
+    expect(await readFile(downloadedPath, "utf8")).toBe(contents);
 }
 
 const nativeDocumentItem = () => ({

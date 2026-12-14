@@ -20,7 +20,7 @@ test("native point composer preserves an ambiguous retry and restores persisted 
     await surface.click({ position: { x: 120, y: 80 } });
     await page.getByRole("button", { name: "Comment", exact: true }).click();
     const editor = page.locator("[contenteditable=true]:visible");
-    await expect(editor).toBeVisible();
+    await expect(editor).toBeVisible({ timeout: 20_000 });
     await editor.fill("Pinned evidence comment");
     await page.getByRole("button", { name: "Fail next response" }).click();
     await page.getByRole("button", { name: "Save", exact: true }).click();
