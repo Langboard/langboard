@@ -413,7 +413,7 @@ function SettingsProxyDisplay({ currentUser, isOllamaAvailable }: { currentUser:
             headerNavs={[]}
             headerTitle={t("board.Settings")}
             activityRailItems={[
-                { icon: "folder-kanban", label: t("dashboard.Projects"), mobile: "primary", onClick: () => navigate(ROUTES.DASHBOARD.PROJECTS.ALL) },
+                { icon: "house", label: t("dashboard.Projects"), mobile: "primary", onClick: () => navigate(ROUTES.DASHBOARD.PROJECTS.ALL) },
                 ...pinnedApps.items,
                 { icon: "store", label: t("settings.App store"), mobile: "add", onClick: () => navigate(ROUTES.APPS.ROUTE) },
                 ...groups.map((group) => ({
