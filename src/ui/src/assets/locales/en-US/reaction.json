@@ -11,5 +11,7 @@
   "confusing": "Confusing",
   "heart": "Heart",
   "rocket": "Rocket",
-  "eyes": "Eyes"
+  "eyes": "Eyes",
+  "Card reactions": "Card reactions",
+  "Card reaction failed": "Could not update card reaction."
 }

@@ -1,6 +1,7 @@
 import { refreshCardChecklistProgress } from "@/controllers/api/card/refreshCardChecklistProgress";
 import { DecisionProvider } from "./decision/DecisionContext";
 import BoardCardDecisionGroup from "./decision/BoardCardDecisionGroup";
+import BoardCardReactions from "./BoardCardReactions";
 import { CARD_BODY_SECTIONS } from "./CardWorkbenchLenses";
 import useAuthStore from "@/core/stores/AuthStore";
 import BoardCardWhispers from "./BoardCardWhispers";
@@ -724,6 +725,7 @@ function BoardTaskCardContent({
                                             {sectionLoading && <p role="status">{t("common.Loading...")}</p>}
                                             {!sectionLoading && (
                                                 <>
+                                                    <BoardCardReactions key={card.uid} />
                                                     <BoardCardDecisionGroup />
                                                     {isCheckCardView ? (
                                                         <BoardCardCheckBody
