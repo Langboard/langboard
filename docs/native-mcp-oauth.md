@@ -73,6 +73,21 @@ response with `status: ready`. That endpoint confirms an encrypted storage round
 trip. Verify public discovery, browser consent, authenticated reads/writes and
 restart/refresh separately.
 
+## Organization admission and roles
+
+An installation may set `OIDC_ALLOWED_EMAIL_DOMAINS` to a comma-separated list
+such as `yamon.io`. This is an OIDC admission check only. It does not link an
+existing Langboard account automatically and it does not grant employee, MCP,
+or project permissions. Existing accounts link their OIDC subject from the
+authenticated account page, while employee membership remains the responsibility
+of the configured SCIM group policy.
+
+Use SCIM groups as the source for organization membership and map them to
+Langboard roles explicitly. Keep employee, MCP reader, MCP operator, and MCP
+administrator roles separate. A domain match or successful OAuth login must
+never imply an MCP write role. Project and card authorization continues to be
+checked on each operation.
+
 ## Employee classification
 
 Set `SCIM_ISSUER` to the provisioning authority and select synchronized SCIM
@@ -96,3 +111,12 @@ filters issuer, configured groups and active users before pagination (1–50
 records per page), deduplicates overlapping memberships, and exposes public
 UID/name fields only. Non-admin directory access needs an explicit future
 permission policy; it is not inferred from organization membership.
+
+To restrict native MCP OAuth to current employees, set
+`MCP_OAUTH_REQUIRE_EMPLOYEE=true` after configuring the SCIM employee group
+policy. Each MCP request checks current SCIM membership after resolving the active
+account. Upstream OIDC sessions require an explicit issuer and subject link.
+Langboard-issued sessions resolve the active Langboard account directly. Missing or unknown membership denies access, and
+email-based account lookup is disabled on this path. Existing OAuth scopes
+and board and card roles still apply. The default leaves employee-only access
+disabled so installations can continue to serve external collaborators.

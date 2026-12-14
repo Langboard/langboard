@@ -14,6 +14,7 @@ from langboard_shared.Env import Env
 from langboard_shared.security import Auth
 
 
+
 @AppRouter.api.get(
     "/auth/oidc/login",
     tags=["Auth.OIDC"],
@@ -98,6 +99,7 @@ def oidc_callback(
             raise RuntimeError("OIDC subject or issuer is missing")
 
         claim_name = Env.OIDC_EMAIL_CLAIM or "email"
+        email_claims = claims
         email = claims.get(claim_name, claims.get("email", ""))
         if isinstance(email, list):
             email = email[0] if email else ""
@@ -107,6 +109,9 @@ def oidc_callback(
             access_token = str(token_payload.get("access_token", "")).strip()
             if access_token:
                 userinfo = OidcClient.fetch_userinfo(access_token)
+                if userinfo.get("sub") != subject:
+                    raise RuntimeError("OIDC UserInfo subject does not match the ID token")
+                email_claims = userinfo
                 email = userinfo.get(claim_name, userinfo.get("email", ""))
                 if isinstance(email, list):
                     email = email[0] if email else ""
@@ -114,6 +119,15 @@ def oidc_callback(
 
         if not email:
             raise RuntimeError("OIDC email claim is missing")
+
+        allowed_domains = set(Env.OIDC_ALLOWED_EMAIL_DOMAINS)
+        if allowed_domains or link_user_id or Env.OIDC_AUTO_LINK_BY_EMAIL:
+            if email_claims.get("email_verified") is not True:
+                raise RuntimeError("OIDC email is not verified")
+        if allowed_domains:
+            email_domain = email.rsplit("@", 1)[-1].lower() if "@" in email else ""
+            if email_domain not in allowed_domains:
+                raise RuntimeError("OIDC email domain is not allowed")
 
         firstname = str(claims.get("given_name", "")).strip()
         lastname = str(claims.get("family_name", "")).strip()

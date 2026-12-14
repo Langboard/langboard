@@ -548,3 +548,29 @@ def test_hybrid_sso_consent_page_exposes_both_sso_and_external_native_login(monk
         assert 'value="native_login"' in consent.text
         assert 'name="email"' in consent.text
         assert 'name="password"' in consent.text
+
+
+@pytest.mark.parametrize("native", [False, True])
+def test_employee_policy_rechecks_membership_before_connecting(monkeypatch, native):
+    from langboard_shared.domain.services import NativeMcpConsent
+
+    monkeypatch.setattr(OAuth, "Env", settings(MCP_OAUTH_REQUIRE_EMPLOYEE=True))
+    user, service = service_fixture()
+    service.scim_provisioning = SimpleNamespace(is_employee=lambda actor: actor is user)
+    monkeypatch.setattr(OAuth, "_load_active_native_user", lambda *_: user)
+    connections = []
+    monkeypatch.setattr(
+        NativeMcpConsent,
+        "connect_native_client",
+        lambda actor, client: connections.append((actor, client)) or SimpleNamespace(id=19),
+    )
+    claims = {"iss": "https://id.example", "sub": "stable-sub", "langboard_native_client_id": "client"}
+    if native:
+        claims.update(langboard_native_auth=True, langboard_native_user_id=42, langboard_native_auth_version=3)
+    token = SimpleNamespace(client_id="client", claims=claims)
+    assert OAuth.resolve_principal(token, service)["user_or_bot"] is user
+    for membership in (False, None):
+        service.scim_provisioning.is_employee = lambda _, result=membership: result
+        with pytest.raises(AuthorizationError, match="Current employee group membership"):
+            OAuth.resolve_principal(token, service)
+    assert connections == [(user, "client")]

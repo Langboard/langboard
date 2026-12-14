@@ -871,6 +871,9 @@ def resolve_principal(access_token, service):
         if not user or not user.activated_at or user.deleted_at:
             raise AuthorizationError("An active linked user is required")
 
+    if getattr(Env, "MCP_OAUTH_REQUIRE_EMPLOYEE", False) and service.scim_provisioning.is_employee(user) is not True:
+        raise AuthorizationError("Current employee group membership is required")
+
     from langboard_shared.domain.services.NativeMcpConsent import connect_native_client
 
     connection = connect_native_client(user, client_id)
