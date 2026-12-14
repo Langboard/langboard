@@ -114,6 +114,10 @@ class Env:
         return self.__get_from_cache("MCP_OAUTH_ENABLED", "false").lower() == "true"
 
     @property
+    def MCP_OAUTH_REQUIRE_EMPLOYEE(self) -> bool:
+        return self.__get_from_cache("MCP_OAUTH_REQUIRE_EMPLOYEE", "false").lower() == "true"
+
+    @property
     def MCP_OAUTH_BASE_URL(self) -> str:
         return self.__get_from_cache("MCP_OAUTH_BASE_URL", "")
 

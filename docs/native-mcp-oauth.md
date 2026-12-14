@@ -107,3 +107,11 @@ filters issuer, configured groups and active users before pagination (1–50
 records per page), deduplicates overlapping memberships, and exposes public
 UID/name fields only. Non-admin directory access needs an explicit future
 permission policy; it is not inferred from organization membership.
+
+To restrict native MCP OAuth to current employees, set
+`MCP_OAUTH_REQUIRE_EMPLOYEE=true` after configuring the SCIM employee group
+policy. Each MCP request checks the active account's explicit OIDC subject link
+and current SCIM membership. Missing or unknown membership denies access, and
+email-based account lookup is disabled on this path. Existing OAuth scopes
+and board and card roles still apply. The default leaves employee-only access
+disabled so installations can continue to serve external collaborators.

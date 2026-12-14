@@ -247,7 +247,13 @@ def resolve_principal(access_token, service):
     user = service.identity_link.get_user_by_provider_external_id(
         IdentityProvider.Oidc, subject, issuer, consistent=True
     )
-    if not user and getattr(Env, "OIDC_AUTO_LINK_BY_EMAIL", False):
+    require_employee = getattr(Env, "MCP_OAUTH_REQUIRE_EMPLOYEE", False)
+    if (
+        not user
+        and not require_employee
+        and getattr(Env, "OIDC_AUTO_LINK_BY_EMAIL", False)
+        and claims.get("email_verified") is True
+    ):
         email = str(claims.get("email", "")).strip().lower()
         if email:
             user, _ = service.user.get_by_email(email)
@@ -260,6 +266,8 @@ def resolve_principal(access_token, service):
                 }
     if not user or not user.activated_at or user.deleted_at:
         raise AuthorizationError("An active linked user is required")
+    if require_employee and service.scim_provisioning.is_employee(user) is not True:
+        raise AuthorizationError("Current employee group membership is required")
     return {
         "user_or_bot": user,
         "api_key": None,
