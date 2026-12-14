@@ -586,6 +586,19 @@ class DecisionFlow:
                 mandatory = card.approver_uids
                 if actor.get_uid() in {*mandatory, *participant_uids}:
                     raise DecisionDenied("The requester cannot be an approver")
+                evaluate_decision(
+                    DecisionRound(
+                        "new",
+                        str(uuid4()),
+                        data["target_revision"],
+                        "review",
+                        tuple(DecisionParticipant(uid) for uid in participant_uids),
+                        root,
+                    ),
+                    (),
+                    now=now,
+                    authorized_actor_ids=frozenset(participant_uids),
+                )
                 # Card-level mandatory approval is an independent condition. Reuse
                 # its single vote in the original condition if it occurs there.
                 data["policy"] = {
@@ -944,7 +957,7 @@ class DecisionFlow:
                 )
                 db.insert(comment)
                 self.service.card.mark_card_changed(
-                    card, self.service.card.UNREAD_TARGET_COMMENT, comment.id
+                    card, self.service.card.UNREAD_TARGET_COMMENT, comment.id, touch_updated_at=False
                 )
                 dispatch_after_commit(CardCommentPublisher.created, actor, project, card, comment)
                 rejection = {"reason": reason, "rejection_comment_uid": comment.get_uid()}
