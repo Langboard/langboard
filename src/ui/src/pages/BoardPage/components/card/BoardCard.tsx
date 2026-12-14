@@ -1,4 +1,5 @@
 import { refreshCardChecklistProgress } from "@/controllers/api/card/refreshCardChecklistProgress";
+import BoardCardApprovers from "./decision/BoardCardApprovers";
 import { DecisionProvider } from "./decision/DecisionContext";
 import BoardCardDecisionGroup from "./decision/BoardCardDecisionGroup";
 import BoardCardReactions from "./BoardCardReactions";
@@ -741,7 +742,10 @@ function BoardTaskCardContent({
                                                                         className="sm:w-1/2"
                                                                         contentClassName="flex gap-1"
                                                                     >
-                                                                        <BoardCardMemberList key={`board-card-member-list-${card.uid}`} />
+                                                                        <div className="space-y-2">
+                                                                            <BoardCardMemberList key={`board-card-member-list-${card.uid}`} />
+                                                                            {!card.source_type && <BoardCardApprovers />}
+                                                                        </div>
                                                                     </BoardCardSection>
                                                                 )}
                                                                 <BoardCardSection title="card.Deadline" className="sm:w-1/2">

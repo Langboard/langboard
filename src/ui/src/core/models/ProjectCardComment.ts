@@ -8,6 +8,7 @@ import type { ICardCommentAnchor } from "@/core/models/types/card-comment-anchor
 export interface Interface extends IBaseModel {
     card_uid: string;
     content: IEditorContent;
+    approval_round_id?: string | null;
     is_edited: bool;
     content_revision?: string;
     anchor?: ICardCommentAnchor | null;

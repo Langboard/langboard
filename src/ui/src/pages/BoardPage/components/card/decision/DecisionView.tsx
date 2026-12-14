@@ -32,9 +32,11 @@ export default function DecisionView({ decision }: { decision: Decision }) {
     const { projectUID, locked, execute, reconfirm } = useDecisions();
     const [choice, setChoice] = useState("");
     const [optionUID, setOptionUID] = useState("");
+    const [reason, setReason] = useState("");
     const [confirmed, setConfirmed] = useState(false);
     useEffect(() => {
         setConfirmed(false);
+        setReason("");
         setChoice("");
         setOptionUID("");
     }, [decision.uid, decision.revision, reconfirm]);
@@ -94,19 +96,32 @@ export default function DecisionView({ decision }: { decision: Decision }) {
                     </dd>
                 </dl>
             </details>
+            {decision.rejections && decision.rejections.length > 0 && (
+                <details className="text-sm">
+                    <summary>{t("card.decision.Rejection history")}</summary>
+                    {decision.rejections.map((entry) => (
+                        <p key={entry.comment_uid} className="whitespace-pre-wrap">
+                            <time dateTime={entry.responded_at}>{new Date(entry.responded_at).toLocaleString()}</time>
+                            {" · "}
+                            {entry.reason}
+                        </p>
+                    ))}
+                </details>
+            )}
             {poll && <PollDetails poll={poll} />}
             {canRespond && (
                 <form
                     className="space-y-2"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        if (!confirmed || !choice || locked) return;
+                        if (!confirmed || !choice || locked || (choice === "reject" && !reason.trim())) return;
                         void execute(`/board/${projectUID}/decisions/${decision.uid}/responses`, {
                             round_id: decision.round_id,
                             expected_revision: decision.revision,
                             target_revision: decision.target_revision,
                             policy_revision: decision.policy_revision,
                             choice,
+                            ...(choice === "reject" ? { reason: reason.trim() } : {}),
                             ...(poll && choice === "vote" ? { option_uid: optionUID } : {}),
                         });
                     }}
@@ -144,13 +159,35 @@ export default function DecisionView({ decision }: { decision: Decision }) {
                                 {t(`card.decision.${value}`)}
                             </label>
                         ))}
+                        {choice === "reject" && (
+                            <label className="block space-y-1">
+                                <span>{t("card.decision.Rejection reason")}</span>
+                                <textarea
+                                    className="block w-full rounded border bg-background p-2"
+                                    rows={3}
+                                    required
+                                    maxLength={4000}
+                                    value={reason}
+                                    onChange={(event) => {
+                                        setReason(event.target.value);
+                                        setConfirmed(false);
+                                    }}
+                                />
+                            </label>
+                        )}
                         <label className="flex items-start gap-2">
                             <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
                             {t("card.decision.Confirm response")}
                         </label>
                     </fieldset>
-                    <Button type="submit" disabled={locked || !choice || !confirmed}>
-                        {t(poll?.my_response && poll.can_change ? "card.decision.Change response" : "card.decision.Submit response")}
+                    <Button type="submit" disabled={locked || !choice || !confirmed || (choice === "reject" && !reason.trim())}>
+                        {t(
+                            choice === "reject"
+                                ? "card.decision.Confirm rejection"
+                                : poll?.my_response && poll.can_change
+                                  ? "card.decision.Change response"
+                                  : "card.decision.Submit response"
+                        )}
                     </Button>
                 </form>
             )}

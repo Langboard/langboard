@@ -51,6 +51,7 @@ class DecisionRound:
     policy: DecisionCondition | ParticipantCondition
     deadline: datetime | None = None
     cancelled: bool = False
+    allow_shared_votes: bool = False
 
 
 @dataclass(frozen=True)
@@ -141,7 +142,7 @@ def _validate(
         _require(len(seen) <= MAX_POLICY_NODES, "Policy node limit exceeded")
         if type(node) is ParticipantCondition:
             _require(_identifier(node.actor_id) and node.actor_id in actors, "Unknown participant reference")
-            _require(node.actor_id not in references, "Duplicate actor reference")
+            _require(snapshot.allow_shared_votes or node.actor_id not in references, "Duplicate actor reference")
             references.add(node.actor_id)
             continue
         _require(type(node) is DecisionCondition, "Unsupported condition")
@@ -269,7 +270,7 @@ def evaluate_decision(
         if sum(result.state != "rejected" for result in results) < required:
             return _Result("rejected")
         state = "needs_info" if any(result.state == "needs_info" for result in results) else "pending"
-        return _Result(state, tuple(actor for result in results for actor in result.active))
+        return _Result(state, tuple(dict.fromkeys(actor for result in results for actor in result.active)))
 
     if snapshot.cancelled:
         result = _Result("cancelled")

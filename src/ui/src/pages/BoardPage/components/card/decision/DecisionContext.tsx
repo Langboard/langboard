@@ -30,6 +30,7 @@ export type Decision = {
     allowed_actions: string[];
     blocked_reason: string | null;
     effect_result: unknown;
+    rejections?: { actor_uid: string; responded_at: string; reason: string; comment_uid: string }[];
     poll?: {
         options: { uid: string; key: string; label: string }[];
         settings: Record<string, unknown>;

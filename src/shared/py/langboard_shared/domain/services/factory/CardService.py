@@ -189,11 +189,17 @@ class CardService(BaseDomainService):
         card: Card,
         target_type: str,
         target_id: SnowflakeID | None = None,
+        *,
+        touch_updated_at: bool = True,
     ) -> None:
         """Serialize native stamps and retain each committed change exactly once."""
         with DbSession.atomic() as db:
             if DbEngine.get_main_engine().dialect.name == "sqlite":
-                db.exec(update(Card.__table__).where(Card.id == card.id).values(last_change_seq=Card.last_change_seq))
+                db.exec(
+                    update(Card.__table__)
+                    .where(Card.id == card.id)
+                    .values(last_change_seq=Card.last_change_seq, updated_at=Card.updated_at)
+                )
             current = db.exec(
                 SqlBuilder.select.table(Card)
                 .where(Card.id == card.id)
@@ -226,8 +232,8 @@ class CardService(BaseDomainService):
                 "last_change_target_id": target_id,
                 "last_change_at": now,
                 "change_count_since_seq": boundary,
-                "updated_at": now,
             }
+            values["updated_at"] = now if touch_updated_at else current.updated_at
             db.exec(update(Card.__table__).where(Card.id == current.id).values(**values))
             db.insert(CardChangeReceipt(card_id=current.id, change_seq=seq))
             for key, value in values.items():

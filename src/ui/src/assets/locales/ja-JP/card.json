@@ -613,6 +613,11 @@
   "Image changed or missing": "画像が変更または削除されました",
   "Fit image": "画像に合わせる",
   "decision": {
+    "Rejection reason": "却下理由（必須）",
+    "Confirm rejection": "却下を確定",
+    "Rejection label": "却下",
+    "Rejection history": "却下履歴",
+    "Additional approvers": "追加の承認者",
     "Abstention count": "棄権: {{count}}人",
     "Add decision": "判断を追加",
     "Add option": "選択肢を追加",

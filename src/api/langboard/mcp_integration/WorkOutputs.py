@@ -82,6 +82,7 @@ class CommentOutput(ProjectionOutput):
     content_total_chars: int = Field(ge=0)
     content_truncated: bool
     anchor: CardCommentAnchor | None = None
+    approval_round_id: str | None = None
     # These commands return comment.api_response(), without author hydration.
     # Query projections with hydrated authors require their own typed contract.
 

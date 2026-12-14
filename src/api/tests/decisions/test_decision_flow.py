@@ -23,7 +23,7 @@ from langboard_shared.domain.services.DecisionFlow import (
 )
 from langboard_shared.Env import Env
 from pydantic import ValidationError
-from sqlalchemy import DateTime, create_engine, event, inspect, select, update
+from sqlalchemy import DateTime, Sequence, create_engine, event, inspect, select, update
 from src.api.tests.native_fixtures import TEST_PASSWORD_HASH
 
 
@@ -88,6 +88,8 @@ def native(tmp_path, monkeypatch, request):
     else:
         engine = create_engine(f"sqlite:///{tmp_path / 'decisions.sqlite'}", connect_args={"timeout": 10})
     existing = set(inspect(engine).get_table_names())
+    if engine.dialect.name == "postgresql":
+        Sequence("content_change_seq").create(engine, checkfirst=True)
     required = {
         model.__table__
         for model in (
@@ -99,6 +101,8 @@ def native(tmp_path, monkeypatch, request):
             m.BoardTeam,
             m.BoardTeamMember,
             m.Card,
+            m.CardComment,
+            m.CardChangeReceipt,
             m.ProjectColumn,
             m.DecisionCase,
             m.DecisionOption,
@@ -186,6 +190,8 @@ def form(case, **changes):
         policy_revision=case["policy_revision"],
         choice="approve",
     )
+    if changes.get("choice") == "reject":
+        data["reason"] = "Revision is incomplete"
     data.update(changes)
     return DecisionResponseForm(**data)
 
@@ -253,7 +259,9 @@ def test_response_replay_collision_and_revocation_before_replay(native):
     first = respond(native, case, payload=payload)
     assert respond(native, case, payload=payload) == {**first, "replayed": True}
     with pytest.raises(DecisionConflict):
-        respond(native, case, payload=payload.model_copy(update={"choice": "reject"}))
+        respond(
+            native, case, payload=payload.model_copy(update={"choice": "reject", "reason": "Revision is incomplete"})
+        )
     with engine.begin() as db:
         db.execute(update(m.ProjectRole).where(m.ProjectRole.user_id == users[1].id).values(actions=[]))
     with pytest.raises(DecisionDenied):
@@ -363,7 +371,10 @@ def test_persisted_snapshot_change_cannot_reinterpret_or_replay_existing_round(n
         after = db.execute(select(m.DecisionCase.__table__)).mappings().one()
         assert db.execute(select(m.DecisionResponse.__table__)).mappings().all() == responses_before
     assert (after["revision"], after["state"], after["policy_revision"], after["round_id"]) == (
-        before["revision"], before["state"], before["policy_revision"], before["round_id"]
+        before["revision"],
+        before["state"],
+        before["policy_revision"],
+        before["round_id"],
     )
 
 
@@ -632,10 +643,10 @@ def test_current_acl_is_fenced_against_concurrent_noncooperating_revocation(nati
     evaluating, release, revocation_started, revocation_done = Event(), Event(), Event(), Event()
     original = flow._evaluation
 
-    def held_evaluation(*args):
+    def held_evaluation(*args, **kwargs):
         evaluating.set()
         assert release.wait(5)
-        return original(*args)
+        return original(*args, **kwargs)
 
     monkeypatch.setattr(flow, "_evaluation", held_evaluation)
 
@@ -894,3 +905,54 @@ def test_decision_foreign_key_action_parity_and_explicit_purge(
             )
     finally:
         engine.dispose()
+
+
+def test_mcp_required_approver_and_rejection_share_native_round(native, monkeypatch):
+    from fastmcp.exceptions import AuthorizationError, ToolError, ValidationError
+    from langboard.mcp_tools.ApprovalMcp import (
+        approval_approve,
+        approval_reject,
+        card_add_approvers,
+        list_card_approval_rounds,
+    )
+    from langboard_shared.publishers import CardCommentPublisher
+
+    engine, flow, users, board, _, card = native
+    monkeypatch.setattr(CardCommentPublisher, "created", lambda *_: None)
+    owner, first, second = users[:3]
+    card_uid = card.get_uid()
+    prior = create(native)
+    with pytest.raises(AuthorizationError):
+        card_add_approvers(card_uid, [second.get_uid()], first, flow.service)
+    for _ in range(2):
+        assert card_add_approvers(card_uid, [second.get_uid()], owner, flow.service)["user_ids"] == [second.get_uid()]
+    with pytest.raises(ToolError):
+        approval_approve(card_uid, prior["round_id"], first, flow.service)
+
+    with DbSession.use(readonly=False) as db:
+        refreshed = db.exec(select(m.Card).where(m.Card.id == card.id)).first()[0]
+    case = create(native, target_revision=card_target_revision(refreshed))
+    assert set(case["participant_uids"]) == {first.get_uid(), second.get_uid()}
+    assert approval_approve(card_uid, case["round_id"], first, flow.service)["state"] == "pending"
+    with pytest.raises(ValidationError):
+        approval_reject(card_uid, case["round_id"], "  ", second, flow.service)
+
+    reason = "Rollback checklist is missing."
+    result = approval_reject(card_uid, case["round_id"], reason, second, flow.service)
+    assert result["state"] == "rejected"
+    assert approval_reject(card_uid, case["round_id"], reason, second, flow.service)["replayed"]
+    with pytest.raises(ToolError):
+        approval_reject(card_uid, case["round_id"], "Different reason.", second, flow.service)
+
+    entry = list_card_approval_rounds(board.get_uid(), card_uid, owner, flow.service)["items"][0]["rejections"][0]
+    assert entry["reason"] == reason and entry["actor_uid"] == second.get_uid()
+    with engine.connect() as db:
+        comment = db.execute(select(m.CardComment.__table__)).mappings().one()
+        vote = (
+            db.execute(select(m.DecisionResponse.__table__).where(m.DecisionResponse.choice == "reject"))
+            .mappings()
+            .one()
+        )
+    assert comment["approval_round_id"] == case["round_id"]
+    assert comment["user_id"] == second.id
+    assert comment["created_at"] == vote["responded_at"]

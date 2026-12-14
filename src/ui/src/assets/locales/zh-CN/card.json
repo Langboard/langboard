@@ -613,6 +613,11 @@
   "Image changed or missing": "图片已更改或删除",
   "Fit image": "适应图片",
   "decision": {
+    "Rejection reason": "驳回理由（必填）",
+    "Confirm rejection": "确认驳回",
+    "Rejection label": "驳回",
+    "Rejection history": "驳回记录",
+    "Additional approvers": "额外审批人",
     "Abstention count": "弃权：{{count}}人",
     "Add decision": "添加判断",
     "Add option": "添加选项",

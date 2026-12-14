@@ -613,6 +613,11 @@
   "Image changed or missing": "이미지가 변경되었거나 삭제되었습니다",
   "Fit image": "이미지 맞춤",
   "decision": {
+    "Rejection reason": "반려 사유 (필수)",
+    "Confirm rejection": "반려 확정",
+    "Rejection label": "반려",
+    "Rejection history": "반려 이력",
+    "Additional approvers": "추가 승인자",
     "Abstention count": "기권: {{count}}명",
     "Add decision": "판단 추가",
     "Add option": "선택지 추가",
