@@ -94,7 +94,15 @@ const initialPanelContext = {
 
 const BoardCardPanelContext = createContext<IBoardCardPanelContext>(initialPanelContext);
 
-export const BoardCardProvider = ({ projectUID, boardProject, boardMemberSnapshot, card, currentUser, viewportRef, children }: IBoardCardProviderProps): React.ReactNode => {
+export const BoardCardProvider = ({
+    projectUID,
+    boardProject,
+    boardMemberSnapshot,
+    card,
+    currentUser,
+    viewportRef,
+    children,
+}: IBoardCardProviderProps): React.ReactNode => {
     const socket = useSocket();
     const replyRef = useRef<(target: TUserLikeModel) => void>(() => {});
     const anchoredCommentRef = useRef<(anchor: ICardCommentAnchor) => void>(() => {});
