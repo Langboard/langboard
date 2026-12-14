@@ -20,13 +20,16 @@ def upgrade() -> None:
     """Make issuer part of the durable external identity key."""
 
     op.execute(sa.text("UPDATE user_identity_link SET issuer = '' WHERE issuer IS NULL"))
+    constraints = {item["name"] for item in sa.inspect(op.get_bind()).get_unique_constraints("user_identity_link")}
     with op.batch_alter_table("user_identity_link", schema=None) as batch_op:
         batch_op.alter_column("issuer", existing_type=sa.String(), nullable=False, server_default="")
-        batch_op.drop_constraint("uq_user_identity_link_provider_external_id", type_="unique")
-        batch_op.create_unique_constraint(
-            "uq_user_identity_link_provider_issuer_external_id",
-            ["provider", "issuer", "external_id"],
-        )
+        if "uq_user_identity_link_provider_external_id" in constraints:
+            batch_op.drop_constraint("uq_user_identity_link_provider_external_id", type_="unique")
+        if "uq_user_identity_link_provider_issuer_external_id" not in constraints:
+            batch_op.create_unique_constraint(
+                "uq_user_identity_link_provider_issuer_external_id",
+                ["provider", "issuer", "external_id"],
+            )
         batch_op.alter_column("issuer", existing_type=sa.String(), server_default=None)
 
 

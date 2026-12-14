@@ -324,10 +324,19 @@ def test_fresh_union_and_populated_production_history_preserve_evidence(migratio
         db.commit()
         command.upgrade(config, "head")
         assert db.execute(text("SELECT version_num FROM alembic_version")).scalar() == current_head
-        # defa012c3456, efab123d4567 and fabc234d5678 add these defaults.
-        # Compare complete rows against the pre-upgrade values plus only those
-        # additions, then retain the unmodified upgraded snapshot for rollback.
-        head_defaults = {"card": {"next_action": None, "priority": "P2"}, "user": {"auth_version": 0}}
+        # Compare complete rows against the pre-upgrade values and the
+        # additive defaults from both migration histories.
+        head_defaults = {
+            "card": {"next_action": None, "priority": "P2"},
+            "user": {"auth_version": 0, "auto_deadline_reminder": False},
+            "project": {
+                "archived_at": None,
+                "identity": None,
+                "archived_by_user_id": None,
+                "trashed_at": None,
+                "trashed_by_user_id": None,
+            },
+        }
         expected = {}
         for table, rows in retained.items():
             defaults = head_defaults.get(table, {})
@@ -347,7 +356,7 @@ def test_fresh_union_and_populated_production_history_preserve_evidence(migratio
         assert db.execute(generation_query).all() == generation
         assert db.execute(text("SELECT revision, pinned_apps FROM user_app_preference")).all() == preferences
         assert db.execute(text("SELECT version_num FROM alembic_version")).scalar() == current_head
-        assert not {"entry_effects", "entry_bots", "policy_bots", "continuous_effects"} & {
+        assert {"entry_effects", "entry_bots", "policy_bots", "continuous_effects"} <= {
             item["name"] for item in inspect(db).get_columns("workflow_stage_definition")
         }
     with engine.begin() as db:
