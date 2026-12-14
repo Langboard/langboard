@@ -22,7 +22,13 @@ export default function BoardCardReactions() {
     const saving = useRef(false);
     const query = useQuery({
         queryKey,
-        queryFn: async ({ signal }) => (await api.get<ReactionResponse>(path, { signal })).data,
+        queryFn: async ({ signal }) => {
+            const { data } = await api.get<ReactionResponse>(path, { signal });
+            if (!data?.reactions || typeof data.reactions !== "object" || Array.isArray(data.reactions)) {
+                throw new Error("Invalid card reactions response");
+            }
+            return data;
+        },
         retry: false,
         refetchInterval: 15000,
     });
