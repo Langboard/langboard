@@ -81,6 +81,7 @@ from .DokployNotificationReceipt import DokployNotificationReceipt
 from .DokployWebhookBinding import DokployWebhookBinding
 from .EditorGraphApprovalRequest import EditorGraphApprovalRequest
 from .EmployeeMembershipPolicy import EmployeeMembershipPolicy
+from .IdentityConnection import IdentityConnection
 from .ExternalImportRecord import ExternalImportRecord
 from .GitHubHealthJob import GitHubHealthJob
 from .GitHubLifecycleReceipt import GitHubLifecycleReceipt
@@ -281,6 +282,7 @@ __all__ = [
     "ChatGraphApprovalRequest",
     "EditorGraphApprovalRequest",
     "EmployeeMembershipPolicy",
+    "IdentityConnection",
     "ExternalImportRecord",
     "ManualScopeRunGraphApprovalRequest",
     "GraphApprovalRequest",

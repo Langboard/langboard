@@ -230,26 +230,34 @@ function ProfilePage(): React.JSX.Element {
                     }}
                 />
             </Flex>
-            {authProvider?.oidc_enabled && (
-                <Flex justify="center" mt="8">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        disabled={isLinkingOidc}
-                        onClick={async () => {
-                            setIsLinkingOidc(true);
-                            try {
-                                const { data } = await api.get<{ authorize_url: string }>("/auth/oidc/link/login");
-                                if (!data.authorize_url) throw new Error("OIDC authorization URL is missing");
-                                window.location.assign(data.authorize_url);
-                            } catch {
-                                setIsLinkingOidc(false);
-                                Toast.Add.error(t("common.Could not connect company SSO. Please try again."));
-                            }
-                        }}
-                    >
-                        {t("common.Connect company SSO")}
-                    </Button>
+            {(authProvider?.oidc_enabled || !!authProvider?.oidc_providers?.length) && (
+                <Flex justify="center" mt="8" className="flex-wrap gap-2">
+                    {[
+                        ...(authProvider?.oidc_enabled ? [{ issuer: "", name: t("common.Connect company SSO") }] : []),
+                        ...(authProvider?.oidc_providers ?? []),
+                    ].map(({ issuer, name }) => (
+                        <Button
+                            key={issuer}
+                            type="button"
+                            variant="outline"
+                            disabled={isLinkingOidc}
+                            onClick={async () => {
+                                setIsLinkingOidc(true);
+                                try {
+                                    const { data } = await api.get<{ authorize_url: string }>("/auth/oidc/link/login", {
+                                        params: { issuer: issuer || undefined },
+                                    });
+                                    if (!data.authorize_url) throw new Error("OIDC authorization URL is missing");
+                                    window.location.assign(data.authorize_url);
+                                } catch {
+                                    setIsLinkingOidc(false);
+                                    Toast.Add.error(t("common.Could not connect company SSO. Please try again."));
+                                }
+                            }}
+                        >
+                            {name}
+                        </Button>
+                    ))}
                 </Flex>
             )}
         </>

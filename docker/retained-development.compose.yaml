@@ -3,6 +3,7 @@
 services:
   api:
     image: langboard-api-development:canary
+    command: ["sh", "-ec", "uv run --no-sync langboard db:up && exec uv run --no-sync langboard run --workers 1"]
     env_file:
       - path: ./docker/.env
         required: false

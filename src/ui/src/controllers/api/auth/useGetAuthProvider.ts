@@ -6,6 +6,7 @@ export type TAuthProvider = "local" | "oidc" | "hybrid";
 export interface IGetAuthProviderResponse {
     provider: TAuthProvider;
     oidc_enabled: bool;
+    oidc_providers?: { issuer: string; name: string }[];
     scim_enabled: bool;
 }
 

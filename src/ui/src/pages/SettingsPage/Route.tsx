@@ -27,6 +27,7 @@ const routes: RouteObject[] = [
         ),
         children: [
             { path: ROUTES.SETTINGS.MAIL, element: <></> },
+            { path: ROUTES.SETTINGS.IDENTITY, element: <></> },
             {
                 index: true,
                 element: <Navigate to={ROUTES.SETTINGS.API_KEYS} replace />,

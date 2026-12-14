@@ -849,5 +849,31 @@
     "resetPasswordFailed": "Failed to reset password.",
     "passwordTooShort": "Please enter at least 8 characters.",
     "passwordMismatch": "Passwords do not match."
+  },
+  "identity": {
+      "title": "Identity and provisioning",
+      "add": "Add identity provider",
+      "deployment": "Deployment-managed connections",
+      "redirect": "OIDC redirect URI",
+      "name": "Connection name",
+      "issuer": "OIDC issuer URL",
+      "oidc": "Enable OIDC sign-in",
+      "clientId": "OIDC client ID",
+      "clientSecret": "OIDC client secret",
+      "scim": "Enable SCIM provisioning",
+      "groups": "Allowed SCIM group external IDs",
+      "groupHelp": "Enter one external ID per line. An empty list allows ordinary groups from this provider.",
+      "rotate": "Rotate SCIM token",
+      "token": "SCIM bearer token",
+      "tokenHelp": "Copy this token now. It is shown once.",
+      "test": "Test discovery",
+      "testPassed": "Discovery and signing keys are reachable.",
+      "testFailed": "Could not verify OIDC discovery.",
+      "saved": "Connection saved.",
+      "saveFailed": "Could not save the connection. Reload to check for concurrent changes.",
+      "loadFailed": "Could not load connections.",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "syncedGroups": "{{count}} synchronized groups"
   }
 }

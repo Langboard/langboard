@@ -3,6 +3,7 @@ import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation
 
 export interface IOidcLoginForm {
     redirect?: string;
+    issuer?: string;
 }
 
 export interface IOidcLoginResponse {
