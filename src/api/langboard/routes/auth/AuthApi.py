@@ -1,3 +1,4 @@
+from langboard_shared.domain.services.IdentityConnections import list_connections
 from fastapi import Request, status
 from jwt import ExpiredSignatureError
 from langboard_shared.core.filter import AuthFilter
@@ -23,10 +24,13 @@ from .forms import AuthEmailForm, AuthEmailResponse, FirstLoginPasswordForm, Sig
     responses=OpenApiSchema().suc({"provider": "string", "oidc_enabled": "bool", "scim_enabled": "bool"}).get(),
 )
 def auth_provider() -> JsonResponse:
+    connections = [connection for connection in list_connections() if connection.oidc_enabled]
+    mode = "hybrid" if connections and Env.AUTH_PROVIDER == "local" else Env.AUTH_PROVIDER
     return JsonResponse(
         content={
-            "provider": Env.AUTH_PROVIDER,
-            "oidc_enabled": Env.OIDC_ENABLED,
+            "provider": mode,
+            "oidc_providers": [{"issuer": connection.issuer, "name": connection.name} for connection in connections],
+            "oidc_enabled": bool(Env.OIDC_ENABLED),
             "scim_enabled": Env.SCIM_ENABLED,
         }
     )

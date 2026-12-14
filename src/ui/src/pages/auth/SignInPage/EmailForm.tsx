@@ -21,10 +21,13 @@ export interface IEmailFormProps {
     className: string;
     authProvider: TAuthProvider;
     onOidcSignIn: () => void;
+    oidcProviders?: { issuer: string; name: string }[];
+    onProviderSignIn?: (issuer: string) => void;
+    legacyOidcEnabled?: boolean;
     isOidcSignInPending: bool;
 }
 
-function EmailForm({ signToken, setEmail, className, authProvider, onOidcSignIn, isOidcSignInPending }: IEmailFormProps): React.JSX.Element {
+function EmailForm({ signToken, setEmail, className, authProvider, onOidcSignIn, oidcProviders, onProviderSignIn, legacyOidcEnabled, isOidcSignInPending }: IEmailFormProps): React.JSX.Element {
     const [t] = useTranslation();
     const navigate = usePageNavigateRef();
     const { mutate } = useAuthEmail();
@@ -106,7 +109,7 @@ function EmailForm({ signToken, setEmail, className, authProvider, onOidcSignIn,
                             {t("common.Next")}
                         </SubmitButton>
                     </Flex>
-                    {isHybrid && (
+                    {isHybrid && legacyOidcEnabled !== false && (
                         <Flex justify={{ initial: "between", xs: "end" }} mt="4">
                             <Button type="button" variant="outline" onClick={onOidcSignIn} disabled={isValidating || isOidcSignInPending}>
                                 {t("auth.Continue with SSO")}
@@ -114,6 +117,16 @@ function EmailForm({ signToken, setEmail, className, authProvider, onOidcSignIn,
                         </Flex>
                     )}
                 </Form.Root>
+            )}
+            {!!oidcProviders?.length && (
+                <div className={cn("mt-3 grid gap-2", className)}>
+                    {oidcProviders.map(({ issuer, name }) => (
+                        <Button key={issuer} type="button" variant="outline" disabled={isOidcSignInPending}
+                            onClick={() => onProviderSignIn?.(issuer)}>
+                            {name}
+                        </Button>
+                    ))}
+                </div>
             )}
         </>
     );

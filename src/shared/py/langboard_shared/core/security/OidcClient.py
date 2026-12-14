@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+from contextvars import ContextVar
 from json import dumps as json_dumps
 from typing import Any
 from urllib.parse import urlencode
@@ -8,10 +10,40 @@ from jwt.algorithms import RSAAlgorithm
 from ...Env import Env
 from ..caching import Cache
 from ..utils.decorators import staticclass
+from .KeyVault import KeyVault
+
+
+_oidc_config: ContextVar[tuple[str, str, str | None] | None] = ContextVar("oidc_config", default=None)
+
+
+@contextmanager
+def use_oidc_connection(issuer: str, client_id: str, secret_locator: str | None):
+    token = _oidc_config.set((issuer, client_id, secret_locator))
+    try:
+        yield
+    finally:
+        _oidc_config.reset(token)
 
 
 @staticclass
 class OidcClient:
+    @staticmethod
+    def client_id() -> str:
+        config = _oidc_config.get()
+        return config[1] if config else Env.OIDC_CLIENT_ID
+
+    @staticmethod
+    def client_secret() -> str:
+        config = _oidc_config.get()
+        if config:
+            return KeyVault.get_key(config[2]) if config[2] else ""
+        return Env.OIDC_CLIENT_SECRET
+
+    @staticmethod
+    def issuer() -> str:
+        config = _oidc_config.get()
+        return config[0] if config else Env.OIDC_ISSUER
+
     @staticmethod
     def is_enabled() -> bool:
         if not Env.OIDC_ENABLED:
@@ -30,7 +62,7 @@ class OidcClient:
             raise RuntimeError("OIDC authorization_endpoint is missing")
 
         payload = {
-            "client_id": Env.OIDC_CLIENT_ID,
+            "client_id": OidcClient.client_id(),
             "response_type": "code",
             "redirect_uri": Env.OIDC_REDIRECT_URI,
             "scope": Env.OIDC_SCOPES,
@@ -53,10 +85,11 @@ class OidcClient:
             "grant_type": "authorization_code",
             "code": code,
             "redirect_uri": Env.OIDC_REDIRECT_URI,
-            "client_id": Env.OIDC_CLIENT_ID,
+            "client_id": OidcClient.client_id(),
         }
-        if Env.OIDC_CLIENT_SECRET:
-            payload["client_secret"] = Env.OIDC_CLIENT_SECRET
+        client_secret = OidcClient.client_secret()
+        if client_secret:
+            payload["client_secret"] = client_secret
 
         response_json = OidcClient._request_json("POST", token_endpoint, data=payload)
         if "id_token" not in response_json and "access_token" not in response_json:
@@ -65,7 +98,7 @@ class OidcClient:
 
     @staticmethod
     def validate_id_token(id_token: str, nonce: str | None = None) -> dict[str, Any]:
-        return OidcClient._validate_jwt(id_token, Env.OIDC_CLIENT_ID, nonce)
+        return OidcClient._validate_jwt(id_token, OidcClient.client_id(), nonce)
 
     @staticmethod
     def validate_access_token(access_token: str) -> dict[str, Any]:
@@ -89,7 +122,7 @@ class OidcClient:
         if algorithm.lower() == "none":
             raise RuntimeError("OIDC token algorithm 'none' is not allowed")
         if algorithm.startswith("HS"):
-            signing_key: Any = Env.OIDC_CLIENT_SECRET
+            signing_key: Any = OidcClient.client_secret()
             if not signing_key:
                 raise RuntimeError("OIDC client secret is required for HMAC-signed tokens")
         else:
@@ -131,7 +164,8 @@ class OidcClient:
 
     @staticmethod
     def get_discovery() -> dict[str, Any]:
-        cache_key = "oidc:discovery"
+        config = _oidc_config.get()
+        cache_key = f"oidc:discovery:{config[0]}" if config else "oidc:discovery"
         try:
             cached = Cache.get(cache_key)
         except Exception:
@@ -143,6 +177,17 @@ class OidcClient:
         if not discovery_url:
             raise RuntimeError("OIDC discovery URL is missing")
         data = OidcClient._request_json("GET", discovery_url)
+        if config:
+            if data.get("issuer") != config[0]:
+                raise RuntimeError("OIDC discovery issuer mismatch")
+            from urllib.parse import urlsplit
+
+            for key in ("authorization_endpoint", "token_endpoint", "jwks_uri", "userinfo_endpoint"):
+                if key == "userinfo_endpoint" and not data.get(key):
+                    continue
+                endpoint = urlsplit(data.get(key, ""))
+                if endpoint.scheme != "https" or not endpoint.hostname or endpoint.username or endpoint.password or endpoint.fragment:
+                    raise RuntimeError("OIDC discovery endpoint is invalid")
         try:
             Cache.set(cache_key, data, Env.OIDC_DISCOVERY_CACHE_SEC)
         except Exception:
@@ -151,7 +196,8 @@ class OidcClient:
 
     @staticmethod
     def get_jwks() -> dict[str, Any]:
-        cache_key = "oidc:jwks"
+        config = _oidc_config.get()
+        cache_key = f"oidc:jwks:{config[0]}" if config else "oidc:jwks"
         try:
             cached = Cache.get(cache_key)
         except Exception:
@@ -172,6 +218,8 @@ class OidcClient:
 
     @staticmethod
     def _get_discovery_url() -> str:
+        if config := _oidc_config.get():
+            return f"{config[0]}/.well-known/openid-configuration"
         if Env.OIDC_DISCOVERY_URL:
             return Env.OIDC_DISCOVERY_URL
         issuer = Env.OIDC_ISSUER.rstrip("/")

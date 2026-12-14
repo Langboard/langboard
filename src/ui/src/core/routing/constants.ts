@@ -69,6 +69,7 @@ export const ROUTES = {
     SETTINGS: {
         ROUTE: "/settings",
         MAIL: "/settings/mail",
+        IDENTITY: "/settings/identity",
         API_KEYS: "/settings/api-keys",
         APPS: "/settings/apps",
         APP_GROUPS: "/settings/app-groups",

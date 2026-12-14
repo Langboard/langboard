@@ -1,5 +1,6 @@
 from re import IGNORECASE, search
 from typing import Any
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from ....core.db import DbSession, SqlBuilder
 from ....core.domain import BaseDomainService
@@ -19,6 +20,7 @@ from ...models import (
     UserIdentityLink,
 )
 from ...models.ProjectRole import ProjectRoleAction
+from ..IdentityConnections import current_scim_connection, current_scim_issuer
 from .IdentityLinkService import IdentityLinkService
 from .UserService import UserService
 
@@ -224,13 +226,16 @@ class ScimProvisioningService(BaseDomainService):
         user = identity_link.get_user_by_provider_external_id(
             IdentityProvider.Scim,
             identifier,
-            ScimGroup.normalize_issuer(Env.SCIM_ISSUER),
+            ScimGroup.normalize_issuer(current_scim_issuer()),
         )
         if user:
             return user
 
         user_service = self._get_service(UserService)
-        return user_service.get_by_id_like(identifier)
+        user = user_service.get_by_id_like(identifier)
+        if user and current_scim_connection() and not self._is_current_scim_user(user):
+            return None
+        return user
 
     def build_scim_user(self, user: User) -> dict[str, Any]:
         identity_link = self._get_service(IdentityLinkService)
@@ -257,7 +262,7 @@ class ScimProvisioningService(BaseDomainService):
         return content
 
     def _ensure_group_authority(self, group: ScimGroup) -> None:
-        if not group.belongs_to_scim(Env.SCIM_ISSUER):
+        if not group.belongs_to_scim(current_scim_issuer()):
             raise ScimProvisioningException.InvalidRequest()
 
     def resolve_group(self, identifier: str) -> ScimGroup | None:
@@ -266,7 +271,7 @@ class ScimProvisioningService(BaseDomainService):
             return group
 
         group = InfraHelper.get_by_id_like(ScimGroup, identifier)
-        return group if group and group.belongs_to_scim(Env.SCIM_ISSUER) else None
+        return group if group and group.belongs_to_scim(current_scim_issuer()) else None
 
     def build_scim_group(self, group: ScimGroup) -> dict[str, Any]:
         self._ensure_group_authority(group)
@@ -312,6 +317,21 @@ class ScimProvisioningService(BaseDomainService):
         user_name_filter = self._parse_scim_filter(filter_value, "userName")
         user_service = self._get_service(UserService)
 
+        if current_scim_connection():
+            scope = (
+                UserIdentityLink.provider == IdentityProvider.Scim,
+                UserIdentityLink.issuer == current_scim_issuer(),
+                User.deleted_at.is_(None),
+            )
+            query = SqlBuilder.select.table(User).join(UserIdentityLink, UserIdentityLink.user_id == User.id).where(*scope)
+            if user_name_filter:
+                query = query.where(func.lower(User.email) == user_name_filter.lower())
+            with DbSession.use(readonly=False) as db:
+                total = db.exec(SqlBuilder.select.count(User, User.id).where(User.id.in_(query.with_only_columns(User.id)))).first() or 0
+                users = db.exec(query.order_by(User.id).offset(normalized_start - 1).limit(normalized_count)).all()
+            resources = [self.build_scim_user(user) for user in users]
+            return self._build_list_response(resources, normalized_start, normalized_count, total)
+
         if user_name_filter:
             user, _ = user_service.get_by_email(user_name_filter.lower())
             resources = [self.build_scim_user(user)] if user else []
@@ -349,12 +369,22 @@ class ScimProvisioningService(BaseDomainService):
         external_id = self._extract_external_id(payload)
         identity_link = self._get_service(IdentityLinkService)
         user_service = self._get_service(UserService)
+        if current_scim_connection() and not external_id:
+            # RFC 7643 makes externalId optional. A provider without it can
+            # create a new account but cannot adopt an existing email match.
+            existing, _ = user_service.get_by_email(email) if email else (None, None)
+            if existing:
+                if not self._is_current_scim_user(existing):
+                    raise ScimProvisioningException.IdentityLinkRequired()
+                self.apply_user_mutations(existing, payload)
+                return existing
+            return self.create_user(payload)
 
         if external_id:
             user = identity_link.get_user_by_provider_external_id(
                 IdentityProvider.Scim,
                 external_id,
-                ScimGroup.normalize_issuer(Env.SCIM_ISSUER),
+                ScimGroup.normalize_issuer(current_scim_issuer()),
             )
             if user:
                 self.apply_user_mutations(user, payload)
@@ -406,7 +436,7 @@ class ScimProvisioningService(BaseDomainService):
 
         user_service = self._get_service(UserService)
         user, _ = user_service.create(form)
-        self._upsert_identity_link(user, payload.get("externalId"), email)
+        self._upsert_identity_link(user, payload.get("externalId") or (user.get_uid() if current_scim_connection() else None), email)
         return user
 
     def apply_user_mutations(self, user: User, payload: dict[str, Any]) -> None:
@@ -418,9 +448,9 @@ class ScimProvisioningService(BaseDomainService):
             linked_user = identity_link.get_user_by_provider_external_id(
                 IdentityProvider.Scim,
                 external_id,
-                ScimGroup.normalize_issuer(Env.SCIM_ISSUER),
+                ScimGroup.normalize_issuer(current_scim_issuer()),
             )
-            if (current_link and current_link.external_id != external_id) or (
+            if (current_link and (current_link.external_id != external_id or (current_scim_connection() and current_link.issuer != current_scim_issuer()))) or (
                 linked_user and linked_user.id != user.id
             ):
                 raise ScimProvisioningException.ExternalIdentityConflict()
@@ -465,8 +495,18 @@ class ScimProvisioningService(BaseDomainService):
     def delete_user(self, user: User) -> None:
         self.deactivate_user(user)
 
+    def _validate_connection_group(self, external_id: str) -> None:
+        connection = current_scim_connection()
+        if connection and (
+            external_id.startswith(f"{self.PROJECT_ROLE_GROUP_PREFIX}:")
+            or (connection.group_external_ids and external_id not in connection.group_external_ids)
+        ):
+            raise ScimProvisioningException.InvalidRequest()
+
     def create_or_upsert_group(self, payload: dict[str, Any]) -> ScimGroup:
         external_id = self._extract_external_id(payload)
+
+        self._validate_connection_group(external_id)
 
         # Names are mutable labels; matching one must not replace another group's members or identity.
         group = self.repo.scim_group.get_by_external_id(external_id, consistent=True) if external_id else None
@@ -489,13 +529,14 @@ class ScimProvisioningService(BaseDomainService):
             return group
 
     def create_group(self, payload: dict[str, Any]) -> ScimGroup:
-        if not ScimGroup.normalize_issuer(Env.SCIM_ISSUER):
+        if not ScimGroup.normalize_issuer(current_scim_issuer()):
             raise ScimProvisioningException.InvalidRequest()
         display_name = self._extract_display_name(payload)
         if not display_name:
             raise ScimProvisioningException.InvalidRequest()
 
         external_id = self._extract_external_id(payload)
+        self._validate_connection_group(external_id)
         if external_id and self.repo.scim_group.get_by_external_id(external_id, consistent=True):
             raise ScimProvisioningException.Conflict()
 
@@ -506,7 +547,7 @@ class ScimProvisioningService(BaseDomainService):
             display_name=display_name,
             external_id=external_id or None,
             source="scim",
-            issuer=ScimGroup.normalize_issuer(Env.SCIM_ISSUER),
+            issuer=ScimGroup.normalize_issuer(current_scim_issuer()),
         )
         try:
             with DbSession.atomic():
@@ -533,6 +574,7 @@ class ScimProvisioningService(BaseDomainService):
         external_id = self._extract_external_id(payload)
         has_external_id = "externalId" in payload
         next_external_id = external_id if has_external_id else old_external_id
+        self._validate_connection_group(next_external_id)
         next_user_ids = (
             self._extract_group_member_user_ids(payload)
             if "members" in payload
@@ -676,7 +718,7 @@ class ScimProvisioningService(BaseDomainService):
             user=user,
             provider=IdentityProvider.Scim,
             external_id=external_id_str,
-            issuer=Env.SCIM_ISSUER or None,
+            issuer=current_scim_issuer() or None,
             email=email,
         )
 
@@ -704,7 +746,7 @@ class ScimProvisioningService(BaseDomainService):
         link = self._get_service(IdentityLinkService).get_by_user_provider(user, IdentityProvider.Scim)
         if not link:
             return False
-        expected_issuer = ScimGroup.normalize_issuer(Env.SCIM_ISSUER)
+        expected_issuer = ScimGroup.normalize_issuer(current_scim_issuer())
         return bool(expected_issuer) and (link.issuer or "").rstrip("/") == expected_issuer
 
     def _validate_project_role_members(self, external_id: str, user_ids: list[SnowflakeID]) -> None:

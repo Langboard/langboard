@@ -849,5 +849,31 @@
     "resetPasswordFailed": "重置密码失败。",
     "passwordTooShort": "密码长度不能少于 8 位。",
     "passwordMismatch": "两次输入的密码不一致。"
+  },
+  "identity": {
+      "title": "身份验证与预配",
+      "add": "添加身份提供商",
+      "deployment": "部署管理的连接",
+      "redirect": "OIDC 重定向 URI",
+      "name": "连接名称",
+      "issuer": "OIDC 颁发者 URL",
+      "oidc": "启用 OIDC 登录",
+      "clientId": "OIDC 客户端 ID",
+      "clientSecret": "OIDC 客户端密钥",
+      "scim": "启用 SCIM 预配",
+      "groups": "允许的 SCIM 组外部 ID",
+      "groupHelp": "每行输入一个外部 ID。留空允许此提供商的普通组。",
+      "rotate": "轮换 SCIM 令牌",
+      "token": "SCIM Bearer 令牌",
+      "tokenHelp": "此令牌只显示一次，请立即复制。",
+      "test": "测试连接",
+      "testPassed": "可访问发现文档和签名密钥。",
+      "testFailed": "无法验证 OIDC 连接。",
+      "saved": "连接已保存。",
+      "saveFailed": "无法保存连接，请重新加载以检查变更。",
+      "loadFailed": "无法加载连接。",
+      "enabled": "已启用",
+      "disabled": "已禁用",
+      "syncedGroups": "已同步 {{count}} 个组"
   }
 }

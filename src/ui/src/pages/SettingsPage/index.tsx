@@ -24,6 +24,7 @@ import SettingsLoadState from "./SettingsLoadState";
 
 import { settingsRedirect } from "@/pages/SettingsPage/SettingsNavigation";
 
+const IdentitySettingsPage = lazy(() => import("./IdentitySettingsPage"));
 const MailSettingsPage = lazy(() => import("./MailSettingsPage"));
 const BotsPage = lazy(() => import("./BotsPage"));
 const ApiComfortToolsPage = lazy(() => import("./ApiComfortToolsPage"));
@@ -160,6 +161,12 @@ function SettingsProxyDisplay({ currentUser, isOllamaAvailable }: { currentUser:
     const { hasRoleAction: hasMcpRoleAction } = useRoleActionFilter(mcpRoleActions);
 
     const settingsNavs: Record<string, IActivityRailItem> = {
+        [ROUTES.SETTINGS.IDENTITY]: {
+            icon: "shield",
+            label: t("settings.identity.title"),
+            onClick: () => navigate(ROUTES.SETTINGS.IDENTITY),
+            hidden: !currentUser.is_admin,
+        },
         [ROUTES.SETTINGS.MAIL]: {
             icon: "mail",
             label: t("settings.mail.title"),
@@ -310,7 +317,7 @@ function SettingsProxyDisplay({ currentUser, isOllamaAvailable }: { currentUser:
         {
             label: "People and notifications",
             icon: "users",
-            paths: [ROUTES.SETTINGS.USERS, ROUTES.SETTINGS.NOTIFICATION_SCHEDULE, ROUTES.SETTINGS.MAIL],
+            paths: [ROUTES.SETTINGS.USERS, ROUTES.SETTINGS.IDENTITY, ROUTES.SETTINGS.NOTIFICATION_SCHEDULE, ROUTES.SETTINGS.MAIL],
         },
         {
             label: "AI and automation",
@@ -337,6 +344,9 @@ function SettingsProxyDisplay({ currentUser, isOllamaAvailable }: { currentUser:
 
     let pageContent;
     switch (pathname) {
+        case ROUTES.SETTINGS.IDENTITY:
+            pageContent = <IdentitySettingsPage />;
+            break;
         case ROUTES.SETTINGS.MAIL:
             pageContent = <MailSettingsPage currentUser={currentUser} />;
             break;

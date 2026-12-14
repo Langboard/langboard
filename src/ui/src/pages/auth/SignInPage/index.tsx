@@ -29,7 +29,7 @@ function SignInPage(): React.JSX.Element {
 
     const { wrapper: wrapperClassName, width: widthClassName } = createTwoSidedSizeClassNames("sm");
 
-    const onOidcSignIn = useCallback(async () => {
+    const onOidcSignIn = useCallback(async (issuer?: string) => {
         const searchParams = new URLSearchParams(location.search);
         const redirectUrl = searchParams.get(QUERY_NAMES.REDIRECT);
         let parsedRedirectUrl = redirectUrl ?? undefined;
@@ -44,6 +44,7 @@ function SignInPage(): React.JSX.Element {
         try {
             const data = await oidcLoginMutateAsync({
                 redirect: parsedRedirectUrl,
+                issuer,
             });
             if (!data.authorize_url) {
                 throw new Error();
@@ -53,7 +54,7 @@ function SignInPage(): React.JSX.Element {
         } catch {
             navigate(`${ROUTES.SIGN_IN.EMAIL}?${searchParams.toString()}`, { replace: true, smooth: true });
         }
-    }, [location.search, oidcLoginMutateAsync]);
+    }, [location.search, navigate, oidcLoginMutateAsync]);
 
     useEffect(() => {
         setPageAliasRef.current(t("auth.Sign in"));
@@ -126,7 +127,10 @@ function SignInPage(): React.JSX.Element {
                     setEmail={setEmail}
                     className={widthClassName}
                     authProvider={authProvider}
-                    onOidcSignIn={onOidcSignIn}
+                    onOidcSignIn={() => void onOidcSignIn()}
+                    oidcProviders={authProviderData?.oidc_providers}
+                    onProviderSignIn={onOidcSignIn}
+                    legacyOidcEnabled={authProviderData?.oidc_enabled}
                     isOidcSignInPending={isOidcSignInPending}
                 />
             );
@@ -153,12 +157,15 @@ function SignInPage(): React.JSX.Element {
                     setEmail={setEmail}
                     className={widthClassName}
                     authProvider={authProvider}
-                    onOidcSignIn={onOidcSignIn}
+                    onOidcSignIn={() => void onOidcSignIn()}
+                    oidcProviders={authProviderData?.oidc_providers}
+                    onProviderSignIn={onOidcSignIn}
+                    legacyOidcEnabled={authProviderData?.oidc_enabled}
                     isOidcSignInPending={isOidcSignInPending}
                 />
             );
         }
-    }, [authProvider, email, isAuthProviderFetching, isOidcSignInPending, location, onOidcSignIn, requiresPasswordSetup, widthClassName]);
+    }, [authProviderData, authProvider, email, isAuthProviderFetching, isOidcSignInPending, location, onOidcSignIn, requiresPasswordSetup, widthClassName]);
 
     return (
         <FormOnlyLayout size="default" useLogo>

@@ -4,8 +4,22 @@ from langboard_shared.core.exceptions import ScimProvisioningException
 from langboard_shared.core.routing import ApiErrorCode, ApiException, ApiPermission, AppRouter, JsonResponse
 from langboard_shared.core.schema import OpenApiSchema
 from langboard_shared.domain.services import DomainService
+from langboard_shared.domain.services.IdentityConnections import scim_authority, scim_connection
 from langboard_shared.security import Auth
+from starlette.concurrency import run_in_threadpool
 from .Form import ScimGroupUpsertForm, ScimListPagination, ScimPatchForm, ScimUserUpsertForm
+
+
+async def authorize_scim(request: Request):
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    connection = await run_in_threadpool(scim_connection, token) if scheme.lower() == "bearer" and token else None
+    if connection is None:
+        Auth.ensure_scim_authorized(request.headers)
+    context = scim_authority.set(connection)
+    try:
+        yield
+    finally:
+        scim_authority.reset(context)
 
 
 def _scim_user_example() -> dict[str, Any]:
@@ -48,6 +62,7 @@ def _scim_group_example() -> dict[str, Any]:
 @AppRouter.api.get(
     "/scim/v2/ServiceProviderConfig",
     tags=["SCIM"],
+    dependencies=[Depends(authorize_scim)],
     responses=(
         OpenApiSchema()
         .suc(
@@ -67,7 +82,6 @@ def _scim_group_example() -> dict[str, Any]:
     ),
 )
 def scim_service_provider_config(request: Request) -> JsonResponse:
-    Auth.ensure_scim_authorized(request.headers)
     return JsonResponse(
         content={
             "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"],
@@ -93,6 +107,7 @@ def scim_service_provider_config(request: Request) -> JsonResponse:
 @AppRouter.api.get(
     "/scim/v2/Users",
     tags=["SCIM"],
+    dependencies=[Depends(authorize_scim)],
     responses=(
         OpenApiSchema()
         .suc(
@@ -114,7 +129,6 @@ def list_scim_users(
     pagination: ScimListPagination = Depends(),
     service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
-    Auth.ensure_scim_authorized(request.headers)
     try:
         result = service.scim_provisioning.list_users(
             start_index=pagination.start_index,
@@ -130,6 +144,7 @@ def list_scim_users(
 @AppRouter.api.get(
     "/scim/v2/Groups",
     tags=["SCIM"],
+    dependencies=[Depends(authorize_scim)],
     responses=(
         OpenApiSchema()
         .suc(
@@ -151,7 +166,6 @@ def list_scim_groups(
     pagination: ScimListPagination = Depends(),
     service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
-    Auth.ensure_scim_authorized(request.headers)
     try:
         result = service.scim_provisioning.list_groups(
             start_index=pagination.start_index,
@@ -167,6 +181,7 @@ def list_scim_groups(
 @AppRouter.api.get(
     "/scim/v2/Groups/{group_id}",
     tags=["SCIM"],
+    dependencies=[Depends(authorize_scim)],
     responses=(
         OpenApiSchema()
         .suc(_scim_group_example())
@@ -177,7 +192,6 @@ def list_scim_groups(
     ),
 )
 def get_scim_group(group_id: str, request: Request, service: DomainService = DomainService.scope()) -> JsonResponse:
-    Auth.ensure_scim_authorized(request.headers)
     group = service.scim_provisioning.resolve_group(group_id)
     if not group:
         raise ApiException.NotFound_404(ApiErrorCode.NF1004)
@@ -189,6 +203,7 @@ def get_scim_group(group_id: str, request: Request, service: DomainService = Dom
 @AppRouter.api.post(
     "/scim/v2/Groups",
     tags=["SCIM"],
+    dependencies=[Depends(authorize_scim)],
     responses=(
         OpenApiSchema(201)
         .suc(_scim_group_example(), status_code=201)
@@ -202,7 +217,6 @@ def get_scim_group(group_id: str, request: Request, service: DomainService = Dom
 def create_scim_group(
     form: ScimGroupUpsertForm, request: Request, service: DomainService = DomainService.scope()
 ) -> JsonResponse:
-    Auth.ensure_scim_authorized(request.headers)
     payload = form.model_dump(exclude_unset=True, by_alias=True)
     try:
         group = service.scim_provisioning.create_or_upsert_group(payload)
@@ -220,6 +234,7 @@ def create_scim_group(
 @AppRouter.api.put(
     "/scim/v2/Groups/{group_id}",
     tags=["SCIM"],
+    dependencies=[Depends(authorize_scim)],
     responses=(
         OpenApiSchema()
         .suc(_scim_group_example())
@@ -237,7 +252,6 @@ def replace_scim_group(
     request: Request,
     service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
-    Auth.ensure_scim_authorized(request.headers)
     group = service.scim_provisioning.resolve_group(group_id)
     if not group:
         raise ApiException.NotFound_404(ApiErrorCode.NF1004)
@@ -258,6 +272,7 @@ def replace_scim_group(
 @AppRouter.api.patch(
     "/scim/v2/Groups/{group_id}",
     tags=["SCIM"],
+    dependencies=[Depends(authorize_scim)],
     responses=(
         OpenApiSchema()
         .suc(_scim_group_example())
@@ -275,7 +290,6 @@ def patch_scim_group(
     request: Request,
     service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
-    Auth.ensure_scim_authorized(request.headers)
     group = service.scim_provisioning.resolve_group(group_id)
     if not group:
         raise ApiException.NotFound_404(ApiErrorCode.NF1004)
@@ -297,6 +311,7 @@ def patch_scim_group(
 @AppRouter.api.delete(
     "/scim/v2/Groups/{group_id}",
     tags=["SCIM"],
+    dependencies=[Depends(authorize_scim)],
     responses=(
         OpenApiSchema(204)
         .err(401, ApiErrorCode.AU1001)
@@ -306,7 +321,6 @@ def patch_scim_group(
     ),
 )
 def delete_scim_group(group_id: str, request: Request, service: DomainService = DomainService.scope()) -> Response:
-    Auth.ensure_scim_authorized(request.headers)
     group = service.scim_provisioning.resolve_group(group_id)
     if not group:
         raise ApiException.NotFound_404(ApiErrorCode.NF1004)
@@ -322,6 +336,7 @@ def delete_scim_group(group_id: str, request: Request, service: DomainService = 
 @AppRouter.api.get(
     "/scim/v2/Users/{user_id}",
     tags=["SCIM"],
+    dependencies=[Depends(authorize_scim)],
     responses=(
         OpenApiSchema()
         .suc(_scim_user_example())
@@ -332,7 +347,6 @@ def delete_scim_group(group_id: str, request: Request, service: DomainService = 
     ),
 )
 def get_scim_user(user_id: str, request: Request, service: DomainService = DomainService.scope()) -> JsonResponse:
-    Auth.ensure_scim_authorized(request.headers)
     user = service.scim_provisioning.resolve_user(user_id)
     if not user:
         raise ApiException.NotFound_404(ApiErrorCode.NF1004)
@@ -344,6 +358,7 @@ def get_scim_user(user_id: str, request: Request, service: DomainService = Domai
 @AppRouter.api.post(
     "/scim/v2/Users",
     tags=["SCIM"],
+    dependencies=[Depends(authorize_scim)],
     responses=(
         OpenApiSchema(201)
         .suc(_scim_user_example(), status_code=201)
@@ -357,7 +372,6 @@ def get_scim_user(user_id: str, request: Request, service: DomainService = Domai
 def create_scim_user(
     form: ScimUserUpsertForm, request: Request, service: DomainService = DomainService.scope()
 ) -> JsonResponse:
-    Auth.ensure_scim_authorized(request.headers)
     payload = form.model_dump(exclude_unset=True)
     try:
         user = service.scim_provisioning.create_or_upsert_user(payload)
@@ -379,6 +393,7 @@ def create_scim_user(
 @AppRouter.api.put(
     "/scim/v2/Users/{user_id}",
     tags=["SCIM"],
+    dependencies=[Depends(authorize_scim)],
     responses=(
         OpenApiSchema()
         .suc(_scim_user_example())
@@ -396,7 +411,6 @@ def replace_scim_user(
     request: Request,
     service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
-    Auth.ensure_scim_authorized(request.headers)
     user = service.scim_provisioning.resolve_user(user_id)
     if not user:
         raise ApiException.NotFound_404(ApiErrorCode.NF1004)
@@ -419,6 +433,7 @@ def replace_scim_user(
 @AppRouter.api.patch(
     "/scim/v2/Users/{user_id}",
     tags=["SCIM"],
+    dependencies=[Depends(authorize_scim)],
     responses=(
         OpenApiSchema()
         .suc(_scim_user_example())
@@ -436,7 +451,6 @@ def patch_scim_user(
     request: Request,
     service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
-    Auth.ensure_scim_authorized(request.headers)
     user = service.scim_provisioning.resolve_user(user_id)
     if not user:
         raise ApiException.NotFound_404(ApiErrorCode.NF1004)
@@ -461,6 +475,7 @@ def patch_scim_user(
 @AppRouter.api.delete(
     "/scim/v2/Users/{user_id}",
     tags=["SCIM"],
+    dependencies=[Depends(authorize_scim)],
     responses=(
         OpenApiSchema(204)
         .err(401, ApiErrorCode.AU1001)
@@ -470,7 +485,6 @@ def patch_scim_user(
     ),
 )
 def delete_scim_user(user_id: str, request: Request, service: DomainService = DomainService.scope()) -> Response:
-    Auth.ensure_scim_authorized(request.headers)
     user = service.scim_provisioning.resolve_user(user_id)
     if not user:
         raise ApiException.NotFound_404(ApiErrorCode.NF1004)

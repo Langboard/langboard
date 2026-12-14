@@ -849,5 +849,31 @@
     "resetPasswordFailed": "パスワードのリセットに失敗しました。",
     "passwordTooShort": "パスワードは8文字以上で入力してください。",
     "passwordMismatch": "確認用パスワードが一致しません。"
+  },
+  "identity": {
+      "title": "認証とプロビジョニング",
+      "add": "IdP を追加",
+      "deployment": "デプロイで管理される接続",
+      "redirect": "OIDC リダイレクト URI",
+      "name": "接続名",
+      "issuer": "OIDC 発行者 URL",
+      "oidc": "OIDC ログインを有効にする",
+      "clientId": "OIDC クライアント ID",
+      "clientSecret": "OIDC クライアントシークレット",
+      "scim": "SCIM プロビジョニングを有効にする",
+      "groups": "許可する SCIM グループ外部 ID",
+      "groupHelp": "外部 ID を1行に1件入力します。空の場合はプロバイダーの通常グループを許可します。",
+      "rotate": "SCIM トークンを更新",
+      "token": "SCIM Bearer トークン",
+      "tokenHelp": "このトークンは一度だけ表示されます。今すぐコピーしてください。",
+      "test": "接続を確認",
+      "testPassed": "ディスカバリ文書と署名鍵にアクセスできます。",
+      "testFailed": "OIDC 接続を確認できませんでした。",
+      "saved": "接続を保存しました。",
+      "saveFailed": "接続を保存できませんでした。再読み込みして変更を確認してください。",
+      "loadFailed": "接続を読み込めませんでした。",
+      "enabled": "有効",
+      "disabled": "無効",
+      "syncedGroups": "同期済みグループ {{count}} 件"
   }
 }
