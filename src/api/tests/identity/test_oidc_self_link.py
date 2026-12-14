@@ -33,6 +33,7 @@ def test_existing_account_links_only_after_its_own_langboard_and_oidc_logins(
             "sub": "immutable-subject",
             "iss": "https://idp.example/realm",
             "email": "profile@example.com",
+            "email_verified": True,
         },
     )
     monkeypatch.setattr(OidcAuthApi.Cache, "set", lambda key, value, _ttl: cache.__setitem__(key, value))
@@ -72,7 +73,7 @@ def test_existing_oidc_subject_cannot_be_taken_from_another_account(monkeypatch:
     monkeypatch.setattr(
         OidcAuthApi.OidcClient,
         "validate_id_token",
-        lambda *_args, **_kwargs: {"sub": "subject", "iss": "https://idp.example", "email": "x@example.com"},
+        lambda *_args, **_kwargs: {"sub": "subject", "iss": "https://idp.example", "email": "x@example.com", "email_verified": True},
     )
     monkeypatch.setattr(OidcAuthApi.Cache, "get", lambda _key: {"nonce": "nonce", "link_user_id": "42"})
     monkeypatch.setattr(OidcAuthApi.Cache, "delete", lambda _key: None)
