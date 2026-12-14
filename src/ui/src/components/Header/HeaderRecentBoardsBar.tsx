@@ -127,7 +127,7 @@ const HeaderRecentBoardsBar = memo(() => {
     return (
         <div
             data-header-visit-bar=""
-            className="hidden min-w-0 flex-1 items-center gap-1 lg:flex"
+            className="hidden min-w-0 flex-1 items-center gap-1 md:flex"
             aria-label={t("dashboard.Recent visits")}
         >
             <div className="mx-1 h-4 w-px shrink-0 bg-border/70" aria-hidden="true" />
@@ -161,7 +161,7 @@ const HeaderRecentBoardsBar = memo(() => {
                     aria-label={t("dashboard.Scroll left")}
                     disabled={!canScrollLeft}
                     onClick={() => scrollStrip(-1)}
-                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-25"
+                    className="hidden size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-25 lg:inline-flex"
                 >
                     <IconComponent icon="chevron-left" size="3.5" />
                 </button>
@@ -169,7 +169,7 @@ const HeaderRecentBoardsBar = memo(() => {
                 <div
                     ref={stripRef}
                     onScroll={updateScrollButtons}
-                    className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] lg:flex [&::-webkit-scrollbar]:hidden"
                 >
                     {stripProjects.length === 0 ? (
                         <span className="truncate px-1.5 text-xs text-muted-foreground/70">
@@ -221,7 +221,7 @@ const HeaderRecentBoardsBar = memo(() => {
                     aria-label={t("dashboard.Scroll right")}
                     disabled={!canScrollRight}
                     onClick={() => scrollStrip(1)}
-                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-25"
+                    className="hidden size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-25 lg:inline-flex"
                 >
                     <IconComponent icon="chevron-right" size="3.5" />
                 </button>
@@ -230,7 +230,7 @@ const HeaderRecentBoardsBar = memo(() => {
                     type="button"
                     data-visit-bar-all=""
                     onClick={() => setOpen((prev) => !prev)}
-                    className="inline-flex h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    className="hidden h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:inline-flex"
                 >
                     {t("dashboard.All")}
                 </button>
