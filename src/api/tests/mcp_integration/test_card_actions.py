@@ -293,6 +293,31 @@ def registered_card_commands(monkeypatch, native_card_context):
         mcp_auth_context.reset(token)
 
 
+@pytest.mark.parametrize(("tool", "choice"), [("approval_approve", "approve"), ("approval_reject", "reject")])
+async def test_registered_approval_accepts_json_round_id(registered_card_commands, monkeypatch, tool, choice):
+    from unittest.mock import Mock
+    from langboard.mcp_integration import NativeConsent
+    from langboard.mcp_tools.ApprovalMcp import DecisionFlow
+
+    fixture = registered_card_commands
+    monkeypatch.setattr(NativeConsent, "positively_internal", lambda actor: actor == fixture.actor)
+    card_id = "A1234567890"
+    round_id = "00000000-0000-4000-8000-000000000001"
+    response = Mock(return_value={"state": "recorded"})
+    monkeypatch.setattr(DecisionFlow, "respond_to_round", response)
+    arguments = {"card_id": card_id, "round_id": round_id}
+    if choice == "reject":
+        arguments["reason"] = "Missing review evidence"
+
+    async with Client(fixture.server(tool)) as client:
+        result = await client.call_tool(tool, arguments)
+
+    assert result.structured_content == {"state": "recorded"}
+    assert response.call_args.args[:4] == (fixture.actor, card_id, round_id, choice)
+    if choice == "reject":
+        assert response.call_args.args[4] == arguments["reason"]
+
+
 async def test_registered_legacy_upload_omits_uuid_and_reaches_native_fallback(registered_card_commands):
     b = registered_card_commands
     b.service.card_attachment.upload.return_value = {"cancelled": True, "request_uid": "generated-by-native-service"}
