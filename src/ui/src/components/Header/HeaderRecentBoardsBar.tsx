@@ -127,7 +127,7 @@ const HeaderRecentBoardsBar = memo(() => {
     return (
         <div
             data-header-visit-bar=""
-            className="hidden min-w-0 flex-1 items-center gap-1 md:flex"
+            className="hidden min-w-0 flex-1 items-center gap-1 sm:flex"
             aria-label={t("dashboard.Recent visits")}
         >
             <div className="mx-1 h-4 w-px shrink-0 bg-border/70" aria-hidden="true" />
