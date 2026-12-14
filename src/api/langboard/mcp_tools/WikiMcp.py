@@ -7,6 +7,7 @@ from langboard_shared.core.exceptions.WikiContentConflict import WikiContentConf
 from langboard_shared.domain.models import ProjectRole, User
 from langboard_shared.domain.models.ProjectRole import ProjectRoleAction
 from langboard_shared.domain.services import DomainService
+from langboard_shared.domain.services.factory.ProjectWikiService import WikiSecretSelection, WikiSecretSelectionError
 from langboard_shared.security import RoleFinder
 from pydantic import BaseModel, ConfigDict, Field
 from ..mcp_integration import McpRoleFilter, McpTool
@@ -72,7 +73,8 @@ def read_wiki_revision(
 
 
 @McpTool.add(
-    "user", description="Append reviewed Markdown to a wiki, preserving existing text and rejecting stale revisions."
+    "user",
+    description="Append reviewed Markdown or A2UI v1.0 fenced blocks (```a2ui; prefer A2UI for structured sections, see skill://langboard/references/a2ui.md) to a wiki, preserving existing text and rejecting stale revisions.",
 )
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
 def append_wiki_content(
@@ -81,7 +83,7 @@ def append_wiki_content(
     """Never truncate the existing wiki or archive a card implicitly."""
     try:
         return append_wiki(NativeWikiRepository(user, service), project_uid, wiki_uid, expected_revision, text)
-    except (WikiContentConflict, WikiValidationError) as exc:
+    except (WikiContentConflict, WikiValidationError, ValueError) as exc:
         raise ValidationError(str(exc)) from exc
 
 
@@ -109,7 +111,10 @@ def patch_wiki_content(
         raise ValidationError(str(exc)) from exc
 
 
-@McpTool.add("user", description="Replace a complete wiki after reviewing its current content revision.")
+@McpTool.add(
+    "user",
+    description="Replace a complete wiki after reviewing its current content revision. Prefer structured A2UI v1.0 fenced blocks (```a2ui; see skill://langboard/references/a2ui.md) for guides, dashboards, and summaries.",
+)
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
 def replace_wiki_content(
     project_uid: str,
@@ -144,7 +149,10 @@ def delete_project_wiki(
         raise ValidationError(str(exc)) from exc
 
 
-@McpTool.add("user", description="Create a new project-visible wiki with reviewed title and Markdown content.")
+@McpTool.add(
+    "user",
+    description="Create a new project-visible wiki with reviewed title and Markdown/A2UI content. Prefer structured A2UI v1.0 fenced blocks (```a2ui; see skill://langboard/references/a2ui.md) for guides, status dashboards, and structured documentation.",
+)
 @McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
 def create_project_wiki(
     project_uid: str, title: str, content: str, user: User, service: DomainService
@@ -152,8 +160,79 @@ def create_project_wiki(
     """Use the native wiki creation path and existing activity history."""
     if not title.strip() or len(title) > 300 or len(content) > 32000:
         raise ValidationError("title must be 1..300 characters and content at most 32000")
+    from langboard_shared.domain.services.A2uiDoctor import assert_valid_a2ui_markdown
+
+    try:
+        assert_valid_a2ui_markdown(content)
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from exc
     result = service.project_wiki.create(user, project_uid, title, EditorContentModel(content=content))
     if result is None:
         raise ValidationError("Project not found")
     wiki, _ = result
     return {"wiki_uid": wiki.get_uid(), "title": wiki.title, "visibility": "project"}
+
+
+@McpTool.add(
+    "user",
+    description="Reorder a readable project wiki page to a 0-based position shared across the project, preserving UID, URL, content, permissions, and history.",
+)
+@McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+def reorder_project_wiki(
+    project_uid: str,
+    wiki_uid: str,
+    order: Annotated[int, Field(ge=0, strict=True)],
+    user: User,
+    service: DomainService,
+    expected_revision: str | None = None,
+) -> dict[str, Any]:
+    """Verify wiki visibility before reordering so inaccessible wikis are never disclosed or mutated."""
+    try:
+        NativeWikiRepository(user, service)._wiki(project_uid, wiki_uid)
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from exc
+    result = service.project_wiki.change_order(project_uid, wiki_uid, order)
+    if result is None:
+        raise ValidationError("Wiki not found")
+    _, updated = result
+    response: dict[str, Any] = {"wiki_uid": updated.get_uid(), "order": updated.order}
+    if expected_revision is not None:
+        response["revision"] = expected_revision
+    return response
+
+
+@McpTool.add(
+    "user",
+    description="Convert an exact reviewed stored Markdown UTF16 range into a masked project secret reference. Metadata only; never submit selected text. Current wiki and secret authority required.",
+)
+@McpRoleFilter.add(ProjectRole, [ProjectRoleAction.Read], RoleFinder.project)
+def convert_wiki_selection_to_secret(
+    project_uid: str,
+    wiki_uid: str,
+    expected_revision: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")],
+    name: Annotated[str, Field(min_length=1, max_length=256)],
+    selection: WikiSecretSelection,
+    user: User,
+    service: DomainService,
+) -> dict[str, Any]:
+    try:
+        return service.secret_reference.convert_wiki_selection(
+            user,
+            project_uid,
+            wiki_uid,
+            expected_revision,
+            name,
+            selection,
+            collaboration_check=lambda generation: _check_conversion_owner(wiki_uid, generation),
+        )
+    except WikiSecretSelectionError as error:
+        raise ValidationError(error.code) from None
+
+
+def _check_conversion_owner(wiki_uid: str, generation: int) -> None:
+    from fastmcp.server.dependencies import get_http_headers
+    from ..routes.editor.EditorSyncApi import check_wiki_conversion_owner
+
+    check_wiki_conversion_owner(
+        get_http_headers(include={"authorization", "cookie", "x-api-token"}), wiki_uid, generation
+    )

@@ -2,12 +2,20 @@
 
 from datetime import datetime
 from fastapi import Request
-from langboard_shared.core.db import DbSession
+from langboard_shared.core.db import DbSession, EditorContentModel, SqlBuilder
 from langboard_shared.core.filter import AuthFilter
 from langboard_shared.core.routing import ApiException, AppRouter, JsonResponse
 from langboard_shared.core.security.CollaborationChannel import CollaborationChannel
 from langboard_shared.core.types import SnowflakeID
-from langboard_shared.domain.models import User
+from langboard_shared.domain.models import (
+    CardAppOwnership,
+    CardAppOwnershipAudit,
+    Project,
+    ProjectColumn,
+    ProjectRole,
+    User,
+)
+from langboard_shared.domain.models.ProjectRole import ProjectRoleAction
 from langboard_shared.domain.services import DomainService
 from langboard_shared.domain.services.AppCardInteractions import (
     AppCardInteractionConflict,
@@ -16,7 +24,8 @@ from langboard_shared.domain.services.AppCardInteractions import (
 )
 from langboard_shared.domain.services.AppGovernance import AppGovernanceDenied
 from langboard_shared.domain.services.AppPanel import get_panel
-from langboard_shared.security import Auth
+from langboard_shared.filter import RoleFilter
+from langboard_shared.security import Auth, RoleFinder
 from pydantic import BaseModel, ConfigDict, Field
 from ...apps.GitHubManifest import GitHubManifestUnavailable
 from ...apps.SignalInbox import list_board_signals
@@ -37,6 +46,93 @@ class PanelResourcesForm(BaseModel):
     app_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
     binding_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
     cursor: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{23}$")
+
+
+class PanelCreateCardForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    app_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
+    binding_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
+    column_uid: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,11}$")
+    title: str = Field(min_length=1, max_length=300)
+    description: str = Field(default="", max_length=65536)
+
+
+@AppRouter.api.post("/board/{project_uid}/apps/{app_key}/panel/cards", tags=["Board.Apps"])
+@AuthFilter.add("user")
+@RoleFilter.add(ProjectRole, [ProjectRoleAction.CardWrite], RoleFinder.project)
+def create_card_from_panel(
+    request: Request,
+    project_uid: str,
+    app_key: str,
+    form: PanelCreateCardForm,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+):
+    """Create a native board card owned by this app from an app panel (drag-and-drop or direct action)."""
+    with DbSession.atomic() as db:
+        panel = get_panel(service.workflow_stage, user, project_uid, app_key, lock=True)
+        if panel is None:
+            raise ApiException.NotFound_404()
+        if panel["app_revision"] != form.app_revision or panel["binding_revision"] != form.binding_revision:
+            raise ApiException.Conflict_409()
+        project_id = SnowflakeID.from_short_code(project_uid)
+        project = db.exec(SqlBuilder.select.table(Project).where(Project.id == project_id)).first()
+        if project is None:
+            raise ApiException.NotFound_404()
+        if form.column_uid:
+            column_id = SnowflakeID.from_short_code(form.column_uid)
+            column = db.exec(
+                SqlBuilder.select.table(ProjectColumn).where(
+                    ProjectColumn.id == column_id,
+                    ProjectColumn.project_id == project_id,
+                )
+            ).first()
+        else:
+            column = db.exec(
+                SqlBuilder.select.table(ProjectColumn)
+                .where(ProjectColumn.project_id == project_id, ProjectColumn.is_archive.is_(False))
+                .order_by(ProjectColumn.order.asc())
+            ).first()
+        if column is None or getattr(column, "is_archive", False):
+            raise ApiException.NotFound_404()
+        title = form.title.strip()
+        if not title:
+            raise ApiException.BadRequest_400()
+        result = service.card.create(
+            user,
+            project,
+            column,
+            title,
+            EditorContentModel(content=form.description),
+            dispatch_effects=False,
+            app_owned=True,
+        )
+        if result is None:
+            raise ApiException.Forbidden_403()
+        card, payload = result
+        db.insert(CardAppOwnership(card_id=card.id, app_key=app_key, revision=1))
+        db.insert(
+            CardAppOwnershipAudit(
+                card_id=card.id,
+                actor_id=user.id,
+                previous_app_key=None,
+                app_key=app_key,
+                revision=1,
+            )
+        )
+        service.card.dispatch_created(user, project, column, card, payload)
+        return JsonResponse(
+            content={
+                "card": {
+                    "uid": card.get_uid(),
+                    "project_column_uid": column.get_uid(),
+                    "title": card.title,
+                    "owner_app_key": app_key,
+                },
+                "created": True,
+            },
+            headers={"Cache-Control": "no-store"},
+        )
 
 
 @AppRouter.api.post("/board/{project_uid}/apps/{app_key}/panel/resources", tags=["Board.Apps"])

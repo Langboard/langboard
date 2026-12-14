@@ -56,33 +56,35 @@ the volume and signing key across recreate/upgrade/rollback; changing the key
 changes the encrypted storage namespace. Never use `docker compose down -v`
 when preserving registrations. Existing installations must migrate any prior
 FastMCP storage before adopting the volume; this change does not copy or reset
-existing credential files. Multiple API workers share the directory, but
-cross-host replicas need an explicitly shared backend and concurrency checks.
-The current refresh exchange lock is local to one provider process. Sharing the
-storage directory does not make refresh rotation safe across API workers or
-replicas. Cross-process refresh consumption remains an unverified deployment
-gate even when the shared backend persists tokens correctly.
+existing credential files. API workers on one host share the directory. Cross-host
+replicas need a shared OAuth storage backend and the same primary database. The
+native OAuth provider coordinates refresh rotation through a PostgreSQL transaction
+advisory lock or, with SQLite, a write lock on the same database file. Replicas
+serving one issuer must also agree on the public OAuth base URL, upstream client
+identity and token endpoint. Verify that the intended replicas use the same
+storage, signing key and database before enabling them. Test refresh overlap
+through the deployed ingress.
 
 Run the existing environment generator, then recreate only the affected API
 service with the deployment's normal Compose files. A restart does not refresh
-container environment or volume mounts. Verify discovery, browser consent,
-authenticated reads/writes and restart/refresh afterward. Do not infer those
-gates from container health.
+container environment or volume mounts. The MCP client transport URL is
+`<MCP_OAUTH_BASE_URL>/stream`. Check `<MCP_OAUTH_BASE_URL>/readyz` for a `200`
+response with `status: ready`. That endpoint confirms an encrypted storage round
+trip. Verify public discovery, browser consent, authenticated reads/writes and
+restart/refresh separately.
 
 ## Organization admission and roles
 
-An installation may set `OIDC_ALLOWED_EMAIL_DOMAINS` to a comma-separated list
-such as `yamon.io`. This is an OIDC admission check only. It does not link an
-existing Langboard account automatically and it does not grant employee, MCP,
-or project permissions. Existing accounts link their OIDC subject from the
-authenticated account page, while employee membership remains the responsibility
-of the configured SCIM group policy.
+Set `OIDC_ALLOWED_EMAIL_DOMAINS` to a comma-separated list such as
+`example.com` to require a verified email in an allowed domain for OIDC
+sign-in and company SSO linking. On the account page, signed-in users can link
+their company identity through SSO. The link uses the issuer and subject.
+Keep `OIDC_AUTO_LINK_BY_EMAIL` disabled when users must link their accounts
+explicitly.
 
-Use SCIM groups as the source for organization membership and map them to
-Langboard roles explicitly. Keep employee, MCP reader, MCP operator, and MCP
-administrator roles separate. A domain match or successful OAuth login must
-never imply an MCP write role. Project and card authorization continues to be
-checked on each operation.
+Use the configured SCIM group policy to determine employee membership.
+OAuth scopes and the current board and card roles determine which operations
+an authenticated user may perform.
 
 ## Employee classification
 
@@ -107,3 +109,12 @@ filters issuer, configured groups and active users before pagination (1–50
 records per page), deduplicates overlapping memberships, and exposes public
 UID/name fields only. Non-admin directory access needs an explicit future
 permission policy; it is not inferred from organization membership.
+
+To restrict native MCP OAuth to current employees, set
+`MCP_OAUTH_REQUIRE_EMPLOYEE=true` after configuring the SCIM employee group
+policy. Each request to the employee-facing OAuth endpoint checks current SCIM membership after resolving the active
+account. Upstream OIDC sessions require an explicit issuer and subject link.
+Langboard-issued sessions resolve the active Langboard account directly. Missing or unknown membership denies access, and
+email-based account lookup is disabled on this path. Existing OAuth scopes
+and board and card roles still apply. The default leaves employee-only access
+disabled. The separate customer OAuth endpoint retains its customer audience checks.

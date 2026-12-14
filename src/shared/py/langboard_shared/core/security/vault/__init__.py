@@ -11,6 +11,7 @@ __all__ = [
     "HashiCorpVaultProvider",
     "LocalDevVaultProvider",
     "OpenBaoVaultProvider",
+    "PostgresVaultProvider",
     "VaultProvider",
 ]
 

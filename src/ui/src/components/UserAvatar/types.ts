@@ -5,6 +5,7 @@ export interface IUserAvatarProps {
     userOrBot: TUserLikeModel;
     children?: React.ReactNode;
     listAlign?: "center" | "start" | "end";
+    openOnHover?: boolean;
     avatarSize?: IAvatarProps["size"];
     className?: string;
     customTrigger?: React.ReactNode;

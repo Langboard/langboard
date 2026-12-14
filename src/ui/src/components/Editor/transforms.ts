@@ -6,10 +6,12 @@ import { insertCodeBlock, toggleCodeBlock } from "@platejs/code-block";
 import { insertDate } from "@platejs/date";
 import { triggerFloatingLink } from "@platejs/link/react";
 import { insertEquation, insertInlineEquation } from "@platejs/math";
-import { insertAudioPlaceholder, insertFilePlaceholder, insertMedia, insertVideoPlaceholder } from "@platejs/media";
+import { insertAudioPlaceholder, insertFilePlaceholder, insertImagePlaceholder, insertMedia, insertVideoPlaceholder } from "@platejs/media";
 import { TablePlugin } from "@platejs/table/react";
 import { insertToc } from "@platejs/toc";
-import { type NodeEntry, type Path, type TElement, KEYS, PathApi } from "platejs";
+import { type NodeEntry, type Path, type TElement, ElementApi, KEYS, PathApi, TextApi } from "platejs";
+
+const HEADING_TYPES = new Set<string>([KEYS.h1, KEYS.h2, KEYS.h3, KEYS.h4, KEYS.h5, KEYS.h6]);
 
 const insertList = (editor: PlateEditor, type: string) => {
     editor.tf.insertNodes(
@@ -30,11 +32,7 @@ const insertBlockMap: Record<string, (editor: PlateEditor, type: string) => void
     [KEYS.codeBlock]: (editor) => insertCodeBlock(editor, { select: true }),
     [KEYS.equation]: (editor) => insertEquation(editor, { select: true }),
     [KEYS.file]: (editor) => insertFilePlaceholder(editor, { select: true }),
-    [KEYS.img]: (editor) =>
-        insertMedia(editor, {
-            select: true,
-            type: KEYS.img,
-        }),
+    [KEYS.img]: (editor) => insertImagePlaceholder(editor, { select: true }),
     [KEYS.mediaEmbed]: (editor) =>
         insertMedia(editor, {
             select: true,
@@ -120,6 +118,21 @@ export const setBlockType = (editor: PlateEditor, type: string, { at }: { at?: P
 
             if (node[KEYS.listType]) {
                 editor.tf.unsetNodes([KEYS.listType, "indent"], { at: path });
+            }
+            if (HEADING_TYPES.has(type)) {
+                const isInTableCell = Boolean(
+                    editor.api.above({
+                        at: path,
+                        match: (n) => ElementApi.isElement(n) && (n.type === KEYS.td || n.type === KEYS.th),
+                    })
+                );
+                if (isInTableCell) {
+                    if (node.type !== KEYS.p) {
+                        editor.tf.setNodes({ type: KEYS.p }, { at: path });
+                    }
+                    editor.tf.setNodes({ bold: true }, { at: path, match: (n) => TextApi.isText(n) });
+                    return;
+                }
             }
             if (type in setBlockMap) {
                 return setBlockMap[type](editor, type, entry);

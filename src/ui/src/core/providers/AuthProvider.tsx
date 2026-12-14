@@ -1,14 +1,17 @@
 import BrandLoading from "@/components/BrandLoading";
 import { normalizeLocale } from "@/core/utils/LocalePolicy";
-import { createContext, useContext, useEffect, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import { Routing } from "@langboard/core/constants";
 import { api, refresh } from "@/core/helpers/Api";
 import { AuthUser } from "@/core/models";
+import { QUERY_NAMES } from "@/constants";
 import { ROUTES } from "@/core/routing/constants";
 import { useTranslation } from "react-i18next";
 import useAuthStore from "@/core/stores/AuthStore";
+import { unsubscribeReminderPush } from "@/controllers/api/notification/reminderBrowserPush";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import Progress from "@/components/base/Progress";
+import { useLocation } from "react-router";
 
 export interface IAuthContext {
     signIn: (accessToken: string, redirectCallback?: () => void) => Promise<void>;
@@ -34,6 +37,7 @@ export const AuthProvider = ({ children }: IAuthProviderProps): React.ReactNode 
     const [_, i18n] = useTranslation();
     const { state, currentUser, pageLoaded, updateToken, removeToken } = useAuthStore();
     const navigate = usePageNavigateRef();
+    const { pathname, search } = useLocation();
     const preferredLanguageUserRef = useRef<string | null>(null);
 
     useEffect(() => {
@@ -50,10 +54,12 @@ export const AuthProvider = ({ children }: IAuthProviderProps): React.ReactNode 
 
     useEffect(() => {
         const shouldSkip =
-            location.pathname.startsWith(ROUTES.SIGN_IN.EMAIL) ||
-            location.pathname.startsWith(ROUTES.SIGN_IN.OIDC_CALLBACK) ||
-            location.pathname.startsWith(ROUTES.SIGN_UP.ROUTE) ||
-            location.pathname.startsWith(ROUTES.ACCOUNT_RECOVERY.NAME);
+            pathname.startsWith(ROUTES.SIGN_IN.EMAIL) ||
+            pathname.startsWith(ROUTES.SIGN_IN.OIDC_CALLBACK) ||
+            pathname.startsWith(ROUTES.SIGN_UP.ROUTE) ||
+            pathname.startsWith(ROUTES.ACCOUNT_RECOVERY.NAME) ||
+            pathname.startsWith(ROUTES.REDIRECT) ||
+            pathname.startsWith("/error");
 
         switch (state) {
             case "initial":
@@ -61,38 +67,54 @@ export const AuthProvider = ({ children }: IAuthProviderProps): React.ReactNode 
                 return;
             case "loaded":
                 if (!currentUser && !shouldSkip) {
-                    navigate(ROUTES.SIGN_IN.EMAIL);
+                    if (pathname && pathname !== "/") {
+                        const redirectParams = new URLSearchParams();
+                        redirectParams.set(QUERY_NAMES.REDIRECT, `${pathname}${search}`);
+                        navigate(`${ROUTES.SIGN_IN.EMAIL}?${redirectParams.toString()}`, { replace: true });
+                    } else {
+                        navigate(ROUTES.SIGN_IN.EMAIL, { replace: true });
+                    }
                 }
                 return;
         }
-    }, [state, currentUser]);
+    }, [state, currentUser, pathname, search, navigate]);
 
-    const updatedUser = () => {
+    const updatedUser = useCallback(() => {
         refresh();
-    };
+    }, []);
 
-    const signIn = async (accessToken: string, redirectCallback?: () => void) => {
-        await updateToken(accessToken, api);
-        redirectCallback?.();
-    };
+    const signIn = useCallback(
+        async (accessToken: string, redirectCallback?: () => void) => {
+            await updateToken(accessToken, api);
+            redirectCallback?.();
+        },
+        [updateToken]
+    );
 
-    const signOut = async () => {
+    const signOut = useCallback(async () => {
+        const session = useAuthStore.getState().getSessionVersion();
         try {
             await api.post(Routing.API.AUTH.SIGN_OUT);
         } finally {
-            removeToken();
+            if (useAuthStore.getState().getSessionVersion() === session) {
+                await unsubscribeReminderPush().catch(() => undefined);
+                if (useAuthStore.getState().getSessionVersion() === session) removeToken();
+            }
         }
-    };
+    }, [removeToken]);
+
+    const contextValue = useMemo<IAuthContext>(
+        () => ({
+            signIn,
+            updatedUser,
+            signOut,
+            currentUser,
+        }),
+        [signIn, updatedUser, signOut, currentUser]
+    );
 
     return (
-        <AuthContext.Provider
-            value={{
-                signIn,
-                updatedUser,
-                signOut,
-                currentUser,
-            }}
-        >
+        <AuthContext.Provider value={contextValue}>
             {state !== "loaded" ? <BrandLoading /> : !pageLoaded && <Progress indeterminate height="1" className="fixed top-0 z-[9999999]" />}
             {state === "loaded" ? children : null}
         </AuthContext.Provider>

@@ -1,8 +1,11 @@
+from collections.abc import Collection
 from ....core.db import DbSession, SqlBuilder
 from ....core.domain import BaseRepository
 from ....core.types import SafeDateTime, SnowflakeID
 from ....domain.models import NotificationEmailDelivery, UserNotification
 from ....domain.models.NotificationEmailDelivery import NotificationEmailDeliveryStatus
+from ....domain.models.UserNotification import NotificationType
+from ....domain.services.EmailDigestHelper import is_digest_batch_due
 
 
 class NotificationEmailDeliveryRepository(BaseRepository[NotificationEmailDelivery]):
@@ -110,6 +113,48 @@ class NotificationEmailDeliveryRepository(BaseRepository[NotificationEmailDelive
                 delivery.claimed_at = claimed_at
                 db.update(delivery)
             return deliveries
+
+    def claim_due_pending(
+        self,
+        limit: int,
+        *,
+        now: SafeDateTime,
+        window_seconds: int,
+        max_wait_seconds: int,
+        urgent_types: Collection[NotificationType] = (),
+    ) -> list[NotificationEmailDelivery]:
+        if window_seconds <= 0:
+            return self.claim_pending(limit)
+        with DbSession.use(readonly=False) as db:
+            pending = db.exec(
+                SqlBuilder.select.table(NotificationEmailDelivery)
+                .where(NotificationEmailDelivery.column("status") == NotificationEmailDeliveryStatus.Pending)
+                .order_by(NotificationEmailDelivery.column("created_at"), NotificationEmailDelivery.column("id"))
+                .limit(max(limit * 8, 64))
+                .with_for_update(skip_locked=True)
+            ).all()
+            if not pending:
+                return []
+            by_recipient: dict[str, list[NotificationEmailDelivery]] = {}
+            for row in pending:
+                by_recipient.setdefault(row.recipient_email.casefold(), []).append(row)
+            urgent_set = set(urgent_types)
+            due: list[NotificationEmailDelivery] = []
+            for rows in by_recipient.values():
+                has_urgent = any(r.notification_type in urgent_set for r in rows)
+                if has_urgent or is_digest_batch_due(
+                    [r.created_at for r in rows],
+                    now=now,
+                    window_seconds=window_seconds,
+                    max_wait_seconds=max_wait_seconds,
+                ):
+                    due.extend(rows)
+            claimed_at = SafeDateTime.now()
+            for delivery in due:
+                delivery.status = NotificationEmailDeliveryStatus.Preparing
+                delivery.claimed_at = claimed_at
+                db.update(delivery)
+            return due
 
     def mark_stale_preparing_pending(self, older_than: SafeDateTime, limit: int) -> int:
         with DbSession.use(readonly=False) as db:

@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from typing import Literal
+from langboard_shared.domain.models.CardComment import CardCommentAnchor
 from pydantic import BaseModel, Field, model_serializer, model_validator
 from .Outputs import CommandOutput
 
@@ -14,11 +15,17 @@ class ProjectionOutput(CommandOutput):
 
     @model_serializer(mode="wrap")
     def preserve_omitted_fields(self, handler):
-        return {key: value for key, value in handler(self).items() if key in self.model_fields_set}
+        return {
+            key: value
+            for key, value in handler(self).items()
+            if key in self.model_fields_set and value is not None and value != {}
+        }
 
 
 class PublicCardOutput(ProjectionOutput):
     uid: str
+    priority: Literal["P0", "P1", "P2", "P3"] = "P2"
+    visibility: Literal["INTERNAL", "SHARED", "PRIVATE"] | None = None
     title: str | None = None
     title_total_chars: int | None = None
     title_truncated: bool | None = None
@@ -77,12 +84,9 @@ class CommentOutput(ProjectionOutput):
     content_format: Literal["text", "json"]
     content_total_chars: int = Field(ge=0)
     content_truncated: bool
+    anchor: CardCommentAnchor | None = None
     # These commands return comment.api_response(), without author hydration.
     # Query projections with hydrated authors require their own typed contract.
-
-
-class CommentMutationOutput(CommandOutput):
-    comment: CommentOutput
 
 
 class PublicMetadataOutput(CommandOutput):
@@ -132,10 +136,34 @@ class LabelCatalogOutput(CommandOutput):
     next_offset: int | None = Field(ge=0)
 
 
+class InvitationEmailResultOutput(CommandOutput):
+    email: str
+    outcome: Literal["invited", "assigned", "already_member", "already_invited"]
+    invitation_uid: str | None = None
+    mail_outcome: Literal["accepted", "failed", "skipped"]
+
+
 class MembershipChangeOutput(CommandOutput):
     requested_count: int = Field(ge=0)
     changed_count: int = Field(ge=0)
     status: Literal["updated", "unchanged"]
+    results: list[InvitationEmailResultOutput] | None = None
+
+
+class ProjectInvitationStatusOutput(CommandOutput):
+    invitation_uid: str
+    email: str
+    status: Literal["pending"]
+    created_at: str | None = None
+    user_exists: bool
+    mail_outcome: str
+    mail_attempted_at: str | None = None
+    mail_error_code: str | None = None
+
+
+class ProjectInvitationsOutput(CommandOutput):
+    project_uid: str
+    invitations: list[ProjectInvitationStatusOutput]
 
 
 class PeopleAndLabelsOutput(ProjectionOutput):
@@ -178,14 +206,13 @@ WORK_OUTPUTS = {
     "update_card_checklist": ChecklistUpdateOutput,
     "update_card_checkitem": ChecklistUpdateOutput,
     "change_card_checkitem_work": WorkTransitionOutput,
-    "add_card_comment": CommentMutationOutput,
-    "update_card_comment": CommentMutationOutput,
     "save_public_card_metadata": PublicMetadataOutput,
     "create_local_project_label": LabelCreationOutput,
     "use_global_project_label": GlobalLabelUseOutput,
     "change_card_label": CardLabelChangeOutput,
     "get_project_label_catalog": LabelCatalogOutput,
     "invite_project_members": MembershipChangeOutput,
+    "list_project_invitations": ProjectInvitationsOutput,
     "add_project_people": MembershipChangeOutput,
     "set_card_people_and_labels": PeopleAndLabelsOutput,
     "set_card_relationships": RelationshipsOutput,

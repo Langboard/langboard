@@ -1,4 +1,4 @@
-from typing import cast
+from typing import Literal, cast
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import aliased
 from sqlalchemy.orm.attributes import InstrumentedAttribute
@@ -42,6 +42,29 @@ class ProjectRepository(BaseRepository[Project]):
             rows = db.exec(query.group_by(Card.project_id)).all()
         return {int(row[0]): int(row[1] or 0) for row in rows}
 
+    def get_unread_card_counts(
+        self, user: TUserParam, project_ids: list[SnowflakeID], *, contexts: dict[int, CardVisibilityContext],
+    ) -> dict[int, int]:
+        """Count distinct cards using the existing dashboard dot's audience and board cursor."""
+        if not project_ids:
+            return {}
+        query = (
+            select(Card.project_id, func.count(func.distinct(Card.id)))
+            .join(ProjectAssignedUser, ProjectAssignedUser.project_id == Card.project_id)
+            .where(
+                ProjectAssignedUser.user_id == InfraHelper.convert_id(user),
+                Card.project_id.in_(project_ids),
+                Card.deleted_at.is_(None),
+                card_visibility_scope_by_project(contexts),
+                Card.last_change_seq > func.coalesce(ProjectAssignedUser.board_seen_seq, 0),
+            )
+            .group_by(Card.project_id)
+        )
+        # Membership, visibility and board cursors must use the primary snapshot.
+        with DbSession.use(readonly=False) as db:
+            rows = db.exec(query).all()
+        return {int(row[0]): int(row[1]) for row in rows}
+
     def get_all_by_organization(self, organization_id: SnowflakeID, limit: int | None = None) -> list[Project]:
         """List projects mapped to one organization, newest first."""
 
@@ -56,14 +79,29 @@ class ProjectRepository(BaseRepository[Project]):
         with DbSession.use(readonly=True) as db:
             return db.exec(query).all()
 
+    @staticmethod
+    def _apply_lifecycle_filter(query, lifecycle: Literal["active", "archived", "trashed", "all"] = "active"):
+        if lifecycle == "active":
+            return query.where(Project.column("archived_at").is_(None), Project.column("trashed_at").is_(None))
+        if lifecycle == "archived":
+            return query.where(Project.column("archived_at").is_not(None), Project.column("trashed_at").is_(None))
+        if lifecycle == "trashed":
+            return query.where(Project.column("trashed_at").is_not(None))
+        return query
+
     def get_all_by_user(
-        self, user: TUserParam, limit: int | None = None, *, contexts: dict[int, CardVisibilityContext] | None = None
+        self,
+        user: TUserParam,
+        limit: int | None = None,
+        *,
+        contexts: dict[int, CardVisibilityContext] | None = None,
+        lifecycle: Literal["active", "archived", "trashed", "all"] = "active",
     ) -> list[tuple[Project, ProjectAssignedUser, SafeDateTime | None, bool, SafeDateTime | None]]:
         user_id = InfraHelper.convert_id(user)
         last_activity_at = self._last_activity_at(contexts)
         related_to_current_user = self._related_to_user(user_id, contexts)
         related_activity = self._related_activity_by_project(user_id, contexts)
-        query = (
+        query = self._apply_lifecycle_filter(
             SqlBuilder.select.tables(Project, ProjectAssignedUser)
             .add_columns(last_activity_at, related_to_current_user, related_activity.c.related_activity_at)
             .join(
@@ -71,12 +109,12 @@ class ProjectRepository(BaseRepository[Project]):
                 Project.column("id") == ProjectAssignedUser.column("project_id"),
             )
             .outerjoin(related_activity, related_activity.c.project_id == Project.column("id"))
-            .where(ProjectAssignedUser.column("user_id") == user_id)
-            .order_by(
-                ProjectAssignedUser.column("starred").desc(),
-                func.coalesce(last_activity_at, Project.column("created_at")).desc(),
-                Project.column("id").desc(),
-            )
+            .where(ProjectAssignedUser.column("user_id") == user_id),
+            lifecycle,
+        ).order_by(
+            ProjectAssignedUser.column("starred").desc(),
+            func.coalesce(last_activity_at, Project.column("created_at")).desc(),
+            Project.column("id").desc(),
         )
         if limit is not None:
             query = query.limit(limit)
@@ -94,7 +132,7 @@ class ProjectRepository(BaseRepository[Project]):
         last_activity_at = self._last_activity_at(contexts)
         related_to_current_user = self._related_to_user(user_id, contexts)
         related_activity = self._related_activity_by_project(user_id, contexts)
-        query = (
+        query = self._apply_lifecycle_filter(
             SqlBuilder.select.tables(Project, ProjectAssignedUser)
             .add_columns(last_activity_at, related_to_current_user, related_activity.c.related_activity_at)
             .join(
@@ -103,11 +141,11 @@ class ProjectRepository(BaseRepository[Project]):
             )
             .outerjoin(related_activity, related_activity.c.project_id == Project.column("id"))
             .where(ProjectAssignedUser.column("user_id") == user_id)
-            .where(ProjectAssignedUser.column("starred") == True)  # noqa: E712
-            .order_by(
-                func.coalesce(last_activity_at, Project.column("created_at")).desc(),
-                Project.column("id").desc(),
-            )
+            .where(ProjectAssignedUser.column("starred") == True),  # noqa: E712
+            "active",
+        ).order_by(
+            func.coalesce(last_activity_at, Project.column("created_at")).desc(),
+            Project.column("id").desc(),
         )
         if limit is not None:
             query = query.limit(limit)

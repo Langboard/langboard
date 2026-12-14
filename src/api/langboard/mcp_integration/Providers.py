@@ -8,12 +8,17 @@ from typing import Annotated, Any
 from fastmcp.exceptions import AuthorizationError
 from fastmcp.prompts import Prompt
 from fastmcp.resources import Resource, ResourceTemplate
+from fastmcp.server.providers import AggregateProvider
 from fastmcp.server.providers.local_provider import LocalProvider
 from fastmcp.server.transforms import Visibility
 from fastmcp.server.transforms.search import RegexSearchTransform
 from fastmcp.tools import Tool
 from pydantic import Field
-from ..card_workspace.application.dtos import ProjectCardIndexResponse, ProjectCardListResponse
+from ..card_workspace.application.dtos import (
+    LegacyProjectIdentityResponse,
+    ProjectCardIndexResponse,
+    ProjectCardListResponse,
+)
 from ..card_workspace.domain.value_objects import MAX_COMMENT_LIMIT, MAX_SECTION_LIMIT
 from ..middlewares.McpAuthMiddleware import mcp_auth_context
 from .Annotations import ToolAnnotationTransform, tool_annotations
@@ -22,14 +27,15 @@ from .BoardOutputs import BOARD_OUTPUTS
 from .BotOutputs import BOT_OUTPUTS
 from .CardLinks import with_card_links
 from .ContentOutputs import CONTENT_OUTPUTS
-from .CreationOutputs import CREATION_OUTPUTS
+from .CreationOutputs import CREATION_OUTPUTS, CardCreationOutput, with_card_creation_output
 from .GraphOutputs import GRAPH_OUTPUTS
 from .NotificationOutputs import NOTIFICATION_OUTPUTS
 from .Outputs import with_typed_output
 from .ProjectDiscovery import with_project_discovery
 from .ProjectOutputs import PROJECT_OUTPUTS
 from .ResourceOutputs import RESOURCE_OUTPUTS
-from .Tool import McpTool
+from .Skills import NATIVE_SKILLS_ROOT, create_governed_skill_provider
+from .Tool import McpTool, compact_optional_schema
 from .ToolGroupMiddleware import ToolGroupMiddleware
 from .WorkOutputs import WORK_OUTPUTS
 from .WorkPlanOutputs import WORK_PLAN_OUTPUTS
@@ -47,7 +53,9 @@ AGENT_CORE_TOOLS = frozenset(
         "create_project",
         "list_project_cards",
         "search_project_cards",
+        "query_langboard",
         "get_card_bundle",
+        "get_card_timeline",
         "get_card_delta",
         "create_card",
         "update_card",
@@ -66,6 +74,7 @@ AGENT_CORE_TOOLS = frozenset(
         "list_project_members",
         "search_project_people",
         "add_project_people",
+        "list_employees",
         "list_project_wikis",
         "read_wiki_content",
         "read_wiki",
@@ -78,13 +87,66 @@ AGENT_CORE_TOOLS = frozenset(
         "read_card_attachment",
         "read_card_document",
         "search_card_document",
+        "search_card_compaction_metadata",
         "read_card_images",
         "get_project_label_catalog",
         "get_shared_user_activities",
-        "update_card_comment",
-        "create_card_checklist",
-        "create_card_checkitem",
-        "update_card_checkitem",
+    }
+)
+
+# Keep uncommon administration, history, wiki, breakdown, and specialized entry points
+# searchable via search_raw_tools without sending their schemas on every OAuth connection.
+OAUTH_DISCOVERY_TOOLS = AGENT_CORE_TOOLS - {
+    "create_project",
+    "get_connection_context",
+    "get_card_delta",
+    "apply_card_graph_patch",
+    "preview_card_work_plan",
+    "apply_card_work_plan",
+    "record_card_verification_evidence",
+    "submit_card_execution_review",
+    "get_card_execution_receipts",
+    "change_card_checkitem_work",
+    "list_project_wikis",
+    "read_wiki_content",
+    "read_wiki",
+    "update_wiki",
+    "patch_wiki_content",
+    "create_project_wiki",
+    "get_unread_notifications",
+    "mark_notification_read",
+    "mark_notifications_read",
+    "read_card_attachment",
+    "read_card_document",
+    "search_card_document",
+    "search_card_compaction_metadata",
+    "read_card_images",
+    "get_shared_user_activities",
+}
+
+# Focused, customer-safe tool surface for public Langboard Customer (/mcp/customer).
+# Strictly excludes raw tool discovery, card deletion/visibility mutations, admin/settings,
+# and wiki secret write/reveal tools.
+CUSTOMER_AGENT_TOOLS = frozenset(
+    {
+        "diagnose_connection",
+        "get_projects",
+        "get_project_identity",
+        "list_project_cards",
+        "search_project_cards",
+        "query_langboard",
+        "get_card_bundle",
+        "get_card_timeline",
+        "create_card",
+        "change_card_comment",
+        "patch_card_description",
+        "list_project_members",
+        "search_project_people",
+        "get_project_label_catalog",
+        "list_my_work",
+        "list_project_wikis",
+        "read_wiki_content",
+        "read_wiki",
     }
 )
 
@@ -92,38 +154,51 @@ AGENT_CORE_TOOLS = frozenset(
 def create_native_tool(name, metadata, wrap_tool, *, modern_annotations: bool = True) -> Tool:
     """Build the same authorized native command for core and explicit extensions."""
     handler = wrap_tool(name, metadata["handler"])
+    if not modern_annotations and name == "get_project_identity":
+        handler = with_legacy_project_identity(handler)
     if not modern_annotations and name == "list_project_cards":
         handler = with_legacy_card_list(handler)
     if not modern_annotations and metadata.get("modern_only"):
         handler = without_modern_parameters(handler, metadata["modern_only"])
+    tool_options = {}
     if modern_annotations:
         handler = with_read_page_bounds(name, handler)
         if name == "get_card_bundle":
             handler = with_card_links(handler)
         if name == "get_projects":
             handler = with_project_discovery(handler)
-        handler = with_typed_output(
-            name,
-            handler,
-            (ProjectCardIndexResponse if name == "list_project_cards" else None)
-            or WORK_PLAN_OUTPUTS.get(name)
-            or WORK_OUTPUTS.get(name)
-            or CONTENT_OUTPUTS.get(name)
-            or BOT_OUTPUTS.get(name)
-            or BOARD_OUTPUTS.get(name)
-            or RESOURCE_OUTPUTS.get(name)
-            or CREATION_OUTPUTS.get(name)
-            or GRAPH_OUTPUTS.get(name)
-            or NOTIFICATION_OUTPUTS.get(name)
-            or PROJECT_OUTPUTS.get(name),
-        )
-    return Tool.from_function(
+        if name == "create_card":
+            handler = with_card_creation_output(handler)
+            tool_options["output_schema"] = {"type": "object", **CardCreationOutput.model_json_schema()}
+        else:
+            handler = with_typed_output(
+                name,
+                handler,
+                (ProjectCardIndexResponse if name == "list_project_cards" else None)
+                or WORK_PLAN_OUTPUTS.get(name)
+                or WORK_OUTPUTS.get(name)
+                or CONTENT_OUTPUTS.get(name)
+                or BOT_OUTPUTS.get(name)
+                or BOARD_OUTPUTS.get(name)
+                or RESOURCE_OUTPUTS.get(name)
+                or CREATION_OUTPUTS.get(name)
+                or GRAPH_OUTPUTS.get(name)
+                or NOTIFICATION_OUTPUTS.get(name)
+                or PROJECT_OUTPUTS.get(name),
+            )
+    tool = Tool.from_function(
         handler,
         name=name,
         description=metadata["description"],
         annotations=tool_annotations(name) if modern_annotations else None,
         meta=WORK_PLAN_TOOL_META if modern_annotations and name == "preview_card_work_plan" else None,
+        **tool_options,
     )
+    if modern_annotations:
+        tool.parameters = compact_optional_schema(tool.parameters)
+        if tool.output_schema:
+            tool.output_schema = compact_optional_schema(tool.output_schema)
+    return tool
 
 
 def create_native_domain_provider(
@@ -179,6 +254,14 @@ def create_native_domain_provider(
     return provider
 
 
+NATIVE_SKILL_DIR = NATIVE_SKILLS_ROOT / "langboard"
+
+
+def create_native_skill_provider(extra_roots=None) -> AggregateProvider:
+    """Expose governed skills via FastMCP SkillsDirectoryProvider and skill catalog."""
+    return create_governed_skill_provider(extra_roots=extra_roots)
+
+
 def create_compatibility_provider(wrap_tool: Callable[[str, Callable[..., Any]], Callable[..., Any]]) -> LocalProvider:
     """Preserve the complete legacy catalog without visibility changes."""
     return create_native_domain_provider(wrap_tool)
@@ -190,11 +273,23 @@ def create_native_agent_provider(wrap_tool: Callable[[str, Callable[..., Any]], 
     provider.add_transform(
         RegexSearchTransform(
             max_results=5,
-            always_visible=sorted(AGENT_CORE_TOOLS),
+            always_visible=sorted(OAUTH_DISCOVERY_TOOLS),
             search_tool_name="search_raw_tools",
             call_tool_name="call_raw_tool",
         )
     )
+    provider.add_transform(ToolAnnotationTransform())
+    return provider
+
+
+def create_customer_agent_provider(wrap_tool: Callable[[str, Callable[..., Any]], Callable[..., Any]]) -> LocalProvider:
+    """Public customer-only provider: exposes only shared-card collaboration and wiki reads."""
+    provider = LocalProvider(on_duplicate="error")
+    tools = McpTool.get_tools()
+    for name in sorted(CUSTOMER_AGENT_TOOLS):
+        metadata = tools.get(name)
+        if metadata is not None:
+            provider.add_tool(create_native_tool(name, metadata, wrap_tool, modern_annotations=True))
     provider.add_transform(ToolAnnotationTransform())
     return provider
 
@@ -232,6 +327,20 @@ def _workflow_policy() -> str:
 def _workflow_policy_prompt() -> str:
     """Tell an agent how to apply the server-owned workflow policy."""
     return _workflow_policy()
+
+
+def with_legacy_project_identity(handler):
+    """Preserve the frozen compatibility schema; absence means unknown scope."""
+
+    @wraps(handler)
+    async def legacy(**kwargs):
+        result = await handler(**kwargs)
+        payload = result.model_dump(mode="json") if hasattr(result, "model_dump") else dict(result)
+        payload.pop("organization_uid", None)
+        return LegacyProjectIdentityResponse.model_validate(payload)
+
+    legacy.__signature__ = signature(handler).replace(return_annotation=LegacyProjectIdentityResponse)
+    return legacy
 
 
 def with_legacy_card_list(handler):

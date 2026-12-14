@@ -1,5 +1,5 @@
 from .Recovery import ResetPasswordForm, SendResetLinkForm, ValidateTokenForm
-from .SignIn import AuthEmailForm, AuthEmailResponse, SignInForm
+from .SignIn import AuthEmailForm, AuthEmailResponse, FirstLoginPasswordForm, SignInForm
 from .SignUp import ActivateUserForm, CheckEmailForm, ResendLinkForm, SignUpForm
 from .Socket import (
     SocketBoardChatCancelForm,
@@ -35,6 +35,7 @@ __all__ = [
     "ActivateUserForm",
     "AuthEmailForm",
     "AuthEmailResponse",
+    "FirstLoginPasswordForm",
     "CheckEmailForm",
     "ResetPasswordForm",
     "SendResetLinkForm",

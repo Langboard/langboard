@@ -25,6 +25,13 @@ class McpRoleChecker:
 
         role_model, required_actions, role_finder, allowed_all_admin = McpRoleFilter.get_filtered(method)
 
+        if role_model is ProjectRole and any(action != "read" for action in required_actions):
+            project_uid = arguments.get("project_uid")
+            if isinstance(project_uid, str) and project_uid:
+                project = self.service.project.get_primary_by_id_like(project_uid)
+                if project is not None and not project.is_writable:
+                    return False
+
         if isinstance(user_or_bot, Bot):
             if role_model is not ProjectRole:
                 return True

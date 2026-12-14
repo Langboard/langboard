@@ -12,6 +12,7 @@
   "Resend": "다시 보내기",
   "Groups": "그룹",
   "Add an email...": "이메일 추가...",
+  "New group name": "새 그룹",
   "Add new group": "새 그룹 추가",
   "Preferences": "환경설정",
   "Language": "언어",
@@ -53,6 +54,11 @@
   "secretHistory": {
     "title": "시크릿 변경 이력",
     "help": "이 참조의 감사 기록입니다. 비밀값과 Vault 위치는 표시하지 않습니다.",
+    "currentState": "현재 상태",
+    "states": {
+      "active": "활성",
+      "revoked": "폐기됨"
+    },
     "failed": "이력을 조회할 수 없거나 접근 권한이 변경되었습니다.",
     "empty": "아직 이력이 없습니다.",
     "older": "이전 기록",
@@ -96,5 +102,6 @@
     "completed": "복사본을 만들었습니다. 원본은 유지됩니다.",
     "open": "복사본 이력 열기",
     "failed": "복사 결과를 확인하지 못했습니다. 이름 중복 또는 권한·버전 변경일 수 있습니다. 재시도 전 이력을 확인하고, 닫고 다시 열어 원본을 갱신하세요."
-  }
+  },
+  "Email verification": "이메일 인증"
 }

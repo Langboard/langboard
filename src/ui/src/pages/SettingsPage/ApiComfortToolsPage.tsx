@@ -19,8 +19,8 @@ function ApiComfortToolsPage() {
     const canCreateComfortTool = hasRoleAction(SettingRole.EAction.ApiComfortToolCreate);
 
     useEffect(() => {
-        setPageAliasRef.current("API comfort tools");
-    }, []);
+        setPageAliasRef.current(t("settings.API comfort tools"));
+    }, [setPageAliasRef, t]);
 
     return (
         <>
@@ -30,9 +30,9 @@ function ApiComfortToolsPage() {
                 gap="2"
                 mb="4"
                 pb="2"
-                textSize="3xl"
+                textSize="2xl"
                 weight="semibold"
-                className="scroll-m-20 tracking-tight"
+                className="scroll-m-20 flex-wrap gap-3"
             >
                 <span>{t("settings.API comfort tools")}</span>
                 {canCreateComfortTool && (

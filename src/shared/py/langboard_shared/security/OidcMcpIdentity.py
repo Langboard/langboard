@@ -4,8 +4,6 @@ from typing import Any
 from ..core.db import DbSession, SqlBuilder
 from ..core.security import OidcClient
 from ..domain.models import IdentityProvider, User, UserIdentityLink
-from ..domain.services import DomainService
-from ..Env import Env
 
 
 def current_oidc_user(claims: dict[str, Any]) -> User:
@@ -27,16 +25,6 @@ def current_oidc_user(claims: dict[str, Any]) -> User:
             )
             .limit(1)
         ).first()
-    if user is None and Env.OIDC_AUTO_LINK_BY_EMAIL:
-        email = str(claims.get("email", "")).strip().lower()
-        if email:
-            service = DomainService()
-            try:
-                user, _ = service.user.get_by_email(email)
-                if user and user.activated_at and not user.deleted_at:
-                    return user
-            finally:
-                service.close()
     if user is None:
         raise PermissionError("Current OIDC account identity unavailable")
     return user
@@ -46,11 +34,4 @@ def resolve_oidc_mcp_identity(token: str) -> tuple[User, dict[str, Any]]:
     claims = OidcClient.validate_access_token(token)
     if claims.get("typ", "Bearer") != "Bearer":
         raise PermissionError("OIDC access token required")
-    if not claims.get("email"):
-        try:
-            userinfo = OidcClient.fetch_userinfo(token)
-        except Exception:
-            userinfo = {}
-        if isinstance(userinfo, dict):
-            claims = {**claims, **userinfo}
     return current_oidc_user(claims), claims

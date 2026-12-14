@@ -1,0 +1,15 @@
+{
+  "subjects": {
+    "recovery": "パスワード再設定のご案内",
+    "signup": "アカウント有効化のご案内",
+    "subemail": "新しいメールアドレスの確認",
+    "project_invitation": "{sender}さんがプロジェクトに招待しました",
+    "assigned_to_card": "{sender}さんがカードの担当者に設定しました",
+    "mentioned_in_card": "{sender}さんがカードであなたをメンションしました",
+    "mentioned_in_comment": "{sender}さんがコメントであなたをメンションしました",
+    "mentioned_in_wiki": "{sender}さんがWikiであなたをメンションしました",
+    "notified_from_checklist": "{sender}さんがチェックリストから通知しました",
+    "reacted_to_comment": "{sender}さんがコメントにリアクションしました",
+    "project_activity_updated": "{project_name}: {activity_name}"
+  }
+}

@@ -25,7 +25,7 @@ def _save(form: SaveGlobalLabelForm, service: DomainService, uid: str | None = N
         raise ApiException.BadRequest_400(ApiErrorCode.VA0000) from exc
     if not label:
         raise ApiException.NotFound_404(ApiErrorCode.NF3003)
-    return JsonResponse(content={"label": label.api_response()}, status_code=200 if uid else 201)
+    return JsonResponse(content={"label": service.global_label.serialize_label(label)}, status_code=200 if uid else 201)
 
 
 @AppRouter.api.post("/settings/global-labels", tags=["AppSettings.GlobalLabel"])
@@ -42,3 +42,16 @@ def update_global_label(
     label_uid: str, form: SaveGlobalLabelForm, service: DomainService = DomainService.scope()
 ) -> JsonResponse:
     return _save(form, service, label_uid)
+
+
+@AppRouter.api.delete("/settings/global-labels/{label_uid}", tags=["AppSettings.GlobalLabel"])
+@RoleFilter.add(SettingRole, [SettingRoleAction.GlobalLabelUpdate], RoleFinder.setting, allowed_all_admin=False)
+@AuthFilter.add("admin")
+def delete_global_label(label_uid: str, service: DomainService = DomainService.scope()) -> JsonResponse:
+    try:
+        deleted = service.global_label.delete(label_uid)
+    except PermissionError as exc:
+        raise ApiException.Forbidden_403() from exc
+    if not deleted:
+        raise ApiException.NotFound_404(ApiErrorCode.NF3003)
+    return JsonResponse(content={"deleted": True, "uid": label_uid})

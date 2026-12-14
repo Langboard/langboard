@@ -2,6 +2,7 @@
   "{count} New Activities": "{{count, number}}개의 새 활동",
   "No activities": "활동 없음",
   "changes": {
+    "next_action": "다음 행동",
     "title": "제목",
     "deadline_at": "마감일",
     "name": "이름",
@@ -211,6 +212,28 @@
     "wiki_deleted": {
       "default": "<Recorder/> 님이 위키 <Wiki/>를 삭제했습니다.",
       "user": "사용자님이 프로젝트 <Project/>에서 위키 <Wiki/>를 삭제했습니다."
+    },
+    "card_linked": {
+      "default": "<Recorder/> 님이 이 카드를 <SourceCard/>에 연결했습니다.",
+      "user": "사용자님이 이 카드를 <SourceCard/>에 연결했습니다."
+    },
+    "card_cloned": {
+      "default": "<Recorder/> 님이 <SourceCard/>에서 이 카드를 복제했습니다.",
+      "user": "사용자님이 <SourceCard/>에서 이 카드를 복제했습니다."
     }
-  }
+  },
+  "channel": {
+    "human_ui": "UI",
+    "mcp": "MCP",
+    "api": "API",
+    "bot": "봇"
+  },
+  "descriptionRestore": {
+    "restore": "이 버전으로 복원",
+    "confirm": "이전 설명으로 복원할까요?",
+    "confirmAction": "복원",
+    "success": "설명을 복원했습니다.",
+    "conflict": "다른 곳에서 설명이 변경되었습니다. 새로고침한 뒤 복원해 주세요."
+  },
+  "Source card": "원본 카드"
 }

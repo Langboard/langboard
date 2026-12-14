@@ -38,7 +38,7 @@ def test_signed_request_has_stable_versioned_envelope() -> None:
         event="card_moved",
         data={
             "project_uid": "project-1",
-            "project_title": "산모피아",
+            "project_title": "Sample Project",
             "card_uid": "card-1",
             "card_title": "업무 요청사항(2026.08.06)",
             "project_column_uid": "column-2",
@@ -68,7 +68,7 @@ def test_signed_request_has_stable_versioned_envelope() -> None:
         "event": "card_moved",
         "data": {
             "project_uid": "project-1",
-            "project_title": "산모피아",
+            "project_title": "Sample Project",
             "card_uid": "card-1",
             "card_title": "업무 요청사항(2026.08.06)",
             "project_column_uid": "column-2",
@@ -248,7 +248,7 @@ def test_native_card_snapshot_is_frozen_at_event_creation(monkeypatch: pytest.Mo
     """Native helper data carries the names needed after later provider changes."""
 
     actor = SimpleNamespace(api_response=lambda: {"uid": "user-1", "type": "user"})
-    project = SimpleNamespace(get_uid=lambda: "project-1", title="산모피아", id=1)
+    project = SimpleNamespace(get_uid=lambda: "project-1", title="Sample Project", id=1)
     column = SimpleNamespace(get_uid=lambda: "column-1", name="진행중", is_archive=False)
     card = SimpleNamespace(get_uid=lambda: "card-1", title="업무 요청", project_column_id=1)
     monkeypatch.setattr(
@@ -259,7 +259,7 @@ def test_native_card_snapshot_is_frozen_at_event_creation(monkeypatch: pytest.Mo
 
     data = BotTaskDataHelper.create_card(actor, project, card, column)
 
-    assert data["project_title"] == "산모피아"
+    assert data["project_title"] == "Sample Project"
     assert data["project_column_name"] == "진행중"
     assert data["project_column_is_archive"] is False
     assert data["card_title"] == "업무 요청"
@@ -269,7 +269,7 @@ def test_card_move_webhook_is_queued_before_scoped_bot_execution(monkeypatch: py
     """A user move queues its immutable webhook without depending on bot lookup."""
 
     actor = SimpleNamespace(api_response=lambda: {"uid": "user-1", "type": "user"})
-    project = SimpleNamespace(get_uid=lambda: "project-1", title="산모피아", id=1)
+    project = SimpleNamespace(get_uid=lambda: "project-1", title="Sample Project", id=1)
     old_column = SimpleNamespace(get_uid=lambda: "column-1", name="진행예정", is_archive=False)
     current_column = SimpleNamespace(get_uid=lambda: "column-2", name="진행중", is_archive=False)
     card = SimpleNamespace(get_uid=lambda: "card-1", title="업무 요청", project_column_id=2)
@@ -381,10 +381,15 @@ def test_update_webhook_distinguishes_omitted_events_from_explicit_null(
     updates: list[object] = []
     publications: list[dict[str, object]] = []
     service = SimpleNamespace(repo=SimpleNamespace(webhook_setting=SimpleNamespace(update=updates.append)))
+    # This isolated allowlist unit test stubs persistence. Native app-owned
+    # endpoint tests exercise the real policy lock and ownership query.
+    from langboard_shared.domain.services import AppGovernance, AppManagedWebhook
+    monkeypatch.setattr(AppGovernance, "lock_policy_mutation", lambda *args, **kwargs: None)
+    monkeypatch.setattr(AppManagedWebhook, "require_unmanaged_webhooks", lambda *args: None)
     watched: list[int] = []
     monkeypatch.setattr(
         app_setting_module, "execution_readiness_uow",
-        lambda: nullcontext(SimpleNamespace(watch_webhook=watched.append)),
+        lambda: nullcontext(SimpleNamespace(db=object(), watch_webhook=watched.append)),
     )
     monkeypatch.setattr(app_setting_module.InfraHelper, "get_by_id_like", lambda *args: setting)
     monkeypatch.setattr(
@@ -406,6 +411,13 @@ def test_update_webhook_distinguishes_omitted_events_from_explicit_null(
     assert publications[-1] == {"events": None}
     assert updates == [setting, setting]
     assert watched == [setting.id]
+    app_setting_module.AppSettingService.update_webhook_setting(
+        service, "webhook-1", is_enabled=False,
+    )
+    assert setting.is_enabled is False and setting.events is None
+    assert publications[-1] == {"is_enabled": False}
+    assert watched == [setting.id, setting.id]
+
 
 
 @pytest.mark.asyncio
@@ -559,3 +571,19 @@ def test_portable_sdk_authenticates_native_signed_wire_bytes():
     retry_body, retry_headers = WebhookTask.signed_request(model, "external-app-secret", timestamp=1700000200)
     verify_webhook(retry_body, retry_headers, "external-app-secret", now=1700000200)
     assert retry_body == body and retry_headers["X-Langboard-Webhook-Id"] == headers["X-Langboard-Webhook-Id"]
+
+
+def test_common_event_catalog_retires_bot_owned_trigger_catalog() -> None:
+    """Public event discovery has one neutral catalog and no legacy route."""
+    from langboard_shared.core.routing import AppRouter
+    from langboard_shared.domain.constants.DomainEventType import DomainEventType
+
+    response = webhook_schema_module.get_domain_events()
+    events = json.loads(response.body)["events"]
+    assert set(events) == {event.value for event in DomainEventType}
+    assert {"bot_created", "bot_mentioned", "bot_cron_scheduled", "card_moved"} <= set(events)
+    paths = {route.path for route in AppRouter.api.routes}
+    assert "/schema/events" in paths
+    assert "/schema/bot/trigger-conditions" not in paths
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module("langboard_shared.ai.BotDefaultTrigger")

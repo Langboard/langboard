@@ -8,6 +8,27 @@ from langboard_shared.core.utils.decorators import class_instance, thread_safe_s
 _TAccessibleType = Literal["all", "user", "bot"]
 
 
+def compact_optional_schema(schema: dict) -> dict:
+    """Remove nullable defaults and redundant Pydantic title labels to cut schema tokens."""
+
+    def visit(value, *, in_properties: bool = False):
+        if isinstance(value, dict):
+            result = {}
+            for key, item in value.items():
+                if not in_properties and (
+                    (key == "default" and item is None)
+                    or (key == "title" and isinstance(item, str))
+                ):
+                    continue
+                result[key] = visit(item, in_properties=(key == "properties"))
+            return result
+        if isinstance(value, list):
+            return [visit(item) for item in value]
+        return value
+
+    return visit(schema)
+
+
 class McpToolMetadata(TypedDict):
     description: str
     handler: Callable
@@ -54,7 +75,7 @@ class McpTool:
             self._tools[func.__name__] = {
                 "description": tool.description or func.__name__,
                 "handler": func,
-                "input_schema": tool.parameters,
+                "input_schema": compact_optional_schema(tool.parameters),
                 "accessible_type": accessible_type,
                 "exclude": exclude,
                 "modern_only": modern_only,

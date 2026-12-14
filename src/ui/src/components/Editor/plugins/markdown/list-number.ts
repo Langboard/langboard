@@ -1,4 +1,4 @@
-import { createBlockStartInputRule, ElementApi, KEYS } from "platejs";
+import { ElementApi, KEYS } from "platejs";
 import type { Descendant, SlateEditor } from "platejs";
 import { getMergedOptionsSerialize, markdownToAstProcessor, serializeMd } from "@platejs/markdown";
 import type { DeserializeMdOptions } from "@platejs/markdown";
@@ -11,20 +11,6 @@ import { unified } from "unified";
 export function formatOrderedList(editor: SlateEditor, { matchString }: { matchString: string }): void {
     toggleList(editor, { listRestart: Number.parseInt(matchString, 10) || 1, listStyleType: KEYS.ol });
 }
-
-// Preserve deliberate numbering even after an earlier numbered item.
-export const orderedListInputRules = [".", ")"].map((variant) =>
-    createBlockStartInputRule({
-        trigger: " ",
-        match: variant === "." ? /^(\d+)\.$/ : /^(\d+)\)$/,
-        enabled: ({ editor }) => !editor.api.some({ match: { type: editor.getType(KEYS.codeBlock) } }),
-        apply: ({ editor }, match) => {
-            editor.tf.delete({ at: match.range });
-            formatOrderedList(editor, { matchString: match.text });
-            return true;
-        },
-    })
-);
 
 function orderedNodes(value: Descendant[]): Descendant[] {
     return value.flatMap((node) => {
@@ -67,10 +53,21 @@ export function preserveListNumbers(editor: SlateEditor, source: string, value: 
     return value;
 }
 
+const HEADING_TYPES = new Set<string>([KEYS.h1, KEYS.h2, KEYS.h3, KEYS.h4, KEYS.h5, KEYS.h6]);
+
+function boldTextChildren(children: Descendant[]): Descendant[] {
+    return children.map((child) => {
+        if (ElementApi.isElement(child)) {
+            return { ...child, children: boldTextChildren(child.children) };
+        }
+        return { ...child, bold: true };
+    });
+}
+
 /** Let the native handler calculate indentation using each actual marker. */
 export function serializeListNumbers(editor: SlateEditor, options?: Parameters<typeof serializeMd>[1]): string {
     const merged = getMergedOptionsSerialize(editor, options);
-    const prepare = (value: Descendant[]): Descendant[] =>
+    const prepare = (value: Descendant[], inTableCell = false): Descendant[] =>
         value.map((node) => {
             if (!ElementApi.isElement(node)) return node;
             if (node.type === KEYS.img && node.listStyleType === "decimal") {
@@ -78,7 +75,11 @@ export function serializeListNumbers(editor: SlateEditor, options?: Parameters<t
                 const { indent, listStart, listRestart, listStyleType, ...image } = node;
                 return { type: KEYS.p, indent, listStart, listRestart, listStyleType, children: [image] };
             }
-            return { ...node, children: prepare(node.children) };
+            if (inTableCell && HEADING_TYPES.has(node.type)) {
+                return { ...node, type: KEYS.p, children: boldTextChildren(prepare(node.children, true)) };
+            }
+            const nextInTableCell = inTableCell || node.type === KEYS.td || node.type === KEYS.th;
+            return { ...node, children: prepare(node.children, nextInTableCell) };
         });
     const value = prepare(merged.value ?? editor.children);
     const nodes = orderedNodes(value);
@@ -125,6 +126,7 @@ export function serializeListNumbers(editor: SlateEditor, options?: Parameters<t
             // remark escapes them even in ordinary identifiers. Undo only
             // single escapes so intentional backslashes remain intact.
             .replace(/(?<!\\)\\_/g, "_")
+            .replace(/(?<!\\)\\\n/g, "\n")
             .replace(/^(\s*\d+[.)][^\n]*)\n(?=\s{4,}\d+[.)]\s)/gm, "$1\n\n")
     );
 }

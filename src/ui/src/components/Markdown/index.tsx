@@ -11,13 +11,22 @@ import MarkdownDateBlock from "@/components/Markdown/DateBlock";
 import rehypeRaw from "rehype-raw";
 import { cn } from "@/core/utils/ComponentUtils";
 import MarkdownThinkBlock from "@/components/Markdown/ThinkBlock";
-import { memo } from "react";
+import VideoPlayer from "@/components/VideoPlayer";
+import useProtectedMedia from "@/core/hooks/useProtectedMedia";
+import { memo, useMemo, type ComponentProps } from "react";
 import MarkdownInternalLink from "@/components/Markdown/InternalLink";
 import MarkdownMentionLink from "@/components/Markdown/MentionLink";
+import A2uiBlock from "@/components/Markdown/A2uiBlock";
+import { isA2uiLanguage } from "@/components/Markdown/a2ui-parser";
 import { CODE_DRAWING_TYPE } from "@platejs/code-drawing";
 import { visit } from "unist-util-visit";
 import type { Plugin } from "unified";
 import ImageThumbnail from "@/components/ImagePreviewDialog/ImageThumbnail";
+
+function MarkdownAudio(props: ComponentProps<"audio">) {
+    const media = useProtectedMedia(props.src);
+    return <audio controls className="mt-2 max-w-full" {...props} src={media.src} />;
+}
 
 export interface IMarkdownProps extends Omit<MarkdownOptions, "remarkPlugins" | "rehypePlugins" | "className" | "components" | "children"> {
     message: IChatContent | { content: string };
@@ -346,6 +355,17 @@ const remarkCodeDrawing: Plugin = () => {
     };
 };
 
+const REMARK_PLUGINS: MarkdownOptions["remarkPlugins"] = [[remarkGfm, { singleTilde: false }], remarkMath, remarkCodeDrawing];
+const REHYPE_PLUGINS: MarkdownOptions["rehypePlugins"] = [rehypeRaw, rehypeMathjax];
+
+const replaceNewlinesInTags = (content: string): string => {
+    return content.replace(/(<[^>]+>)([\s\S]*?)(<\/[^>]+>)/g, (_, openTag, innerContent, closeTag) => {
+        const trimmedContent = innerContent.replace(/^\n+|\n+$/g, "");
+        const updatedContent = trimmedContent.replace(/\n/g, "<br>");
+        return `${openTag}${updatedContent}${closeTag}`;
+    });
+};
+
 const Markdown = memo(({ message, ...mdProps }: IMarkdownProps): React.JSX.Element => {
     const components: Components = {
         p({ node, ...props }) {
@@ -404,13 +424,13 @@ const Markdown = memo(({ message, ...mdProps }: IMarkdownProps): React.JSX.Eleme
             return <a className="underline underline-offset-4 [overflow-wrap:anywhere]" target="_blank" {...props} />;
         },
         audio({ node, ...props }) {
-            return <audio controls className="mt-2 max-w-full" {...props} />;
+            return <MarkdownAudio {...props} />;
         },
         img({ node, ...props }) {
             return <ImageThumbnail {...props} />;
         },
         video({ node, ...props }) {
-            return <video controls className="mt-2 max-w-full rounded-md" {...props} />;
+            return <VideoPlayer className="mt-2 max-w-full rounded-md" {...props} />;
         },
         table({ node, ...props }) {
             return (
@@ -425,6 +445,10 @@ const Markdown = memo(({ message, ...mdProps }: IMarkdownProps): React.JSX.Eleme
             const code = String(children).replace(/\n$/, "");
             if (language && isCodeDrawingLanguage(language)) {
                 return <MarkdownCodeDrawingBlock language={language} code={code} />;
+            }
+
+            if (isA2uiLanguage(language)) {
+                return <A2uiBlock code={code} />;
             }
 
             return match ? (
@@ -460,15 +484,10 @@ const Markdown = memo(({ message, ...mdProps }: IMarkdownProps): React.JSX.Eleme
     };
     (components as any).think = MarkdownThinkBlock;
 
-    const replaceNewlinesInTags = (content: string): string => {
-        return content.replace(/(<[^>]+>)([\s\S]*?)(<\/[^>]+>)/g, (_, openTag, innerContent, closeTag) => {
-            const trimmedContent = innerContent.replace(/^\n+|\n+$/g, "");
-            const updatedContent = trimmedContent.replace(/\n/g, "<br>");
-            return `${openTag}${updatedContent}${closeTag}`;
-        });
-    };
-
-    const sanitizedContent = replaceNewlinesInTags(replaceInternalLinks(escapeMarkdownAngles(normalizeCodeDrawingSyntax(message.content))));
+    const sanitizedContent = useMemo(
+        () => replaceNewlinesInTags(replaceInternalLinks(escapeMarkdownAngles(normalizeCodeDrawingSyntax(message.content)))),
+        [message.content]
+    );
 
     return (
         <Box
@@ -477,12 +496,7 @@ const Markdown = memo(({ message, ...mdProps }: IMarkdownProps): React.JSX.Eleme
                 "[&_mjx-container]:max-w-full [&_mjx-container]:overflow-x-auto"
             )}
         >
-            <BaseMarkdown
-                remarkPlugins={[remarkGfm, remarkMath, remarkCodeDrawing]}
-                rehypePlugins={[rehypeRaw, rehypeMathjax]}
-                components={components}
-                {...mdProps}
-            >
+            <BaseMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={components} {...mdProps}>
                 {sanitizedContent}
             </BaseMarkdown>
         </Box>
