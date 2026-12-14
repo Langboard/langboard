@@ -252,7 +252,7 @@ test("link continuation preserves cursor, deduplicates loaded items and exposes 
     expect(requests.find((url) => url.searchParams.has("cursor"))?.searchParams.get("cursor")).toBe("links+/=opaque");
     await page.getByLabel("Categories").getByRole("button", { name: "Recent", exact: true }).click();
     await expect(links).toHaveCount(0);
-    expect(requests.at(-1)?.searchParams.get("cursor")).toBeNull();
+    await expect.poll(() => requests.at(-1)?.searchParams.get("cursor")).toBeNull();
 });
 for (const url of ["javascript:alert(1)", "https://user:secret@external.invalid/private"]) {
     test(`unsafe projected link fails closed: ${url}`, async ({ page }) => {

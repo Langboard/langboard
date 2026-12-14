@@ -113,6 +113,7 @@ for (const type of ["project_card", "project_wiki"] as const) {
         expect(reads.destination).toBe(before);
         await page.getByRole("button", { name: "Toggle panes" }).click();
         await expect(mirror).toBeVisible();
+        await expect.poll(() => reads.destination).toBe(before + 1);
         const afterRemount = reads.destination;
         title = "Restored source authority";
         status = "available";

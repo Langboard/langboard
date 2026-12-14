@@ -1,4 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+
+async function openBoardActions(board: Locator) {
+    await board.locator("..").getByRole("button", { name: "Board actions", exact: true }).click();
+}
+
 const first = "00000000-0000-4000-8000-000000000001";
 const second = "00000000-0000-4000-8000-000000000002";
 for (const width of [1280, 390]) {
@@ -37,9 +42,11 @@ for (const width of [1280, 390]) {
         await page.getByRole("button", { name: "Sort boards by name", exact: true }).click();
         await expect.poll(() => saved.collections[0].board_uids).toEqual(["00000000002", "00000000001"]);
         await page.keyboard.press("Escape");
-        await page.getByRole("button", { name: "Alpha", exact: true }).dragTo(page.getByRole("button", { name: "Zulu", exact: true }), {
-            targetPosition: { x: 50, y: 31 },
-        });
+        const alpha = page.getByRole("button", { name: "Alpha", exact: true });
+        await expect(output).toHaveAttribute("data-busy", "false");
+        await openBoardActions(alpha);
+        await page.getByRole("button", { name: "Move board down", exact: true }).click();
+        await page.keyboard.press("Escape");
         await expect.poll(() => saved.collections[0].board_uids).toEqual(["00000000001", "00000000002"]);
         await page.getByRole("button", { name: "Alpha", exact: true }).click();
         await expect(page.getByTestId("destination")).toHaveText("00000000002");
@@ -55,7 +62,9 @@ for (const width of [1280, 390]) {
         await source.dragTo(target);
         await expect(output).toHaveAttribute("data-busy", "false");
         expect(puts).toBe(before);
-        await page.getByRole("button", { name: "Alpha", exact: true }).dragTo(target);
+        await openBoardActions(alpha);
+        await page.getByRole("button", { name: "Move to collection: Second collection", exact: true }).click();
+        await page.keyboard.press("Escape");
         await expect.poll(() => saved.collections[0].board_uids).toEqual(["00000000001"]);
         await expect.poll(() => saved.collections[1].board_uids).toContain("00000000002");
         await page.getByRole("button", { name: "Collection actions", exact: true }).last().click();
@@ -64,9 +73,9 @@ for (const width of [1280, 390]) {
         await page.keyboard.press("Escape");
         await page.reload();
         await expect(output).toContainText("Second collection");
-        await page
-            .getByRole("button", { name: "Second collection", exact: true })
-            .dragTo(page.getByRole("button", { name: "First collection", exact: true }), { targetPosition: { x: 50, y: 31 } });
+        await page.getByRole("button", { name: "Collection actions", exact: true }).first().click();
+        await page.getByRole("button", { name: "Move collection down", exact: true }).click();
+        await page.keyboard.press("Escape");
         await expect.poll(() => saved.collections[0].uid).toBe(first);
         await page.getByRole("button", { name: "First collection", exact: true }).click();
         await page.getByRole("button", { name: "Second collection", exact: true }).click();
@@ -215,7 +224,7 @@ for (const empty of [false, true]) {
         const explorer = page.getByRole("navigation", { name: "Explorer", exact: true });
         const tree = explorer.getByRole("tree");
         const header = explorer.getByRole("region", { name: "Zulu", exact: true });
-        await expect(explorer.getByRole("status")).toBeVisible();
+        await expect(explorer.getByRole("status").filter({ hasText: "Loading..." })).toBeVisible();
         await expect(header.getByRole("button", { name: "Board", exact: true })).toHaveAttribute("aria-current", "page");
         await explorer.getByRole("button", { name: "Permission collection", exact: true }).click();
         await expect(tree.getByRole("button", { name: "Zulu", exact: true })).toBeVisible();
@@ -224,7 +233,7 @@ for (const empty of [false, true]) {
         await page.keyboard.press("Escape");
         await expect.poll(() => !!pending).toBe(true);
         await pending!.fulfill({ json: { projects: [board("00000000001", "Zulu"), board("00000000002", "Alpha")], columns: [] } });
-        await expect(explorer.getByRole("status")).toHaveCount(0);
+        await expect(explorer.getByRole("status").filter({ hasText: "Loading..." })).toHaveCount(0);
         await expect(
             explorer.getByRole("region", { name: "Favorites", exact: true }).getByRole("button", { name: "Zulu", exact: true })
         ).toBeVisible();
@@ -487,13 +496,18 @@ test("production Explorer moves boards between Favorites and Projects trees atom
     await button(favorites, "Favorite group").click();
     await button(projects, "Favorite group").click();
     await button(projects, "Project group").click();
-    await button(favorites, "Zulu").dragTo(button(projects, "Project group"));
+    await openBoardActions(button(favorites, "Zulu"));
+    await page.getByRole("button", { name: "Move to collection: Project group", exact: true }).click();
+    await page.keyboard.press("Escape");
     await expect.poll(() => saved.collections.map((item) => item.board_uids)).toEqual([["00000000002"], ["00000000002", "00000000001"]]);
     expect(writes).toBe(1);
-    await projects.getByRole("tree").getByRole("button", { name: "Zulu", exact: true }).dragTo(button(favorites, "Favorite group"));
+    await openBoardActions(button(projects.getByRole("tree"), "Zulu"));
+    await page.getByRole("button", { name: "Move to collection: Favorite group", exact: true }).click();
+    await page.keyboard.press("Escape");
     await expect.poll(() => saved.collections.map((item) => item.board_uids)).toEqual([["00000000002", "00000000001"], ["00000000002"]]);
     expect(writes).toBe(2);
-    await button(favorites, "Alpha").dragTo(button(projects, "Project group"));
+    await openBoardActions(button(favorites, "Alpha"));
+    await expect(page.getByRole("button", { name: "Move to collection: Project group", exact: true })).toBeDisabled();
     await expect(button(favorites, "Alpha")).toBeVisible();
     expect(writes).toBe(2);
     await page.reload();
