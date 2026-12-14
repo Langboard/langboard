@@ -10,8 +10,7 @@ import { User } from "@/core/models";
 import useAuthStore from "@/core/stores/AuthStore";
 import { useAppSetting } from "@/core/providers/AppSettingProvider";
 import { useTranslation } from "react-i18next";
-import DataTable from "@/components/base/DataTable";
-import { IPaginateOptions } from "@/components/base/DataTable/Provider";
+import UserDirectoryTable from "./UserDirectoryTable";
 import Button from "@/components/base/Button";
 import Select from "@/components/base/Select";
 import { api } from "@/core/helpers/Api";
@@ -23,7 +22,7 @@ import UserApiKeyRole from "@/pages/SettingsPage/components/users/UserApiKeyRole
 import UserMcpRole from "@/pages/SettingsPage/components/users/UserMcpRole";
 import UserMoreMenu from "@/pages/SettingsPage/components/users/UserMoreMenu";
 import DateDistance from "@/components/DateDistance";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 export interface IUserListProps {
@@ -45,6 +44,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
     const [fullAccessEmails, setFullAccessEmails] = useState<string[]>([]);
 
     const [page, setPage] = useState(1);
+    const [pageLimit, setPageLimit] = useState(15);
     const [search, setSearch] = useState("");
     const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
     const [sort, setSort] = useState<{ key: string; direction: "asc" | "desc" }>({ key: "", direction: "asc" });
@@ -83,9 +83,8 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
     const [revision, setRevision] = useState(0);
-    const requestIdentity = JSON.stringify([summaryIdentity, accountStatus, page, sort, revision]);
+    const requestIdentity = JSON.stringify([summaryIdentity, accountStatus, page, pageLimit, sort, revision]);
     const visibleRows = rowIdentity === requestIdentity && !(groupUid && !canGroupRead) ? rows : [];
-    const pageLimit = 15;
     const queryClient = useQueryClient();
     const subscriptionKey = useId();
     const applyingPage = useRef(false);
@@ -197,6 +196,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
         return () => abort.abort();
     }, [
         page,
+        pageLimit,
         search,
         columnFilters,
         sort,
@@ -217,15 +217,13 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
         setSelectedUsers,
     ]);
 
-    const paginate = (options: IPaginateOptions) => {
-        setPage(options.page ?? 1);
-        if (options.search !== undefined) setSearch(options.search);
-        if (options.columnFilters) setColumnFilters(options.columnFilters);
-        if (options.sort) setSort(options.sort);
-    };
+    const updateSearch = useCallback((value: string) => {
+        setPage(1);
+        setSearch(value);
+    }, []);
 
     return (
-        <div aria-busy={loading} className="w-full min-w-0 max-w-full [&_table]:!min-w-[1200px] xl:[&_table]:!min-w-full">
+        <div aria-busy={loading} className="w-full min-w-0 max-w-full">
             {canGroupRead && (
                 <UserMembershipFilter
                     key={`group:${currentUser.uid}:${sessionVersion}:${canGroupRead}`}
@@ -425,16 +423,34 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                     {t("settings.User list failed")}
                 </p>
             )}
-            <div className="min-w-0 overflow-x-auto [&_table]:table-fixed">
-                <div className="min-w-[1180px]">
-                    <DataTable<User.TModel>
-                data={visibleRows.filter((row) => row.isValidUser() && !row.isDeletedUser())}
-                totalRecords={rowIdentity === requestIdentity ? total : 0}
-                itemsPerPage={pageLimit}
+            <UserDirectoryTable
+                rows={visibleRows.filter((row) => row.isValidUser() && !row.isDeletedUser())}
+                total={rowIdentity === requestIdentity ? total : 0}
+                pageSize={pageLimit}
+                page={page}
                 loading={loading}
-                searchable
-                showPagination
-                remote={{ page, search, columnFilters, sort, onChange: paginate }}
+                error={error}
+                search={search}
+                filters={columnFilters}
+                sort={sort}
+                onPage={(nextPage, size) => {
+                    setPage(nextPage);
+                    setPageLimit(size);
+                }}
+                onSearch={updateSearch}
+                onFilter={(key, value) => {
+                    setPage(1);
+                    setColumnFilters((previous) => {
+                        if (value) return { ...previous, [key]: value };
+                        const next = { ...previous };
+                        delete next[key];
+                        return next;
+                    });
+                }}
+                onSort={(key, direction) => {
+                    setPage(1);
+                    setSort({ key, direction });
+                }}
                 columns={[
                     {
                         key: "uid",
@@ -475,7 +491,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         key: "email",
                         header: t("user.Email"),
                         align: "center",
-                        width: "min-w-80",
+                        width: "w-[21%]",
                         sortable: true,
                         filterable: true,
                         render: ({ row }) => <UserListItemEmail user={row} />,
@@ -484,7 +500,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         key: "firstname",
                         header: t("user.First Name"),
                         align: "center",
-                        width: "min-w-32",
+                        width: "w-[10%]",
                         sortable: true,
                         filterable: true,
                         render: ({ row }) => <UserFirstname user={row} />,
@@ -493,7 +509,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         key: "lastname",
                         header: t("user.Last Name"),
                         align: "center",
-                        width: "min-w-32",
+                        width: "w-[10%]",
                         sortable: true,
                         filterable: true,
                         render: ({ row }) => <UserLastname user={row} />,
@@ -502,35 +518,35 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         key: "activated_at",
                         header: t("settings.Account status"),
                         align: "center",
-                        width: "w-1/12",
+                        width: "w-[7%]",
                         render: ({ row }) => <UserActivation user={row} />,
                     },
                     {
                         key: "setting_role_actions",
                         header: t("settings.Admin"),
                         align: "center",
-                        width: "w-[calc(calc(100%_/_12_*_1.5)_-_theme(spacing.12))]",
+                        width: "w-[5%]",
                         render: ({ row }) => <UserSettingRole user={row} fullAccessEmails={fullAccessEmails} />,
                     },
                     {
                         key: "api_key_role_actions",
                         header: t("settings.API key"),
                         align: "center",
-                        width: "w-[calc(calc(100%_/_12_*_1)_-_theme(spacing.12))]",
+                        width: "w-[5%]",
                         render: ({ row }) => <UserApiKeyRole user={row} />,
                     },
                     {
                         key: "mcp_role_actions",
                         header: t("settings.MCP"),
                         align: "center",
-                        width: "w-[calc(calc(100%_/_12_*_1)_-_theme(spacing.12))]",
+                        width: "w-[5%]",
                         render: ({ row }) => <UserMcpRole user={row} />,
                     },
                     {
                         key: "created_at",
                         header: t("settings.Created"),
                         align: "center",
-                        width: "min-w-40",
+                        width: "w-[9%]",
                         sortable: true,
                         render: ({ row }) => <UserListItemCreatedAt user={row} />,
                     },
@@ -538,7 +554,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         key: "identity_sources",
                         header: t("settings.Identity source"),
                         align: "center",
-                        width: "min-w-40",
+                        width: "w-[9%]",
                         render: ({ row }) => <UserListIdentitySources user={row} />,
                     },
                     {
@@ -546,7 +562,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         sortable: true,
                         header: t("settings.Last successful sign-in"),
                         align: "center",
-                        width: "min-w-40",
+                        width: "w-[9%]",
                         render: ({ row }) => <UserListItemLastSignIn user={row} />,
                     },
                     {
@@ -554,20 +570,18 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         sortable: true,
                         header: t("settings.Latest business activity"),
                         align: "center",
-                        width: "min-w-40",
+                        width: "w-[9%]",
                         render: ({ row }) => <UserListItemBusinessActivity user={row} />,
                     },
                     {
                         key: "type",
                         header: t("common.More"),
                         align: "center",
-                        width: "w-1/12",
+                        width: "w-20",
                         render: ({ row }) => <UserMoreMenu user={row} />,
                     },
                 ]}
-                    />
-                </div>
-            </div>
+            />
         </div>
     );
 }
@@ -579,7 +593,7 @@ function UserListItemEmail({ user }: { user: User.TModel }) {
     return (
         <div className="flex items-center gap-2 text-left">
             <UserAvatar.Root userOrBot={user} onlyAvatar avatarSize="sm" />
-            <div className="min-w-64 max-w-80 break-words">
+            <div className="min-w-0 [overflow-wrap:anywhere]">
                 <span className="block">{email}</span>
                 <span className="block text-xs text-muted-foreground">@{username}</span>
                 <span className="block font-mono text-xs text-muted-foreground" aria-label={t("settings.User ID")}>

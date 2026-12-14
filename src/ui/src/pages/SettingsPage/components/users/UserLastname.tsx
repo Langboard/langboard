@@ -59,17 +59,15 @@ function UserLastname({ user }: { user: User.TModel }) {
     };
 
     return (
-        <Box className={cn("truncate text-center", isEditing && "pb-2.5 pt-[calc(theme(spacing.4)_-_2px)]")}>
+        <Box className={cn("text-center", isEditing && "pb-2.5 pt-[calc(theme(spacing.4)_-_2px)]")}>
             {!isEditing ? (
                 <Flex cursor="pointer" justify="center" items="center" gap="1" position="relative" onClick={() => changeMode("edit")}>
-                    <Box as="span" className="max-w-[calc(100%_-_theme(spacing.6))] truncate">
+                    <Box as="span" className="min-w-0 [overflow-wrap:anywhere]">
                         {lastname}
                     </Box>
-                    <Box position="relative">
-                        <Box position="absolute" left="2" className="top-1/2 -translate-y-1/2">
-                            <IconComponent icon="pencil" size="4" />
-                        </Box>
-                    </Box>
+                    <span className="shrink-0 text-muted-foreground">
+                        <IconComponent icon="pencil" size="3.5" />
+                    </span>
                 </Flex>
             ) : (
                 <Flex items="center" gap="1">
