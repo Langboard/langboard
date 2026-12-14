@@ -1,6 +1,6 @@
 import Button from "@/components/base/Button";
 import Input from "@/components/base/Input";
-import Popover from "@/components/base/Popover";
+import Dialog from "@/components/base/Dialog";
 import useGetGraphApprovals from "@/controllers/api/board/graphApprovals/useGetGraphApprovals";
 import { EGraphApprovalScopeTable, EGraphApprovalStatus } from "@/core/models/GraphApprovalRequestModel";
 import { getAuthStore } from "@/core/stores/AuthStore";
@@ -25,22 +25,23 @@ export function DecisionAction({ buttonClassName }: { buttonClassName?: string }
     const [open, setOpen] = useState(false);
     const { busy, pending } = useDecisions();
     return (
-        <Popover.Root
-            modal
+        <Dialog.Root
             open={open}
             onOpenChange={(value) => {
                 if (!busy && !pending) setOpen(value);
             }}
         >
-            <Popover.Trigger asChild>
+            <Dialog.Trigger asChild>
                 <Button variant="secondary" className={buttonClassName}>
                     {t("card.decision.Add decision")}
                 </Button>
-            </Popover.Trigger>
-            <Popover.Content align="end" className="max-h-[calc(100dvh-3rem)] w-[min(28rem,calc(100vw-2rem))] min-w-0 overflow-y-auto">
+            </Dialog.Trigger>
+            <Dialog.Content className="max-h-[calc(100dvh-3rem)] w-[min(28rem,calc(100vw-2rem))] min-w-0 overflow-y-auto">
+                <Dialog.Title>{t("card.decision.New decision")}</Dialog.Title>
+                <Dialog.Description>{t("card.decision.No execution")}</Dialog.Description>
                 {open && <DecisionComposer onClose={() => setOpen(false)} />}
-            </Popover.Content>
-        </Popover.Root>
+            </Dialog.Content>
+        </Dialog.Root>
     );
 }
 function DecisionComposer({ onClose }: { onClose: () => void }) {
@@ -157,8 +158,6 @@ function DecisionComposer({ onClose }: { onClose: () => void }) {
                 if (saved && alive.current) onClose();
             }}
         >
-            <h3 className="font-semibold">{t("card.decision.New decision")}</h3>
-            <p>{t("card.decision.No execution")}</p>
             <DecisionStatus />
             <fieldset disabled={locked} className="min-w-0 space-y-3">
                 <label className="block">
