@@ -1,4 +1,5 @@
-"use client";
+import Toast from "@/components/base/Toast";
+("use client");
 
 import { useBoardViewport } from "@/core/providers/BoardViewportProvider";
 
@@ -127,6 +128,7 @@ function BoardDisplay({
     chooseSplit: () => void;
 }) {
     const { chatResizableSidebar } = useBoardController();
+    const [t] = useTranslation();
     const { project, columns: flatColumns, cardsMap, socket, canDragAndDrop, canDragCards, hasRoleAction } = useBoard();
     const [, setSearchParams] = usePageSearchParams();
     const canCreate = hasRoleAction(ProjectRole.EAction.CardWrite);
@@ -186,11 +188,16 @@ function BoardDisplay({
                 { project_uid: project.uid, parent_uid: parentUID, card_uid: rowUID, order },
                 {
                     onError: (error) => setupApiErrors(error, undo),
+                    onSuccess: (result) => {
+                        if (!result?.approval_required) return;
+                        undo();
+                        Toast.Add.info(t("board.columnApproval.Request opened"));
+                    },
                     onSettled: forceUpdate,
                 }
             );
         },
-        [changeCardOrderMutate, forceUpdate, project, setupApiErrors]
+        [changeCardOrderMutate, forceUpdate, project, setupApiErrors, t]
     );
 
     useBoardTouchCardDnd({

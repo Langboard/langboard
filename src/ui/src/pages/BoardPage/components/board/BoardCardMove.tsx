@@ -146,12 +146,17 @@ function CardMovePicker({
         try {
             if (tab === "column") {
                 const cards = ProjectCard.Model.getModels((item) => item.project_uid === sourceUID);
-                await move.mutateAsync({
+                const result = await move.mutateAsync({
                     project_uid: sourceUID,
                     card_uid: card.uid,
                     parent_uid: destinationUID,
                     order: nextCardOrder(cards, destinationUID),
                 });
+                if (result?.approval_required) {
+                    Toast.Add.info(t("board.columnApproval.Request opened"));
+                    onClose();
+                    return;
+                }
             } else {
                 const job = attempt.current ?? {
                     source_project_uid: sourceUID,

@@ -57,6 +57,8 @@ def title_board(request, monkeypatch):
             models.ProjectBotScope,
             models.EmployeeMembershipPolicy,
             models.UserIdentityLink,
+            models.IdentityConnection,
+            models.DirectoryGroupEdge,
             models.ScimGroup,
             models.ScimGroupMember,
         ]

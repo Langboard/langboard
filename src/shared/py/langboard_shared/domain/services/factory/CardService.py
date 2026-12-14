@@ -109,7 +109,7 @@ from ..CardVisibilityPolicy import (
 )
 from ..CardWorkState import project_work_state
 from ..CompactorBoardAuthority import require_compactor_card
-from ..DecisionGate import DecisionGate
+from ..DecisionGate import DecisionGate, DecisionGateBlocked
 from ..DependencyPolicy import dependency_blockers
 from ..ExecutionGeneration import execution_generations
 from .CardContentBlockService import CardContentBlockService
@@ -3613,6 +3613,10 @@ class CardService(BaseDomainService):
                 target = InfraHelper.get_by_id_like(ProjectColumn, new_column) if new_column else None
                 if target is None or not target.is_archive:
                     return None
+            if new_column and new_column.id != card.project_column_id and new_column.approval_policy:
+                from ..ColumnApprovals import ColumnApprovals
+
+                return ColumnApprovals(self).open(db, user_or_bot, project, card, new_column, channel)
             family = self._root_move_family(db, project, card, new_column)
             if family:
                 descendants, revision = family
@@ -3775,7 +3779,7 @@ class CardService(BaseDomainService):
         )
         return descendants, sha256("|".join(payload).encode()).hexdigest()
 
-    def _change_order(self, user_or_bot, project, card, order, new_column, *, channel=CollaborationChannel.Api):
+    def _change_order(self, user_or_bot, project, card, order, new_column, *, channel=CollaborationChannel.Api, approved_column=None):
         params = InfraHelper.get_records_with_foreign_by_params((Project, project), (Card, card))
         if not params:
             return None
@@ -3828,6 +3832,8 @@ class CardService(BaseDomainService):
                     return self._delete_card(user_or_bot, project, card)
                 if new_column.id == old_column.id:
                     new_column = None
+            if new_column and new_column.approval_policy and new_column.id != approved_column:
+                raise DecisionGateBlocked("destination_requires_approval")
             DecisionGate(self).require(
                 execution.db, user_or_bot, project, card, old_column, new_column, channel=channel
             )

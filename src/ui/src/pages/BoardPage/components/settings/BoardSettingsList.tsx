@@ -14,6 +14,7 @@ import { ROUTES } from "@/core/routing/constants";
 const BoardSettingsTeams = lazy(() => import("./BoardSettingsTeams"));
 const BoardSettingsApps = lazy(() => import("./BoardSettingsApps"));
 const BoardSettingsBasic = lazy(() => import("./BoardSettingsBasic"));
+const BoardSettingsColumnApprovals = lazy(() => import("./BoardSettingsColumnApprovals"));
 const BoardSettingsDock = lazy(() => import("./BoardSettingsDock"));
 const BoardSettingsEmailNotifications = lazy(() => import("./BoardSettingsEmailNotifications"));
 const BoardSettingsExecutionBindingStatus = lazy(() => import("./BoardSettingsExecutionBindingStatus"));
@@ -81,6 +82,9 @@ const BoardSettingsList = memo(({ notifications }: { notifications?: React.React
                         </BoardSettingsSection>
                         <BoardSettingsSection title="board.Shared dock">
                             <BoardSettingsDock key={project.uid} />
+                        </BoardSettingsSection>
+                        <BoardSettingsSection title="board.columnApproval.Title">
+                            <BoardSettingsColumnApprovals key={project.uid} />
                         </BoardSettingsSection>
                         <BoardSettingsSection title="project.settings.Label">
                             <BoardSettingsLabelList />

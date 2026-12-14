@@ -22,7 +22,7 @@ class DecisionGateBlocked(Exception):
         return {"code": "decision_gate_blocked", "reason": self.reason, "next_action": self.next_action}
 
 
-def fence_move_authority(db):
+def fence_move_authority(db, *, column_approval=False):
     """Fence absent ACL/source rows for configured moves; never wait in reverse order.
 
     Callers hold the native project row fence before checking binding absence.
@@ -43,7 +43,12 @@ def fence_move_authority(db):
                     "project, project_role, project_assigned_user, board_team, board_team_member, "
                     "card, employee_membership_policy, user_identity_link, decision_case, "
                     "decision_option, decision_response, card_decision_gate "
-                    "IN SHARE ROW EXCLUSIVE MODE NOWAIT"
+                    + (
+                        ", project_column, card_attachment, bot, project_bot_scope, identity_connection, directory_group_edge "
+                        if column_approval
+                        else " "
+                    )
+                    + "IN SHARE ROW EXCLUSIVE MODE NOWAIT"
                 )
             )
         elif dialect == "sqlite":

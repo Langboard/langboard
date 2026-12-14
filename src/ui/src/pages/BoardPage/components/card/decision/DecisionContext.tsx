@@ -29,7 +29,15 @@ export type Decision = {
     active_responders: string[];
     allowed_actions: string[];
     blocked_reason: string | null;
-    effect_result: unknown;
+    effect_result: { status: string; reason?: string; column_uid?: string } | null;
+    requester_uid?: string;
+    column_uid?: string;
+    groups?: { uid: string; kind: string; label: string; approved: number; required: number }[];
+    people?: { uid: string; label: string; vote: string }[];
+    bots?: Record<string, string>;
+    bot_labels?: Record<string, string>;
+    destinations?: Record<string, { uid: string | null; label?: string }>;
+    can_cancel?: boolean;
     rejections?: { actor_uid: string; responded_at: string; reason: string; comment_uid: string }[];
     poll?: {
         options: { uid: string; key: string; label: string }[];

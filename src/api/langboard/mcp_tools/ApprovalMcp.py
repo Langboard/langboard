@@ -1,12 +1,13 @@
 """Native card approvers and explicit judgments by the authenticated participant."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 from fastmcp.exceptions import AuthorizationError, ToolError, ValidationError
 from langboard_shared.core.security.CollaborationChannel import CollaborationChannel
-from langboard_shared.domain.models import ProjectRole, User
+from langboard_shared.domain.models import Bot, ProjectRole, User
 from langboard_shared.domain.models.ProjectRole import ProjectRoleAction
 from langboard_shared.domain.services import DomainService
+from langboard_shared.domain.services.ColumnApprovals import ColumnApprovals
 from langboard_shared.domain.services.DecisionFlow import (
     DecisionConflict,
     DecisionDenied,
@@ -77,3 +78,31 @@ def approval_reject(
 ) -> dict:
     """Record your rejection with a reason in the exact round and the card timeline."""
     return _execute(DecisionFlow(service).respond_to_round, user, card_id, str(round_id), "reject", reason)
+
+
+@McpTool.add("bot")
+def list_bot_approval_rounds(project_uid: Uid, bot: Bot, service: DomainService) -> dict:
+    """List pending approval rounds explicitly assigned to the authenticated board bot."""
+    return _execute(lambda *args, channel: ColumnApprovals(service).bot_rounds(*args), bot, project_uid)
+
+
+@McpTool.add("bot")
+def respond_bot_approval(
+    project_uid: Uid,
+    card_id: Uid,
+    round_id: UUID,
+    choice: Literal["approve", "reject", "unavailable"],
+    bot: Bot,
+    service: DomainService,
+    reason: Annotated[str, Field(max_length=4000)] | None = None,
+) -> dict:
+    """Record this bot's judgment. Use unavailable when evaluation cannot be performed."""
+    return _execute(
+        lambda *args, channel: ColumnApprovals(service).respond_bot(*args),
+        bot,
+        project_uid,
+        card_id,
+        str(round_id),
+        choice,
+        reason,
+    )

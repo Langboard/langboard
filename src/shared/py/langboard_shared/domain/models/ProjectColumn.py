@@ -29,6 +29,7 @@ class ProjectColumn(SoftDeleteModel, table=True):
     translations: dict[str, dict[str, str]] = Field(
         default_factory=dict, nullable=False, sa_type=JSON, sa_column_kwargs={"server_default": "{}"}, api_field=ApiField()
     )
+    approval_policy: dict[str, Any] | None = Field(default=None, nullable=True, sa_type=JSON(none_as_null=True))
     workflow_stage: str | None = Field(default=None, nullable=True, api_field=ApiField())
 
     def notification_data(self) -> dict[str, Any]:

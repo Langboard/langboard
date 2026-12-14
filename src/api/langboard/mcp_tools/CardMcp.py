@@ -836,6 +836,8 @@ def change_card_order_or_move_column(
 
 def _card_move_result(result) -> dict:
     """Preserve the native move preview/refusal transport contract."""
+    if isinstance(result, dict) and result.get("approval_required"):
+        return result
     if isinstance(result, dict):
         return {**result, "message": "Ask whether to move all descendants or only this card; no move was performed."}
     if not result:
