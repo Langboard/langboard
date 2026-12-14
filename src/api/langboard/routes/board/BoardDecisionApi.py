@@ -14,10 +14,11 @@ from langboard_shared.domain.services.DecisionFlow import (
     DecisionMissing,
 )
 from langboard_shared.security import Auth
+from pydantic import BaseModel, ConfigDict, Field
 from .forms.Decision import CreateDecisionForm, DecisionResponseForm
 
 
-def _result(operation):
+def _result(operation, *, explain_validation=False):
     try:
         return JsonResponse(content=operation(), headers={"Cache-Control": "no-store"})
     except DecisionMissing as exc:
@@ -27,6 +28,8 @@ def _result(operation):
     except DecisionConflict as exc:
         raise ApiException.Conflict_409() from exc
     except ValueError as exc:
+        if explain_validation:
+            return JsonResponse(status_code=400, content={"message": str(exc)}, headers={"Cache-Control": "no-store"})
         raise ApiException.BadRequest_400() from exc
 
 
@@ -93,5 +96,51 @@ def my_decisions(
     return _result(
         lambda: DecisionFlow(service).my_decisions(
             user, project_uid, channel=_channel(request), limit=limit, before=before
+        )
+    )
+
+
+ApproverUid = Annotated[str, Field(pattern=r"^[0-9A-Za-z]{11}$")]
+
+
+class CardApproverForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    user_ids: list[ApproverUid] = Field(max_length=256)
+    expected_user_ids: list[ApproverUid] = Field(max_length=256)
+
+
+@AppRouter.api.get("/board/{project_uid}/card/{card_uid}/approvers", tags=["Board.Decision"])
+@AuthFilter.add("user")
+def get_card_approvers(
+    project_uid: str,
+    card_uid: str,
+    request: Request,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+):
+    return _result(
+        lambda: DecisionFlow(service).get_card_approvers(user, project_uid, card_uid, channel=_channel(request))
+    )
+
+
+@AppRouter.api.put("/board/{project_uid}/card/{card_uid}/approvers", tags=["Board.Decision"])
+@AuthFilter.add("user")
+def set_card_approvers(
+    project_uid: str,
+    card_uid: str,
+    form: CardApproverForm,
+    request: Request,
+    user: User = Auth.scope("user"),
+    service: DomainService = DomainService.scope(),
+):
+    return _result(
+        lambda: DecisionFlow(service).update_card_approvers(
+            user,
+            project_uid,
+            card_uid,
+            form.user_ids,
+            append=False,
+            expected=form.expected_user_ids,
+            channel=_channel(request),
         )
     )

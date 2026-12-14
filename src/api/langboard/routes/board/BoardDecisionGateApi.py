@@ -2,7 +2,8 @@
 
 from fastapi import Request
 from langboard_shared.core.filter import AuthFilter
-from langboard_shared.core.routing import AppRouter, JsonResponse
+from langboard_shared.core.routing import ApiException, AppRouter, JsonResponse
+from langboard_shared.core.security.CollaborationChannel import CollaborationChannel
 from langboard_shared.domain.models import User
 from langboard_shared.domain.services import DomainService
 from langboard_shared.domain.services.DecisionGate import DecisionGate, DecisionGateBlocked
@@ -49,6 +50,8 @@ def configure_decision_gate(
     user: User = Auth.scope("user"),
     service: DomainService = DomainService.scope(),
 ):
+    if _channel(request) != CollaborationChannel.HumanUI:
+        raise ApiException.Forbidden_403()
     return _result(
         lambda: DecisionGate(service).configure(user, project_uid, card_uid, form, channel=_channel(request))
     )
@@ -64,6 +67,8 @@ def remove_decision_gate(
     user: User = Auth.scope("user"),
     service: DomainService = DomainService.scope(),
 ):
+    if _channel(request) != CollaborationChannel.HumanUI:
+        raise ApiException.Forbidden_403()
     return _result(
         lambda: DecisionGate(service).remove(user, project_uid, card_uid, target_stage, channel=_channel(request))
     )

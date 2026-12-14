@@ -177,7 +177,8 @@ function BoardCommentFooterActions() {
     const { author, deletedComment, beginEditing } = params;
     const isAdmin = currentUser.useField("is_admin");
     const [isValidating, setIsValidating] = useState(false);
-    const canEdit = currentUser.uid === author.uid || isAdmin;
+    const approvalRound = comment.useField("approval_round_id");
+    const canEdit = !approvalRound && (currentUser.uid === author.uid || isAdmin);
     const visibility = card.useField("visibility");
     const canReply = !isModel(author, "User") || author.isValidUser();
     const { mutateAsync: deleteCommentMutateAsync } = useDeleteCardComment({ interceptToast: true });

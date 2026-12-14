@@ -79,7 +79,12 @@ const useChangeCardOrder = (options?: TMutationOptions<IChangeCardOrderForm> & {
             let revision: string | undefined;
             for (;;) {
                 assertCurrent();
-                const res = await api.put(
+                const res = await api.put<{
+                    confirmation_required?: boolean;
+                    confirmation_revision?: string;
+                    approval_required?: boolean;
+                    round_id?: string;
+                }>(
                     url,
                     {
                         parent_uid: params.parent_uid,

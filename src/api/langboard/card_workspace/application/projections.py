@@ -92,6 +92,8 @@ def public_comment(comment: dict[str, Any]) -> dict[str, Any]:
     """Project one comment and its public author identity."""
 
     result = pick(comment, ("uid", "created_at", "updated_at"))
+    if comment.get("approval_round_id"):
+        result["approval_round_id"] = comment["approval_round_id"]
     content, content_format, total_chars = _bounded_inline(comment.get("content"), MAX_TEXT_CHARS)
     result["content"] = content
     result["content_format"] = content_format

@@ -491,9 +491,12 @@ def create_card(
             priority=form.priority,
             channel=request.scope.get("collaboration_channel", CollaborationChannel.Api),
             require_private=form.require_private,
+            **({"approver_uids": form.approver_uids} if form.approver_uids else {}),
         )
     except CardCreationVisibilityChanged as exc:
         raise ApiException.Conflict_409() from exc
+    except ValueError as exc:
+        raise ApiException.BadRequest_400() from exc
     except PermissionError as exc:
         raise ApiException.Forbidden_403() from exc
     if not result:

@@ -1,5 +1,5 @@
 from typing import Any, ClassVar
-from sqlalchemy import TEXT, BigInteger, CheckConstraint
+from sqlalchemy import JSON, TEXT, BigInteger, CheckConstraint
 from ...core.db import ApiField, DateTimeField, EditorContentModel, Field, ModelColumnType, SnowflakeIDField
 from ...core.types import SafeDateTime, SnowflakeID
 from .BaseNotificationScheduleModel import BaseNotificationScheduleModel
@@ -29,6 +29,7 @@ class Card(BaseNotificationScheduleModel, table=True):
     # Authorized board/detail projections expose scope; generic payloads do not.
     # External membership never rewrites this persisted value.
     visibility: str = Field(default="INTERNAL", nullable=False, sa_column_kwargs={"server_default": "INTERNAL"})
+    approver_uids: list[str] | None = Field(default=None, sa_type=JSON(none_as_null=True), nullable=True)
     owner_user_id: SnowflakeID | None = SnowflakeIDField(foreign_key="user.id", nullable=True)
     title: str = Field(nullable=False, api_field=ApiField())
     description: EditorContentModel = Field(

@@ -51,6 +51,8 @@ class CardCommentService(BaseDomainService):
     def can_mutate(user_or_bot: TUserOrBot, comment: CardComment) -> bool:
         """Return whether the actor owns the comment or is an administrator."""
 
+        if comment.approval_round_id is not None:
+            return False
         if isinstance(user_or_bot, User):
             return comment.user_id == user_or_bot.id or user_or_bot.is_admin
         return isinstance(user_or_bot, Bot) and comment.bot_id == user_or_bot.id

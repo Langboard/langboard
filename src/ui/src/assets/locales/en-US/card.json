@@ -613,6 +613,11 @@
   "Image changed or missing": "Image changed or missing",
   "Fit image": "Fit image",
   "decision": {
+    "Rejection reason": "Rejection reason (required)",
+    "Confirm rejection": "Confirm rejection",
+    "Rejection label": "Rejected",
+    "Rejection history": "Rejection history",
+    "Additional approvers": "Additional approvers",
     "Abstention count": "Abstentions: {{count}}",
     "Add decision": "Add decision",
     "Add option": "Add option",

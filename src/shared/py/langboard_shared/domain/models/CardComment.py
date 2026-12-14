@@ -88,6 +88,7 @@ class CardComment(SoftDeleteModel, table=True):
         default=EditorContentModel(), sa_type=ModelColumnType(EditorContentModel), api_field=ApiField()
     )
     anchor: dict[str, Any] | None = Field(default=None, nullable=True, sa_type=JSON, api_field=ApiField())
+    approval_round_id: str | None = Field(default=None, nullable=True, max_length=36, api_field=ApiField())
 
     @classmethod
     def api_schema(cls, schema: dict | None = None) -> dict[str, Any]:

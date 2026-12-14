@@ -152,6 +152,7 @@ def test_principal_resolution_batches_users_and_preserves_membership_gate(monkey
                     "provider": IdentityProvider.Scim,
                     "external_id": f"scim-{index}",
                     "issuer": "test-issuer",
+                    "email_verified": False,
                 },
             )
             if index < 3:

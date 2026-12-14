@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { isCancel } from "axios";
+import { isAxiosError, isCancel } from "axios";
 import { useTranslation } from "react-i18next";
 import * as Tabs from "@radix-ui/react-tabs";
 import Button from "@/components/base/Button";
@@ -94,7 +94,7 @@ function CardMovePicker({
     const [destinationUID, setDestinationUID] = useState("");
     const [busy, setBusy] = useState(false);
     const busyRef = useRef(false);
-    const [error, setError] = useState(false);
+    const [error, setError] = useState("");
     const [exposure, setExposure] = useState<string>();
     const attempt = useRef<CrossBoardRequest | undefined>(undefined);
     const abort = useRef<AbortController | undefined>(undefined);
@@ -142,16 +142,22 @@ function CardMovePicker({
         if (crossBoard && (!boardUID || !canTransfer || isFetching || isError)) return;
         busyRef.current = true;
         setBusy(true);
-        setError(false);
+        setError("");
         try {
             if (tab === "column") {
                 const cards = ProjectCard.Model.getModels((item) => item.project_uid === sourceUID);
-                await move.mutateAsync({
+                const result = await move.mutateAsync({
                     project_uid: sourceUID,
                     card_uid: card.uid,
                     parent_uid: destinationUID,
                     order: nextCardOrder(cards, destinationUID),
                 });
+                if (result?.approval_required) {
+                    Toast.Add.info(t("board.columnApproval.Request opened"));
+                    onClose();
+                    navigate(`/board/${sourceUID}/${card.uid}`);
+                    return;
+                }
             } else {
                 const job = attempt.current ?? {
                     source_project_uid: sourceUID,
@@ -177,7 +183,15 @@ function CardMovePicker({
             Toast.Add.success(t("board.Card moved"));
             onClose();
         } catch (error) {
-            if (!isCancel(error) && !abort.current?.signal.aborted) setError(true);
+            if (!isCancel(error) && !abort.current?.signal.aborted) {
+                const data = isAxiosError<{ code?: string; reason?: string }>(error) ? error.response?.data : undefined;
+                const fallback = t("board.Cross-board action failed. Retry or cancel.");
+                setError(
+                    data?.code === "decision_gate_blocked" && data.reason
+                        ? t(`board.columnApproval.${data.reason}`, { defaultValue: fallback })
+                        : fallback
+                );
+            }
         } finally {
             busyRef.current = false;
             setBusy(false);
@@ -311,7 +325,7 @@ function CardMovePicker({
                     )}
                     {error && (
                         <p role="alert" className="my-3 text-sm text-destructive">
-                            {t("board.Cross-board action failed. Retry or cancel.")}
+                            {error}
                         </p>
                     )}
                     <Dialog.Footer>

@@ -20,13 +20,15 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 from sqlalchemy import exists, select, text
 from sqlalchemy.exc import IntegrityError, OperationalError
-from ...core.db import DbSession, SqlBuilder
+from ...core.db import DbSession, EditorContentModel, SqlBuilder
 from ...core.db.DbEngine import DbEngine
 from ...core.security.CollaborationChannel import CollaborationChannel
 from ...core.types import SafeDateTime
 from ...helpers import InfraHelper
-from ..models import Card, DecisionCase, DecisionOption, DecisionResponse, ProjectRole, User
+from ...publishers import CardCommentPublisher
+from ..models import Card, CardComment, DecisionCase, DecisionOption, DecisionResponse, Project, ProjectRole, User
 from ..models.ProjectRole import ProjectRoleAction
+from .CardChangeTransaction import dispatch_after_commit
 from .CardVisibilityPolicy import CardVisibility, card_visibility_scope
 from .DecisionPolicy import (
     MAX_POLICY_DEPTH,
@@ -133,12 +135,23 @@ _NATIVE_AUTHORITY_TABLES = (
 )
 
 
+def rejection_reason(choice, value):
+    if value is not None and (type(value) is not str or len(value) > 4000):
+        raise ValueError("Invalid rejection reason")
+    value = value.strip() if value is not None else None
+    if choice == "reject" and not value:
+        raise ValueError("A rejection reason is required")
+    if choice != "reject" and value is not None:
+        raise ValueError("Only rejection accepts a reason")
+    return value
+
+
 class DecisionFlow:
     def __init__(self, service):
         self.service = service
 
     @contextmanager
-    def _transaction(self, *, read_only=False, actor_sources=False):
+    def _transaction(self, *, read_only=False, actor_sources=False, column_approval=False):
         if DbSession.has_active_transaction():
             raise DecisionConflict("Decision commands require their own transaction boundary")
         dialect = DbEngine.get_main_engine().dialect.name
@@ -159,7 +172,10 @@ class DecisionFlow:
                     # Source creation uses the canonical Group/Team writer order.
                     # Table locks cover absent memberships and noncooperating native
                     # ACL writers; row locks alone cannot fence an absent source row.
-                    db.exec(text("LOCK TABLE " + _NATIVE_AUTHORITY_TABLES + " IN SHARE ROW EXCLUSIVE MODE"))
+                    tables = _NATIVE_AUTHORITY_TABLES
+                    if column_approval:
+                        tables += ", project_column, card_attachment, bot, project_bot_scope, identity_connection, directory_group_edge"
+                    db.exec(text("LOCK TABLE " + tables + " IN SHARE ROW EXCLUSIVE MODE"))
                 else:
                     raise RuntimeError("Decision persistence supports SQLite and PostgreSQL")
                 yield db
@@ -192,7 +208,7 @@ class DecisionFlow:
         required = [ProjectRoleAction.Read]
         if manage:
             required.append(ProjectRoleAction.CardUpdate)
-        if not any(role.is_granted(required) for role in roles):
+        if (manage and not project.is_writable) or not any(role.is_granted(required) for role in roles):
             raise DecisionDenied()
         return project, card
 
@@ -221,7 +237,11 @@ class DecisionFlow:
         return frozenset(authorized)
 
     def _eligible(self, db, case, card, channel, authorization=None):
-        expected = {"proposal": "proposal_response", "poll": "poll_vote", "graph_approval": "graph_approval_response"}.get(case.source_kind)
+        expected = {
+            "proposal": "proposal_response",
+            "poll": "poll_vote",
+            "graph_approval": "graph_approval_response",
+        }.get(case.source_kind)
         if expected is None or case.snapshot.get("authorization") != expected:
             raise DecisionDenied("Unsupported participant authorization")
         participants = frozenset(case.snapshot["participant_uids"])
@@ -231,11 +251,22 @@ class DecisionFlow:
         if case.actor_snapshot is not None:
             from .DecisionActors import DecisionActors
 
-            eligible &= DecisionActors.retained_actor_uids(db, case.actor_snapshot)
+            eligible &= DecisionActors.retained_actor_uids(db, case.actor_snapshot) | (
+                set(case.snapshot.get("card_approver_uids", ())) - set(case.actor_snapshot["actor_uids"])
+            )
         return eligible
 
     @staticmethod
     def _validate_policy_snapshot(case):
+        if case.source_kind == "column_approval":
+            frozen = {
+                key: value
+                for key, value in case.snapshot.items()
+                if key not in {"bot_votes", "effect_result", "final_progress"}
+            }
+            if case.policy_revision != _hash(frozen):
+                raise DecisionConflict("Column approval policy snapshot changed")
+            return
         if case.source_kind not in ("proposal", "graph_approval"):
             return
         # A stored policy edit must never reinterpret existing responses while
@@ -256,14 +287,20 @@ class DecisionFlow:
             tuple(DecisionParticipant(uid) for uid in case.snapshot["participant_uids"]),
             _parse_policy(case.snapshot["policy"]),
             _aware(case.deadline),
+            allow_shared_votes=bool(case.snapshot.get("card_approver_uids")),
         )
 
-    def _evaluation(self, db, case, card, channel, now, authorization=None, *, dispatch=False):
-        responses = db.exec(
+    @staticmethod
+    def _response_rows(db, case):
+        return db.exec(
             SqlBuilder.select.table(DecisionResponse)
             .where(DecisionResponse.decision_id == case.id)
             .order_by(DecisionResponse.response_order)
         ).all()
+
+    def _evaluation(self, db, case, card, channel, now, authorization=None, *, dispatch=False, responses=None):
+        if responses is None:
+            responses = self._response_rows(db, case)
         inputs = tuple(
             PolicyResponse(
                 case.get_uid(),
@@ -317,10 +354,49 @@ class DecisionFlow:
                 channel,
                 source_access,
             )
-        evaluation = self._evaluation(db, case, card, channel, now, authorization)
-        target_current = card_target_revision(card) == case.target_revision
-        authority_current = case.state not in ("passed", "rejected") or evaluation.state == case.state
-        state = evaluation.state if target_current and authority_current else "cancelled"
+        responses = self._response_rows(db, case)
+        is_column = case.source_kind == "column_approval"
+        column_details = {}
+        if is_column:
+            from .ColumnApprovals import ColumnApprovals
+
+            approvals = ColumnApprovals(self.service)
+            project = InfraHelper.get_by_id_like(Project, card.project_id)
+            state = case.state
+            active = set()
+            progress, bots = case.snapshot.get("final_progress", ([], {}))
+            target_current = state != "pending" or approvals.target_revision(db, card) == case.target_revision
+            if state == "pending" and target_current:
+                state, progress, bots, active = approvals.evaluate(
+                    db, project, card, case, channel, now, responses, authorization
+                )
+            if not target_current:
+                state = "cancelled"
+            authority_current = True
+            human_votes = {InfraHelper.convert_uid(row.actor_id): row.choice for row in responses}
+            column_details = {
+                "people": [
+                    {
+                        "uid": uid,
+                        "label": case.snapshot["people_labels"].get(uid, uid),
+                        "vote": human_votes.get(uid, "pending"),
+                    }
+                    for uid in case.snapshot["people"]
+                ],
+                "bot_labels": case.snapshot["bot_labels"],
+                "requester_uid": InfraHelper.convert_uid(case.creator_id),
+                "column_uid": case.snapshot["column_uid"],
+                "groups": progress,
+                "bots": bots,
+                "destinations": case.snapshot["destinations"],
+                "can_cancel": case.state == "pending" and actor.id == case.creator_id,
+            }
+        else:
+            evaluation = self._evaluation(db, case, card, channel, now, authorization, responses=responses)
+            target_current = card_target_revision(card) == case.target_revision
+            authority_current = case.state not in ("passed", "rejected") or evaluation.state == case.state
+            state = evaluation.state if target_current and authority_current else "cancelled"
+            active = evaluation.active_responders if target_current and authority_current else ()
         summary = {
             "uid": case.get_uid(),
             "round_id": case.round_id,
@@ -332,23 +408,43 @@ class DecisionFlow:
             "policy_revision": case.policy_revision,
             "participant_uids": case.snapshot["participant_uids"],
             "participant_authorization": case.snapshot["authorization"],
-            "policy": case.snapshot["policy"],
+            "policy": case.snapshot.get("policy"),
             "state": state,
             "deadline": _aware(case.deadline).isoformat() if case.deadline else None,
-            "active_responders": list(evaluation.active_responders) if target_current and authority_current else [],
+            "active_responders": sorted(active),
             "allowed_actions": ["respond"]
-            if target_current
-            and authority_current
-            and actor.get_uid() in evaluation.active_responders
-            and state in ("pending", "needs_info")
+            if target_current and authority_current and actor.get_uid() in active and state in ("pending", "needs_info")
             else [],
             "blocked_reason": "target_revision_changed"
             if not target_current
             else "terminal_authority_changed"
             if not authority_current
             else None,
-            "effect_result": None,
+            "effect_result": case.snapshot.get("effect_result"),
+            **column_details,
         }
+        summary["rejections"] = [
+            {
+                "actor_uid": InfraHelper.convert_uid(row.actor_id),
+                "responded_at": _aware(row.responded_at).isoformat(),
+                "reason": row.receipt["reason"],
+                "comment_uid": row.receipt["rejection_comment_uid"],
+            }
+            for row in responses
+            if row.choice == "reject" and "rejection_comment_uid" in row.receipt
+        ]
+        if is_column:
+            summary["rejections"].extend(
+                {
+                    "actor_uid": uid,
+                    "responded_at": vote["responded_at"],
+                    "reason": vote["reason"],
+                    "comment_uid": vote["comment_uid"],
+                }
+                for uid, vote in case.snapshot.get("bot_votes", {}).items()
+                if vote["choice"] == "reject"
+            )
+            summary["rejections"].sort(key=lambda item: item["responded_at"])
         if case.source_kind == "graph_approval":
             summary["approval_uid"] = case.snapshot["native_binding"]["approval_uid"]
             summary["automatic_resume"] = False
@@ -503,7 +599,13 @@ class DecisionFlow:
 
                 resolver = DecisionActors(self.service)
                 resolver.authorize_sources_in_transaction(
-                    db, actor, project_uid, card_uid, sources, source_kind="proposal" if data["source_kind"] == "graph_approval" else data["source_kind"], channel=channel
+                    db,
+                    actor,
+                    project_uid,
+                    card_uid,
+                    sources,
+                    source_kind="proposal" if data["source_kind"] == "graph_approval" else data["source_kind"],
+                    channel=channel,
                 )
             request_hash = _hash({"project_uid": project_uid, "card_uid": card_uid, **data})
             # No replay disclosure until current caller authority has passed.
@@ -527,13 +629,45 @@ class DecisionFlow:
             actor_snapshot = None
             if resolver is not None:
                 actor_snapshot = resolver.resolve_in_transaction(
-                    db, actor, project_uid, card_uid, sources, source_kind="proposal" if data["source_kind"] == "graph_approval" else data["source_kind"], channel=channel
+                    db,
+                    actor,
+                    project_uid,
+                    card_uid,
+                    sources,
+                    source_kind="proposal" if data["source_kind"] == "graph_approval" else data["source_kind"],
+                    channel=channel,
                 )
                 if (
                     actor_snapshot["snapshot"] != data["expected_actor_snapshot"]
                     or participant_uids != actor_snapshot["actor_uids"]
                 ):
                     raise DecisionConflict("Actor preview changed; refresh and reconfirm the selection")
+            if card.approver_uids and not is_poll:
+                mandatory = card.approver_uids
+                if actor.get_uid() in {*mandatory, *participant_uids}:
+                    raise DecisionDenied("The requester cannot be an approver")
+                evaluate_decision(
+                    DecisionRound(
+                        "new",
+                        str(uuid4()),
+                        data["target_revision"],
+                        "review",
+                        tuple(DecisionParticipant(uid) for uid in participant_uids),
+                        root,
+                    ),
+                    (),
+                    now=now,
+                    authorized_actor_ids=frozenset(participant_uids),
+                )
+                # Card-level mandatory approval is an independent condition. Reuse
+                # its single vote in the original condition if it occurs there.
+                data["policy"] = {
+                    "op": "all",
+                    "required": 0,
+                    "children": [data["policy"], *({"actor_uid": uid} for uid in mandatory)],
+                }
+                participant_uids = list(dict.fromkeys([*participant_uids, *mandatory]))
+                root = _parse_policy(data["policy"])
             deadline = payload.deadline
             if deadline is not None and deadline <= now:
                 raise ValueError("Deadline must be in the future")
@@ -554,6 +688,7 @@ class DecisionFlow:
                 tuple(DecisionParticipant(uid) for uid in participant_uids),
                 root,
                 deadline,
+                allow_shared_votes=bool(card.approver_uids and not is_poll),
             )
             if not is_poll:
                 evaluate_decision(frozen, (), now=now, authorized_actor_ids=frozenset(participant_uids))
@@ -571,9 +706,23 @@ class DecisionFlow:
                 snapshot={
                     "participant_uids": participant_uids,
                     "policy": data["policy"],
-                    "authorization": "poll_vote" if is_poll else "graph_approval_response" if approval else "proposal_response",
-                    **({"native_binding": {"approval_uid": approval.get_uid(), "execution_plan": approval.execution_plan}} if approval else {}),
+                    "authorization": "poll_vote"
+                    if is_poll
+                    else "graph_approval_response"
+                    if approval
+                    else "proposal_response",
+                    **(
+                        {
+                            "native_binding": {
+                                "approval_uid": approval.get_uid(),
+                                "execution_plan": approval.execution_plan,
+                            }
+                        }
+                        if approval
+                        else {}
+                    ),
                     **({"poll": rules} if is_poll else {}),
+                    **({"card_approver_uids": card.approver_uids} if card.approver_uids and not is_poll else {}),
                 },
                 deadline=SafeDateTime.fromtimestamp(deadline.timestamp(), timezone.utc) if deadline else None,
                 actor_snapshot=actor_snapshot,
@@ -589,6 +738,58 @@ class DecisionFlow:
                 for position, option in enumerate(data["poll"]["options"]):
                     db.insert(DecisionOption(decision_id=case.id, position=position, **option))
             return {**self._summary(db, case, card, actor, channel, now, authorization), "replayed": False}
+
+    def get_card_approvers(self, actor, project_uid, card_uid, *, channel):
+        with DbSession.use(readonly=False) as db:
+            _, card = self._authorized(db, actor, project_uid, card_uid, channel)
+            return {"card_id": card_uid, "user_ids": card.approver_uids or []}
+
+    def update_card_approvers(self, actor, project_uid, card_uid, user_ids, *, append=True, expected=None, channel):
+        if not 0 <= len(user_ids) <= 256 or append and not user_ids:
+            raise ValueError("Invalid approver count")
+        for uid in user_ids:
+            _uid(uid)
+        with self._transaction() as db:
+            project, card = self._authorized(db, actor, project_uid, card_uid, channel, manage=True)
+            previous = card.approver_uids or []
+            if expected is not None and set(expected) != set(previous):
+                raise DecisionConflict("Card approvers changed; reload before editing")
+            selected = list(dict.fromkeys([*previous, *user_ids] if append else user_ids))
+            added = set(selected) - set(previous)
+            if len(selected) > 256:
+                raise ValueError("Too many card approvers")
+            if self._authorization(db, added, project.id, card, channel) != added:
+                raise DecisionDenied("Card approvers require current card read authority")
+            if set(previous) != set(selected):
+                card.approver_uids = selected
+                db.update(card)
+                self.service.card.mark_card_changed(card, self.service.card.UNREAD_TARGET_CARD, card.id)
+            return {"card_id": card_uid, "user_ids": card.approver_uids or []}
+
+    @staticmethod
+    def card_project_uid(card_id):
+        with DbSession.use(readonly=False) as db:
+            project_id = db.exec(select(Card.project_id).where(Card.id == _uid(card_id))).first()
+            if project_id is None:
+                raise DecisionMissing()
+            return InfraHelper.convert_uid(project_id[0])
+
+    def add_card_approvers(self, actor, card_uid, user_ids, *, channel):
+        return self.update_card_approvers(actor, self.card_project_uid(card_uid), card_uid, user_ids, channel=channel)
+
+    def respond_to_round(self, actor, card_id, round_id, choice, reason=None, *, channel):
+        """Resolve the named round under the normal decision mutation fence."""
+        round_id = _uuid(round_id)
+        reason = rejection_reason(choice, reason)
+        return self.respond(
+            actor,
+            self.card_project_uid(card_id),
+            None,
+            None,
+            channel=channel,
+            card_uid=card_id,
+            named_response=(round_id, choice, reason),
+        )
 
     def list(self, actor, project_uid, card_uid, *, channel=CollaborationChannel.Api, limit=50, before=None):
         if type(limit) is not int or not 1 <= limit <= 50:
@@ -687,27 +888,67 @@ class DecisionFlow:
                 "next_cursor": candidates[scanned - 1][0].get_uid() if len(candidates) > scanned else None,
             }
 
-    def respond(self, actor, project_uid, decision_uid, payload, *, channel=CollaborationChannel.Api):
-        data = payload.model_dump(mode="json")
-        request_id = _uuid(data["request_id"])
-        # Immutable source provenance selects the lock set only. All case/authority
-        # facts are loaded again under the command fence before any disclosure.
-        with DbEngine.get_main_engine().connect() as connection:
-            captured = connection.execute(
-                select(DecisionCase.actor_snapshot).where(
-                    DecisionCase.id == _uid(decision_uid), DecisionCase.project_id == _uid(project_uid)
+    def respond(
+        self,
+        actor,
+        project_uid,
+        decision_uid,
+        payload,
+        *,
+        channel=CollaborationChannel.Api,
+        card_uid=None,
+        named_response=None,
+    ):
+        selector = (
+            DecisionCase.id == _uid(decision_uid)
+            if named_response is None
+            else ((DecisionCase.round_id == named_response[0]) & (DecisionCase.card_id == _uid(card_uid)))
+        )
+        with DbSession.use(readonly=False) as lookup:
+            kind = lookup.exec(
+                SqlBuilder.select.column(DecisionCase.source_kind).where(
+                    selector, DecisionCase.project_id == _uid(project_uid)
                 )
-            ).scalar_one_or_none()
-        with self._transaction(actor_sources=captured is not None) as db:
+            ).first()
+        with self._transaction(column_approval=kind == "column_approval") as db:
             case = db.exec(
-                SqlBuilder.select.table(DecisionCase).where(
-                    DecisionCase.id == _uid(decision_uid), DecisionCase.project_id == _uid(project_uid)
-                )
+                SqlBuilder.select.table(DecisionCase).where(selector, DecisionCase.project_id == _uid(project_uid))
             ).first()
             if case is None:
                 raise DecisionMissing()
-            _, card = self._authorized(db, actor, project_uid, InfraHelper.convert_uid(case.card_id), channel)
+            project, card = self._authorized(db, actor, project_uid, InfraHelper.convert_uid(case.card_id), channel)
+            if named_response is None:
+                data = payload.model_dump(mode="json")
+            else:
+                if case.source_kind == "poll":
+                    raise DecisionConflict("This round is a Poll")
+                data = {
+                    "request_id": str(uuid4()),
+                    "round_id": named_response[0],
+                    "choice": named_response[1],
+                    "reason": named_response[2],
+                    "expected_revision": case.revision,
+                    "target_revision": case.target_revision,
+                    "policy_revision": case.policy_revision,
+                }
+            decision_uid = case.get_uid()
+            request_id = _uuid(data["request_id"])
+            reason = rejection_reason(data["choice"], data.pop("reason", None))
+            if reason is not None:
+                data["reason"] = reason
             self._validate_policy_snapshot(case)
+            is_column = case.source_kind == "column_approval"
+            if is_column:
+                from .ColumnApprovals import ColumnApprovals
+
+                approvals = ColumnApprovals(self.service)
+                current_target = approvals.target_revision(db, card)
+                if data["choice"] not in {"approve", "reject"}:
+                    raise ValueError("Column approvals require approval or rejection")
+            else:
+                current_target = card_target_revision(card)
+            if case.snapshot.get("card_approver_uids") and case.creator_id == actor.id:
+                raise DecisionDenied("The requester cannot respond")
             if actor.get_uid() not in case.snapshot["participant_uids"]:
                 raise DecisionDenied("Not a frozen participant")
             if case.actor_snapshot is not None and actor.get_uid() not in self._eligible(db, case, card, channel):
@@ -716,6 +957,25 @@ class DecisionFlow:
                 if data["choice"] == "vote" or data.get("option_uid") is not None:
                     raise ValueError("Proposal responses cannot select Poll options")
                 data.pop("option_uid", None)  # Preserve legacy response request hashes.
+            if named_response is not None:
+                if not is_column and current_target != case.target_revision:
+                    raise DecisionConflict("Target revision changed")
+                previous_vote = db.exec(
+                    SqlBuilder.select.table(DecisionResponse).where(
+                        DecisionResponse.decision_id == case.id,
+                        DecisionResponse.round_id == case.round_id,
+                        DecisionResponse.actor_id == actor.id,
+                    )
+                ).first()
+                if previous_vote is not None:
+                    if previous_vote.choice != data["choice"] or previous_vote.receipt.get("reason") != reason:
+                        raise DecisionConflict("Your response is already recorded")
+                    return {
+                        **self._summary(db, case, card, actor, channel, datetime.now(timezone.utc)),
+                        "choice": previous_vote.choice,
+                        "response_order": previous_vote.response_order,
+                        "replayed": True,
+                    }
             request_hash = _hash({"project_uid": project_uid, "decision_uid": decision_uid, **data})
             previous = db.exec(
                 SqlBuilder.select.table(DecisionResponse).where(
@@ -732,7 +992,7 @@ class DecisionFlow:
                 or data["expected_revision"] != case.revision
                 or data["target_revision"] != case.target_revision
                 or data["policy_revision"] != case.policy_revision
-                or card_target_revision(card) != case.target_revision
+                or current_target != case.target_revision
             ):
                 raise DecisionConflict("Round, policy, target or expected revision changed")
             now = datetime.now(timezone.utc)
@@ -741,11 +1001,17 @@ class DecisionFlow:
                 return self._respond_poll(
                     db, case, card, actor, channel, now, authorization, data, request_id, request_hash
                 )
-            current = self._evaluation(db, case, card, channel, now, authorization)
+            if is_column:
+                current_state, _, _, active_responders = approvals.evaluate(
+                    db, project, card, case, channel, now, self._response_rows(db, case), authorization
+                )
+            else:
+                current = self._evaluation(db, case, card, channel, now, authorization)
+                current_state, active_responders = current.state, current.active_responders
             if (
                 case.state in ("passed", "rejected", "cancelled", "expired")
-                or current.state not in ("pending", "needs_info")
-                or actor.get_uid() not in current.active_responders
+                or current_state not in ("pending", "needs_info")
+                or actor.get_uid() not in active_responders
             ):
                 raise DecisionConflict("Decision closed, actor responded, or sequence stage inactive")
             order = case.response_order + 1
@@ -761,14 +1027,45 @@ class DecisionFlow:
                 receipt={},
             )
             db.insert(response)
+            rejection = {}
+            if reason is not None:
+                # Render literal reason text without interpreting Markdown or mentions.
+                comment = CardComment(
+                    card_id=card.id,
+                    user_id=actor.id,
+                    created_at=response.responded_at,
+                    approval_round_id=case.round_id,
+                    content=EditorContentModel(content=reason),
+                )
+                db.insert(comment)
+                self.service.card.mark_card_changed(
+                    card, self.service.card.UNREAD_TARGET_COMMENT, comment.id, touch_updated_at=False
+                )
+                dispatch_after_commit(CardCommentPublisher.created, actor, project, card, comment)
+                rejection = {"reason": reason, "rejection_comment_uid": comment.get_uid()}
+            if rejection:
+                response.receipt = rejection
+                db.update(response)
             case.response_order = order
             case.revision += 1
-            case.state = self._evaluation(db, case, card, channel, now, authorization).state
+            if is_column:
+                case.state, progress, bots, _ = approvals.evaluate(
+                    db, project, card, case, channel, now, self._response_rows(db, case)
+                )
+                if case.state != "pending":
+                    case.snapshot = {
+                        **case.snapshot,
+                        "final_progress": [progress, bots],
+                        "effect_result": approvals.finish(db, project, card, case, channel),
+                    }
+            else:
+                case.state = self._evaluation(db, case, card, channel, now, authorization).state
             db.update(case)
             receipt = {
                 **self._summary(db, case, card, actor, channel, now, authorization),
                 "response_order": order,
                 "choice": response.choice,
+                **rejection,
                 "replayed": False,
             }
             response.receipt = receipt

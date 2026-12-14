@@ -15,6 +15,15 @@ from .Annotations import READ_ONLY_TOOLS
 # continue through the same shared SQL boundary, including raw commands.
 EXTERNAL_UNSUPPORTED_TOOLS = frozenset(
     {
+        # Native approval commands use current participant authority. External
+        # OAuth clients have a separate board-consent policy that does not yet
+        # cover frozen round candidates or the automatic movement transaction.
+        "approval_approve",
+        "approval_reject",
+        "card_add_approvers",
+        "list_card_approval_rounds",
+        "list_bot_approval_rounds",
+        "respond_bot_approval",
         # Slot leases have no reviewed external grant contract.
         "claim_card_slot",
         "heartbeat_card_slot",

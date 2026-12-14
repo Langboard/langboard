@@ -62,6 +62,7 @@ const BoardComment = memo(({ comment, deletedComment }: IBoardCommentProps): Rea
     const cards = ProjectCard.Model.useModels((model) => model.uid !== card.uid && model.project_uid === projectUID, [projectUID, card]);
     const content = comment.useField("content");
     const anchor = comment.useField("anchor");
+    const approvalRound = comment.useField("approval_round_id");
     const updatedAt = comment.useField("updated_at");
     const revision = comment.useField("content_revision");
     const commentUser = comment.useForeignFieldOne("user");
@@ -278,6 +279,8 @@ const BoardComment = memo(({ comment, deletedComment }: IBoardCommentProps): Rea
                                 setValue={setValue}
                                 editorRef={editorRef}
                             />
+                        ) : approvalRound ? (
+                            <p className="whitespace-pre-wrap">{content.content}</p>
                         ) : (
                             <EditorDataProvider
                                 currentUser={currentUser}
@@ -320,6 +323,7 @@ function BoardCommentHeader(): React.JSX.Element {
     const { author } = params;
     const commentedAt = comment.useField("updated_at");
     const isEdited = comment.useField("is_edited");
+    const approvalRound = comment.useField("approval_round_id");
 
     return (
         <Flex gap="2" items="center">
@@ -332,6 +336,7 @@ function BoardCommentHeader(): React.JSX.Element {
                 />
             </span>
             <span className="text-xs text-accent-foreground/50">
+                {approvalRound && <span className="me-1">{t("card.decision.Rejection label")} ·</span>}
                 <DateDistance date={commentedAt} />
                 {isEdited && ` (${t("card.edited")})`}
             </span>

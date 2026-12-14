@@ -1,4 +1,5 @@
 import Button from "@/components/base/Button";
+import { api } from "@/core/helpers/Api";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Decision, PollResponse, useDecisions } from "./DecisionContext";
@@ -29,21 +30,40 @@ export function DecisionStatus() {
 }
 export default function DecisionView({ decision }: { decision: Decision }) {
     const [t] = useTranslation();
-    const { projectUID, locked, execute, reconfirm } = useDecisions();
+    const { projectUID, cardUID, locked, execute, reconfirm, reload } = useDecisions();
     const [choice, setChoice] = useState("");
     const [optionUID, setOptionUID] = useState("");
+    const [reason, setReason] = useState("");
     const [confirmed, setConfirmed] = useState(false);
     useEffect(() => {
         setConfirmed(false);
+        setReason("");
         setChoice("");
         setOptionUID("");
     }, [decision.uid, decision.revision, reconfirm]);
+    const [cancelling, setCancelling] = useState(false);
+    const [cancelFailed, setCancelFailed] = useState(false);
+    const columnApproval = decision.source_kind === "column_approval";
+    const cancel = async () => {
+        setCancelling(true);
+        setCancelFailed(false);
+        try {
+            await api.delete(`/board/${projectUID}/card/${cardUID}/column-approval/${decision.round_id}`);
+            reload();
+        } catch {
+            setCancelFailed(true);
+        } finally {
+            setCancelling(false);
+        }
+    };
     const poll = decision.source_kind === "poll" ? decision.poll : undefined;
     const hitl = decision.source_kind === "graph_approval";
     const canRespond = decision.allowed_actions.includes("respond");
     return (
         <article aria-label={decision.question} className="min-w-0 space-y-3 break-words rounded border p-3">
-            <h3 className="whitespace-pre-wrap font-semibold">{decision.question}</h3>
+            <h3 className="whitespace-pre-wrap font-semibold">
+                {columnApproval ? t("board.columnApproval.Request title", { column: decision.question }) : decision.question}
+            </h3>
             <p>
                 {t(hitl ? "card.decision.HITL policy state" : "card.decision.State")}:{" "}
                 {t(`card.decision.${decision.state}`, { defaultValue: decision.state })}
@@ -63,10 +83,49 @@ export default function DecisionView({ decision }: { decision: Decision }) {
             <p>
                 {t("card.decision.Deadline")}: {decision.deadline ? new Date(decision.deadline).toLocaleString() : t("card.decision.No deadline")}
             </p>
-            <p>
-                {t("card.decision.Execution result")}:{" "}
-                {decision.effect_result === null ? t("card.decision.No execution") : JSON.stringify(decision.effect_result)}
-            </p>
+            {columnApproval ? (
+                <div className="space-y-2 text-sm">
+                    {decision.people?.map((person) => (
+                        <p key={person.uid}>
+                            {person.label} · {t(`board.columnApproval.${person.vote}`)}
+                        </p>
+                    ))}
+                    {decision.groups?.map((group) => (
+                        <p key={`${group.kind}:${group.uid}`}>
+                            {group.label} · {group.approved}/{group.required}
+                        </p>
+                    ))}
+                    {Object.entries(decision.bots ?? {}).map(([uid, vote]) => (
+                        <p key={uid}>
+                            {decision.bot_labels?.[uid] ?? uid} · {vote === "unavailable" ? "△ " : ""}
+                            {t(`board.columnApproval.${vote}`)}
+                        </p>
+                    ))}
+                    {decision.effect_result?.status === "blocked" && (
+                        <p role="status">
+                            {t("board.columnApproval.Move blocked")} · {t(`board.columnApproval.${decision.effect_result.reason}`)}
+                        </p>
+                    )}
+                    {decision.destinations && (
+                        <p>
+                            {t("board.columnApproval.On approval")} · {decision.destinations.passed.label ?? t("board.columnApproval.column")}
+                            {" / "}
+                            {t("board.columnApproval.On rejection")} · {decision.destinations.rejected.label ?? t("board.columnApproval.column")}
+                        </p>
+                    )}
+                    {decision.can_cancel && (
+                        <Button type="button" variant="secondary" disabled={locked || cancelling} onClick={() => void cancel()}>
+                            {t("board.columnApproval.Cancel request")}
+                        </Button>
+                    )}
+                    {cancelFailed && <p role="alert">{t("card.decision.Request failed")}</p>}
+                </div>
+            ) : (
+                <p>
+                    {t("card.decision.Execution result")}:{" "}
+                    {decision.effect_result === null ? t("card.decision.No execution") : JSON.stringify(decision.effect_result)}
+                </p>
+            )}
             <details>
                 <summary>{t("card.decision.Original source and policy")}</summary>
                 <dl className="space-y-1 break-all text-sm">
@@ -94,19 +153,32 @@ export default function DecisionView({ decision }: { decision: Decision }) {
                     </dd>
                 </dl>
             </details>
+            {decision.rejections && decision.rejections.length > 0 && (
+                <details className="text-sm">
+                    <summary>{t("card.decision.Rejection history")}</summary>
+                    {decision.rejections.map((entry) => (
+                        <p key={entry.comment_uid} className="whitespace-pre-wrap">
+                            <time dateTime={entry.responded_at}>{new Date(entry.responded_at).toLocaleString()}</time>
+                            {" · "}
+                            {entry.reason}
+                        </p>
+                    ))}
+                </details>
+            )}
             {poll && <PollDetails poll={poll} />}
             {canRespond && (
                 <form
                     className="space-y-2"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        if (!confirmed || !choice || locked) return;
+                        if (!confirmed || !choice || locked || (choice === "reject" && !reason.trim())) return;
                         void execute(`/board/${projectUID}/decisions/${decision.uid}/responses`, {
                             round_id: decision.round_id,
                             expected_revision: decision.revision,
                             target_revision: decision.target_revision,
                             policy_revision: decision.policy_revision,
                             choice,
+                            ...(choice === "reject" ? { reason: reason.trim() } : {}),
                             ...(poll && choice === "vote" ? { option_uid: optionUID } : {}),
                         });
                     }}
@@ -129,7 +201,12 @@ export default function DecisionView({ decision }: { decision: Decision }) {
                                 {option.label}
                             </label>
                         ))}
-                        {(poll ? ["abstain", "needs_info"] : ["approve", "reject", "abstain", "needs_info"]).map((value) => (
+                        {(poll
+                            ? ["abstain", "needs_info"]
+                            : columnApproval
+                              ? ["approve", "reject"]
+                              : ["approve", "reject", "abstain", "needs_info"]
+                        ).map((value) => (
                             <label key={value} className="flex items-start gap-2">
                                 <input
                                     type="radio"
@@ -144,13 +221,35 @@ export default function DecisionView({ decision }: { decision: Decision }) {
                                 {t(`card.decision.${value}`)}
                             </label>
                         ))}
+                        {choice === "reject" && (
+                            <label className="block space-y-1">
+                                <span>{t("card.decision.Rejection reason")}</span>
+                                <textarea
+                                    className="block w-full rounded border bg-background p-2"
+                                    rows={3}
+                                    required
+                                    maxLength={4000}
+                                    value={reason}
+                                    onChange={(event) => {
+                                        setReason(event.target.value);
+                                        setConfirmed(false);
+                                    }}
+                                />
+                            </label>
+                        )}
                         <label className="flex items-start gap-2">
                             <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
                             {t("card.decision.Confirm response")}
                         </label>
                     </fieldset>
-                    <Button type="submit" disabled={locked || !choice || !confirmed}>
-                        {t(poll?.my_response && poll.can_change ? "card.decision.Change response" : "card.decision.Submit response")}
+                    <Button type="submit" disabled={locked || !choice || !confirmed || (choice === "reject" && !reason.trim())}>
+                        {t(
+                            choice === "reject"
+                                ? "card.decision.Confirm rejection"
+                                : poll?.my_response && poll.can_change
+                                  ? "card.decision.Change response"
+                                  : "card.decision.Submit response"
+                        )}
                     </Button>
                 </form>
             )}

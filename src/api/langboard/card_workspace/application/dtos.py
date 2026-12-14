@@ -37,6 +37,7 @@ class CommentDto(TypedDict, total=False):
     content_format: Required[Literal["text", "json"]]
     content_total_chars: Required[int]
     content_truncated: Required[bool]
+    approval_round_id: str
     anchor: CardCommentAnchor | None
     user: dict[str, Any]
     bot: dict[str, Any]

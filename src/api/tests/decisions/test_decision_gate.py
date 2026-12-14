@@ -43,6 +43,8 @@ def gate_native(base_native, monkeypatch):
         "card_content_block",
         "card_comment",
         "user_card_notification_preference",
+        "user_notification",
+        "user_column_notification_preference",
         "checklist",
         "checkitem",
         "project_activity",

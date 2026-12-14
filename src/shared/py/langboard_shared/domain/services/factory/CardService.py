@@ -109,7 +109,7 @@ from ..CardVisibilityPolicy import (
 )
 from ..CardWorkState import project_work_state
 from ..CompactorBoardAuthority import require_compactor_card
-from ..DecisionGate import DecisionGate
+from ..DecisionGate import DecisionGate, DecisionGateBlocked
 from ..DependencyPolicy import dependency_blockers
 from ..ExecutionGeneration import execution_generations
 from .CardContentBlockService import CardContentBlockService
@@ -189,11 +189,17 @@ class CardService(BaseDomainService):
         card: Card,
         target_type: str,
         target_id: SnowflakeID | None = None,
+        *,
+        touch_updated_at: bool = True,
     ) -> None:
         """Serialize native stamps and retain each committed change exactly once."""
         with DbSession.atomic() as db:
             if DbEngine.get_main_engine().dialect.name == "sqlite":
-                db.exec(update(Card.__table__).where(Card.id == card.id).values(last_change_seq=Card.last_change_seq))
+                db.exec(
+                    update(Card.__table__)
+                    .where(Card.id == card.id)
+                    .values(last_change_seq=Card.last_change_seq, updated_at=Card.updated_at)
+                )
             current = db.exec(
                 SqlBuilder.select.table(Card)
                 .where(Card.id == card.id)
@@ -226,8 +232,8 @@ class CardService(BaseDomainService):
                 "last_change_target_id": target_id,
                 "last_change_at": now,
                 "change_count_since_seq": boundary,
-                "updated_at": now,
             }
+            values["updated_at"] = now if touch_updated_at else current.updated_at
             db.exec(update(Card.__table__).where(Card.id == current.id).values(**values))
             db.insert(CardChangeReceipt(card_id=current.id, change_seq=seq))
             for key, value in values.items():
@@ -2792,6 +2798,7 @@ class CardService(BaseDomainService):
         channel: CollaborationChannel = CollaborationChannel.Api,
         priority: str = "P2",
         require_private: bool = False,
+        approver_uids: list[str] | None = None,
     ) -> tuple[Card, dict[str, Any]] | None:
         from ...contracts.CardPriority import validate_card_priority
 
@@ -2826,6 +2833,20 @@ class CardService(BaseDomainService):
                 if order_override is not None
                 else self.repo.card.get_next_order(column, {"project_id": project.id}),
             )
+            if approver_uids:
+                from types import SimpleNamespace
+                from ..DecisionFlow import DecisionFlow, _uid
+
+                approver_uids = list(dict.fromkeys(approver_uids))
+                if len(approver_uids) > 256:
+                    raise ValueError("Too many card approvers")
+                for uid in approver_uids:
+                    _uid(uid)
+                if not isinstance(user_or_bot, User) or set(approver_uids) != DecisionFlow(
+                    SimpleNamespace(card=self)
+                )._authorization(execution.db, approver_uids, project.id, card, channel):
+                    raise PermissionError("Card approvers must have current read authority")
+                card.approver_uids = approver_uids
             self.repo.card.insert(card)
             if deadline_at is not None and isinstance(user_or_bot, User) and not app_owned:
                 from ..CardReminderPersistence import create_automatic_deadline_reminder
@@ -3607,6 +3628,17 @@ class CardService(BaseDomainService):
                 target = InfraHelper.get_by_id_like(ProjectColumn, new_column) if new_column else None
                 if target is None or not target.is_archive:
                     return None
+            if new_column and new_column.id != card.project_column_id:
+                from ..ColumnApprovals import ColumnApprovals
+
+                approvals = ColumnApprovals(self)
+                if new_column.approval_policy:
+                    return approvals.open(db, user_or_bot, project, card, new_column, channel)
+                pending = approvals.current_round(db, card)
+                if pending:
+                    if pending.snapshot["column_uid"] == new_column.get_uid():
+                        return {"approval_required": True, "round_id": pending.round_id, "decision_uid": pending.get_uid()}
+                    raise DecisionGateBlocked("cancel_existing_approval")
             family = self._root_move_family(db, project, card, new_column)
             if family:
                 descendants, revision = family
@@ -3769,7 +3801,7 @@ class CardService(BaseDomainService):
         )
         return descendants, sha256("|".join(payload).encode()).hexdigest()
 
-    def _change_order(self, user_or_bot, project, card, order, new_column, *, channel=CollaborationChannel.Api):
+    def _change_order(self, user_or_bot, project, card, order, new_column, *, channel=CollaborationChannel.Api, approved_column=None):
         params = InfraHelper.get_records_with_foreign_by_params((Project, project), (Card, card))
         if not params:
             return None
@@ -3822,6 +3854,8 @@ class CardService(BaseDomainService):
                     return self._delete_card(user_or_bot, project, card)
                 if new_column.id == old_column.id:
                     new_column = None
+            if new_column and new_column.approval_policy and new_column.id != approved_column:
+                raise DecisionGateBlocked("destination_requires_approval")
             DecisionGate(self).require(
                 execution.db, user_or_bot, project, card, old_column, new_column, channel=channel
             )

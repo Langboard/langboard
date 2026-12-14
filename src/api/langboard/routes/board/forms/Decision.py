@@ -79,6 +79,7 @@ class DecisionResponseForm(BaseModel):
     policy_revision: str = Field(strict=True, min_length=1, max_length=64)
     choice: Literal["approve", "reject", "abstain", "needs_info", "vote"]
     option_uid: str | None = Field(default=None, strict=True, pattern=r"^[0-9A-Za-z]{11}$")
+    reason: str | None = Field(default=None, strict=True, max_length=4000)
 
     @model_validator(mode="after")
     def option_contract(self):
