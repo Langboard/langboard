@@ -117,7 +117,11 @@ test("native failed save and Close retain body; successful retry clears it", asy
 test("native empty pending body survives Close and reload", async ({ page }) => {
     await open(page);
     await pauseDebounce(page);
-    await editor(page).fill("");
+    const body = editor(page);
+    await body.press("ControlOrMeta+a");
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("Original description");
+    await body.press("Backspace");
+    await expect(body.locator("[data-slate-string]")).toHaveCount(0);
     await close(page);
     await expect.poll(() => stored(page)).toBe("");
     await page.clock.resume();

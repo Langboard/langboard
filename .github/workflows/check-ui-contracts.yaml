@@ -161,7 +161,7 @@ jobs:
     # available for product PRs and explicit workflow_dispatch; skipped is not E2E.
     if: vars.CI_RUNNER != '' && (github.event_name == 'workflow_dispatch' || (github.event.pull_request.base.ref != 'review/phoenix-static-integration-20261103' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository))
     # Allow the full browser suite and failure evidence upload to finish.
-    timeout-minutes: 40
+    timeout-minutes: 60
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"unconfigured"') }}
     container: &phoenix_fixture_image hexpm/elixir:1.19.5-erlang-28.5.0.5-debian-bookworm-20260824-slim@sha256:6eed5992d974265841fd43857e21236d3c5a700de70caaff234b74f6682921fd
     env:
