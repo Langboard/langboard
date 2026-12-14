@@ -56,7 +56,7 @@ if (!process.env.COLLABORATIVE_PHOENIX_ORIGIN) {
     });
     server.on("upgrade", (request, socket, head) => {
         const target = new URL(request.url, origin);
-        target.pathname = "/editor-sync";
+        if (process.env.COLLABORATIVE_REALTIME_SOCKET !== "true") target.pathname = "/editor-sync";
         const upstream = http.request(target, { headers: headersFor(request) });
         upstream.on("upgrade", (result, remote, remoteHead) => {
             socket.write(upgradeResponse(result));

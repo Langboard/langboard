@@ -177,9 +177,6 @@
     "@langboard/host-runtime": "file:../sdk/vendor/langboard-host-runtime-0.1.0-rc.3.tgz"
   },
   "devDependencies": {
-    "@hocuspocus/server": "3.4.4",
-    "y-protocols": "^1.0.6",
-    "yjs": "^13.6.29",
     "@eslint/js": "^9.32.0",
     "@tailwindcss/forms": "^0.5.11",
     "@tailwindcss/typography": "^0.5.19",
