@@ -4,7 +4,7 @@ from ....core.domain import BaseRepository
 from ....core.types import SnowflakeID
 from ....core.types.ParamTypes import TScimGroupParam, TUserParam
 from ....domain.models import IdentityProvider, ScimGroup, ScimGroupMember, User, UserIdentityLink
-from ....Env import Env
+from ....domain.services.IdentityConnections import current_scim_issuer
 from ....helpers import InfraHelper
 
 
@@ -84,7 +84,7 @@ class ScimGroupMemberRepository(BaseRepository[ScimGroupMember]):
             return db.exec(
                 SqlBuilder.select.tables(ScimGroupMember, ScimGroup)
                 .join(ScimGroup, ScimGroup.column("id") == ScimGroupMember.column("group_id"))
-                .where(ScimGroupMember.column("user_id") == user_id, *ScimGroup.authority_filters(Env.SCIM_ISSUER))
+                .where(ScimGroupMember.column("user_id") == user_id, *ScimGroup.authority_filters(current_scim_issuer()))
                 .order_by(ScimGroup.column("external_id").asc(), ScimGroup.column("id").asc())
             ).all()
 
@@ -105,7 +105,7 @@ class ScimGroupMemberRepository(BaseRepository[ScimGroupMember]):
                 SqlBuilder.delete.table(ScimGroupMember).where(
                     ScimGroupMember.column("user_id") == user_id,
                     ScimGroupMember.group_id.in_(
-                        select(ScimGroup.id).where(*ScimGroup.authority_filters(Env.SCIM_ISSUER))
+                        select(ScimGroup.id).where(*ScimGroup.authority_filters(current_scim_issuer()))
                     ),
                 ),
                 purge=True,

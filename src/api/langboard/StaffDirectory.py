@@ -90,7 +90,7 @@ def reconcile(config):
     try:
         scim = service.scim_provisioning
         settings = scim.get_employee_membership_settings()
-        selected = [g for g in settings["groups"] if g["external_id"] == group_id]
+        selected = [g for g in settings["groups"] if g["external_id"] == group_id and g["issuer"] == settings["issuer"]]
         if len(selected) != 1 or selected[0]["uid"] not in settings["group_uids"]:
             raise ValueError("The source group is not selected in the SCIM employee policy")
         bindings = []
@@ -126,11 +126,11 @@ def reconcile(config):
                             },
                         }
                     )
-                    service.identity_link.upsert_user_link(
-                        user, IdentityProvider.Oidc, subject, issuer, row["email"].lower()
-                    )
                 else:
                     scim.apply_user_mutations(user, {"externalId": subject})
+                service.identity_link.upsert_user_link(
+                    user, IdentityProvider.Oidc, subject, issuer, row["email"].lower(), email_verified=True
+                )
                 member_uids.append(user.get_uid())
             group = scim.create_or_upsert_group(
                 {

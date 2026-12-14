@@ -194,8 +194,10 @@ class ScimProvisioningService(BaseDomainService):
 
         user_service = self._get_service(UserService)
         user = user_service.get_by_id_like(identifier)
-        if user and current_scim_connection() and not self._is_current_scim_user(user):
-            return None
+        if user:
+            link = self.repo.user_identity_link.get_by_user_provider(user, IdentityProvider.Scim, consistent=True)
+            if (link and link.issuer != current_scim_issuer()) or (current_scim_connection() and not link):
+                return None
         return user
 
     def build_scim_user(self, user: User) -> dict[str, Any]:
@@ -218,7 +220,7 @@ class ScimProvisioningService(BaseDomainService):
                 "lastModified": user.updated_at,
             },
         }
-        if link:
+        if link and link.issuer == current_scim_issuer():
             content["externalId"] = link.external_id
         return content
 
@@ -300,11 +302,19 @@ class ScimProvisioningService(BaseDomainService):
 
         if user_name_filter:
             user, _ = user_service.get_by_email(user_name_filter.lower())
+            user = self.resolve_user(user.get_uid()) if user else None
             resources = [self.build_scim_user(user)] if user else []
             return self._build_list_response(resources, 1, len(resources), len(resources))
 
-        total = self.repo.user.count_not_deleted()
-        users = self.repo.user.get_not_deleted_page(normalized_start - 1, normalized_count)
+        other_authority = SqlBuilder.select.table(UserIdentityLink).where(
+            UserIdentityLink.user_id == User.id, UserIdentityLink.provider == IdentityProvider.Scim,
+            UserIdentityLink.issuer != current_scim_issuer(),
+        ).exists()
+        with DbSession.use(readonly=False) as db:
+            total = db.exec(SqlBuilder.select.count(User, User.id).where(~other_authority)).first() or 0
+            users = db.exec(SqlBuilder.select.table(User).where(~other_authority).order_by(
+                User.created_at.desc(), User.id.desc()
+            ).offset(normalized_start - 1).limit(normalized_count)).all()
 
         resources = [self.build_scim_user(user) for user in users]
         return self._build_list_response(resources, normalized_start, normalized_count, int(total))
@@ -367,6 +377,8 @@ class ScimProvisioningService(BaseDomainService):
         user, _ = user_service.get_by_email(email) if email else (None, None)
 
         if user:
+            if self.resolve_user(user.get_uid()) is None:
+                raise ScimProvisioningException.ExternalIdentityConflict()
             self.apply_user_mutations(user, payload)
             return user
 
@@ -401,8 +413,11 @@ class ScimProvisioningService(BaseDomainService):
             form["activated_at"] = now
 
         user_service = self._get_service(UserService)
-        user, _ = user_service.create(form)
-        self._upsert_identity_link(user, payload.get("externalId") or (user.get_uid() if current_scim_connection() else None), email)
+        with DbSession.atomic():
+            user, _ = user_service.create(form)
+            self._upsert_identity_link(
+                user, payload.get("externalId") or (user.get_uid() if current_scim_connection() else None), email
+            )
         return user
 
     def apply_user_mutations(self, user: User, payload: dict[str, Any]) -> None:
@@ -416,7 +431,7 @@ class ScimProvisioningService(BaseDomainService):
                 external_id,
                 ScimGroup.normalize_issuer(current_scim_issuer()),
             )
-            if (current_link and (current_link.external_id != external_id or (current_scim_connection() and current_link.issuer != current_scim_issuer()))) or (
+            if (current_link and (current_link.external_id != external_id or current_link.issuer != current_scim_issuer())) or (
                 linked_user and linked_user.id != user.id
             ):
                 raise ScimProvisioningException.ExternalIdentityConflict()
@@ -720,7 +735,7 @@ class ScimProvisioningService(BaseDomainService):
         return f"{self.PROJECT_ROLE_GROUP_PREFIX}:{project.get_uid()}:{role_key}"
 
     def _is_current_scim_user(self, user: User) -> bool:
-        link = self._get_service(IdentityLinkService).get_by_user_provider(user, IdentityProvider.Scim)
+        link = self.repo.user_identity_link.get_by_user_provider(user, IdentityProvider.Scim, consistent=True)
         if not link:
             return False
         expected_issuer = ScimGroup.normalize_issuer(current_scim_issuer())
