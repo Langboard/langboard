@@ -449,6 +449,12 @@ class Env:
         return self.__get_from_cache("OIDC_EMAIL_CLAIM", "email")
 
     @property
+    def OIDC_ALLOWED_EMAIL_DOMAINS(self) -> list[str]:
+        """Explicit email domains accepted by the Langboard OIDC tenant."""
+        raw = self.__get_from_cache("OIDC_ALLOWED_EMAIL_DOMAINS", "")
+        return list(dict.fromkeys(value.strip().lower().lstrip("@") for value in raw.split(",") if value.strip()))
+
+    @property
     def OIDC_PROMPT(self) -> str:
         return self.__get_from_cache("OIDC_PROMPT", "")
 
