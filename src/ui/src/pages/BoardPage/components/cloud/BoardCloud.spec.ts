@@ -963,17 +963,15 @@ test("compact panel and responsive grid retain bounded late-item access", async 
     await page.getByRole("button", { name: "Grid", exact: true }).click();
     for (const width of [1100, 390, 1100]) {
         await page.setViewportSize({ width, height: 1000 });
-        await expect
-            .poll(async () => {
-                await collection.evaluate((element) => {
-                    const viewport = element.parentElement!;
-                    viewport.parentElement!.scrollTop = viewport.parentElement!.scrollHeight;
-                    viewport.scrollTop = viewport.scrollHeight;
-                });
-                return collection.getByRole("button", { name: "responsive-4999.pdf", exact: true }).isVisible();
-            })
-            .toBe(true);
-        await expect(collection.getByRole("button", { name: "responsive-4999.pdf", exact: true })).toBeInViewport();
+        const last = collection.getByRole("button", { name: "responsive-4999.pdf", exact: true });
+        await expect(async () => {
+            await collection.evaluate((element) => {
+                const viewport = element.parentElement!;
+                viewport.parentElement!.scrollTop = viewport.parentElement!.scrollHeight;
+                viewport.scrollTop = viewport.scrollHeight;
+            });
+            await expect(last).toBeInViewport({ timeout: 750 });
+        }).toPass({ timeout: 10000 });
         expect(await collection.getByRole("listitem").count()).toBeLessThan(100);
     }
 });
