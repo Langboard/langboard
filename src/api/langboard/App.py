@@ -8,9 +8,9 @@ from langboard_shared.core.routing import AppExceptionHandlingRoute, AppRouter, 
 from langboard_shared.core.security import AuthSecurity, KeyVault
 from langboard_shared.Env import Env
 from langboard_shared.FastAPIAppConfig import FastAPIAppConfig
+from .ColumnApprovalRecovery import column_approval_lifespan
 from .Constants import APP_CONFIG_FILE
 from .Loader import ModuleLoader
-from .StaffDirectory import staff_directory_lifespan
 from .mcp_integration import McpServer
 from .middlewares import (
     ApiAuthMiddleware,
@@ -19,6 +19,7 @@ from .middlewares import (
     ReadTelemetryMiddleware,
     RoleMiddleware,
 )
+from .StaffDirectory import staff_directory_lifespan
 
 
 class App:
@@ -148,6 +149,7 @@ class App:
 
         async with AsyncExitStack() as stack:
             await stack.enter_async_context(staff_directory_lifespan())
+            await stack.enter_async_context(column_approval_lifespan())
             for app in (self.mcp_http_app, *self.mcp_profile_apps.values()):
                 await stack.enter_async_context(app.router.lifespan_context(app))
             if self.mcp_oauth_http_app is not None:

@@ -3,7 +3,6 @@ from langboard_shared.core.bootstrap import BaseCommand, BaseCommandOptions
 from langboard_shared.core.logger import Logger
 from langboard_shared.domain.models.InternalBotRun import InternalBotRunKind
 from langboard_shared.domain.services import DomainService
-from langboard_shared.domain.services.ColumnApprovals import ColumnApprovals
 
 
 class RunInternalBotRunRecoveryCommandOptions(BaseCommandOptions):
@@ -51,10 +50,6 @@ class RunInternalBotRunRecoveryCommand(BaseCommand[RunInternalBotRunRecoveryComm
                 service.graph_approval_request.expire_pending(limit=100)
             except Exception:
                 Logger.main.error("Graph approval expiry sweep failed; retrying on the next recovery tick")
-            try:
-                ColumnApprovals(service).sweep()
-            except Exception:
-                Logger.main.error("Column approval sweep failed; retrying on the next recovery tick")
 
 
 if __name__ == "__main__":

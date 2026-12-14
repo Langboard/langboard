@@ -435,7 +435,7 @@ class ColumnApprovals:
         db.update(case)
 
     def sweep(self, limit=100):
-        from sqlalchemy import nulls_last
+        from sqlalchemy import update
         from ...core.db import DbSession
         from ..models import Card
 
@@ -443,7 +443,7 @@ class ColumnApprovals:
             pending = db.exec(
                 SqlBuilder.select.table(DecisionCase)
                 .where(DecisionCase.source_kind == "column_approval", DecisionCase.state == "pending")
-                .order_by(nulls_last(DecisionCase.deadline.asc()), DecisionCase.updated_at)
+                .order_by(DecisionCase.updated_at, DecisionCase.id)
                 .limit(limit)
             ).all()
         for item in pending:
@@ -464,7 +464,11 @@ class ColumnApprovals:
                     case.revision += 1
                     db.update(case)
                 if case.state == "pending":
-                    db.update(case)
+                    db.exec(
+                        update(DecisionCase.__table__)
+                        .where(DecisionCase.id == case.id)
+                        .values(updated_at=SafeDateTime.now())
+                    )
 
     def bot_rounds(self, bot, project_uid):
         with self.flow._transaction(read_only=True) as db:
