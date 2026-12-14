@@ -82,6 +82,7 @@ from .DokployWebhookBinding import DokployWebhookBinding
 from .EditorGraphApprovalRequest import EditorGraphApprovalRequest
 from .EmployeeMembershipPolicy import EmployeeMembershipPolicy
 from .IdentityConnection import IdentityConnection
+from .DirectoryGroupEdge import DirectoryGroupEdge
 from .ExternalImportRecord import ExternalImportRecord
 from .GitHubHealthJob import GitHubHealthJob
 from .GitHubLifecycleReceipt import GitHubLifecycleReceipt
@@ -283,6 +284,7 @@ __all__ = [
     "EditorGraphApprovalRequest",
     "EmployeeMembershipPolicy",
     "IdentityConnection",
+    "DirectoryGroupEdge",
     "ExternalImportRecord",
     "ManualScopeRunGraphApprovalRequest",
     "GraphApprovalRequest",

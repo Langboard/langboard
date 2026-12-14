@@ -875,5 +875,11 @@
       "enabled": "Enabled",
       "disabled": "Disabled",
       "syncedGroups": "{{count}} synchronized groups"
+  },
+  "platformOperators": {
+    "title": "Platform operator groups",
+    "guidance": "Direct and nested members can use employee features. An optional email domain list also requires a verified OIDC email.",
+    "empty": "No eligible directory groups",
+    "domains": "Allowed verified email domains"
   }
 }

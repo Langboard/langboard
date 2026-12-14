@@ -61,6 +61,8 @@ class IdentityLinkService(BaseDomainService):
         external_id: str,
         issuer: str | None = None,
         email: str | None = None,
+        *,
+        email_verified: bool = False,
     ) -> UserIdentityLink:
         user_id = InfraHelper.convert_id(user)
         provider_enum = self._to_provider_enum(provider)
@@ -88,6 +90,7 @@ class IdentityLinkService(BaseDomainService):
         if not target:
             target = UserIdentityLink(user_id=user_id, provider=provider_enum, external_id=external_id)
             target.issuer = normalized_issuer
+            target.email_verified = email_verified
             target.email = email
             self.repo.user_identity_link.insert(target)
             return target
@@ -96,6 +99,7 @@ class IdentityLinkService(BaseDomainService):
         target.provider = provider_enum
         target.external_id = external_id
         target.issuer = normalized_issuer
+        target.email_verified = email_verified or (target.email_verified and target.email == email)
         target.email = email
         self.repo.user_identity_link.update(target)
         return target

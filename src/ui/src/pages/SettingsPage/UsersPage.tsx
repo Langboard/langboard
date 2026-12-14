@@ -86,6 +86,7 @@ function UsersPage() {
             )}
             {active === "groups" && canGroups && (
                 <div role="tabpanel" id="directory-groups" aria-labelledby="tab-groups">
+                    <EmployeeMembershipSettings />
                     <GroupDirectory key={currentUser.uid} />
                 </div>
             )}
@@ -168,7 +169,6 @@ function UserSettings() {
                     )}
                 </Flex>
             </Flex>
-            {canReadUser && <EmployeeMembershipSettings />}
             {canReadUser && <UserList selectedUsers={selectedUsers} setSelectedUsers={setSelectedUsers} />}
         </>
     );

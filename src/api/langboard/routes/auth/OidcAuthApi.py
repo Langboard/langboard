@@ -198,6 +198,7 @@ def oidc_callback(
             external_id=subject,
             issuer=issuer,
             email=email,
+            email_verified=email_claims.get("email_verified") is True,
         )
 
         access_token, refresh_token = AuthSecurity.authenticate(user.id, auth_version=user.auth_version)

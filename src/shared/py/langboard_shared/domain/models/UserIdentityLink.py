@@ -37,6 +37,7 @@ class UserIdentityLink(BaseDbModel, table=True):
         unique_groups=("provider_issuer_external_id",),
         api_field=ApiField(),
     )
+    email_verified: bool = Field(default=False, nullable=False)
     email: str | None = Field(default=None, nullable=True, api_field=ApiField())
 
     def notification_data(self) -> dict[str, Any]:
