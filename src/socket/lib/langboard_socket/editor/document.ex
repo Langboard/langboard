@@ -365,20 +365,28 @@ defmodule LangboardSocket.Editor.Document do
   defp document_hash(doc), do: :crypto.hash(:sha256, Yex.encode_state_as_update!(doc))
 
   defp restore_snapshot_matches?(snapshot, state) do
-    # Normalize through the same native encoder: Yjs and Yex may order structs
-    # differently. A full update, unlike a vector, also fences concurrent deletes.
-    doc = Yex.Doc.new()
+    owner = Yex.encode_state_as_update!(state.doc)
 
-    case Yex.apply_update(doc, snapshot) do
-      :ok ->
-        hash = document_hash(doc)
-        hash == state.restore_baseline_hash and hash == document_hash(state.doc)
-
-      _result ->
-        false
+    # Check the owner against the original baseline before normalizing either
+    # snapshot. Normalization coalesces adjacent GC structs without discarding
+    # the delete set or relaxing the in-flight owner CAS.
+    with true <- :crypto.hash(:sha256, owner) == state.restore_baseline_hash,
+         {:ok, client_hash} <- normalized_update_hash(snapshot) do
+      client_hash == state.restore_baseline_hash or
+        normalized_update_hash(owner) == {:ok, client_hash}
+    else
+      _result -> false
     end
   rescue
     _error -> false
+  end
+
+  defp normalized_update_hash(update) do
+    doc = Yex.Doc.new()
+
+    with :ok <- Yex.apply_update(doc, update) do
+      {:ok, document_hash(doc)}
+    end
   end
 
   defp finish_rich_patch(%{rich_patch: nil} = state, _result), do: state
