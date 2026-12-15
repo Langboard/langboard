@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 
 export interface IChangePrimaryEmailForm {
@@ -11,9 +11,7 @@ const useChangePrimaryEmail = (options?: TMutationOptions<IChangePrimaryEmailFor
 
     const changePrimaryEmail = async (params: IChangePrimaryEmailForm) => {
         const res = await api.put(Routing.API.ACCOUNT.EMAIL.CRUD, params, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

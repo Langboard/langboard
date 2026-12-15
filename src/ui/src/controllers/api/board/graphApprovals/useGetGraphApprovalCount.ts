@@ -1,6 +1,6 @@
 import { Routing } from "@langboard/core/constants";
 import { Utils } from "@langboard/core/utils";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TQueryOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 
 interface IGraphApprovalCountResponse {
@@ -16,7 +16,7 @@ export default function useGetGraphApprovalCount(projectUID: string, options?: T
             const response = await api.get<IGraphApprovalCountResponse>(url, {
                 params: { board_scope_only: true },
                 signal,
-                env: { interceptToast: options?.interceptToast } as never,
+                env: requestEnv(options?.interceptToast),
             });
             return response.data;
         },

@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TQueryOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Project } from "@/core/models";
 
@@ -12,9 +12,7 @@ const useGetAllStarredProjects = (options?: TQueryOptions<IGetAllStarredProjects
 
     const getAllStarredProjects = async () => {
         const res = await api.get(Routing.API.DASHBOARD.ALL_STARRED_PROJECTS, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return {

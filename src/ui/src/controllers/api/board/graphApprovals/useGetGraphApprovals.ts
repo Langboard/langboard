@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TQueryOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { GraphApprovalRequestModel } from "@/core/models";
 import { EGraphApprovalOriginType, EGraphApprovalScopeTable, EGraphApprovalStatus } from "@/core/models/GraphApprovalRequestModel";
@@ -31,9 +31,7 @@ const useGetGraphApprovals = (form: IGetGraphApprovalsForm, options?: TQueryOpti
                 scope_uid: form.scope_uid,
                 limit: form.limit,
             },
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         const approvals = GraphApprovalRequestModel.Model.fromArray(res.data.approvals, true);

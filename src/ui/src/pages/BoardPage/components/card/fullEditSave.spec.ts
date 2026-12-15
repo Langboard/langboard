@@ -120,6 +120,7 @@ test("unsynchronized draft blocks PUT and preserves Cancel", async ({ page }) =>
         return route.fulfill({ json: {} });
     });
     await expect(page.getByLabel("Deadline draft")).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Remove deadline" })).toBeDisabled();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
     await expect(page.getByTestId("mode")).toHaveText("edit");
@@ -154,4 +155,29 @@ test("Cancel during pending save remains cancelled after completion", async ({ p
     await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
     await expect(page.getByTestId("flip-draft")).toHaveText("null");
     await expect(page.getByTestId("body-draft")).toHaveText("empty");
+});
+
+test("title editing keeps a long draft on blur and cancels without enabling edits in view mode", async ({ page }) => {
+    await open(page);
+    const original = page.getByText("Original title", { exact: true });
+    await original.click();
+    const input = page.getByLabel("Title draft");
+    await expect(input).toBeFocused();
+    const draft = "\uAE34\uC81C\uBAA9".repeat(80);
+    await input.fill(draft);
+    await page.getByLabel("Description draft").focus();
+    await expect(input).toHaveValue(draft);
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await original.click();
+    await expect(input).toHaveCount(0);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await original.click();
+    await expect(input).toHaveValue("Original title");
+});
+
+test("removing the restored deadline clears the collaborative draft", async ({ page }) => {
+    await open(page);
+    await page.getByRole("button", { name: "Remove deadline" }).click();
+    await expect(page.getByLabel("Deadline draft")).toHaveValue("");
+    await expect(page.getByRole("button", { name: "Remove deadline" })).toHaveCount(0);
 });

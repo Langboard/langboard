@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 
 export interface IGetOllamaHealthResponse {
@@ -12,9 +12,7 @@ const useGetOllamaHealth = (options?: TMutationOptions) => {
 
     const getOllamaHealth = async () => {
         const res = await api.get<IGetOllamaHealthResponse>(Routing.API.SETTINGS.OLLAMA.HEALTH, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

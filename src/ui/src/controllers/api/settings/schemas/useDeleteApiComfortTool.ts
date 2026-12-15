@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { ApiComfortToolModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -10,9 +10,7 @@ const useDeleteApiComfortTool = (comfortTool: ApiComfortToolModel.TModel, option
     const deleteApiComfortTool = async () => {
         const url = Utils.String.format(Routing.API.SETTINGS.SCHEMAS.API_COMFORT_TOOL, { comfort_tool_name: comfortTool.name });
         const res = await api.delete(url, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         ApiComfortToolModel.Model.deleteModel(comfortTool.uid);

@@ -448,10 +448,7 @@ class WorkflowStageService(BaseDomainService):
         contexts = self._get_service(CardService).resolve_work_visibility_contexts(user, CollaborationChannel.Api)
         entry_bots = set()
         policy_bots = set()
-        from datetime import timezone
-
-        def utc(value):
-            return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+        utc = SafeDateTime.as_utc
 
         now = utc(SafeDateTime.now())
         with DbSession.use(readonly=False) as db:

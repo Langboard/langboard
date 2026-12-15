@@ -30,30 +30,9 @@ jobs:
           apt-get install -y --no-install-recommends ca-certificates curl git libsqlite3-0 tar unzip xz-utils
       - name: Checkout code
         uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: ./.github/actions/prepare-typescript
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - name: Enable Corepack
-        run: corepack enable
-      - name: Cache Core cache
-        uses: actions/cache@v4
-        with:
-          path: src/shared/ts/.yarn/cache
-          key: ${{ runner.os }}-yarncache-core-${{ hashFiles('src/shared/ts/yarn.lock') }}
-          restore-keys: ${{ runner.os }}-yarncache-core-
-      - name: Cache UI cache
-        uses: actions/cache@v4
-        with:
-          path: src/ui/.yarn/cache
-          key: ${{ runner.os }}-yarncache-ui-${{ hashFiles('src/ui/yarn.lock') }}
-          restore-keys: ${{ runner.os }}-yarncache-ui-
-      - name: Install deps (Core)
-        working-directory: src/shared/ts
-        run: yarn install --immutable
-      - name: Install deps (UI)
-        working-directory: src/ui
-        run: yarn install --immutable
       - name: Run Core Linter
         working-directory: src/shared/ts
         run: yarn run lint

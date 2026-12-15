@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import useListRefresh from "./useListRefresh";
 import { TGetListForm } from "@/controllers/api/shared/types";
 import { getListRequestData } from "@/controllers/api/shared/utils";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { BaseModel } from "@/core/models/Base";
 import { TCreatedAtModel, TCreatedAtModelName } from "@/core/models/ModelRegistry";
@@ -27,7 +28,7 @@ const useGetPaginatedList = <TModelName extends TCreatedAtModelName>(
     const limitRef = useRef(limit);
 
     const [model, url] = getListRequestData(form);
-    const assigneeUID = (form as any).assignee_uid;
+    const assigneeUID = "assignee_uid" in form ? form.assignee_uid : undefined;
 
     const getPaginatedList = useCallback(async () => {
         if (isFetchingRef.current) {
@@ -42,9 +43,7 @@ const useGetPaginatedList = <TModelName extends TCreatedAtModelName>(
                     refer_time: lastCurrentDateRef.current,
                     limit: limitRef.current,
                 },
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             });
 
             if (res.data.records) {
@@ -63,52 +62,17 @@ const useGetPaginatedList = <TModelName extends TCreatedAtModelName>(
         }
     }, [url, model, assigneeUID, lastCurrentDateRef, prepareData, options?.interceptToast]);
 
-    const refresh = useCallback(async () => {
-        if (isFetchingRef.current || !countNewRecords) {
-            return;
-        }
-
-        const curLimit = limitRef.current;
-        const previousDate = lastCurrentDateRef.current;
-        limitRef.current = countNewRecords;
-        lastCurrentDateRef.current = new Date();
-
-        try {
-            await getPaginatedList();
-            setCountNewRecords(0);
-        } catch (error) {
-            lastCurrentDateRef.current = previousDate;
-            throw error;
-        } finally {
-            limitRef.current = curLimit;
-        }
-    }, [getPaginatedList, countNewRecords, setCountNewRecords]);
-
-    const checkOutdated = useCallback(
-        async (referTime: Date) => {
-            if (isFetchingRef.current) {
-                return;
-            }
-
-            const res = await api.get(url, {
-                params: {
-                    assignee_uid: assigneeUID,
-                    only_count: true,
-                    refer_time: referTime,
-                    page: 1,
-                    limit: 1,
-                },
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
-            });
-
-            if (typeof res.data.count_new_records === "number") {
-                setCountNewRecords(res.data.count_new_records);
-            }
-        },
-        [url, assigneeUID, options?.interceptToast]
-    );
+    const { refresh, checkOutdated } = useListRefresh({
+        url,
+        assigneeUID,
+        interceptToast: options?.interceptToast,
+        isFetchingRef,
+        limitRef,
+        lastCurrentDateRef,
+        countNewRecords,
+        setCountNewRecords,
+        loadFirstPage: getPaginatedList,
+    });
 
     const result = mutate([`get-paginated-list-${url.replace(/\//g, "-")}`], getPaginatedList, {
         ...options,

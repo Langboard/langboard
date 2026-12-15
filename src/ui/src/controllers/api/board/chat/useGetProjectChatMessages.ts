@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { ChatMessageModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -35,9 +35,7 @@ const useGetProjectChatMessages = (projectUID: string, limit: number = 20, optio
                 page: nextPage,
                 limit,
             },
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         ChatMessageModel.Model.fromArray(res.data.histories, true);

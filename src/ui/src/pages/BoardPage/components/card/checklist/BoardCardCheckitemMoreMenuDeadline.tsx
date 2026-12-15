@@ -1,7 +1,5 @@
-import Button from "@/components/base/Button";
-import DateTimePicker from "@/components/base/DateTimePicker";
+import DeadlinePicker from "../DeadlinePicker";
 import Flex from "@/components/base/Flex";
-import IconComponent from "@/components/base/IconComponent";
 import Toast from "@/components/base/Toast";
 import CollaborativeControlOverlay from "@/components/Collaborative/ControlOverlay";
 import { useCollaborativeText } from "@/components/Collaborative/useCollaborativeText";
@@ -11,7 +9,6 @@ import useChangeCardCheckitemDeadline from "@/controllers/api/card/checkitem/use
 import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { ModelRegistry } from "@/core/models/ModelRegistry";
 import { useBoardCard } from "@/core/providers/BoardCardProvider";
-import { cn } from "@/core/utils/ComponentUtils";
 import { EEditorCollaborationType } from "@langboard/core/constants";
 import { Utils } from "@langboard/core/utils";
 import { useState } from "react";
@@ -154,44 +151,12 @@ function BoardCardCheckitemMoreMenuDeadline(): React.JSX.Element {
             onSave={changeDeadline}
         >
             <Flex items="center" position="relative">
-                <DateTimePicker
-                    value={draftDeadline}
-                    disabled={isWaitingForSync}
-                    min={new Date(new Date().setMinutes(new Date().getMinutes() + 30))}
+                <DeadlinePicker
+                    draftDeadline={draftDeadline}
+                    isWaitingForSync={isWaitingForSync}
                     onChange={updateDraftDeadline}
-                    timePicker={{
-                        hour: true,
-                        minute: true,
-                        second: false,
-                    }}
-                    renderTrigger={() => (
-                        <Button
-                            type="button"
-                            variant={draftDeadline ? "default" : "outline"}
-                            className={cn("h-8 gap-2 px-3 lg:h-10", draftDeadline && "rounded-r-none")}
-                            title={t("card.Set deadline")}
-                            disabled={isWaitingForSync}
-                        >
-                            <IconComponent icon="calendar" size="4" />
-                            {isWaitingForSync
-                                ? t("common.Syncing draft...")
-                                : draftDeadline
-                                  ? Utils.String.formatDateLocale(draftDeadline)
-                                  : t("card.Set deadline")}
-                        </Button>
-                    )}
+                    onClear={clearDraftDeadline}
                 />
-                {draftDeadline && (
-                    <Button
-                        type="button"
-                        variant="default"
-                        className="h-8 gap-2 rounded-l-none border-l border-l-secondary/70 px-2 lg:h-10"
-                        onClick={clearDraftDeadline}
-                        disabled={isWaitingForSync}
-                    >
-                        <IconComponent icon="trash-2" size="4" />
-                    </Button>
-                )}
                 {latestRemoteMeta && (
                     <CollaborativeControlOverlay
                         color={latestRemoteMeta.color}

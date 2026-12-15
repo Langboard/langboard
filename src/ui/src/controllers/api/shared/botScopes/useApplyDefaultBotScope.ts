@@ -1,6 +1,6 @@
 import { TBotScopeRelatedParams } from "@/controllers/api/shared/botScopes/types";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { BOT_SCOPES } from "@/core/constants/BotRelatedConstants";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Utils } from "@langboard/core/utils";
@@ -19,9 +19,7 @@ const useApplyDefaultBotScope = (params: Pick<TBotScopeRelatedParams, "bot_uid">
             bot_uid: params.bot_uid,
         });
         const res = await api.put(url, form, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         const targetModel = BOT_SCOPES[res.data.scope_table as keyof typeof BOT_SCOPES];

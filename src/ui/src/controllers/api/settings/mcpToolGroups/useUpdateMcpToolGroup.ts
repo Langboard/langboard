@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Utils } from "@langboard/core/utils";
 import { McpToolGroup } from "@/core/models";
@@ -16,9 +16,7 @@ const useUpdateMcpToolGroup = (toolGroup: McpToolGroup.TModel, options?: TMutati
     const updateMcpToolGroup = async (params: IUpdateMcpToolGroupForm) => {
         const url = Utils.String.format(Routing.API.SETTINGS.MCP_TOOL_GROUPS.UPDATE, { group_uid: toolGroup.uid });
         const res = await api.put(url, params, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         McpToolGroup.Model.fromOne(res.data.tool_group, true);

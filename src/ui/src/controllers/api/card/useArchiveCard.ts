@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Utils } from "@langboard/core/utils";
 import { ProjectCard, ProjectWiki } from "@/core/models";
@@ -19,9 +19,7 @@ const useArchiveCard = (options?: TMutationOptions<IArchiveCardForm>) => {
             card_uid: params.card_uid,
         });
         const res = await api.put(url, undefined, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         const card = ProjectCard.Model.getModel(params.card_uid);

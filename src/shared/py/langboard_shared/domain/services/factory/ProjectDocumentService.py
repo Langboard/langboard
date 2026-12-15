@@ -52,7 +52,8 @@ class ProjectDocumentService(BaseDomainService):
         ]
         return sha256(dumps(identity, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
 
-    def _authorized_source(self, db, user, project, attachment, *, lock=False):
+    @staticmethod
+    def _source_project_id(db, user, project, *, lock):
         if not isinstance(user, User):
             return None
         project_id = InfraHelper.convert_id(project)
@@ -71,6 +72,12 @@ class ProjectDocumentService(BaseDomainService):
                 (ProjectRole, (ProjectRole.project_id == project_id, ProjectRole.user_id == user.id)),
             ):
                 db.exec(SqlBuilder.select.table(model).where(*conditions).with_for_update()).all()
+        return project_id
+
+    def _authorized_source(self, db, user, project, attachment, *, lock=False):
+        project_id = self._source_project_id(db, user, project, lock=lock)
+        if project_id is None:
+            return None
         authority = current_authority(db, user, project_id)
         if authority is None:
             return None

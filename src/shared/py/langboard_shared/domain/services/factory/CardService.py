@@ -1,5 +1,3 @@
-import base64
-import json
 import logging
 import re
 from binascii import Error as Base64Error
@@ -25,6 +23,7 @@ from ....core.exceptions.CardDeleteArchiveRequired import CardDeleteArchiveRequi
 from ....core.exceptions.CardDeleteForbidden import CardDeleteForbidden
 from ....core.exceptions.CardDescriptionConflict import CardDescriptionConflict
 from ....core.schema import TimeBasedPagination
+from ....core.schema.Cursor import decode_cursor, encode_cursor
 from ....core.search.ElasticsearchKeywordSearch import search_document_candidates, search_document_candidates_many
 from ....core.security.CollaborationChannel import CollaborationChannel
 from ....core.types import SafeDateTime, SnowflakeID
@@ -963,7 +962,7 @@ class CardService(BaseDomainService):
             try:
                 if not isinstance(cursor, str) or len(cursor) > 512:
                     raise ValueError()
-                fields = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
+                fields = decode_cursor(cursor, strict=False)
                 before = fields["before"]
                 if (
                     fields.get("context") != binding
@@ -997,18 +996,7 @@ class CardService(BaseDomainService):
         next_cursor = None
         if len(rows) > limit and page:
             card_id, _, seq = page[-1]
-            next_cursor = (
-                base64.urlsafe_b64encode(
-                    json.dumps(
-                        {
-                            "context": binding,
-                            "before": [seq, int(card_id)],
-                        }
-                    ).encode()
-                )
-                .decode()
-                .rstrip("=")
-            )
+            next_cursor = encode_cursor({"context": binding, "before": [seq, int(card_id)]}, compact=False)
         return {"items": items, "next_cursor": next_cursor, "limit": limit}
 
     @card_change_snapshot
@@ -2067,7 +2055,7 @@ class CardService(BaseDomainService):
             try:
                 if not isinstance(cursor, str) or len(cursor) > 1024:
                     raise ValueError
-                fields = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
+                fields = decode_cursor(cursor, strict=False)
                 if not isinstance(fields, dict) or fields.get("context") != cursor_context:
                     raise ValueError
                 as_of = SafeDateTime.fromisoformat(fields["at"])
@@ -2183,9 +2171,7 @@ class CardService(BaseDomainService):
                     SafeDateTime.fromisoformat(card.deadline_at.isoformat()).isoformat() if card.deadline_at else None,
                     *payload["before"],
                 ]
-            next_cursor = (
-                base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).decode().rstrip("=")
-            )
+            next_cursor = encode_cursor(payload)
         return {
             "cards": cards,
             "order": order,
@@ -2394,8 +2380,7 @@ class CardService(BaseDomainService):
             try:
                 if len(cursor) > 512:
                     raise ValueError
-                raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
-                fields = json.loads(raw)
+                fields = decode_cursor(cursor, strict=False)
                 if not isinstance(fields, list) or len(fields) != 3 or not all(isinstance(v, str) for v in fields):
                     raise ValueError
                 timestamp = SafeDateTime.fromisoformat(fields[0])
@@ -2440,11 +2425,7 @@ class CardService(BaseDomainService):
         ]
         last = page[-1] if has_more and page else None
         next_fields = (last[0].updated_at.isoformat(), last[1].get_uid(), last[0].get_uid()) if last else None
-        next_cursor = (
-            base64.urlsafe_b64encode(json.dumps(next_fields, separators=(",", ":")).encode()).decode().rstrip("=")
-            if next_fields
-            else None
-        )
+        next_cursor = encode_cursor(next_fields) if next_fields else None
         return {"items": items, "next_cursor": next_cursor}
 
     def get_api_page_by_project(
@@ -4167,59 +4148,54 @@ class CardService(BaseDomainService):
 
         return True
 
-    def archive_automatically(self, project_id, profile_id, card_id, *, rule_id, now=None) -> dict[str, str]:
-        """Archive verified work under explicit current profile authority; no model decision."""
-        started_at, started_clock = SafeDateTime.now(), monotonic_ns()
-        now = now or started_at
-        now = now.replace(tzinfo=timezone.utc) if now.tzinfo is None else now.astimezone(timezone.utc)
-        with DbSession.atomic() as db:
-            project, profile, card = require_compactor_card(db, project_id, profile_id, card_id, action="archive")
-            require_card_app_mutation(db, profile, card, project)
-            if card.archived_at:
-                return {"status": "skipped", "reason": "already_archived"}
-            column = db.exec(
-                SqlBuilder.select.table(ProjectColumn)
+    @staticmethod
+    def _archive_eligibility(db, project, card, rule_id, now, *, profile_run: bool):
+        """Read and lock the same stage and run before either archive path mutates a card."""
+        if card.archived_at:
+            return None, "already_archived"
+        column = db.exec(
+            SqlBuilder.select.table(ProjectColumn)
+            .where(
+                ProjectColumn.id == card.project_column_id,
+                ProjectColumn.project_id == project.id,
+                ProjectColumn.deleted_at.is_(None),
+                ProjectColumn.is_archive.is_(False),
+            )
+            .execution_options(populate_existing=True)
+            .with_for_update()
+        ).first()
+        stage = (
+            db.exec(
+                SqlBuilder.select.table(WorkflowStageDefinition)
                 .where(
-                    ProjectColumn.id == card.project_column_id,
-                    ProjectColumn.project_id == project.id,
-                    ProjectColumn.deleted_at.is_(None),
-                    ProjectColumn.is_archive.is_(False),
+                    WorkflowStageDefinition.key == column.workflow_stage,
                 )
                 .execution_options(populate_existing=True)
                 .with_for_update()
             ).first()
-            stage = (
-                db.exec(
-                    SqlBuilder.select.table(WorkflowStageDefinition)
-                    .where(
-                        WorkflowStageDefinition.key == column.workflow_stage,
-                    )
-                    .execution_options(populate_existing=True)
-                    .with_for_update()
-                ).first()
-                if column
-                else None
-            )
-            if stage is None or not stage.is_active or not stage.counts_as_completed:
-                return {"status": "skipped", "reason": "policy_changed"}
-            from .WorkflowRuleService import action_policy, originating_run_is_current
+            if column
+            else None
+        )
+        if stage is None or not stage.is_active or (profile_run and not stage.counts_as_completed):
+            return None, "policy_changed"
+        from .WorkflowRuleService import action_policy, originating_run_is_current
 
-            policy = action_policy(db, stage, rule_id, "card.archive")
-            if policy is None:
-                return {"status": "skipped", "reason": "policy_changed"}
-            if not originating_run_is_current(db, policy[0], stage, card):
-                return {"status": "skipped", "reason": "workflow_context_changed"}
-            delay = policy[1].config["archive_after_seconds"]
-            if type(delay) is not int or not 0 <= delay <= 31_536_000:
-                return {"status": "skipped", "reason": "policy_changed"}
-            entered = card.workflow_stage_entered_at
-            if entered is None or card.workflow_stage_entered_key != stage.key:
-                return {"status": "skipped", "reason": "entry_evidence_missing"}
-            entered = (
-                entered.replace(tzinfo=timezone.utc) if entered.tzinfo is None else entered.astimezone(timezone.utc)
-            )
-            if now < entered + timedelta(seconds=delay):
-                return {"status": "skipped", "reason": "not_due"}
+        policy = action_policy(db, stage, rule_id, "card.archive")
+        if policy is None:
+            return None, "policy_changed"
+        if not originating_run_is_current(db, policy[0], stage, card):
+            return None, "workflow_context_changed"
+        config = policy[1].config
+        delay = config["archive_after_seconds"] if profile_run else config.get("archive_after_seconds", 0)
+        if type(delay) is not int or not 0 <= delay <= 31_536_000:
+            return None, "policy_changed"
+        entered = card.workflow_stage_entered_at
+        if entered is None or card.workflow_stage_entered_key != stage.key:
+            return None, "entry_evidence_missing"
+        entered = SafeDateTime.as_utc(entered)
+        if now < entered + timedelta(seconds=delay):
+            return None, "not_due"
+        if profile_run or config.get("require_verification", False):
             verification = db.exec(
                 SqlBuilder.select.table(CardVerificationRecord)
                 .where(
@@ -4235,7 +4211,20 @@ class CardService(BaseDomainService):
                 or not verification.evidence
                 or verification.source_change_seq != card.last_change_seq
             ):
-                return {"status": "skipped", "reason": "verification_required"}
+                return None, "verification_required"
+        return stage, None
+
+    def archive_automatically(self, project_id, profile_id, card_id, *, rule_id, now=None) -> dict[str, str]:
+        """Archive verified work under explicit current profile authority; no model decision."""
+        started_at, started_clock = SafeDateTime.now(), monotonic_ns()
+        now = now or started_at
+        now = SafeDateTime.as_utc(now)
+        with DbSession.atomic() as db:
+            project, profile, card = require_compactor_card(db, project_id, profile_id, card_id, action="archive")
+            require_card_app_mutation(db, profile, card, project)
+            stage, reason = self._archive_eligibility(db, project, card, rule_id, now, profile_run=True)
+            if reason:
+                return {"status": "skipped", "reason": reason}
             total, completed, started, paused = self.repo.checkitem.get_work_state_counts([card.id]).get(
                 card.id, (0, 0, 0, 0)
             )
@@ -4272,7 +4261,7 @@ class CardService(BaseDomainService):
     def archive_by_workflow_rule(self, project_id, card_id, *, rule_id, now=None) -> dict[str, str | int]:
         """Archive a card via a system-executed workflow rule (does not require compactor profile)."""
         now = now or SafeDateTime.now()
-        now = now.replace(tzinfo=timezone.utc) if now.tzinfo is None else now.astimezone(timezone.utc)
+        now = SafeDateTime.as_utc(now)
         with DbSession.atomic() as db:
             project = db.exec(
                 SqlBuilder.select.table(Project).where(Project.id == project_id, Project.deleted_at.is_(None))
@@ -4285,64 +4274,9 @@ class CardService(BaseDomainService):
             ).first()
             if project is None or card is None:
                 return {"status": "skipped", "reason": "not_found"}
-            if card.archived_at:
-                return {"status": "skipped", "reason": "already_archived"}
-            column = db.exec(
-                SqlBuilder.select.table(ProjectColumn)
-                .where(
-                    ProjectColumn.id == card.project_column_id,
-                    ProjectColumn.project_id == project.id,
-                    ProjectColumn.deleted_at.is_(None),
-                    ProjectColumn.is_archive.is_(False),
-                )
-                .execution_options(populate_existing=True)
-                .with_for_update()
-            ).first()
-            stage = (
-                db.exec(
-                    SqlBuilder.select.table(WorkflowStageDefinition)
-                    .where(WorkflowStageDefinition.key == column.workflow_stage)
-                    .execution_options(populate_existing=True)
-                    .with_for_update()
-                ).first()
-                if column
-                else None
-            )
-            if stage is None or not stage.is_active:
-                return {"status": "skipped", "reason": "policy_changed"}
-            from .WorkflowRuleService import action_policy, originating_run_is_current
-
-            policy = action_policy(db, stage, rule_id, "card.archive")
-            if policy is None:
-                return {"status": "skipped", "reason": "policy_changed"}
-            if not originating_run_is_current(db, policy[0], stage, card):
-                return {"status": "skipped", "reason": "workflow_context_changed"}
-            delay = policy[1].config.get("archive_after_seconds", 0)
-            if type(delay) is not int or not 0 <= delay <= 31_536_000:
-                return {"status": "skipped", "reason": "policy_changed"}
-            entered = card.workflow_stage_entered_at
-            if entered is None or card.workflow_stage_entered_key != stage.key:
-                return {"status": "skipped", "reason": "entry_evidence_missing"}
-            entered = (
-                entered.replace(tzinfo=timezone.utc) if entered.tzinfo is None else entered.astimezone(timezone.utc)
-            )
-            if now < entered + timedelta(seconds=delay):
-                return {"status": "skipped", "reason": "not_due"}
-            if bool(policy[1].config.get("require_verification", False)):
-                verification = db.exec(
-                    SqlBuilder.select.table(CardVerificationRecord)
-                    .where(CardVerificationRecord.card_id == card.id)
-                    .order_by(CardVerificationRecord.id.desc())
-                    .limit(1)
-                    .with_for_update()
-                ).first()
-                if (
-                    verification is None
-                    or verification.decision != "verified"
-                    or not verification.evidence
-                    or verification.source_change_seq != card.last_change_seq
-                ):
-                    return {"status": "skipped", "reason": "verification_required"}
+            _, reason = self._archive_eligibility(db, project, card, rule_id, now, profile_run=False)
+            if reason:
+                return {"status": "skipped", "reason": reason}
             owner = (
                 db.exec(SqlBuilder.select.table(User).where(User.id == project.owner_id)).first()
                 if project.owner_id is not None
@@ -4522,7 +4456,7 @@ class CardService(BaseDomainService):
             self.repo.card.delete(card, purge=is_linked_resource)
             if not is_linked_resource:
                 self._invalidate_source_card_mirrors(card)
-            self.repo.card.reoder_after_delete(card.project_column_id, card.order)
+            self.repo.card.reorder_after_delete(card.project_column_id, card.order)
 
         CardPublisher.deleted(project, card)
         self.publish_work_states(project, dependency_children)

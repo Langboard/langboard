@@ -5,6 +5,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - .github/workflows/check-execution-cutover.yaml
+      - .github/actions/prepare-outbox-tests/**
       - pyproject.toml
       - uv.lock
       - src/shared/py/pyproject.toml
@@ -56,8 +57,6 @@ jobs:
     env:
       PROJECT_NAME: langboard
     steps:
-      - name: Resolve PostgreSQL service address
-        run: echo "LANGBOARD_OUTBOX_TEST_DATABASE_URL=postgresql+psycopg://postgres:postgres@${{ job.container.network && 'postgres' || '127.0.0.1' }}:5432/langboard_test" >> "$GITHUB_ENV"
       - name: Prepare standard job tools
         env:
           DEBIAN_FRONTEND: noninteractive
@@ -65,20 +64,9 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates curl git libsqlite3-0 tar unzip xz-utils
       - uses: actions/checkout@v4
-      - name: Configure service database
-        env:
-          POSTGRES_HOST: ${{ job.container.network && 'postgres' || '127.0.0.1' }}
-        run: |
-          printf 'LANGBOARD_OUTBOX_TEST_DATABASE_URL=postgresql+psycopg://postgres:postgres@%s:5432/langboard_test\n' "$POSTGRES_HOST" >> "$GITHUB_ENV"
-      - uses: astral-sh/setup-uv@v6
+      - uses: ./.github/actions/prepare-outbox-tests
         with:
-          enable-cache: true
-          # PR checks restore caches; manual runs can warm them without blocking review.
-          save-cache: ${{ github.event_name != 'pull_request' }}
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: uv sync --frozen
+          host: ${{ job.container.network && 'postgres' || '127.0.0.1' }}
       - run: uv run --no-sync ruff check src/api/langboard/card_workspace/application/execution_receipts.py src/api/langboard/mcp_tools/ExecutionMcp.py src/api/tests/mcp_integration/test_execution_receipts_mcp.py src/api/tests/webhooks/test_card_context_execution.py src/api/tests/webhooks/test_execution_receipt_authorization.py src/api/tests/webhooks/test_dependency_policy_postgres.py src/api/tests/webhooks/test_execution_readiness_uow_postgres.py src/api/tests/webhooks/test_execution_outbox_postgres.py src/api/tests/webhooks/test_execution_signed_http.py src/api/tests/webhooks/test_native_execution_receipt_postgres.py src/api/tests/webhooks/test_execution_outbox.py src/api/tests/webhooks/test_execution_import_order.py src/api/tests/webhooks/test_execution_binding.py src/api/tests/webhooks/test_execution_event_contract.py src/shared/py/langboard_shared/domain/DependencyConditions.py src/shared/py/langboard_shared/domain/services/DependencyPolicy.py src/shared/py/langboard_shared/tasks/webhooks/ExecutionReadinessUow.py src/shared/py/langboard_shared/tasks/webhooks/ExecutionOutboxWorker.py src/api/langboard/routes/board/BoardCardApi.py src/api/langboard/routes/board/ExecutionReceiptApi.py
       - run: uv run --no-sync pytest -q src/api/tests/mcp_integration/test_execution_receipts_mcp.py src/api/tests/webhooks/test_card_context_execution.py src/api/tests/webhooks/test_execution_receipt_authorization.py src/api/tests/webhooks/test_dependency_policy_postgres.py src/api/tests/webhooks/test_execution_readiness_uow_postgres.py src/api/tests/webhooks/test_execution_outbox_postgres.py src/api/tests/webhooks/test_execution_signed_http.py src/api/tests/webhooks/test_native_execution_receipt_postgres.py src/api/tests/webhooks/test_execution_outbox.py src/api/tests/webhooks/test_execution_import_order.py src/api/tests/webhooks/test_execution_binding.py src/api/tests/webhooks/test_execution_event_contract.py
       - name: Verify durable receipt movement workflow admission

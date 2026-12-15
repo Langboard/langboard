@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { User } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -20,9 +20,7 @@ const useUpdateUserRole = (user: User.TModel, role: keyof typeof routes, options
     const updateRole = async (params: IUpdateUserRoleForm) => {
         const url = Utils.String.format(routes[role].path, { user_uid: user.uid });
         const res = await api.put(url, params, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

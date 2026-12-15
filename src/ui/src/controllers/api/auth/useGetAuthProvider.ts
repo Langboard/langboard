@@ -1,4 +1,4 @@
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TQueryOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 
 export type TAuthProvider = "local" | "oidc" | "hybrid";
@@ -17,9 +17,7 @@ const useGetAuthProvider = (options?: TUseGetAuthProviderOptions) => {
 
     const getAuthProvider = async () => {
         const res = await api.get<IGetAuthProviderResponse>("/auth/provider", {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

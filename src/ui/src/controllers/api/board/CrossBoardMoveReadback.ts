@@ -1,4 +1,4 @@
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import useAuthStore from "@/core/stores/AuthStore";
 import { ProjectCard, ProjectColumn, ProjectChecklist, GlobalRelationshipType } from "@/core/models";
 import { Routing } from "@langboard/core/constants";
@@ -101,7 +101,7 @@ export async function readbackOmittedMoves(projectUID: string, omittedUIDs: Set<
                             signal: AbortSignal.any([signal, move.signal]),
                             timeout: 15_000,
                             params: { include_automation: false },
-                            env: { interceptToast: true } as never,
+                            env: requestEnv(true),
                         }
                     );
                     if (response.status !== 200) return;

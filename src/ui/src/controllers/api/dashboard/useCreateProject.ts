@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 
 interface ICreateProjectForm {
@@ -19,9 +19,7 @@ const useCreateProject = (options?: TMutationOptions<ICreateProjectForm, ICreate
 
     const createProject = async (params: ICreateProjectForm) => {
         const res = await api.post(Routing.API.DASHBOARD.CREATE_PROJECT, params, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

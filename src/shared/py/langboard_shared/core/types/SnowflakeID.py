@@ -61,6 +61,16 @@ class SnowflakeID(int):
         return SnowflakeID(original_value if original_value <= SnowflakeID.MAX_VALUE else 0)
 
     @classmethod
+    def parse_uid(cls, value: str) -> "SnowflakeID":
+        """Decode an external UID. Internal callers may still use the zero sentinel."""
+        if not isinstance(value, str):
+            raise ValueError("Invalid UID")
+        decoded = cls.from_short_code(value)
+        if not decoded or decoded.to_short_code() != value:
+            raise ValueError("Invalid UID")
+        return decoded
+
+    @classmethod
     def _current_millis(cls):
         return int(time() * 1000)
 

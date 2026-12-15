@@ -1,4 +1,4 @@
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 
 export interface IOidcCallbackForm {
@@ -17,9 +17,7 @@ const useOidcCallback = (options?: TMutationOptions<IOidcCallbackForm, IOidcCall
     const oidcCallback = async (params: IOidcCallbackForm) => {
         const res = await api.get<IOidcCallbackResponse>("/auth/oidc/callback", {
             params,
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

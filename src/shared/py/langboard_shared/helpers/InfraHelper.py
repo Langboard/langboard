@@ -153,48 +153,32 @@ class InfraHelper:
         value: Any,
         where_clauses: dict[str, Any] | None = None,
     ) -> int:
-        query = (
-            SqlBuilder.select.columns(
-                func.sum(model_class.column("order")),
-                func.count(model_class.column("id")),
-            )
-            .where(model_class.column(column) == value)
-            .group_by(model_class.column(column))
-            .limit(1)
-        )
-        if issubclass(model_class, SoftDeleteModel):
-            query = query.where(model_class.column("deleted_at") == None)  # noqa
-        if where_clauses:
-            query = InfraHelper.where_recursive(query, model_class, **where_clauses)
-        sum_all, count_all = None, None
-        with DbSession.use(readonly=True) as target_db:
-            result = target_db.exec(query)
-            sum_all, count_all = result.first() or (None, None)
+        order = model_class.column("order")
+        key = model_class.column("id")
 
-        if sum_all is None or count_all is None:
-            sum_all = 0
-            count_all = 0
-
-        expected_sum = (count_all * (count_all - 1)) // 2
-        if sum_all != expected_sum:
-            new_order_cte = SqlBuilder.select.columns(
-                model_class.column("id"),
-                (func.row_number().over(order_by=model_class.column("order")) - 1).label("new_order"),
-            ).where(model_class.column(column) == value)
+        def scoped(*columns):
+            query = SqlBuilder.select.columns(*columns).where(model_class.column(column) == value)
+            if issubclass(model_class, SoftDeleteModel):
+                query = query.where(model_class.column("deleted_at").is_(None))
             if where_clauses:
-                new_order_cte = InfraHelper.where_recursive(new_order_cte, model_class, **where_clauses)
-            new_order_cte = new_order_cte.cte("new_order_cte")
+                query = InfraHelper.where_recursive(query, model_class, **where_clauses)
+            return query
 
-            update_query = (
-                SqlBuilder.update.table(model_class)
-                .filter(model_class.column("id") == new_order_cte.c.id)
-                .values({model_class.column("order"): new_order_cte.c.new_order})
+        with DbSession.use(readonly=True) as db:
+            count, distinct, first, last = db.exec(
+                scoped(func.count(key), func.count(order.distinct()), func.min(order), func.max(order))
+            ).first()
+        if count and (distinct != count or first != 0 or last != count - 1):
+            ranked = scoped(key, (func.row_number().over(order_by=(order, key)) - 1).label("new_order")).cte(
+                "new_order_cte"
             )
-
-            with DbSession.use(readonly=False) as target_db:
-                target_db.exec(update_query)
-
-        return count_all
+            with DbSession.use(readonly=False) as db:
+                db.exec(
+                    SqlBuilder.update.table(model_class)
+                    .filter(key == ranked.c.id)
+                    .values({order: ranked.c.new_order})
+                )
+        return count
 
     @staticmethod
     def get_by(

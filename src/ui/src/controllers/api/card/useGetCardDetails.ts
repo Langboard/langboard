@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TQueryOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import {
     ProjectCardBotScope,
@@ -106,9 +106,7 @@ export async function readCardDetails(
     const res = await api.get(url, {
         signal,
         params: selection === undefined ? undefined : { sections: selection },
-        env: {
-            interceptToast: interceptToast,
-        } as never,
+        env: requestEnv(interceptToast),
     });
 
     if (

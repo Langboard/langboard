@@ -118,7 +118,7 @@ def test_source_removal_commit_invalidates_and_redacts(invalidation_board, monke
     b.service.repo.checkitem = Mock(get_all_started_checkitem_by_card=Mock(return_value=[]))
     b.service.repo.card_assigned_user = Mock()
     b.service.repo.card_relationship = Mock()
-    monkeypatch.setattr(b.service.repo.card, "reoder_after_delete", Mock())
+    monkeypatch.setattr(b.service.repo.card, "reorder_after_delete", Mock())
     monkeypatch.setattr(card_service_module.BotScopeHelper, "delete_by_scope", Mock())
     monkeypatch.setattr(card_service_module.BotScheduleHelper, "unschedule_by_scope", Mock())
 

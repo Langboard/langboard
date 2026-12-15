@@ -1,4 +1,4 @@
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import useAuthStore from "@/core/stores/AuthStore";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { CanceledError, isAxiosError } from "axios";
@@ -82,7 +82,7 @@ export default function useGetCardRelationSummaries(projectUID: string, cardUID:
                     signal,
                     timeout: 15_000,
                     params: { limit: 25, cursor: pageParam },
-                    env: { interceptToast: true } as never,
+                    env: requestEnv(true),
                 })
                 .catch((error: unknown) => {
                     if (

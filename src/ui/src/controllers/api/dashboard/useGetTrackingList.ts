@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Project, ProjectCard, ProjectCheckitem } from "@/core/models";
 import { useEffect, useRef, useState } from "react";
@@ -28,9 +28,7 @@ const useGetTrackingList = (limit: number = 30, options?: TMutationOptions) => {
                     page: nextPage,
                     limit,
                 },
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             });
 
             if (!mountedRef.current) return {};

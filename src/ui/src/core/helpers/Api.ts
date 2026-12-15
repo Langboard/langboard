@@ -7,6 +7,9 @@ import { getAuthStore } from "@/core/stores/AuthStore";
 import { Utils } from "@langboard/core/utils";
 import { EHttpStatus } from "@langboard/core/enums";
 import { reportBrowserError } from "@/core/helpers/BrowserTelemetry";
+import { requestEnv, type TRequestEnv } from "./RequestEnv";
+
+export { requestEnv };
 
 export const api = axios.create({
     baseURL: API_URL,
@@ -98,12 +101,12 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
     (value) => {
-        if ((value.config.env as { secretInput?: boolean } | undefined)?.secretInput) value.config.data = undefined;
+        if ((value.config.env as TRequestEnv | undefined)?.secretInput) value.config.data = undefined;
         if (isPreviousSession(value.config)) throw new axios.CanceledError("Session changed");
         return value;
     },
     async (error) => {
-        if ((error.config?.env as { secretInput?: boolean } | undefined)?.secretInput) {
+        if ((error.config?.env as TRequestEnv | undefined)?.secretInput) {
             // Never retain material in an Axios error or replay a credential POST.
             error.config.data = undefined;
             throw new Error("Secret input failed");
@@ -188,7 +191,7 @@ export const submitSecretInput = (url: string, value: string, reasonCode?: strin
                 // Skip automatic gzip: the server's normal decompressor spools to disk.
                 transformRequest: [(data) => JSON.stringify(data)],
                 headers: { "Content-Type": "application/json" },
-                env: { secretInput: true } as never,
+                env: requestEnv(undefined, { secretInput: true }),
             }
         )
         .then((response) => {

@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { MetadataModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -61,9 +61,7 @@ const useRecordOrchestrationBypass = (options?: TMutationOptions<IRecordOrchestr
                 request_payload: params.request_payload,
             },
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
 

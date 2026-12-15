@@ -1,6 +1,6 @@
 import { TMetadataForm } from "@/controllers/api/metadata/types";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TQueryOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { MetadataModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -24,9 +24,7 @@ const useGetMetadata = (form: TMetadataForm, options?: TQueryOptions) => {
     const getMetadata = async ({ signal }: QueryFunctionContext) => {
         const res = await api.get(url, {
             signal,
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         const model: MetadataModel.Interface = {

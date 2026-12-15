@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Utils } from "@langboard/core/utils";
 import { Project } from "@/core/models";
@@ -17,9 +17,7 @@ const useToggleStarProject = (options?: TMutationOptions<IToggleStarProjectForm>
         });
 
         const res = await api.put(url, params, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         const project = Project.Model.getModel(params.uid);

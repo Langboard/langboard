@@ -58,6 +58,46 @@ def _scim_group_example() -> dict[str, Any]:
     }
 
 
+_GROUP_CONFLICTS = (ApiErrorCode.EX1003,)
+_USER_CONFLICTS = (ApiErrorCode.EX1003, ApiErrorCode.EX1005, ApiErrorCode.EX1006)
+
+
+def _list_responses(example: dict[str, Any]):
+    return (
+        OpenApiSchema()
+        .suc(
+            {
+                "schemas": ["string"],
+                "totalResults": "integer",
+                "startIndex": "integer",
+                "itemsPerPage": "integer",
+                "Resources": [example],
+            }
+        )
+        .err(401, ApiErrorCode.AU1001)
+        .err(503, ApiErrorCode.OP0000)
+        .get()
+    )
+
+
+def _item_responses(example: dict[str, Any] | None = None):
+    schema = OpenApiSchema().suc(example) if example is not None else OpenApiSchema(204)
+    return (
+        schema.err(401, ApiErrorCode.AU1001)
+        .err(404, ApiErrorCode.NF1004)
+        .err(503, ApiErrorCode.OP0000)
+        .get()
+    )
+
+
+def _write_responses(example: dict[str, Any], conflicts: tuple[ApiErrorCode, ...], *, create: bool = False):
+    schema = OpenApiSchema(201).suc(example, status_code=201) if create else OpenApiSchema().suc(example)
+    schema.err(400, ApiErrorCode.VA0000).err(401, ApiErrorCode.AU1001)
+    if not create:
+        schema.err(404, ApiErrorCode.NF1004)
+    return schema.err(409, *conflicts).err(503, ApiErrorCode.OP0000).get()
+
+
 @AppRouter.schema(permission=ApiPermission.Read)
 @AppRouter.api.get(
     "/scim/v2/ServiceProviderConfig",
@@ -108,21 +148,7 @@ def scim_service_provider_config(request: Request) -> JsonResponse:
     "/scim/v2/Users",
     tags=["SCIM"],
     dependencies=[Depends(authorize_scim)],
-    responses=(
-        OpenApiSchema()
-        .suc(
-            {
-                "schemas": ["string"],
-                "totalResults": "integer",
-                "startIndex": "integer",
-                "itemsPerPage": "integer",
-                "Resources": [_scim_user_example()],
-            }
-        )
-        .err(401, ApiErrorCode.AU1001)
-        .err(503, ApiErrorCode.OP0000)
-        .get()
-    ),
+    responses=_list_responses(_scim_user_example()),
 )
 def list_scim_users(
     request: Request,
@@ -145,21 +171,7 @@ def list_scim_users(
     "/scim/v2/Groups",
     tags=["SCIM"],
     dependencies=[Depends(authorize_scim)],
-    responses=(
-        OpenApiSchema()
-        .suc(
-            {
-                "schemas": ["string"],
-                "totalResults": "integer",
-                "startIndex": "integer",
-                "itemsPerPage": "integer",
-                "Resources": [_scim_group_example()],
-            }
-        )
-        .err(401, ApiErrorCode.AU1001)
-        .err(503, ApiErrorCode.OP0000)
-        .get()
-    ),
+    responses=_list_responses(_scim_group_example()),
 )
 def list_scim_groups(
     request: Request,
@@ -182,14 +194,7 @@ def list_scim_groups(
     "/scim/v2/Groups/{group_id}",
     tags=["SCIM"],
     dependencies=[Depends(authorize_scim)],
-    responses=(
-        OpenApiSchema()
-        .suc(_scim_group_example())
-        .err(401, ApiErrorCode.AU1001)
-        .err(404, ApiErrorCode.NF1004)
-        .err(503, ApiErrorCode.OP0000)
-        .get()
-    ),
+    responses=_item_responses(_scim_group_example()),
 )
 def get_scim_group(group_id: str, request: Request, service: DomainService = DomainService.scope()) -> JsonResponse:
     group = service.scim_provisioning.resolve_group(group_id)
@@ -204,15 +209,7 @@ def get_scim_group(group_id: str, request: Request, service: DomainService = Dom
     "/scim/v2/Groups",
     tags=["SCIM"],
     dependencies=[Depends(authorize_scim)],
-    responses=(
-        OpenApiSchema(201)
-        .suc(_scim_group_example(), status_code=201)
-        .err(400, ApiErrorCode.VA0000)
-        .err(401, ApiErrorCode.AU1001)
-        .err(409, ApiErrorCode.EX1003)
-        .err(503, ApiErrorCode.OP0000)
-        .get()
-    ),
+    responses=_write_responses(_scim_group_example(), _GROUP_CONFLICTS, create=True),
 )
 def create_scim_group(
     form: ScimGroupUpsertForm, request: Request, service: DomainService = DomainService.scope()
@@ -235,16 +232,7 @@ def create_scim_group(
     "/scim/v2/Groups/{group_id}",
     tags=["SCIM"],
     dependencies=[Depends(authorize_scim)],
-    responses=(
-        OpenApiSchema()
-        .suc(_scim_group_example())
-        .err(400, ApiErrorCode.VA0000)
-        .err(401, ApiErrorCode.AU1001)
-        .err(404, ApiErrorCode.NF1004)
-        .err(409, ApiErrorCode.EX1003)
-        .err(503, ApiErrorCode.OP0000)
-        .get()
-    ),
+    responses=_write_responses(_scim_group_example(), _GROUP_CONFLICTS),
 )
 def replace_scim_group(
     group_id: str,
@@ -273,16 +261,7 @@ def replace_scim_group(
     "/scim/v2/Groups/{group_id}",
     tags=["SCIM"],
     dependencies=[Depends(authorize_scim)],
-    responses=(
-        OpenApiSchema()
-        .suc(_scim_group_example())
-        .err(400, ApiErrorCode.VA0000)
-        .err(401, ApiErrorCode.AU1001)
-        .err(404, ApiErrorCode.NF1004)
-        .err(409, ApiErrorCode.EX1003)
-        .err(503, ApiErrorCode.OP0000)
-        .get()
-    ),
+    responses=_write_responses(_scim_group_example(), _GROUP_CONFLICTS),
 )
 def patch_scim_group(
     group_id: str,
@@ -312,13 +291,7 @@ def patch_scim_group(
     "/scim/v2/Groups/{group_id}",
     tags=["SCIM"],
     dependencies=[Depends(authorize_scim)],
-    responses=(
-        OpenApiSchema(204)
-        .err(401, ApiErrorCode.AU1001)
-        .err(404, ApiErrorCode.NF1004)
-        .err(503, ApiErrorCode.OP0000)
-        .get()
-    ),
+    responses=_item_responses(),
 )
 def delete_scim_group(group_id: str, request: Request, service: DomainService = DomainService.scope()) -> Response:
     group = service.scim_provisioning.resolve_group(group_id)
@@ -337,14 +310,7 @@ def delete_scim_group(group_id: str, request: Request, service: DomainService = 
     "/scim/v2/Users/{user_id}",
     tags=["SCIM"],
     dependencies=[Depends(authorize_scim)],
-    responses=(
-        OpenApiSchema()
-        .suc(_scim_user_example())
-        .err(401, ApiErrorCode.AU1001)
-        .err(404, ApiErrorCode.NF1004)
-        .err(503, ApiErrorCode.OP0000)
-        .get()
-    ),
+    responses=_item_responses(_scim_user_example()),
 )
 def get_scim_user(user_id: str, request: Request, service: DomainService = DomainService.scope()) -> JsonResponse:
     user = service.scim_provisioning.resolve_user(user_id)
@@ -359,15 +325,7 @@ def get_scim_user(user_id: str, request: Request, service: DomainService = Domai
     "/scim/v2/Users",
     tags=["SCIM"],
     dependencies=[Depends(authorize_scim)],
-    responses=(
-        OpenApiSchema(201)
-        .suc(_scim_user_example(), status_code=201)
-        .err(400, ApiErrorCode.VA0000)
-        .err(401, ApiErrorCode.AU1001)
-        .err(409, ApiErrorCode.EX1003, ApiErrorCode.EX1005, ApiErrorCode.EX1006)
-        .err(503, ApiErrorCode.OP0000)
-        .get()
-    ),
+    responses=_write_responses(_scim_user_example(), _USER_CONFLICTS, create=True),
 )
 def create_scim_user(
     form: ScimUserUpsertForm, request: Request, service: DomainService = DomainService.scope()
@@ -394,16 +352,7 @@ def create_scim_user(
     "/scim/v2/Users/{user_id}",
     tags=["SCIM"],
     dependencies=[Depends(authorize_scim)],
-    responses=(
-        OpenApiSchema()
-        .suc(_scim_user_example())
-        .err(400, ApiErrorCode.VA0000)
-        .err(401, ApiErrorCode.AU1001)
-        .err(404, ApiErrorCode.NF1004)
-        .err(409, ApiErrorCode.EX1003, ApiErrorCode.EX1005, ApiErrorCode.EX1006)
-        .err(503, ApiErrorCode.OP0000)
-        .get()
-    ),
+    responses=_write_responses(_scim_user_example(), _USER_CONFLICTS),
 )
 def replace_scim_user(
     user_id: str,
@@ -434,16 +383,7 @@ def replace_scim_user(
     "/scim/v2/Users/{user_id}",
     tags=["SCIM"],
     dependencies=[Depends(authorize_scim)],
-    responses=(
-        OpenApiSchema()
-        .suc(_scim_user_example())
-        .err(400, ApiErrorCode.VA0000)
-        .err(401, ApiErrorCode.AU1001)
-        .err(404, ApiErrorCode.NF1004)
-        .err(409, ApiErrorCode.EX1003, ApiErrorCode.EX1005, ApiErrorCode.EX1006)
-        .err(503, ApiErrorCode.OP0000)
-        .get()
-    ),
+    responses=_write_responses(_scim_user_example(), _USER_CONFLICTS),
 )
 def patch_scim_user(
     user_id: str,
@@ -476,13 +416,7 @@ def patch_scim_user(
     "/scim/v2/Users/{user_id}",
     tags=["SCIM"],
     dependencies=[Depends(authorize_scim)],
-    responses=(
-        OpenApiSchema(204)
-        .err(401, ApiErrorCode.AU1001)
-        .err(404, ApiErrorCode.NF1004)
-        .err(503, ApiErrorCode.OP0000)
-        .get()
-    ),
+    responses=_item_responses(),
 )
 def delete_scim_user(user_id: str, request: Request, service: DomainService = DomainService.scope()) -> Response:
     user = service.scim_provisioning.resolve_user(user_id)

@@ -1,20 +1,16 @@
+import useBoardCards from "@/pages/BoardPage/useBoardCards";
 import Box from "@/components/base/Box";
 import Button from "@/components/base/Button";
 import Flex from "@/components/base/Flex";
-import useGetCards from "@/controllers/api/board/useGetCards";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
-import { ROUTES } from "@/core/routing/constants";
 import BoardFilter from "@/pages/BoardPage/components/board/BoardFilter";
 import BoardSort from "@/pages/BoardPage/components/board/BoardSort";
-import { memo, useEffect } from "react";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { BoardProvider } from "@/core/providers/BoardProvider";
 import BoardMemberList from "@/pages/BoardPage/components/board/BoardMemberList";
 import { AuthUser, Project } from "@/core/models";
 import { useBoardController } from "@/core/providers/BoardController";
 import { Board, SkeletonBoard } from "@/pages/BoardPage/components/board/Board";
-import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
-import { EHttpStatus } from "@langboard/core/enums";
 
 export interface IBoardProps {
     project: Project.TModel;
@@ -22,25 +18,7 @@ export interface IBoardProps {
 }
 
 const BoardProject = memo(({ project, currentUser }: IBoardProps) => {
-    const navigate = usePageNavigateRef();
-    const { data, error } = useGetCards({ project_uid: project.uid });
-
-    useEffect(() => {
-        if (!error) {
-            return;
-        }
-
-        const { handle } = setupApiErrorHandler({
-            [EHttpStatus.HTTP_403_FORBIDDEN]: {
-                after: () => navigate(ROUTES.ERROR(EHttpStatus.HTTP_403_FORBIDDEN), { replace: true }),
-            },
-            [EHttpStatus.HTTP_404_NOT_FOUND]: {
-                after: () => navigate(ROUTES.ERROR(EHttpStatus.HTTP_404_NOT_FOUND), { replace: true }),
-            },
-        });
-
-        handle(error);
-    }, [error]);
+    const { data } = useBoardCards(project.uid);
 
     return (
         <>

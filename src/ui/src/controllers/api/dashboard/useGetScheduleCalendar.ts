@@ -1,7 +1,7 @@
 import type { IWorkState } from "@/core/models/ProjectCard";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import useAuthStore from "@/core/stores/AuthStore";
 
 export interface ScheduleItem {
@@ -48,7 +48,7 @@ export default function useGetScheduleCalendar(range: ScheduleRange, enabled: bo
             const response = await api.get<SchedulePage>("/dashboard/schedule", {
                 params: { ...params, cursor: pageParam, limit: 50 },
                 signal,
-                env: { interceptToast: true } as never,
+                env: requestEnv(true),
             });
             if (!isCurrent()) throw new DOMException("Schedule context changed", "AbortError");
             return response.data;
@@ -74,7 +74,7 @@ export default function useGetScheduleCalendar(range: ScheduleRange, enabled: bo
                 params,
                 signal: controller.signal,
                 responseType: "blob",
-                env: { interceptToast: true } as never,
+                env: requestEnv(true),
             });
             if (controller.signal.aborted || !isCurrent()) return;
             const url = URL.createObjectURL(response.data);

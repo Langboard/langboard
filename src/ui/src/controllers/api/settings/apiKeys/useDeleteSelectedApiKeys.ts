@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { ApiKeySettingModel } from "@/core/models";
 
@@ -13,9 +13,7 @@ const useDeleteSelectedApiKeys = (options?: TMutationOptions<IDeleteSelectedApiK
     const deleteSelectedApiKeys = async (params: IDeleteSelectedApiKeysForm) => {
         const res = await api.delete(Routing.API.SETTINGS.API_KEYS.DELETE_SELECTED, {
             data: params,
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
         ApiKeySettingModel.Model.deleteModels(params.key_uids);
 

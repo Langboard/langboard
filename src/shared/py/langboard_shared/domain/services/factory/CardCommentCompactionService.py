@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from datetime import datetime, timezone
+from datetime import datetime
 from sqlalchemy import ARRAY, JSON, Text, and_, case, cast, func, literal, or_, select, tuple_, union_all
 from ....ai.comment_compaction import (
     CommentCompactionEvidence,
@@ -48,8 +48,7 @@ class CommentCompactionError(Exception):
         self.code, self.status = code, status
 
 
-def _utc(value):
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+_utc = SafeDateTime.as_utc
 
 
 async def request_compaction_draft(binding: InternalBot, snapshot: CommentCompactionSnapshot):

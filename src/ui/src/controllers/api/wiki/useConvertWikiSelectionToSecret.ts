@@ -1,5 +1,5 @@
 import { secretReferenceHistoryHref } from "@/core/utils/SecretReferenceLink";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { useQueryMutation } from "@/core/helpers/QueryMutation";
 import useAuthStore from "@/core/stores/AuthStore";
 import { Routing } from "@langboard/core/constants";
@@ -41,7 +41,7 @@ export async function convertWikiSelectionToSecret(form: ConvertWikiSelectionFor
     };
     check();
     const ids = { uid: form.project_uid, wiki_uid: form.wiki_uid };
-    const options = { env: { interceptToast: true } as never };
+    const options = { env: requestEnv(true) };
     const { data: result } = await api.post<ConversionResult>(
         Utils.String.format("/board/{uid}/wiki/{wiki_uid}/secret-selection", ids),
         {

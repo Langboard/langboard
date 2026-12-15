@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { WebhookModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -10,9 +10,7 @@ const useDeleteWebhook = (webhook: WebhookModel.TModel, options?: TMutationOptio
     const deleteWebhook = async () => {
         const url = Utils.String.format(Routing.API.SETTINGS.WEBHOOKS.DELETE, { webhook_uid: webhook.uid });
         const res = await api.delete(url, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         WebhookModel.Model.deleteModel(webhook.uid);

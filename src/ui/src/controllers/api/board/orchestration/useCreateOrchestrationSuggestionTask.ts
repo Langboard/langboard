@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { MetadataModel, ProjectCard, ProjectCardRelationship } from "@/core/models";
 import syncCardRelationships from "@/controllers/socket/card/syncCardRelationships";
@@ -38,9 +38,7 @@ const useCreateOrchestrationSuggestionTask = (
                 relationship_type_uid: params.relationship_type_uid,
             },
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
 

@@ -10,13 +10,12 @@ from langboard_shared.domain.constants.TaskMetadata import BYPASS_APPROVAL_ACTIO
 from langboard_shared.Env import Env
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field, create_model
-from .context import resolve_runtime_scope
+from .context import get_document_name, get_origin_type, get_rest_data, get_variables, resolve_runtime_scope
 from .privacy import redact_graph_credentials
 
 
 _GRAPH_COMPONENT = "Graph"
 _API_TOOLS_COMPONENT = "LangboardCalledAPIToolsComponent"
-_VARIABLES_COMPONENT = "LangboardCalledVariablesComponent"
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "0.0.0.0", "::1"}
 _API_APPROVAL_POLICIES = {"allow", "ask", "deny"}
 _DEFAULT_API_APPROVAL_POLICY = {
@@ -29,11 +28,11 @@ _ORCHESTRATION_BYPASS_API_NAME = "record_orchestration_bypass"
 
 
 def create_langboard_context_prompt(tweaks: dict[str, Any]) -> str:
-    variables = _get_variables(tweaks)
+    variables = get_variables(tweaks)
     if not variables:
         return ""
 
-    rest_data = _get_rest_data(variables)
+    rest_data = get_rest_data(variables)
     lines = [
         "Langboard runtime context:",
         f"- event: {variables.get('event') or 'chat'}",
@@ -58,12 +57,12 @@ def create_langboard_event_input(input_value: str, tweaks: dict[str, Any]) -> st
     if input_value.strip():
         return input_value
 
-    variables = _get_variables(tweaks)
+    variables = get_variables(tweaks)
     if not variables:
         return "Handle the Langboard graph request."
 
     event = variables.get("event") or "chat"
-    rest_data = _get_rest_data(variables)
+    rest_data = get_rest_data(variables)
     return "\n".join(
         [
             f"Handle the Langboard event: {event}.",
@@ -83,7 +82,7 @@ async def create_langboard_api_tools(tweaks: dict[str, Any]) -> list[StructuredT
 async def create_langboard_api_tool_context(
     tweaks: dict[str, Any],
 ) -> tuple[list[StructuredTool], dict[str, dict[str, Any]]]:
-    variables = _get_variables(tweaks)
+    variables = get_variables(tweaks)
     api_names = _get_api_names(tweaks)
     app_api_token = variables.get("app_api_token")
     if not api_names or not isinstance(app_api_token, str) or not app_api_token.strip():
@@ -132,7 +131,7 @@ def create_langboard_api_tool_approval_request(
     if not isinstance(schema, dict) or not isinstance(api_name, str) or not api_name:
         return None
 
-    variables = _get_variables(tweaks)
+    variables = get_variables(tweaks)
     approval_policy = _get_api_approval_policy(tweaks, variables)
     permission = _get_schema_permission(schema)
     decision = _get_schema_policy_decision(schema, approval_policy)
@@ -143,17 +142,17 @@ def create_langboard_api_tool_approval_request(
     if api_name == _ORCHESTRATION_BYPASS_API_NAME and _is_low_risk_orchestration_bypass(tool_args):
         return None
 
-    rest_data = _get_rest_data(variables)
+    rest_data = get_rest_data(variables)
     scope_table, scope_uid = resolve_runtime_scope(rest_data, variables)
     message = _get_api_approval_message(api_name, tool_args)
     return {
         "type": "approval_request",
         "thread_id": thread_id,
         "session_id": session_id,
-        "origin_type": _get_origin_type(variables, rest_data),
+        "origin_type": get_origin_type(variables, rest_data),
         "scope_table": scope_table,
         "scope_uid": scope_uid,
-        "document_name": _get_document_name(rest_data),
+        "document_name": get_document_name(rest_data),
         "action_type": "api_call",
         "permission": permission,
         "tool_name": tool_name,
@@ -211,16 +210,11 @@ def _get_tool_string_arg(tool_args: dict[str, Any], source_name: str) -> str:
     return str(direct_value or "").strip().lower()
 
 
-def _get_variables(tweaks: dict[str, Any]) -> dict[str, Any]:
-    variables = tweaks.get(_VARIABLES_COMPONENT)
-    return variables if isinstance(variables, dict) else {}
-
-
 def _get_api_approval_policy(tweaks: dict[str, Any], variables: dict[str, Any]) -> dict[str, str]:
     graph_config = tweaks.get(_GRAPH_COMPONENT)
     policy = graph_config.get("api_approval_policy") if isinstance(graph_config, dict) else None
     if not isinstance(policy, dict):
-        policy = _get_rest_data(variables).get("api_approval_policy")
+        policy = get_rest_data(variables).get("api_approval_policy")
     if not isinstance(policy, dict):
         policy = _DEFAULT_API_APPROVAL_POLICY
 
@@ -245,37 +239,6 @@ def _get_schema_permission(schema: dict[str, Any]) -> str:
     return str(permission_value or "read")
 
 
-def _get_rest_data(variables: dict[str, Any]) -> dict[str, Any]:
-    rest_data = variables.get("rest_data")
-    return rest_data if isinstance(rest_data, dict) else {}
-
-
-def _get_origin_type(variables: dict[str, Any], rest_data: dict[str, Any]) -> str:
-    origin_type = rest_data.get("origin_type")
-    if isinstance(origin_type, str) and origin_type:
-        return origin_type
-
-    event = variables.get("event")
-    if event == "chat":
-        return "chat"
-    if event == "bot_cron_scheduled":
-        return "schedule"
-    if event == "bot_mentioned":
-        return "manual_scope_run"
-    if event in {"trigger", "schedule", "editor", "manual_scope_run"}:
-        return str(event)
-    if isinstance(event, str) and event:
-        return "trigger"
-    return "chat"
-
-
-def _get_document_name(rest_data: dict[str, Any]) -> str | None:
-    value = rest_data.get("document_name")
-    if isinstance(value, str) and value:
-        return value
-    return None
-
-
 def _get_api_names(tweaks: dict[str, Any]) -> list[str]:
     graph = tweaks.get(_GRAPH_COMPONENT)
     if isinstance(graph, dict) and isinstance(graph.get("api_names"), list):
@@ -285,7 +248,7 @@ def _get_api_names(tweaks: dict[str, Any]) -> list[str]:
     if isinstance(tools, dict) and isinstance(tools.get("api_names"), list):
         return [str(api_name) for api_name in tools["api_names"] if api_name]
 
-    variables = _get_variables(tweaks)
+    variables = get_variables(tweaks)
     api_names = variables.get("api_names")
     return [str(api_name) for api_name in api_names if api_name] if isinstance(api_names, list) else []
 
@@ -358,7 +321,7 @@ def _create_args_schema(
     field_sources: dict[str, tuple[Literal["path", "query", "form"], str]],
 ) -> type[BaseModel]:
     fields: dict[str, Any] = {}
-    rest_data = _get_rest_data(variables)
+    rest_data = get_rest_data(variables)
     project_uid = variables.get("project_uid")
 
     for path_param in schema.get("path_params") or []:
@@ -526,7 +489,7 @@ def _apply_runtime_path_params(schema: dict[str, Any], variables: dict[str, Any]
     if isinstance(project_uid, str) and project_uid:
         query["project_uid"] = project_uid
 
-    rest_data = _get_rest_data(variables)
+    rest_data = get_rest_data(variables)
     for path_param in schema.get("path_params") or []:
         if path_param == "project_uid":
             continue

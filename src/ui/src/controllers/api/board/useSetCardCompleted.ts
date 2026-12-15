@@ -1,7 +1,7 @@
 import { ProjectCard } from "@/core/models";
 import { setCardCompletion } from "./CardCompletionMutation";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Utils } from "@langboard/core/utils";
 
@@ -23,9 +23,7 @@ const useSetCardCompleted = (options?: TMutationOptions<ISetCardCompletedForm>) 
             url,
             { completed: params.completed },
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
 

@@ -28,27 +28,11 @@ jobs:
           printf '%s/.local/bin\n' "$HOME" >> "$GITHUB_PATH"
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: ./.github/actions/prepare-python
         with:
-          python-version: "3.11"
-      - name: Install uv
-        run: pipx install uv
-      - name: Cache uv and venv
-        uses: actions/cache@v4
-        with:
-          path: |
-            src/shared/py/.cache/uv
-            src/shared/py/.venv
-          key: core-uv-venv-${{ runner.os }}-${{ hashFiles('src/shared/py/uv.lock', 'src/shared/py/pyproject.toml') }}
-          restore-keys: core-uv-venv-${{ runner.os }}-
-      - name: Sync dependencies (core)
-        run: |
-          if [ -f uv.lock ]; then
-            uv sync --frozen
-          else
-            uv sync
-          fi
+          directory: src/shared/py
+          prefix: core-
+          cache-path: src/shared/py/.cache/uv
       - name: Lint (core)
         run: |
           uv run ruff check .
@@ -78,27 +62,10 @@ jobs:
           printf '%s/.local/bin\n' "$HOME" >> "$GITHUB_PATH"
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: ./.github/actions/prepare-python
         with:
-          python-version: "3.11"
-      - name: Install uv
-        run: pipx install uv
-      - name: Cache uv and venv
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/uv
-            ./.venv
-          key: root-uv-venv-${{ runner.os }}-${{ hashFiles('./uv.lock', './pyproject.toml') }}
-          restore-keys: root-uv-venv-${{ runner.os }}-
-      - name: Sync dependencies (root)
-        run: |
-          if [ -f uv.lock ]; then
-            uv sync --frozen
-          else
-            uv sync
-          fi
+          directory: .
+          prefix: root-
       - name: Lint (root)
         run: |
           uv run ruff check .
@@ -123,26 +90,8 @@ jobs:
           printf '%s/.local/bin\n' "$HOME" >> "$GITHUB_PATH"
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: ./.github/actions/prepare-python
         with:
-          python-version: "3.11"
-      - name: Install uv
-        run: pipx install uv
-      - name: Cache uv and venv
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/uv
-            src/graph/.venv
-          key: uv-venv-${{ runner.os }}-${{ hashFiles('src/graph/uv.lock', 'src/graph/pyproject.toml') }}
-          restore-keys: uv-venv-${{ runner.os }}-
-      - name: Sync dependencies (graph)
-        run: |
-          if [ -f uv.lock ]; then
-            uv sync --frozen
-          else
-            uv sync
-          fi
+          directory: src/graph
       - name: Lint (graph)
         run: uv run ruff check .

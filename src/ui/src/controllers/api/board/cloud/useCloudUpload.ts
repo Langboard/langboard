@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import useAuthStore from "@/core/stores/AuthStore";
 
 export type CloudFolder = "inbox" | "documents" | "media";
@@ -118,7 +118,7 @@ export default function useCloudUpload(projectUID: string) {
                 if (attempt.replacementSource) form.append("replacement_source", attempt.replacementSource);
                 const response = await api.post<unknown>(`/board/${encodeURIComponent(projectUID)}/cloud/attachment`, form, {
                     signal: controller.current.signal,
-                    env: { interceptToast: true } as never,
+                    env: requestEnv(true),
                     validateStatus: (status) => [200, 201, 409].includes(status),
                 });
                 if (!current()) return;

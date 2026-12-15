@@ -3,11 +3,9 @@ import re
 from copy import deepcopy
 from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import cast, func, literal_column, select, update
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import select, update
 from sqlalchemy.orm import defer
 from ....core.db import DbSession, EditorContentModel, SqlBuilder
-from ....core.db.DbEngine import DbEngine
 from ....core.domain import BaseDomainService
 from ....core.domain.BaseDomainService import TMutableValidatorMap
 from ....core.exceptions.WikiContentConflict import WikiContentConflict
@@ -31,6 +29,7 @@ from ...models import (
     User,
 )
 from ...models.ProjectRole import ProjectRoleAction
+from ..AttachmentIdentity import attachment_identity
 from .GraphApprovalRequestService import GraphApprovalRequestService
 from .NotificationService import NotificationService
 
@@ -263,32 +262,11 @@ class ProjectWikiService(BaseDomainService):
         self, actor: User, storage_type: str, storage_name: str, filename: str, *, metadata_only: bool = False
     ) -> ProjectWikiAttachment | None:
         """Authorize exact committed provenance; metadata projections forbid body loading."""
-        dialect = DbEngine.get_main_engine().dialect.name
-        column = ProjectWikiAttachment.column("file")
-        if dialect == "postgresql":
-            # Keep the path constant so PostgreSQL generic plans can use the expression index.
-            decoded = cast(cast(column, JSONB).op("#>>")(literal_column("ARRAY[]::text[]")), JSONB)
-
-            def value(key):
-                return decoded.op("->>")(literal_column(f"'{key}'"))
-        elif dialect == "sqlite":
-
-            def value(key):
-                return func.json_extract(func.json_extract(column, literal_column("'$'")), literal_column(f"'$.{key}'"))
-        elif dialect in {"mysql", "mariadb"}:
-
-            def value(key):
-                return func.json_unquote(func.json_extract(func.json_unquote(column), f"$.{key}"))
-        else:
-            raise ValueError("Unsupported database dialect for file provenance")
+        identity = attachment_identity(ProjectWikiAttachment, storage_type, storage_name, filename)
         with DbSession.use(readonly=False) as db:
             matches = db.exec(
                 SqlBuilder.select.table(ProjectWikiAttachment, with_deleted=True)
-                .where(
-                    value("storage_type") == storage_type,
-                    value("storage_name") == storage_name,
-                    value("filename") == filename,
-                )
+                .where(*identity)
                 .limit(2)
                 .execution_options(populate_existing=True)
             ).all()

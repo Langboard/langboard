@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Utils } from "@langboard/core/utils";
 
@@ -29,7 +29,7 @@ const usePatchCardRelationships = (options?: TMutationOptions<IPatchCardRelation
                 add_edges: params.add_edges,
                 remove_relationship_uids: [],
             },
-            { env: { interceptToast: options?.interceptToast } as never }
+            { env: requestEnv(options?.interceptToast) }
         );
         return response.data;
     };

@@ -308,7 +308,7 @@ async function loaded(page: Page, suffix = "") {
 async function compose(page: Page) {
     await page.getByRole("button", { name: "Actions", exact: true }).focus();
     await page.keyboard.press("Enter");
-    await page.getByRole("button", { name: "Add decision", exact: true }).focus();
+    await page.getByRole("button", { name: "Add approval request", exact: true }).focus();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("textbox", { name: "Question", exact: true })).toBeFocused();
 }
@@ -326,12 +326,12 @@ for (const width of [320, 390])
         await loaded(page);
         await expect.poll(() => calls.filter((call) => call.path.endsWith("/decisions")).length).toBeGreaterThan(0);
         await expect(page.locator("[data-card-outline-section=decisions]")).toHaveCount(0);
-        await expect(page.getByRole("button", { name: "Add decision", exact: true, includeHidden: true })).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Add approval request", exact: true, includeHidden: true })).toHaveCount(0);
         await compose(page);
-        await expect(page.getByRole("button", { name: "Create decision", exact: true })).toBeDisabled();
+        await expect(page.getByRole("button", { name: "Create approval request", exact: true })).toBeDisabled();
         await page.getByRole("button", { name: "Cancel", exact: true }).click();
         await expect(page.locator("[data-card-outline-section=decisions]")).toHaveCount(0);
-        await page.getByRole("button", { name: "Add decision", exact: true }).click();
+        await page.getByRole("button", { name: "Add approval request", exact: true }).click();
         await page.getByLabel("Question", { exact: true }).fill("Approve the explicitly selected plan?");
         await page.getByLabel("Ada Reader", { exact: true }).check();
         await page.getByLabel("Grace Reader", { exact: true }).check();
@@ -340,7 +340,7 @@ for (const width of [320, 390])
         await page.getByRole("button", { name: "Move earlier Grace Reader", exact: true }).click();
         await page.getByLabel("I confirm the question, policy and 2 selected participants", { exact: true }).focus();
         await page.keyboard.press("Space");
-        await page.getByRole("button", { name: "Create decision", exact: true }).focus();
+        await page.getByRole("button", { name: "Create approval request", exact: true }).focus();
         await page.keyboard.press("Enter");
         await expect(page.locator("[data-card-outline-section=decisions]")).toBeVisible();
         expect(calls.find((call) => call.method === "POST" && !call.path.endsWith("/preview"))?.data).toMatchObject({
@@ -416,21 +416,21 @@ for (const status of [403, 404, 409])
         await confirmActors(page, 1);
         await page.getByRole("combobox", { name: "Approval policy", exact: true }).selectOption("all");
         await page.getByLabel("I confirm the question, policy and 1 selected participants", { exact: true }).check();
-        await page.getByRole("button", { name: "Create decision", exact: true }).click();
+        await page.getByRole("button", { name: "Create approval request", exact: true }).click();
         await expect(page.getByRole("status")).toContainText("Reload current data and confirm again");
-        await expect(page.getByRole("button", { name: "Create decision", exact: true })).toBeDisabled();
+        await expect(page.getByRole("button", { name: "Create approval request", exact: true })).toBeDisabled();
         await page.getByRole("button", { name: "Reload and reconfirm", exact: true }).click();
         await expect(page.getByLabel("Question", { exact: true })).toHaveValue("Safe original question");
         await expect(page.getByLabel("I confirm the question, policy and 0 selected participants", { exact: true })).not.toBeChecked();
         await expect(page.getByLabel("I confirm these 1 resolved participants", { exact: true })).toHaveCount(0);
-        await expect(page.getByRole("button", { name: "Create decision", exact: true })).toBeDisabled();
+        await expect(page.getByRole("button", { name: "Create approval request", exact: true })).toBeDisabled();
     });
 
 test("read-only action absent; server allowed_actions controls responses", async ({ page }) => {
     await transport(page, { initial: [{ ...proposal(), allowed_actions: [], state: "needs_info", blocked_reason: "target_revision_changed" }] });
     await loaded(page, "?readonly");
     await page.getByRole("button", { name: "Actions", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Add decision", exact: true, includeHidden: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add approval request", exact: true, includeHidden: true })).toHaveCount(0);
     await expand(page);
     await expect(page.getByRole("radio")).toHaveCount(0);
     await expect(page.getByText("Reason:", { exact: false })).toContainText("The source changed");
@@ -486,7 +486,7 @@ test("Poll creation requires explicit source authority, options, rules and futur
     const calls = await transport(page);
     await loaded(page);
     await compose(page);
-    await page.getByRole("combobox", { name: "Decision type", exact: true }).selectOption("poll");
+    await page.getByRole("combobox", { name: "Approval type", exact: true }).selectOption("poll");
     await expect.poll(() => calls.some((call) => call.path.endsWith("/candidates") && call.query.get("source_kind") === "poll")).toBe(true);
     await page.getByLabel("Question", { exact: true }).fill("Choose a release plan");
     await page.getByRole("combobox", { name: "Source type", exact: true }).selectOption("team");
@@ -506,10 +506,10 @@ test("Poll creation requires explicit source authority, options, rules and futur
     ];
     for (const [label, value] of rules) await page.getByRole("combobox", { name: label, exact: true }).selectOption(value);
     await page.getByLabel("I confirm the question, policy and 2 selected participants", { exact: true }).check();
-    await expect(page.getByRole("button", { name: "Create decision", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Create approval request", exact: true })).toBeDisabled();
     await page.getByLabel("Deadline (required, local time)", { exact: true }).fill("2030-10-24T10:00");
     await page.getByLabel("I confirm the question, policy and 2 selected participants", { exact: true }).check();
-    await page.getByRole("button", { name: "Create decision", exact: true }).click();
+    await page.getByRole("button", { name: "Create approval request", exact: true }).click();
     await expect.poll(() => calls.some((call) => call.method === "POST" && !call.path.endsWith("/preview"))).toBe(true);
     const payload = calls.find((call) => call.method === "POST" && !call.path.endsWith("/preview"))!.data;
     expect(payload).toMatchObject({
@@ -540,9 +540,9 @@ test("401 preserves native logout cleanup and discards transient intent", async 
     await confirmActors(page, 1);
     await page.getByRole("combobox", { name: "Approval policy", exact: true }).selectOption("all");
     await page.getByLabel("I confirm the question, policy and 1 selected participants", { exact: true }).check();
-    await page.getByRole("button", { name: "Create decision", exact: true }).click();
+    await page.getByRole("button", { name: "Create approval request", exact: true }).click();
     await expect(page.getByTestId("auth-identity")).toHaveText("signed out");
-    await expect(page.getByRole("form", { name: "New decision", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("form", { name: "New approval request", exact: true })).toHaveCount(0);
     expect(calls.filter((call) => call.method === "POST" && !call.path.endsWith("/preview"))).toHaveLength(1);
 });
 
@@ -593,7 +593,7 @@ for (const width of [320, 390])
         await page.getByRole("combobox", { name: "Approval policy", exact: true }).selectOption("k_of_n");
         await page.getByLabel("Required approvals", { exact: true }).fill("2");
         await page.getByLabel("I confirm the question, policy and 2 selected participants", { exact: true }).check();
-        await page.getByRole("button", { name: "Create decision", exact: true }).click();
+        await page.getByRole("button", { name: "Create approval request", exact: true }).click();
         await expect(page.locator("[data-card-outline-section=decisions]")).toBeVisible();
         const command = calls.find((call) => call.method === "POST" && call.path.endsWith("/decisions"))!;
         expect(command.data).toMatchObject({
@@ -619,7 +619,7 @@ test("Group permission absent prevents directory read; source mutation discards 
     await confirmActors(page, 1);
     await page.getByLabel("Grace Reader", { exact: true }).check();
     await expect(page.getByLabel("I confirm these 1 resolved participants", { exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Create decision", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Create approval request", exact: true })).toBeDisabled();
     expect(calls.some((call) => call.query.get("kind") === "group")).toBe(false);
 });
 
@@ -635,7 +635,7 @@ for (const status of [400, 403, 404, 409])
         await expect(page.getByRole("status")).toContainText(status === 400 ? "Request failed" : "Reload current data and confirm again");
         await expect(page.getByText(`Ada Reader (${actor})`, { exact: false })).toHaveCount(0);
         await expect(page.getByLabel("Question", { exact: true })).toHaveValue("Preserve same-session question");
-        await expect(page.getByRole("button", { name: "Create decision", exact: true })).toBeDisabled();
+        await expect(page.getByRole("button", { name: "Create approval request", exact: true })).toBeDisabled();
         expect(calls.some((call) => call.method === "POST" && call.path.endsWith("/decisions"))).toBe(false);
     });
 
@@ -649,7 +649,7 @@ test("source creation exact UUID retry retains confirmed snapshot and resolved p
     await confirmActors(page, 2);
     await page.getByRole("combobox", { name: "Approval policy", exact: true }).selectOption("all");
     await page.getByLabel("I confirm the question, policy and 2 selected participants", { exact: true }).check();
-    await page.getByRole("button", { name: "Create decision", exact: true }).click();
+    await page.getByRole("button", { name: "Create approval request", exact: true }).click();
     await expect(page.getByRole("button", { name: "Retry exact command", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Preview participants", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "Retry exact command", exact: true }).click();
@@ -680,7 +680,7 @@ test("delayed preview cannot restore actors after source mutation or native card
     await expect(page.getByLabel("Ada Reader", { exact: true })).toBeVisible();
     await expect(page.getByText(`Grace Reader (${other})`, { exact: false })).toHaveCount(0);
     await expect(page.getByLabel("I confirm these 1 resolved participants", { exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Create decision", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Create approval request", exact: true })).toBeDisabled();
 });
 
 const gateBinding = () => ({
@@ -691,10 +691,10 @@ const gateBinding = () => ({
     policy_revision: "policy-revision",
 });
 async function chooseGate(page: Page) {
-    const gate = page.getByRole("region", { name: "Stage gates", exact: true });
+    const gate = page.getByRole("region", { name: "Move conditions", exact: true });
     await gate.getByRole("combobox", { name: "Target stage", exact: true }).selectOption("review");
-    await gate.getByRole("combobox", { name: "Gate proposal", exact: true }).selectOption(uid);
-    await gate.getByLabel("I confirm this gate change and the displayed proposal identity", { exact: true }).check();
+    await gate.getByRole("combobox", { name: "Approval request", exact: true }).selectOption(uid);
+    await gate.getByLabel("I confirm the move condition change and the displayed approval request ID", { exact: true }).check();
     return gate;
 }
 for (const operation of ["read", "write"] as const)
@@ -709,7 +709,7 @@ for (const operation of ["read", "write"] as const)
             const gate = page.locator("[data-card-outline-section=decisions] section").filter({ has: page.locator("form") });
             if (operation === "write") {
                 await chooseGate(page);
-                await gate.getByRole("button", { name: "Save stage gate", exact: true }).click();
+                await gate.getByRole("button", { name: "Save move condition", exact: true }).click();
             }
             const recovery = page.locator("[data-card-outline-section=decisions]").getByRole("status");
             await expect(recovery).toContainText("Reload current data and confirm again");
@@ -740,14 +740,14 @@ test("stage gate saves exact proposal identity, filters inactive stages and remo
     await expand(page);
     const gate = await chooseGate(page);
     await expect(gate.locator("option[value=retired]")).toHaveCount(0);
-    await gate.getByRole("button", { name: "Save stage gate", exact: true }).click();
-    await expect(gate.getByRole("button", { name: "Remove gate for review", exact: true })).toBeVisible();
+    await gate.getByRole("button", { name: "Save move condition", exact: true }).click();
+    await expect(gate.getByRole("button", { name: "Remove move condition for review", exact: true })).toBeVisible();
     expect(calls.filter((call) => call.method === "PUT").map((call) => call.data)).toEqual([gateBinding()]);
-    await gate.getByRole("button", { name: "Remove gate for review", exact: true }).click();
-    await expect(gate.getByRole("button", { name: "Confirm gate removal", exact: true })).toBeDisabled();
-    await gate.getByLabel("I confirm this gate change and the displayed proposal identity", { exact: true }).check();
-    await gate.getByRole("button", { name: "Confirm gate removal", exact: true }).click();
-    await expect(gate.getByText("No stage gates configured.", { exact: true })).toBeVisible();
+    await gate.getByRole("button", { name: "Remove move condition for review", exact: true }).click();
+    await expect(gate.getByRole("button", { name: "Confirm move condition removal", exact: true })).toBeDisabled();
+    await gate.getByLabel("I confirm the move condition change and the displayed approval request ID", { exact: true }).check();
+    await gate.getByRole("button", { name: "Confirm move condition removal", exact: true }).click();
+    await expect(gate.getByText("No move conditions configured.", { exact: true })).toBeVisible();
     expect(calls.filter((call) => call.method === "DELETE").map((call) => call.path)).toEqual([
         "/board/Board000001/card/Card0000001/decision-gate/review",
     ]);
@@ -757,8 +757,8 @@ test("read-only gate retains readable proposal and revisions without configurati
     const calls = await transport(page, { initial: [proposal()], gateInitial: [gateBinding()] });
     await loaded(page, "?readonly");
     await expand(page);
-    const gate = page.getByRole("region", { name: "Stage gates", exact: true });
-    await expect(gate.getByText("Gate proposal: Approve the original plan? (Dec00000001)", { exact: true })).toBeVisible();
+    const gate = page.getByRole("region", { name: "Move conditions", exact: true });
+    await expect(gate.getByText("Approval request: Approve the original plan? (Dec00000001)", { exact: true })).toBeVisible();
     await expect(gate.getByText(`Round: ${round}`, { exact: true })).toBeVisible();
     await expect(gate.getByRole("button")).toHaveCount(0);
     await expect(gate.getByRole("combobox")).toHaveCount(0);
@@ -768,9 +768,9 @@ test("Poll is never a gate proposal and zero decisions add no gate section", asy
     await transport(page, { initial: [poll()] });
     await loaded(page);
     await expand(page);
-    const gate = page.getByRole("region", { name: "Stage gates", exact: true });
-    await expect(gate.getByRole("combobox", { name: "Gate proposal", exact: true }).locator("option")).toHaveCount(1);
-    await expect(gate.getByRole("button", { name: "Save stage gate", exact: true })).toBeDisabled();
+    const gate = page.getByRole("region", { name: "Move conditions", exact: true });
+    await expect(gate.getByRole("combobox", { name: "Approval request", exact: true }).locator("option")).toHaveCount(1);
+    await expect(gate.getByRole("button", { name: "Save move condition", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "Switch card", exact: true }).click();
     await expect(gate).toHaveCount(0);
 });
@@ -779,11 +779,11 @@ test("ambiguous gate mutation requires read before retry and preserves committed
     await loaded(page);
     await expand(page);
     const gate = await chooseGate(page);
-    await gate.getByRole("button", { name: "Save stage gate", exact: true }).click();
-    await expect(gate.getByRole("button", { name: "Save stage gate", exact: true })).toBeDisabled();
+    await gate.getByRole("button", { name: "Save move condition", exact: true }).click();
+    await expect(gate.getByRole("button", { name: "Save move condition", exact: true })).toBeDisabled();
     const reads = calls.filter((call) => call.method === "GET" && call.path.endsWith("decision-gate")).length;
-    await gate.getByRole("button", { name: "Reload stage gates", exact: true }).click();
-    await expect(gate.getByRole("button", { name: "Remove gate for review", exact: true })).toBeVisible();
+    await gate.getByRole("button", { name: "Reload move conditions", exact: true }).click();
+    await expect(gate.getByRole("button", { name: "Remove move condition for review", exact: true })).toBeVisible();
     expect(calls.filter((call) => call.method === "GET" && call.path.endsWith("decision-gate")).length).toBeGreaterThan(reads);
     expect(calls.filter((call) => call.method === "PUT")).toHaveLength(1);
 });
@@ -793,10 +793,10 @@ for (const status of [403, 409])
         await loaded(page);
         await expand(page);
         const gate = await chooseGate(page);
-        await gate.getByRole("button", { name: "Save stage gate", exact: true }).click();
-        await expect(gate.getByRole("button", { name: "Save stage gate", exact: true })).toBeDisabled();
+        await gate.getByRole("button", { name: "Save move condition", exact: true }).click();
+        await expect(gate.getByRole("button", { name: "Save move condition", exact: true })).toBeDisabled();
         await page.getByRole("button", { name: "Reload and reconfirm", exact: true }).click();
-        await expect(gate.getByLabel("I confirm this gate change and the displayed proposal identity", { exact: true })).not.toBeChecked();
+        await expect(gate.getByLabel("I confirm the move condition change and the displayed approval request ID", { exact: true })).not.toBeChecked();
         expect(calls.filter((call) => call.method === "PUT")).toHaveLength(1);
     });
 test("delayed gate read cannot apply after a card switch", async ({ page }) => {
@@ -805,8 +805,8 @@ test("delayed gate read cannot apply after a card switch", async ({ page }) => {
     await expand(page);
     await expect.poll(() => calls.filter((call) => call.path.endsWith("decision-gate")).length).toBeGreaterThan(0);
     await page.getByRole("button", { name: "Switch card", exact: true }).click();
-    await expect(page.getByRole("region", { name: "Stage gates", exact: true })).toHaveCount(0);
-    await expect(page.getByText("Remove gate for review", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Move conditions", exact: true })).toHaveCount(0);
+    await expect(page.getByText("Remove move condition for review", { exact: true })).toHaveCount(0);
 });
 
 test("gate cannot write a confirmation retained from an expired session", async ({ page }) => {
@@ -826,14 +826,14 @@ test("late gate read from expired session cannot expose retained bindings", asyn
     await expect.poll(() => calls.filter((call) => call.path.endsWith("decision-gate")).length).toBeGreaterThan(0);
     await page.getByRole("button", { name: "Expire session", exact: true }).click();
     await expect(page.getByTestId("auth-identity")).toHaveText("signed out");
-    await expect(page.getByRole("region", { name: "Stage gates", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Remove gate for review", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Move conditions", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Remove move condition for review", exact: true })).toHaveCount(0);
 });
 
 async function composeHITL(page: Page) {
     await compose(page);
-    await page.getByRole("combobox", { name: "Decision type", exact: true }).selectOption("graph_approval");
-    await page.getByRole("combobox", { name: "Native approval", exact: true }).selectOption("Approval001");
+    await page.getByRole("combobox", { name: "Approval type", exact: true }).selectOption("graph_approval");
+    await page.getByRole("combobox", { name: "Original AI request", exact: true }).selectOption("Approval001");
     await page.getByLabel("Question", { exact: true }).fill("Approve native execution?");
     await page.getByLabel("Ada Reader", { exact: true }).check();
     await confirmActors(page, 1);
@@ -844,14 +844,14 @@ test("HITL creates exact same-card pending binding using proposal participant au
     const calls = await transport(page);
     await loaded(page);
     await composeHITL(page);
-    const picker = page.getByRole("combobox", { name: "Native approval", exact: true });
+    const picker = page.getByRole("combobox", { name: "Original AI request", exact: true });
     await expect(picker.locator("option")).toHaveCount(2);
     expect(calls.find((call) => call.path.endsWith("/graph-approvals"))?.query.get("scope_uid")).toBe("Card0000001");
     expect(calls.find((call) => call.path.endsWith("/graph-approvals"))?.query.get("scope_table")).toBe("card");
     expect(calls.find((call) => call.path.endsWith("/graph-approvals"))?.query.get("status")).toBe("pending");
-    await page.getByRole("button", { name: "Create decision", exact: true }).click();
+    await page.getByRole("button", { name: "Create approval request", exact: true }).click();
     await expand(page);
-    await expect(page.getByText("HITL policy state: Pending", { exact: true })).toBeVisible();
+    await expect(page.getByText("AI request approval status: Pending", { exact: true })).toBeVisible();
     await page.getByText("Original source and policy", { exact: true }).click();
     await expect(page.getByText("Approval001", { exact: true })).toBeVisible();
     const write = calls.find((call) => call.method === "POST" && call.path.endsWith("/decisions"));
@@ -880,7 +880,7 @@ test("HITL response persists policy pass without execution or native resume", as
     await page.getByRole("button", { name: "Submit response", exact: true }).click();
     await expect(page.getByRole("button", { name: "Submit response", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "Retry exact command", exact: true }).click();
-    await expect(page.getByText("HITL policy state: Passed", { exact: true })).toBeVisible();
+    await expect(page.getByText("AI request approval status: Passed", { exact: true })).toBeVisible();
     await expect(page.getByText("Policy passed. Execution has not started from this response.", { exact: true })).toBeVisible();
     await expect(page.getByText("Automatic resume is off.", { exact: false })).toBeVisible();
     await expect(page.getByText("Execution result:", { exact: false })).toContainText("No execution result");
@@ -895,18 +895,18 @@ test("HITL response persists policy pass without execution or native resume", as
         choice: "approve",
     });
     expect(nativeCalls).toEqual([]);
-    const gate = page.getByRole("region", { name: "Stage gates", exact: true });
-    await expect(gate.getByRole("combobox", { name: "Gate proposal", exact: true }).locator("option")).toHaveCount(1);
+    const gate = page.getByRole("region", { name: "Move conditions", exact: true });
+    await expect(gate.getByRole("combobox", { name: "Approval request", exact: true }).locator("option")).toHaveCount(1);
 });
 test("HITL no pending approval cannot create; Poll stays separate", async ({ page }) => {
     const calls = await transport(page, { noApprovals: true });
     await loaded(page);
     await compose(page);
-    await page.getByRole("combobox", { name: "Decision type", exact: true }).selectOption("graph_approval");
+    await page.getByRole("combobox", { name: "Approval type", exact: true }).selectOption("graph_approval");
     await expect(page.getByText("No pending approvals for this card.", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Create decision", exact: true })).toBeDisabled();
-    await page.getByRole("combobox", { name: "Decision type", exact: true }).selectOption("poll");
-    await expect(page.getByRole("combobox", { name: "Native approval", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Create approval request", exact: true })).toBeDisabled();
+    await page.getByRole("combobox", { name: "Approval type", exact: true }).selectOption("poll");
+    await expect(page.getByRole("combobox", { name: "Original AI request", exact: true })).toHaveCount(0);
     await expect(page.getByRole("combobox", { name: "Approval policy", exact: true })).toHaveCount(0);
     expect(calls.filter((call) => call.method === "POST" && call.path.endsWith("/decisions"))).toHaveLength(0);
 });
@@ -914,9 +914,9 @@ test("HITL readonly card displays policy without creation or response authority"
     const calls = await transport(page, { initial: [{ ...hitl(), allowed_actions: [] }] });
     await loaded(page, "?readonly");
     await page.getByRole("button", { name: "Actions", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Add decision", exact: true, includeHidden: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add approval request", exact: true, includeHidden: true })).toHaveCount(0);
     await expand(page);
-    await expect(page.getByText("HITL policy state: Pending", { exact: true })).toBeVisible();
+    await expect(page.getByText("AI request approval status: Pending", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Submit response", exact: true })).toHaveCount(0);
     expect(calls.filter((call) => call.method === "POST")).toHaveLength(0);
 });
@@ -926,15 +926,15 @@ test("HITL confirmed creation loses authority on expired session", async ({ page
     await composeHITL(page);
     await page.getByRole("button", { name: "Expire session", exact: true, includeHidden: true }).dispatchEvent("click");
     await expect(page.getByTestId("auth-identity")).toHaveText("signed out");
-    await expect(page.getByRole("button", { name: "Create decision", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Create approval request", exact: true })).toHaveCount(0);
     expect(calls.filter((call) => call.method === "POST" && call.path.endsWith("/decisions"))).toHaveLength(0);
 });
 test("HITL ambiguous creation reuses immutable exact approval binding", async ({ page }) => {
     const calls = await transport(page, { ambiguous: true });
     await loaded(page);
     await composeHITL(page);
-    await page.getByRole("button", { name: "Create decision", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Create decision", exact: true })).toBeDisabled();
+    await page.getByRole("button", { name: "Create approval request", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Create approval request", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "Retry exact command", exact: true }).click();
     await expect(page.locator("[data-card-outline-section=decisions]")).toBeVisible();
     const writes = calls.filter((call) => call.method === "POST" && call.path.endsWith("/decisions"));
@@ -947,16 +947,16 @@ test("HITL delayed approval list cannot cross card or expired session", async ({
     const calls = await transport(page, { approvalDelay: 700 });
     await loaded(page);
     await compose(page);
-    await page.getByRole("combobox", { name: "Decision type", exact: true }).selectOption("graph_approval");
+    await page.getByRole("combobox", { name: "Approval type", exact: true }).selectOption("graph_approval");
     await expect.poll(() => calls.some((call) => call.path.endsWith("/graph-approvals"))).toBe(true);
     await page.getByRole("button", { name: "Switch card", exact: true, includeHidden: true }).dispatchEvent("click");
-    await expect(page.getByRole("button", { name: "Create decision", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Create approval request", exact: true })).toHaveCount(0);
     await compose(page);
-    await page.getByRole("combobox", { name: "Decision type", exact: true }).selectOption("graph_approval");
-    await expect(page.getByRole("combobox", { name: "Native approval", exact: true }).locator("option[value=Approval001]")).toHaveCount(0);
+    await page.getByRole("combobox", { name: "Approval type", exact: true }).selectOption("graph_approval");
+    await expect(page.getByRole("combobox", { name: "Original AI request", exact: true }).locator("option[value=Approval001]")).toHaveCount(0);
     await page.getByRole("button", { name: "Expire session", exact: true, includeHidden: true }).dispatchEvent("click");
     await expect(page.getByTestId("auth-identity")).toHaveText("signed out");
-    await expect(page.getByRole("combobox", { name: "Native approval", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "Original AI request", exact: true })).toHaveCount(0);
     expect(calls.filter((call) => call.method === "POST" && call.path.endsWith("/decisions"))).toHaveLength(0);
 });
 for (const status of [403, 409])
@@ -964,11 +964,11 @@ for (const status of [403, 409])
         const calls = await transport(page, { status });
         await loaded(page);
         await composeHITL(page);
-        await page.getByRole("button", { name: "Create decision", exact: true }).click();
-        await expect(page.getByRole("button", { name: "Create decision", exact: true })).toBeDisabled();
+        await page.getByRole("button", { name: "Create approval request", exact: true }).click();
+        await expect(page.getByRole("button", { name: "Create approval request", exact: true })).toBeDisabled();
         await page.getByRole("button", { name: "Reload and reconfirm", exact: true }).click();
         await expect(page.getByLabel("I confirm the question, policy and 0 selected participants", { exact: true })).not.toBeChecked();
-        await expect(page.getByRole("button", { name: "Create decision", exact: true })).toBeDisabled();
+        await expect(page.getByRole("button", { name: "Create approval request", exact: true })).toBeDisabled();
         expect(calls.filter((call) => call.method === "POST" && call.path.endsWith("/decisions"))).toHaveLength(1);
     });
 

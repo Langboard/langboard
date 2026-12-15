@@ -5,13 +5,13 @@ import IconComponent from "@/components/base/IconComponent";
 import Skeleton from "@/components/base/Skeleton";
 import Button from "@/components/base/Button";
 import Collaborative from "@/components/Collaborative";
-import useResizeEvent from "@/core/hooks/useResizeEvent";
+import useBoardTitle from "../useBoardTitle";
 import { useBoardCard } from "@/core/providers/BoardCardProvider";
 import { usePageHeader } from "@/core/providers/PageHeaderProvider";
-import { cn, measureTextAreaHeight } from "@/core/utils/ComponentUtils";
+import { cn } from "@/core/utils/ComponentUtils";
 import { useBoardCardSectionSaveActions } from "@/pages/BoardPage/components/card/BoardCardSectionSaveProvider";
 import { EEditorCollaborationType } from "@langboard/core/constants";
-import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export function SkeletonBoardCardTitle() {
@@ -29,93 +29,26 @@ function BoardCardTitle({ className, useDialogTitle = true }: { className?: stri
     const { registerSectionCancelHandler, registerSectionSaveHandler } = useBoardCardSectionSaveActions();
     const restoredDraft = useCardFlipDraftStore.getState().drafts[flipDraftKey(currentUser.uid, projectUID, card.uid)];
     const title = card.useField("title");
-    const titleSpanRef = useRef<HTMLSpanElement>(null);
-    const textareaRef = useRef<HTMLTextAreaElement>(null);
     const updateCollaborativeTitleRef = useRef<((value: string) => void) | null>(null);
     const resetCollaborativeTitleRef = useRef<((value: string) => void) | null>(null);
     const [draftTitle, setDraftTitle] = useState(restoredDraft?.title ?? title);
-    const [height, setHeight] = useState(0);
-    const [isOpened, setIsOpened] = useState(false);
-    const [isTitleWrapping, setIsTitleWrapping] = useState(false);
-    const [titleMaxHeight, setTitleMaxHeight] = useState(32);
-    const [showCollapse, setShowCollapse] = useState(false);
-    const [isEditing, setIsEditing] = useState(false);
     const canStartEditing = canEditCard && isCardEditing;
 
-    const updateShowCollapse = useCallback(() => {
-        const titleSpan = titleSpanRef.current;
-        if (!titleSpan) {
-            setShowCollapse(false);
-            return;
-        }
-
-        const isOverflowed = isTitleWrapping ? showCollapse : titleSpan.scrollWidth > titleSpan.clientWidth;
-        setShowCollapse(isOverflowed);
-        setTitleMaxHeight(isTitleWrapping ? titleSpan.scrollHeight : 32);
-    }, [isTitleWrapping, showCollapse]);
-
-    const openTitle = useCallback(() => {
-        const titleSpan = titleSpanRef.current;
-        setIsOpened(true);
-        setIsTitleWrapping(true);
-        setTitleMaxHeight(titleSpan?.clientHeight || 32);
-
-        requestAnimationFrame(() => {
-            const nextTitleSpan = titleSpanRef.current;
-            if (!nextTitleSpan) {
-                return;
-            }
-
-            setTitleMaxHeight(nextTitleSpan.scrollHeight);
-        });
-    }, []);
-
-    const closeTitle = useCallback(() => {
-        const titleSpan = titleSpanRef.current;
-        setIsOpened(false);
-        setTitleMaxHeight(titleSpan?.scrollHeight || 32);
-
-        requestAnimationFrame(() => {
-            setTitleMaxHeight(32);
-        });
-
-        window.setTimeout(() => {
-            setIsTitleWrapping(false);
-        }, 200);
-    }, []);
-
-    const syncHeight = useCallback(() => {
-        if (!textareaRef.current) {
-            return;
-        }
-
-        setHeight(measureTextAreaHeight(textareaRef.current));
-    }, []);
-
-    const handleStartEditing = useCallback(
-        (e: PointerEvent<HTMLSpanElement>) => {
-            if (!canStartEditing) {
-                return;
-            }
-
-            e.preventDefault();
-            e.stopPropagation();
-
-            requestAnimationFrame(() => {
-                setIsEditing(true);
-            });
-        },
-        [canStartEditing]
-    );
-
-    const handleToggleOpened = useCallback(() => {
-        if (isOpened) {
-            closeTitle();
-            return;
-        }
-
-        openTitle();
-    }, [closeTitle, isOpened, openTitle]);
+    const {
+        titleSpanRef,
+        textareaRef,
+        height,
+        isOpened,
+        isTitleWrapping,
+        titleMaxHeight,
+        showCollapse,
+        isEditing,
+        setIsEditing,
+        syncHeight,
+        handleStartEditing,
+        handleToggleOpened,
+        handleTitleKeyDown,
+    } = useBoardTitle(title, canStartEditing);
 
     const handleTitleValueChange = useCallback(
         (nextTitle: string) => {
@@ -131,15 +64,6 @@ function BoardCardTitle({ className, useDialogTitle = true }: { className?: stri
 
     const handleCollaborativeValueResetReady = useCallback((resetValue: ((value: string) => void) | null) => {
         resetCollaborativeTitleRef.current = resetValue;
-    }, []);
-
-    const handleTitleKeyDown = useCallback((e: KeyboardEvent<HTMLTextAreaElement>) => {
-        if (e.key !== "Enter") {
-            return;
-        }
-
-        e.preventDefault();
-        e.stopPropagation();
     }, []);
 
     const saveTitle = useCallback(() => {
@@ -170,21 +94,6 @@ function BoardCardTitle({ className, useDialogTitle = true }: { className?: stri
             setDraftTitle(title);
         }
     }, [isCardEditing, title]);
-
-    useLayoutEffect(() => {
-        if (!isEditing) {
-            return;
-        }
-
-        syncHeight();
-        textareaRef.current?.focus();
-    }, [isEditing, syncHeight]);
-
-    useLayoutEffect(() => {
-        requestAnimationFrame(updateShowCollapse);
-    }, [title, updateShowCollapse]);
-
-    useResizeEvent({ doneCallback: updateShowCollapse }, [updateShowCollapse]);
 
     const readDraftTitle = useCallback(() => draftTitle.trim() || title.trim(), [draftTitle, title]);
     useEffect(() => registerSectionSaveHandler("title", saveTitle, readDraftTitle), [registerSectionSaveHandler, saveTitle, readDraftTitle]);

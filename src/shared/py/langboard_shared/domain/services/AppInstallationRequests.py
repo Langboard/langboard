@@ -13,12 +13,10 @@ from .AppRegistry import AppRegistryConflict, AppRegistryDenied, _admin
 
 
 def _uid(value):
-    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9]{11}", value):
-        raise ValueError("Invalid request identifier")
-    result = SnowflakeID.from_short_code(value)
-    if result.to_short_code() != value:
-        raise ValueError("Invalid request identifier")
-    return result
+    try:
+        return SnowflakeID.parse_uid(value)
+    except ValueError as error:
+        raise ValueError("Invalid request identifier") from error
 
 
 def authorize_submission(db, actor, project_uid=None):

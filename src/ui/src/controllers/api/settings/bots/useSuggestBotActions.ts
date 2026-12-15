@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 
 export type TBotActionSuggestionSource = "comfort_tool" | "api" | "mcp_tool" | "mcp_tool_group";
@@ -30,9 +30,7 @@ const useSuggestBotActions = (options?: TMutationOptions<IBotActionSuggestionFor
 
     const suggestBotActions = async (form: IBotActionSuggestionForm) => {
         const res = await api.post(Routing.API.SETTINGS.BOTS.ACTION_SUGGESTIONS, form, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return (res.data.suggestions ?? []) as IBotActionSuggestion[];

@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { useQueryMutation } from "@/core/helpers/QueryMutation";
 import { getOllamaModelStore } from "@/core/stores/OllamaModelStore";
 import { EOllamaModelPullStatus } from "@/core/constants/OllamaModelPull";
@@ -10,7 +10,7 @@ const useGetOllamaModelPulls = () => {
 
     return mutate<Record<string, never>, IOllamaModelPull[]>(["get-ollama-model-pulls"], async () => {
         const res = await api.get<{ pulls: IOllamaModelPull[] }>(Routing.API.SETTINGS.OLLAMA.PULL_MODEL, {
-            env: { interceptToast: true } as never,
+            env: requestEnv(true),
         });
         const pulls = res.data.pulls;
         getOllamaModelStore().replacePullingModels(

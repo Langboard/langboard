@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { EHttpStatus } from "@langboard/core/enums";
 
@@ -25,9 +25,7 @@ const useBatchApi = (options?: TMutationOptions<IBatchApiForm>) => {
 
     const batch = async (params: IBatchApiForm) => {
         const res = await api.post(Routing.API.BATCH, params, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

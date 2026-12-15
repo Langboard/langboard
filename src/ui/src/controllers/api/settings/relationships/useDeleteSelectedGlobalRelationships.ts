@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { GlobalRelationshipType } from "@/core/models";
 
@@ -13,9 +13,7 @@ const useDeleteSelectedGlobalRelationships = (options?: TMutationOptions<IDelete
     const deleteSelectedGlobalRelationships = async (params: IDeleteSelectedGlobalRelationshipsForm) => {
         const res = await api.delete(Routing.API.SETTINGS.GLOBAL_RELATIONSHIPS.DELETE_SELECTED, {
             data: params,
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         GlobalRelationshipType.Model.deleteModels(params.relationship_type_uids);

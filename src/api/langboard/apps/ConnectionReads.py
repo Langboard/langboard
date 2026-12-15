@@ -3,6 +3,7 @@
 import json
 import re
 from langboard_shared.core.db import DbSession
+from langboard_shared.core.types import SnowflakeID
 from langboard_shared.domain.models import AppConnection, AppResourceBinding
 from langboard_shared.domain.models.ProjectRole import ProjectRoleAction
 from langboard_shared.domain.services.AppBoardConsent import _context
@@ -15,7 +16,6 @@ from langboard_shared.domain.services.AppGovernance import (
     require_connection_access,
 )
 from langboard_shared.domain.services.factory.SecretReferenceService import SecretAuditSource
-from langboard_shared.helpers import InfraHelper
 from .DevtronRead import read_selected_deployments, selected_deployment_arguments
 from .MetadataTransport import MetadataUnavailable, approved_instance
 
@@ -32,9 +32,10 @@ def panel_read_keys(permission):
 
 
 def _uid(value):
-    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9]{11}", value):
-        raise ValueError("Invalid connection read identity")
-    return InfraHelper.convert_id(value)
+    try:
+        return SnowflakeID.parse_uid(value)
+    except ValueError as error:
+        raise ValueError("Invalid connection read identity") from error
 
 
 def _scope(db, actor, project_id, app_key, app_revision, binding_revision, connection_id, resource_id, access_revision):

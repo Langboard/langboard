@@ -1,11 +1,11 @@
-from base64 import b64decode, urlsafe_b64encode
 from binascii import Error as Base64DecodeError
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from hashlib import sha256
-from json import JSONDecodeError, dumps, loads
+from json import JSONDecodeError, dumps
 from typing import Any
+from langboard_shared.core.schema.Cursor import decode_cursor, encode_cursor
 
 
 MAX_SECTION_LIMIT = 25
@@ -244,12 +244,10 @@ class CommentCursor:
     def encode(self) -> str:
         """Encode the cursor without exposing its internal shape."""
 
-        payload = dumps(
+        return encode_cursor(
             {"v": 1, "created_at": self.created_at, "comment_uid": self.comment_uid},
-            separators=(",", ":"),
             sort_keys=True,
-        ).encode()
-        return urlsafe_b64encode(payload).decode().rstrip("=")
+        )
 
     @classmethod
     def decode(cls, value: str) -> "CommentCursor":
@@ -295,12 +293,10 @@ class SectionCursor:
     def encode(self) -> str:
         """Encode a versioned section continuation."""
 
-        payload = dumps(
+        return encode_cursor(
             {"v": 1, "section": self.section, "offset": self.offset, "revision": self.revision},
-            separators=(",", ":"),
             sort_keys=True,
-        ).encode()
-        return urlsafe_b64encode(payload).decode().rstrip("=")
+        )
 
     @classmethod
     def decode(cls, value: str) -> "SectionCursor":
@@ -344,7 +340,7 @@ class ProjectCardCursor:
     def encode(self) -> str:
         """Encode a project-card keyset cursor."""
 
-        payload = dumps(
+        return encode_cursor(
             {
                 "v": 2 if self.context else 1,
                 "updated_at": self.updated_at,
@@ -352,10 +348,8 @@ class ProjectCardCursor:
                 "priority": self.priority,
                 "context": self.context,
             },
-            separators=(",", ":"),
             sort_keys=True,
-        ).encode()
-        return urlsafe_b64encode(payload).decode().rstrip("=")
+        )
 
     @classmethod
     def decode(cls, value: str) -> "ProjectCardCursor":
@@ -386,12 +380,10 @@ class ArchivedCardCursor:
             raise ValueError("Archived card cursor UID is required")
 
     def encode(self) -> str:
-        payload = dumps(
+        return encode_cursor(
             {"v": 1, "archived_at": self.archived_at, "card_uid": self.card_uid},
-            separators=(",", ":"),
             sort_keys=True,
-        ).encode()
-        return urlsafe_b64encode(payload).decode().rstrip("=")
+        )
 
     @classmethod
     def decode(cls, value: str) -> "ArchivedCardCursor":
@@ -416,8 +408,7 @@ def _decode_cursor_payload(value: str) -> dict[str, Any]:
         raise ValueError("Cursor is invalid")
 
     try:
-        padding = "=" * (-len(value) % 4)
-        payload = loads(b64decode(value + padding, altchars=b"-_", validate=True))
+        payload = decode_cursor(value)
     except (Base64DecodeError, JSONDecodeError, UnicodeDecodeError) as exc:
         raise ValueError("Cursor is invalid") from exc
     if not isinstance(payload, dict):

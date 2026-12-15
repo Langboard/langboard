@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { MetadataModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -46,9 +46,7 @@ const useRecordOrchestrationVerification = (
                 target_column_name: params.target_column_name,
             },
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
 

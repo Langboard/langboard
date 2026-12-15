@@ -101,6 +101,28 @@ defmodule LangboardSocket.BoardChat.AcceptedRecoveryTest do
     assert_receive {:started, "second", _second}
   end
 
+  test "a repeated page and cursor wrap keep one worker per run" do
+    run = %{"run_uid" => "first", "project_uid" => "project"}
+    Application.put_env(:langboard_socket, :recovery_test_runs, {:ok, [run, run]})
+    supervisor = start_supervised!({DynamicSupervisor, strategy: :one_for_one})
+
+    recovery =
+      start_supervised!(
+        {AcceptedRecovery,
+         run_client: RunClient, run_worker: Worker, supervisor: supervisor, interval_ms: 60_000}
+      )
+
+    assert_receive {:started, "first", worker}
+    active = :sys.get_state(recovery).active
+    send(recovery, :scan)
+    assert :sys.get_state(recovery).cursor == nil
+    send(recovery, :scan)
+    assert :sys.get_state(recovery).active == active
+    assert DynamicSupervisor.count_children(supervisor).active == 1
+    assert Process.alive?(worker)
+    refute_receive {:started, _, _}
+  end
+
   test "advances past a full page of unstartable accepted runs" do
     Application.put_env(:langboard_socket, :socket_max_in_flight_commands, 100)
 

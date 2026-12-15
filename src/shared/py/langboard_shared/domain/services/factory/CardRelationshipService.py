@@ -2,7 +2,6 @@ from types import SimpleNamespace
 from typing import Any
 from sqlalchemy import select
 from ....core.db import DbSession, EditorContentModel, SqlBuilder
-from ....core.domain import BaseDomainService
 from ....core.exceptions.RelationshipCycle import RelationshipCycle
 from ....core.types import SnowflakeID
 from ....core.types.ParamTypes import TCardParam, TProjectParam, TUserOrBot
@@ -13,10 +12,11 @@ from ....tasks.bots import CardBotTask
 from ....tasks.webhooks.ExecutionReadinessUow import execution_readiness_uow
 from ...models import Bot, Card, CardRelationship, Project, ProjectColumn, User
 from ..CardAppMutation import require_card_app_mutation
+from ..CardChildService import CardChildService
 from ..CardVisibilityPolicy import CardVisibilityContext, CollaborationChannel, private_relationship_scopes_match
 
 
-class CardRelationshipService(BaseDomainService):
+class CardRelationshipService(CardChildService):
     @staticmethod
     def name() -> str:
         """DO NOT EDIT THIS METHOD"""
@@ -191,13 +191,6 @@ class CardRelationshipService(BaseDomainService):
 
     # Preserve the public SDK projection while sharing the upstream response contract.
     public_relationship = _relationship_response
-
-    def _mark_card_changed_for_unread(self, card, target_type: str, target_id=None) -> None:
-        """Stamp the unread cursor for this card change (lazy import avoids cycles)."""
-        from .CardService import CardService
-
-        card_service = self._get_service(CardService)
-        card_service.mark_card_changed(card, target_type, target_id)
 
     def update(
         self,

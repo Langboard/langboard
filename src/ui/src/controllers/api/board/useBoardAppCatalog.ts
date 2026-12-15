@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 
 export interface CatalogApp {
     installation?: import("@/components/AppPackageIcon").PackageInstallation | null;
@@ -54,7 +54,7 @@ export function useBoardAppCompositions(projectUID: string, userUID: string | un
             (
                 await api.get<{ compositions: AppComposition[]; apps: CatalogApp[] }>(`/board/${projectUID}/settings/apps/compositions`, {
                     signal,
-                    env: { interceptToast: true } as never,
+                    env: requestEnv(true),
                 })
             ).data,
         enabled: !!userUID,
@@ -68,7 +68,7 @@ export default function useBoardAppCatalog(projectUID: string, userUID: string |
     return useQuery({
         queryKey: ["board-app-catalog", projectUID, userUID],
         queryFn: async ({ signal }) =>
-            (await api.get<{ apps: CatalogApp[] }>(`/board/${projectUID}/settings/apps`, { signal, env: { interceptToast: true } as never })).data
+            (await api.get<{ apps: CatalogApp[] }>(`/board/${projectUID}/settings/apps`, { signal, env: requestEnv(true) })).data
                 .apps,
         enabled: !!userUID && enabled,
         retry: 0,

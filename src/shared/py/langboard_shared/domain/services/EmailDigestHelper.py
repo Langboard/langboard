@@ -2,11 +2,11 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from email.message import EmailMessage
 from email.utils import formataddr
 from html import escape
-
+from ...core.types import SafeDateTime
 from ..models.UserNotification import NotificationType
 
 
@@ -29,10 +29,7 @@ class DigestEmailItem:
     url: str
 
 
-def _as_utc(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
+_as_utc = SafeDateTime.as_utc
 
 
 def is_digest_batch_due(

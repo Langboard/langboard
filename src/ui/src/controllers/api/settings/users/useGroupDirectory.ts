@@ -1,4 +1,4 @@
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { useEffect, useState } from "react";
 import { isAxiosError } from "axios";
 
@@ -48,7 +48,7 @@ export default function useGroupDirectory<T>(path: string, page: number, query: 
         api.get<DirectoryPage<T>>(path, {
             signal: abort.signal,
             params: { page: Math.min(1000000, Math.max(1, page)), limit: 15, query: query.slice(0, 200) },
-            env: { interceptToast: true } as never,
+            env: requestEnv(true),
         })
             .then(({ data }) => {
                 if (!abort.signal.aborted) setResult({ identity, data });

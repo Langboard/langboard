@@ -1,16 +1,12 @@
 """Native wiki attachment documents using the shared generation lifecycle."""
 
 from os import devnull
-from sqlalchemy import update
 from sqlalchemy.orm import defer
 from ....core.db import DbSession, SqlBuilder
-from ....core.db.DbEngine import DbEngine
 from ....core.storage import Storage, StorageName
 from ....helpers import InfraHelper
 from ...models import (
     Project,
-    ProjectAssignedUser,
-    ProjectRole,
     ProjectWiki,
     ProjectWikiAssignedUser,
     ProjectWikiAttachment,
@@ -46,23 +42,9 @@ class WikiDocumentService(ProjectDocumentService):
         }
 
     def _authorized_source(self, db, user, project, attachment, *, lock=False):
-        if not isinstance(user, User):
+        project_id = self._source_project_id(db, user, project, lock=lock)
+        if project_id is None:
             return None
-        project_id = InfraHelper.convert_id(project)
-        if lock:
-            lock_policy_mutation(db)
-            if DbEngine.get_main_engine().dialect.name == "sqlite":
-                db.exec(update(Project).where(Project.id == project_id).values(id=Project.id))
-            for model, conditions in (
-                (User, (User.id == user.id,)),
-                (Project, (Project.id == project_id,)),
-                (
-                    ProjectAssignedUser,
-                    (ProjectAssignedUser.project_id == project_id, ProjectAssignedUser.user_id == user.id),
-                ),
-                (ProjectRole, (ProjectRole.project_id == project_id, ProjectRole.user_id == user.id)),
-            ):
-                db.exec(SqlBuilder.select.table(model).where(*conditions).with_for_update()).all()
         query = (
             SqlBuilder.select.table(ProjectWikiAttachment)
             .where(ProjectWikiAttachment.id == InfraHelper.convert_id(attachment))

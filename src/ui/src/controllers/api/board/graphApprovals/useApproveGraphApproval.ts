@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { GraphApprovalRequestModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -22,9 +22,7 @@ const useApproveGraphApproval = (options?: TMutationOptions<IApproveGraphApprova
             approval_uid: form.approval_uid,
         });
         const res = await api.post(url, undefined, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         const approval = GraphApprovalRequestModel.Model.fromOne(res.data.approval, true);

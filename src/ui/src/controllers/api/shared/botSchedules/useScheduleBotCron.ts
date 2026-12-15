@@ -1,6 +1,6 @@
 import { TBotScheduleMutationParams } from "@/controllers/api/shared/botSchedules/types";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { BaseBotScheduleModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -43,9 +43,7 @@ const useScheduleBotCron = (params: TBotScheduleMutationParams, options?: TMutat
                 timezone: new Date().getTimezoneOffset() / -60,
             },
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
 

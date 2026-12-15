@@ -222,3 +222,15 @@ def test_relationships_batch_terminates_cycles_and_enforces_customer_isolation()
     assert edges_for_a[0]["hop"] == 1
     assert edges_for_a[0]["semantic"] == "blocks"
     assert edges_for_a[0]["card"]["title"] == "Shared Card C"
+
+
+def test_uid_parser_rejects_invalid_or_zero_values_and_round_trips():
+    from langboard_shared.core.types import SnowflakeID
+    from langboard_shared.domain.services.LangboardQL import LangboardQLError, _parse_uid
+
+    for raw in ("abc", "!" * 11, SnowflakeID(0).to_short_code()):
+        with pytest.raises(LangboardQLError) as error:
+            _parse_uid(raw, "card")
+        assert error.value.code == "INVALID_ARGUMENT"
+    for uid in (1, 42, SnowflakeID.MAX_VALUE):
+        assert _parse_uid(f" {SnowflakeID(uid).to_short_code()} ", "card") == uid

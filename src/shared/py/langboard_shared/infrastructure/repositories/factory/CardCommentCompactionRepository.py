@@ -5,7 +5,7 @@ does not prove current source validity or current reader permission.
 """
 
 import json
-from datetime import timedelta, timezone
+from datetime import timedelta
 from hashlib import sha256
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
@@ -37,9 +37,7 @@ def automatic_request_key(card: Card, binding: InternalBot, snapshot: CommentCom
                              provider_revision(binding)]).encode()).hexdigest()
 
 
-def _utc(value):
-    # SQLite returns timezone-naive UTC; PostgreSQL returns timezone-aware values.
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+_utc = SafeDateTime.as_utc
 
 
 class CardCommentCompactionRepository(BaseRepository[CardCommentCompaction]):

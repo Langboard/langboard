@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { getOllamaModelStore, TBaseOllamaModel } from "@/core/stores/OllamaModelStore";
 
@@ -10,9 +10,7 @@ const useGetOllamaModelList = (options?: TMutationOptions) => {
         const res = await api.get<{
             models: TBaseOllamaModel[];
         }>(Routing.API.SETTINGS.OLLAMA.GET_LIST, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         for (let i = 0; i < res.data.models.length; ++i) {

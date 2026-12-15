@@ -1,4 +1,4 @@
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { isAxiosError } from "axios";
 import { useEffect, useState } from "react";
 
@@ -32,7 +32,7 @@ export default function useUserBusinessActivity(uid: string, page: number, filte
         api.get<UserBusinessActivityPage>(`/settings/users/${uid}/business-activity`, {
             signal: abort.signal,
             params: { page, limit: 20, ...filters },
-            env: { interceptToast: true } as never,
+            env: requestEnv(true),
         })
             .then(({ data }) => {
                 if (!abort.signal.aborted) setResult({ identity, data });

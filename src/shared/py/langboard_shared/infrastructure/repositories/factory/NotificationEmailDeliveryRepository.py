@@ -1,11 +1,35 @@
 from collections.abc import Collection
+from typing import TypeVar
 from ....core.db import DbSession, SqlBuilder
 from ....core.domain import BaseRepository
 from ....core.types import SafeDateTime, SnowflakeID
-from ....domain.models import NotificationEmailDelivery, UserNotification
+from ....domain.models import NotificationEmailDelivery, ProjectActivityEmailDelivery, UserNotification
 from ....domain.models.NotificationEmailDelivery import NotificationEmailDeliveryStatus
 from ....domain.models.UserNotification import NotificationType
 from ....domain.services.EmailDigestHelper import is_digest_batch_due
+
+
+_Delivery = TypeVar("_Delivery", NotificationEmailDelivery, ProjectActivityEmailDelivery)
+
+
+def lock_pending_deliveries(db, model: type[_Delivery], limit: int, *, digest: bool = False) -> list[_Delivery]:
+    """Lock the candidate rows until the caller has selected and claimed its batch."""
+    return db.exec(
+        SqlBuilder.select.table(model)
+        .where(model.column("status") == NotificationEmailDeliveryStatus.Pending)
+        .order_by(model.column("created_at"), model.column("id"))
+        .limit(max(limit * 8, 64) if digest else limit)
+        .with_for_update(skip_locked=True)
+    ).all()
+
+
+def claim_deliveries(db, deliveries: list[_Delivery]) -> list[_Delivery]:
+    claimed_at = SafeDateTime.now()
+    for delivery in deliveries:
+        delivery.status = NotificationEmailDeliveryStatus.Preparing
+        delivery.claimed_at = claimed_at
+        db.update(delivery)
+    return deliveries
 
 
 class NotificationEmailDeliveryRepository(BaseRepository[NotificationEmailDelivery]):
@@ -100,19 +124,7 @@ class NotificationEmailDeliveryRepository(BaseRepository[NotificationEmailDelive
 
     def claim_pending(self, limit: int) -> list[NotificationEmailDelivery]:
         with DbSession.use(readonly=False) as db:
-            deliveries = db.exec(
-                SqlBuilder.select.table(NotificationEmailDelivery)
-                .where(NotificationEmailDelivery.column("status") == NotificationEmailDeliveryStatus.Pending)
-                .order_by(NotificationEmailDelivery.column("created_at"), NotificationEmailDelivery.column("id"))
-                .limit(limit)
-                .with_for_update(skip_locked=True)
-            ).all()
-            claimed_at = SafeDateTime.now()
-            for delivery in deliveries:
-                delivery.status = NotificationEmailDeliveryStatus.Preparing
-                delivery.claimed_at = claimed_at
-                db.update(delivery)
-            return deliveries
+            return claim_deliveries(db, lock_pending_deliveries(db, NotificationEmailDelivery, limit))
 
     def claim_due_pending(
         self,
@@ -126,13 +138,7 @@ class NotificationEmailDeliveryRepository(BaseRepository[NotificationEmailDelive
         if window_seconds <= 0:
             return self.claim_pending(limit)
         with DbSession.use(readonly=False) as db:
-            pending = db.exec(
-                SqlBuilder.select.table(NotificationEmailDelivery)
-                .where(NotificationEmailDelivery.column("status") == NotificationEmailDeliveryStatus.Pending)
-                .order_by(NotificationEmailDelivery.column("created_at"), NotificationEmailDelivery.column("id"))
-                .limit(max(limit * 8, 64))
-                .with_for_update(skip_locked=True)
-            ).all()
+            pending = lock_pending_deliveries(db, NotificationEmailDelivery, limit, digest=True)
             if not pending:
                 return []
             by_recipient: dict[str, list[NotificationEmailDelivery]] = {}
@@ -149,12 +155,7 @@ class NotificationEmailDeliveryRepository(BaseRepository[NotificationEmailDelive
                     max_wait_seconds=max_wait_seconds,
                 ):
                     due.extend(rows)
-            claimed_at = SafeDateTime.now()
-            for delivery in due:
-                delivery.status = NotificationEmailDeliveryStatus.Preparing
-                delivery.claimed_at = claimed_at
-                db.update(delivery)
-            return due
+            return claim_deliveries(db, due)
 
     def mark_stale_preparing_pending(self, older_than: SafeDateTime, limit: int) -> int:
         with DbSession.use(readonly=False) as db:

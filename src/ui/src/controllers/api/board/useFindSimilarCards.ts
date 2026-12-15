@@ -1,4 +1,4 @@
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { useQuery } from "@tanstack/react-query";
 
 export interface ISimilarCardItem {
@@ -55,7 +55,7 @@ export default function useFindSimilarCards({
                     limit,
                 },
                 signal,
-                env: { interceptToast: true } as never,
+                env: requestEnv(true),
             });
             return data.cards ?? [];
         },

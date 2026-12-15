@@ -63,7 +63,7 @@ def test_scope_deletion_commits_cleanup_and_rolls_back_as_one_unit(document_sour
     monkeypatch.setattr(service.card, "publish_work_states", Mock())
     monkeypatch.setattr(service.card.repo.card_assigned_user, "delete_all_by_card", Mock())
     monkeypatch.setattr(service.card.repo.card_relationship, "delete_all_by_card", Mock())
-    monkeypatch.setattr(service.card.repo.card, "reoder_after_delete", Mock())
+    monkeypatch.setattr(service.card.repo.card, "reorder_after_delete", Mock())
     monkeypatch.setattr(card_module.BotScopeHelper, "delete_by_scope", Mock())
     monkeypatch.setattr(card_module.BotScheduleHelper, "unschedule_by_scope", Mock())
     monkeypatch.setattr(service.graph_approval_request, "cancel_pending_by_scope", Mock())

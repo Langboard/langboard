@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 
 export interface ICreateUserInSettingsForm {
@@ -21,9 +21,7 @@ const useCreateUserInSettings = (options?: TMutationOptions<ICreateUserInSetting
 
     const createUserInSettings = async (params: ICreateUserInSettingsForm) => {
         const res = await api.post(Routing.API.SETTINGS.USERS.CREATE, params, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

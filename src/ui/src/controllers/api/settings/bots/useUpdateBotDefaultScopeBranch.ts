@@ -1,6 +1,6 @@
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { Utils } from "@langboard/core/utils";
 
 export interface IUpdateBotDefaultScopeBranchForm {
@@ -16,9 +16,7 @@ const useUpdateBotDefaultScopeBranch = (default_scope_uid: string, options?: TMu
             default_scope_uid,
         });
         const res = await api.put(url, form, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
         return res.data;
     };

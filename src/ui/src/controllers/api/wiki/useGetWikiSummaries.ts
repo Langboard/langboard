@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { useRef } from "react";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import useAuthStore from "@/core/stores/AuthStore";
 import { workspaceSummaryAuthScope } from "@/controllers/api/WorkspaceSummaryInvalidation";
 import useWikiSummaryEvents from "@/controllers/socket/wiki/useWikiSummaryEvents";
@@ -35,7 +35,7 @@ export default function useGetWikiSummaries(projectUID: string) {
                     params: { limit: 25, cursor: pageParam ?? undefined },
                     signal,
                     timeout: 15_000,
-                    env: { interceptToast: true } as never,
+                    env: requestEnv(true),
                 })
                 .catch((error: unknown) => {
                     if (!signal.aborted && isCurrent() && isAxiosError(error) && [401, 403, 404].includes(error.response?.status ?? 0)) {

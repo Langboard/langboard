@@ -6,7 +6,6 @@ without introducing a separate graph store or N+1 query paths.
 """
 
 from __future__ import annotations
-
 import base64
 import json
 import re
@@ -14,10 +13,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from time import perf_counter
 from typing import Any
-
-from sqlalchemy import func, or_, select as sa_select
+from sqlalchemy import func, or_
+from sqlalchemy import select as sa_select
 from sqlalchemy.orm import load_only
-
 from ...core.db import DbSession, SqlBuilder
 from ...core.security.CollaborationChannel import CollaborationChannel
 from ...core.types import SnowflakeID
@@ -626,7 +624,7 @@ def _parse_uid(raw: Any, field_name: str) -> SnowflakeID:
     if not isinstance(raw, str) or not raw.strip():
         raise LangboardQLError(f"Argument '{field_name}' must be a non-empty UID string.", code="INVALID_ARGUMENT")
     try:
-        return SnowflakeID.from_short_code(raw.strip())
+        return SnowflakeID.parse_uid(raw.strip())
     except Exception as exc:
         raise LangboardQLError(f"Invalid UID for '{field_name}': {raw!r}", code="INVALID_ARGUMENT") from exc
 

@@ -1,3 +1,4 @@
+import { requestEnv } from "../../../core/helpers/RequestEnv.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -36,7 +37,7 @@ function harness({ projectModels = [], cacheGcTime = Infinity } = {}) {
         axios: { isAxiosError: () => false },
         "@langboard/core/constants": { Routing: { API: { DASHBOARD: { PROJECTS: "/dashboard/projects" } } }, SocketEvents: {} },
         "@langboard/core/enums": { EHttpStatus: { HTTP_404_NOT_FOUND: 404 }, ESocketTopic: { Dashboard: "dashboard" } },
-        "@/core/helpers/Api": { api: { get: (_url, config) => new Promise((resolve) => requests.push({ config, resolve })) } },
+        "@/core/helpers/Api": { requestEnv, api: { get: (_url, config) => new Promise((resolve) => requests.push({ config, resolve })) } },
         "@/core/helpers/ModelHelper": { deleteProjectModel: (...args) => deletes.push(args) },
         "@/core/models": Object.fromEntries(
             ["Project", "ProjectColumn"].map((name) => [

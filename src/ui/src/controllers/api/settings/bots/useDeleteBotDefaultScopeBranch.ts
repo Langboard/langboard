@@ -1,6 +1,6 @@
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { Utils } from "@langboard/core/utils";
 
 export interface IDeleteBotDefaultScopeBranchForm {
@@ -15,9 +15,7 @@ const useDeleteBotDefaultScopeBranch = (options?: TMutationOptions<IDeleteBotDef
             default_scope_uid: form.default_scope_uid,
         });
         const res = await api.delete(url, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
         return res.data;
     };

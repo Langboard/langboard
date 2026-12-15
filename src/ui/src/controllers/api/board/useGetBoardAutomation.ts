@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { Routing } from "@langboard/core/constants";
 import { Utils } from "@langboard/core/utils";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Project, ProjectBotScope, ProjectBotSchedule, ProjectColumn, ProjectColumnBotScope, ProjectColumnBotSchedule } from "@/core/models";
 import useAuthStore from "@/core/stores/AuthStore";
@@ -29,7 +29,7 @@ const useGetBoardAutomation = (projectUID: string) => {
         async ({ signal }) => {
             const board = Project.Model.getModel(projectUID);
             const url = `${Utils.String.format(Routing.API.BOARD.GET, { uid: projectUID })}/automation`;
-            const response = await api.get<IBoardAutomationResponse>(url, { signal, env: { interceptToast: false } as never });
+            const response = await api.get<IBoardAutomationResponse>(url, { signal, env: requestEnv(false) });
             signal.throwIfAborted();
             const auth = useAuthStore.getState();
             const current = Project.Model.getModel(projectUID);

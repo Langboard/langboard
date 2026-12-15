@@ -1,4 +1,4 @@
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { useQueryMutation } from "@/core/helpers/QueryMutation";
 
 export type TAppGovernanceMode = "disabled" | "approved_only" | "personal_allowed";
@@ -12,7 +12,7 @@ export const useAppGovernance = (organizationUID?: string) => {
     const { query, mutate, queryClient } = useQueryMutation();
     const queryKey = ["app-governance", organizationUID ?? "global"];
     const path = organizationUID ? `/settings/apps/governance/organizations/${encodeURIComponent(organizationUID)}` : "/settings/apps/governance";
-    const config = { env: { interceptToast: true } as never };
+    const config = { env: requestEnv(true) };
     const load = query(queryKey, async () => (await api.get<IAppGovernance>(path, config)).data, {
         retry: 0,
         staleTime: Infinity,
@@ -37,7 +37,7 @@ export function useManagedAppOrganizations(cursor?: string) {
             (
                 await api.get<{ items: { uid: string; name: string }[]; next_cursor: string | null }>("/settings/apps/governance/organizations", {
                     params: { cursor },
-                    env: { interceptToast: true } as never,
+                    env: requestEnv(true),
                 })
             ).data,
         { retry: 0, refetchOnWindowFocus: false, refetchOnReconnect: false }

@@ -1,10 +1,12 @@
 from collections.abc import Sequence
 from datetime import datetime, timedelta
+from typing import Unpack
 from sqlalchemy import and_, func, or_, select
 from ....core.db import DbSession, SqlBuilder
 from ....core.domain import BaseRepository
 from ....core.types import SafeDateTime, SnowflakeID
 from ....core.types.ParamTypes import TUserParam
+from ....domain.contracts.UserSettingsFilters import UserSettingsFilters
 from ....domain.models import (
     IdentityProvider,
     Project,
@@ -265,43 +267,14 @@ class UserRepository(BaseRepository[User]):
         return {"total": total, "active": active, "inactive": total - active, "no_recent_sign_in": no_recent_sign_in}
 
     def count_in_settings(
-        self,
-        query: str = "",
-        account_status: str = "all",
-        *,
-        column_filters: dict[str, str] | None = None,
-        identity_provider: str = "all",
-        admin_role: str = "all",
-        exclude_user_uid: str | None = None,
-        group_uid: str | None = None,
-        project_uid: str | None = None,
-        last_signed_in_from: datetime | None = None,
-        last_signed_in_before: datetime | None = None,
-        last_business_activity_from: datetime | None = None,
-        last_business_activity_before: datetime | None = None,
+        self, query: str = "", account_status: str = "all", **filters: Unpack[UserSettingsFilters]
     ) -> int:
-        with DbSession.use(readonly=not (group_uid or project_uid)) as db:
-            return (
-                db.exec(
-                    SqlBuilder.select.count(User, User.column("id")).where(
-                        *self._settings_filters(
-                            query,
-                            account_status,
-                            column_filters=column_filters,
-                            identity_provider=identity_provider,
-                            admin_role=admin_role,
-                            exclude_user_uid=exclude_user_uid,
-                            group_uid=group_uid,
-                            project_uid=project_uid,
-                            last_signed_in_from=last_signed_in_from,
-                            last_signed_in_before=last_signed_in_before,
-                            last_business_activity_from=last_business_activity_from,
-                            last_business_activity_before=last_business_activity_before,
-                        )
-                    )
-                ).first()
-                or 0
-            )
+        with DbSession.use(readonly=not (filters.get("group_uid") or filters.get("project_uid"))) as db:
+            return db.exec(
+                SqlBuilder.select.count(User, User.column("id")).where(
+                    *self._settings_filters(query, account_status, **filters)
+                )
+            ).first() or 0
 
     def get_all_with_profile_in_settings(
         self,
@@ -310,35 +283,17 @@ class UserRepository(BaseRepository[User]):
         limit: int | None = None,
         query: str = "",
         account_status: str = "all",
-        column_filters: dict[str, str] | None = None,
-        identity_provider: str = "all",
-        admin_role: str = "all",
-        exclude_user_uid: str | None = None,
-        group_uid: str | None = None,
-        project_uid: str | None = None,
-        last_signed_in_from: datetime | None = None,
-        last_signed_in_before: datetime | None = None,
-        last_business_activity_from: datetime | None = None,
-        last_business_activity_before: datetime | None = None,
         sort_by: str = "created_at",
         sort_direction: str = "desc",
         user_uid: str | None = None,
         _with_business_activity: bool = False,
+        **criteria: Unpack[UserSettingsFilters],
     ):
         filters = self._settings_filters(
             query,
             account_status,
-            column_filters=column_filters,
-            identity_provider=identity_provider,
-            admin_role=admin_role,
-            exclude_user_uid=exclude_user_uid,
-            group_uid=group_uid,
-            project_uid=project_uid,
-            last_signed_in_from=last_signed_in_from,
-            last_signed_in_before=last_signed_in_before,
-            last_business_activity_from=last_business_activity_from,
-            last_business_activity_before=last_business_activity_before,
             user_uid=user_uid,
+            **criteria,
         )
         if sort_by not in (
             "email",
@@ -388,7 +343,7 @@ class UserRepository(BaseRepository[User]):
         )
 
         records = []
-        with DbSession.use(readonly=not (group_uid or project_uid)) as db:
+        with DbSession.use(readonly=not (criteria.get("group_uid") or criteria.get("project_uid"))) as db:
             result = db.exec(query)
             records = result.all()
         return records
@@ -454,6 +409,32 @@ class UserRepository(BaseRepository[User]):
             )
             return result.first() or (None, None)
 
+    @staticmethod
+    def _member_candidates(user_id, can_search_all_users: bool):
+        sql = SqlBuilder.select.table(User).where(
+            User.column("id") != user_id,
+            User.column("deleted_at").is_(None),
+            User.column("activated_at").is_not(None),
+        )
+        if not can_search_all_users:
+            related_project_ids = select(ProjectAssignedUser.column("project_id")).where(
+                ProjectAssignedUser.column("user_id") == user_id
+            )
+            current_related_user_exists = (
+                select(ProjectAssignedUser.column("id"))
+                .where(ProjectAssignedUser.column("user_id") == User.column("id"))
+                .where(ProjectAssignedUser.column("project_id").in_(related_project_ids))
+                .exists()
+            )
+            historical_related_user_exists = (
+                select(ProjectUserRelationship.column("id"))
+                .where(ProjectUserRelationship.column("user_id") == user_id)
+                .where(ProjectUserRelationship.column("related_user_id") == User.column("id"))
+                .exists()
+            )
+            sql = sql.where(current_related_user_exists | historical_related_user_exists)
+        return sql
+
     def search_project_member_candidates(
         self,
         user: TUserParam,
@@ -476,32 +457,11 @@ class UserRepository(BaseRepository[User]):
         )
 
         sql = (
-            SqlBuilder.select.table(User)
-            .where(User.column("id") != user_id)
-            .where(User.column("deleted_at") == None)  # noqa: E711
-            .where(User.column("activated_at") != None)  # noqa: E711
+            self._member_candidates(user_id, can_search_all_users)
             .where(search_clause)
             .order_by(User.column("firstname").asc(), User.column("lastname").asc(), User.column("id").asc())
             .limit(limit)
         )
-
-        if not can_search_all_users:
-            related_project_ids = select(ProjectAssignedUser.column("project_id")).where(
-                ProjectAssignedUser.column("user_id") == user_id
-            )
-            current_related_user_exists = (
-                select(ProjectAssignedUser.column("id"))
-                .where(ProjectAssignedUser.column("user_id") == User.column("id"))
-                .where(ProjectAssignedUser.column("project_id").in_(related_project_ids))
-                .exists()
-            )
-            historical_related_user_exists = (
-                select(ProjectUserRelationship.column("id"))
-                .where(ProjectUserRelationship.column("user_id") == user_id)
-                .where(ProjectUserRelationship.column("related_user_id") == User.column("id"))
-                .exists()
-            )
-            sql = sql.where(current_related_user_exists | historical_related_user_exists)
 
         with DbSession.use(readonly=True) as db:
             result = db.exec(sql)
@@ -522,31 +482,10 @@ class UserRepository(BaseRepository[User]):
             return []
 
         sql = (
-            SqlBuilder.select.table(User)
+            self._member_candidates(user_id, can_search_all_users)
             .where(User.column("id").in_(candidate_ids))
-            .where(User.column("id") != user_id)
-            .where(User.column("deleted_at") == None)  # noqa: E711
-            .where(User.column("activated_at") != None)  # noqa: E711
             .order_by(User.column("id").asc())
         )
-
-        if not can_search_all_users:
-            related_project_ids = select(ProjectAssignedUser.column("project_id")).where(
-                ProjectAssignedUser.column("user_id") == user_id
-            )
-            current_related_user_exists = (
-                select(ProjectAssignedUser.column("id"))
-                .where(ProjectAssignedUser.column("user_id") == User.column("id"))
-                .where(ProjectAssignedUser.column("project_id").in_(related_project_ids))
-                .exists()
-            )
-            historical_related_user_exists = (
-                select(ProjectUserRelationship.column("id"))
-                .where(ProjectUserRelationship.column("user_id") == user_id)
-                .where(ProjectUserRelationship.column("related_user_id") == User.column("id"))
-                .exists()
-            )
-            sql = sql.where(current_related_user_exists | historical_related_user_exists)
 
         with DbSession.use(readonly=True) as db:
             return db.exec(sql).all()

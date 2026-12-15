@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { IBotActionSuggestion } from "@/controllers/api/settings/bots/useSuggestBotActions";
 
@@ -25,9 +25,7 @@ const useDraftBotFromInstruction = (options?: TMutationOptions<IBotDraftForm, IB
     const draftBotFromInstruction = async ({ signal, ...form }: IBotDraftForm) => {
         const res = await api.post(Routing.API.SETTINGS.BOTS.DRAFT, form, {
             signal,
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data.draft as IBotDraft;

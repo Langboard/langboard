@@ -1,6 +1,6 @@
 import { TBotScopeRelatedParams } from "@/controllers/api/shared/botScopes/types";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { BOT_SCOPES } from "@/core/constants/BotRelatedConstants";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { DomainEventType } from "@/core/events/DomainEventType";
@@ -32,9 +32,7 @@ const useToggleBotScopeTriggerCondition = (
                 condition: form.condition,
             },
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
 

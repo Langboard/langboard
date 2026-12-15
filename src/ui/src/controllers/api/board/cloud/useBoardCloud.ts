@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import useAuthStore from "@/core/stores/AuthStore";
 
 export type CloudView = "all" | "recent" | "files" | "media" | "links";
@@ -57,7 +57,7 @@ export default function useBoardCloud(projectUID: string, view: CloudView, enabl
             const { data } = await api.get<CloudPage>(`/board/${encodeURIComponent(projectUID)}/cloud`, {
                 signal,
                 params: { view, limit: 100, ...(pageParam ? { cursor: pageParam } : {}) },
-                env: { interceptToast: true } as never,
+                env: requestEnv(true),
             });
             signal.throwIfAborted();
             const auth = useAuthStore.getState();

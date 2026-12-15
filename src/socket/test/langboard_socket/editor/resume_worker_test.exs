@@ -169,6 +169,28 @@ defmodule LangboardSocket.Editor.ResumeWorkerTest do
     assert_receive {:DOWN, ^monitor, :process, ^worker, _reason}
   end
 
+  test "a stale result and a lease retry do not start or persist a second resume" do
+    Application.put_env(:langboard_socket, :editor_resume_test_graph, :wait)
+    Application.put_env(:langboard_socket, :editor_resume_test_lease, {:error, :unavailable})
+    worker = start_worker()
+    monitor = Process.monitor(worker)
+    assert_receive {:graph_started, graph_pid, _, _, _}
+
+    send(worker, {:graph_result, self(), {:ok, %{response_text: "stale", interrupt: nil}}})
+    send(worker, :renew_lease)
+    assert_receive {:lease_renewed, "run-uid", 2}
+    Application.put_env(:langboard_socket, :editor_resume_test_lease, :ok)
+    send(worker, :renew_lease)
+    assert_receive {:lease_renewed, "run-uid", 2}
+    send(graph_pid, :release)
+
+    assert_receive {:result_posted, "run-uid", 2, _, _, %{response_text: "Done"}}
+    assert_receive {:editor_resume_event, "approval-uid", :completed, _}
+    assert_receive {:DOWN, ^monitor, :process, ^worker, _}
+    refute_receive {:result_posted, _, _, _, _, _}
+    refute_receive {:graph_started, _, _, _, _}
+  end
+
   test "fails a resumed run when its editor scope is revoked" do
     Application.put_env(:langboard_socket, :editor_resume_test_graph, :wait)
     Application.put_env(:langboard_socket, :editor_resume_test_lease, {:error, :forbidden})

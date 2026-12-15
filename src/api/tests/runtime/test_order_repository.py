@@ -73,3 +73,36 @@ def test_card_checkitems_are_read_in_order(monkeypatch: pytest.MonkeyPatch) -> N
     query = db.exec.call_args.args[0]
     order_by = [str(column) for column in query._order_by_clauses]
     assert order_by == ['checkitem."order" ASC', "checkitem.id ASC"]
+
+
+def test_next_order_repairs_duplicate_ranks_without_touching_other_rows(board):
+    from langboard_shared.core.db.DbEngine import DbEngine
+    from langboard_shared.core.types import SafeDateTime
+    from langboard_shared.domain.models import ProjectColumn
+    from langboard_shared.helpers import InfraHelper
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+
+    engine = DbEngine.get_main_engine()
+    with Session(engine) as session:
+        for col, rank in zip(board[5], [0, 0, 3], strict=True):
+            col.order = rank
+            session.add(col)
+        for uid, parent, rank in [(43, 11, 9), (44, 10, 0), (45, 10, 8)]:
+            session.add(
+                ProjectColumn(
+                    id=uid,
+                    project_id=parent,
+                    name=str(uid),
+                    order=rank,
+                    is_archive=uid == 45,
+                    deleted_at=SafeDateTime.now() if uid == 44 else None,
+                )
+            )
+        session.commit()
+    with DbSession.atomic():
+        for _ in range(2):
+            assert InfraHelper.get_next_order(ProjectColumn, "project_id", 10, {"is_archive": False}) == 3
+        assert InfraHelper.get_next_order(ProjectColumn, "project_id", 99) == 0
+    with Session(engine) as session:
+        assert session.scalars(select(ProjectColumn.order).order_by(ProjectColumn.id)).all() == [0, 1, 2, 9, 0, 8]

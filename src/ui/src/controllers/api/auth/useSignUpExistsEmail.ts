@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 
 export interface ISignUpExistsEmailForm {
@@ -15,9 +15,7 @@ const useSignUpExistsEmail = (options?: TMutationOptions<ISignUpExistsEmailForm,
 
     const signUpExistsEmail = async (params: ISignUpExistsEmailForm) => {
         const res = await api.post(Routing.API.AUTH.SIGN_UP.EXISTS_EMAIL, params, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

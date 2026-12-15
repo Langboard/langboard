@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { McpToolGroup } from "@/core/models";
 
@@ -13,9 +13,7 @@ const useDeleteSelectedMcpToolGroups = (options?: TMutationOptions<IDeleteSelect
     const deleteSelectedMcpToolGroups = async (params: IDeleteSelectedMcpToolGroupsForm) => {
         const res = await api.delete(Routing.API.SETTINGS.MCP_TOOL_GROUPS.DELETE_SELECTED, {
             data: params,
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         McpToolGroup.Model.deleteModels(params.group_uids);

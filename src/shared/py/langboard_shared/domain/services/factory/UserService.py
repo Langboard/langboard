@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from json import dumps as json_dumps
 from json import loads as json_loads
-from typing import TYPE_CHECKING, Any, Sequence, cast
+from typing import TYPE_CHECKING, Any, Sequence, Unpack, cast
 from urllib.parse import quote, urlparse
 from ....core.caching import Cache
 from ....core.db import DbSession, SqlBuilder
@@ -18,6 +18,7 @@ from ....Env import UI_QUERY_NAMES, Env
 from ....helpers import InfraHelper
 from ....publishers import AppSettingPublisher, UserPublisher
 from ....security import Auth
+from ...contracts.UserSettingsFilters import UserSettingsFilters
 from ...models import (
     ApiKeySetting,
     NativeMcpBoardConsent,
@@ -179,38 +180,20 @@ class UserService(BaseDomainService):
         limit: int | None = None,
         query: str = "",
         account_status: str = "all",
-        column_filters: dict[str, str] | None = None,
-        identity_provider: str = "all",
-        admin_role: str = "all",
-        exclude_user_uid: str | None = None,
-        group_uid: str | None = None,
-        project_uid: str | None = None,
-        last_signed_in_from: datetime | None = None,
-        last_signed_in_before: datetime | None = None,
-        last_business_activity_from: datetime | None = None,
-        last_business_activity_before: datetime | None = None,
         sort_by: str = "created_at",
         sort_direction: str = "desc",
         user_uid: str | None = None,
+        **criteria: Unpack[UserSettingsFilters],
     ) -> list[dict[str, Any]]:
         users = self.repo.user.get_all_with_profile_and_activity_in_settings(
             offset=offset,
             limit=limit,
             query=query,
             account_status=account_status,
-            column_filters=column_filters,
-            identity_provider=identity_provider,
-            admin_role=admin_role,
-            exclude_user_uid=exclude_user_uid,
-            group_uid=group_uid,
-            project_uid=project_uid,
-            last_signed_in_from=last_signed_in_from,
-            last_signed_in_before=last_signed_in_before,
-            last_business_activity_from=last_business_activity_from,
-            last_business_activity_before=last_business_activity_before,
             sort_by=sort_by,
             sort_direction=sort_direction,
             user_uid=user_uid,
+            **criteria,
         )
         if not users:
             return []
@@ -328,35 +311,9 @@ class UserService(BaseDomainService):
         return self.repo.user.count_by_status_in_settings(**filters)
 
     def count_in_settings(
-        self,
-        query: str = "",
-        account_status: str = "all",
-        *,
-        column_filters: dict[str, str] | None = None,
-        identity_provider: str = "all",
-        admin_role: str = "all",
-        exclude_user_uid: str | None = None,
-        group_uid: str | None = None,
-        project_uid: str | None = None,
-        last_signed_in_from: datetime | None = None,
-        last_signed_in_before: datetime | None = None,
-        last_business_activity_from: datetime | None = None,
-        last_business_activity_before: datetime | None = None,
+        self, query: str = "", account_status: str = "all", **filters: Unpack[UserSettingsFilters]
     ) -> int:
-        return self.repo.user.count_in_settings(
-            query=query,
-            account_status=account_status,
-            column_filters=column_filters,
-            identity_provider=identity_provider,
-            admin_role=admin_role,
-            exclude_user_uid=exclude_user_uid,
-            group_uid=group_uid,
-            project_uid=project_uid,
-            last_signed_in_from=last_signed_in_from,
-            last_signed_in_before=last_signed_in_before,
-            last_business_activity_from=last_business_activity_from,
-            last_business_activity_before=last_business_activity_before,
-        )
+        return self.repo.user.count_in_settings(query=query, account_status=account_status, **filters)
 
     def count_not_deleted(self) -> int:
         return self.repo.user.count_not_deleted()

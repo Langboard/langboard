@@ -1,8 +1,7 @@
 from contextlib import contextmanager
 from typing import Any, Generic, TypeVar, overload
-from sqlalchemy import func
 from ...helpers import InfraHelper
-from ..db import BaseDbModel, DbSession, SoftDeleteModel, SqlBuilder
+from ..db import BaseDbModel, DbSession, SqlBuilder
 from ..types.ParamTypes import TBaseParam
 from .BaseRepository import BaseRepository
 
@@ -137,50 +136,9 @@ class BaseOrderRepository(Generic[_TModel, _TParentModel], BaseRepository[_TMode
         model_class = self._get_model_cls(model_cls)
         parent_foreign_key_name = self._get_parent_foreign_key_name(parent_model_cls)
 
-        query = (
-            SqlBuilder.select.columns(
-                func.sum(model_class.column("order")),
-                func.count(model_class.column("id")),
-            )
-            .where(model_class.column(parent_foreign_key_name) == parent_id)
-            .group_by(model_class.column(parent_foreign_key_name))
-            .limit(1)
-        )
-        if issubclass(model_class, SoftDeleteModel):
-            query = query.where(model_class.column("deleted_at") == None)  # noqa
-        if where_clauses:
-            query = InfraHelper.where_recursive(query, model_class, **where_clauses)
-        sum_all, count_all = None, None
-        with DbSession.use(readonly=True) as target_db:
-            result = target_db.exec(query)
-            sum_all, count_all = result.first() or (None, None)
+        return InfraHelper.get_next_order(model_class, parent_foreign_key_name, parent_id, where_clauses)
 
-        if sum_all is None or count_all is None:
-            sum_all = 0
-            count_all = 0
-
-        expected_sum = (count_all * (count_all - 1)) // 2
-        if sum_all != expected_sum:
-            new_order_cte = SqlBuilder.select.columns(
-                model_class.column("id"),
-                (func.row_number().over(order_by=model_class.column("order")) - 1).label("new_order"),
-            ).where(model_class.column(parent_foreign_key_name) == parent_id)
-            if where_clauses:
-                new_order_cte = InfraHelper.where_recursive(new_order_cte, model_class, **where_clauses)
-            new_order_cte = new_order_cte.cte("new_order_cte")
-
-            update_query = (
-                SqlBuilder.update.table(model_class)
-                .filter(model_class.column("id") == new_order_cte.c.id)
-                .values({model_class.column("order"): new_order_cte.c.new_order})
-            )
-
-            with DbSession.use(readonly=False) as target_db:
-                target_db.exec(update_query)
-
-        return count_all
-
-    def reoder_after_delete(
+    def reorder_after_delete(
         self,
         parent_model: _TParentModel | TBaseParam,
         model_order: int,
@@ -208,6 +166,9 @@ class BaseOrderRepository(Generic[_TModel, _TParentModel], BaseRepository[_TMode
                     & (model_class.column("order") > model_order)
                 )
             )
+
+    # Keep compatibility with repositories using the original spelling.
+    reoder_after_delete = reorder_after_delete
 
     def _get_parent_foreign_key_name(
         self, parent_model_cls: type[_TParentModel] | type[_TParentModelParam] | None = None

@@ -1,6 +1,5 @@
 """Durable one-time schedule admission attempts, without request secrets."""
 
-from datetime import datetime, timezone
 from hashlib import sha256
 from json import dumps
 from sqlalchemy import CheckConstraint, Index
@@ -8,8 +7,7 @@ from ...core.db import BaseDbModel, DateTimeField, Field, SnowflakeIDField
 from ...core.types import SafeDateTime, SnowflakeID
 
 
-def schedule_time_utc(value: datetime) -> datetime:
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+schedule_time_utc = SafeDateTime.as_utc
 
 
 def schedule_occurrence_key(schedule, association) -> str:

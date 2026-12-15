@@ -18,12 +18,13 @@ from langboard_shared.domain.models import (
     ProjectRole,
     User,
 )
-from langboard_shared.helpers import InfraHelper
 from langboard_shared.domain.services import DomainService
 from langboard_shared.domain.services.CardVisibilityPolicy import card_visibility_scope
-from .privacy import redact_graph_credentials
+from langboard_shared.helpers import InfraHelper
 from sqlalchemy import Text, and_, or_, select
 from sqlalchemy import cast as sql_cast
+from .context import get_rest_data, get_variables
+from .privacy import redact_graph_credentials
 from .state import DefaultGraphState
 
 
@@ -98,8 +99,8 @@ def create_langboard_history_context_prompt(tweaks: dict[str, Any], state: Defau
 
 
 def collect_langboard_history_messages(tweaks: dict[str, Any], config: dict[str, Any]) -> list[GraphHistoryMessage]:
-    variables = _get_variables(tweaks)
-    rest_data = _get_rest_data(variables)
+    variables = get_variables(tweaks)
+    rest_data = get_rest_data(variables)
     source_limit = int(config["source_limit"])
     messages: list[GraphHistoryMessage] = []
 
@@ -624,16 +625,6 @@ def _parse_iso_timestamp(value: Any) -> datetime | None:
     if parsed.tzinfo is None:
         return parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc)
-
-
-def _get_variables(tweaks: dict[str, Any]) -> dict[str, Any]:
-    variables = tweaks.get("LangboardCalledVariablesComponent")
-    return variables if isinstance(variables, dict) else {}
-
-
-def _get_rest_data(variables: dict[str, Any]) -> dict[str, Any]:
-    rest_data = variables.get("rest_data")
-    return rest_data if isinstance(rest_data, dict) else {}
 
 
 def _first_string(*values: Any) -> str:

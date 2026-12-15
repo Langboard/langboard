@@ -1,3 +1,4 @@
+import { requestEnv } from "../../core/helpers/RequestEnv.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -80,6 +81,7 @@ test("wiki transport uses the query cancellation signal and a finite request bud
         "@langboard/core/constants": { Routing: { API: { BOARD: { WIKI: { GET_ALL: "/board/{uid}/wikis" } } } } },
         "@langboard/core/utils": { Utils: { String: { format: (url, args) => url.replace("{uid}", args.uid) } } },
         "@/core/helpers/Api": {
+            requestEnv,
             api: {
                 get: async (url, config) => {
                     captured = { url, config };

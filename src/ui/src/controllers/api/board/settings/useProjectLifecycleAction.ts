@@ -1,4 +1,4 @@
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 
 export type TProjectLifecycleAction = "archive" | "restore" | "trash";
@@ -27,9 +27,7 @@ const useProjectLifecycleAction = (
     const runAction = async (params: IProjectLifecycleActionForm) => {
         const res = await api.post(`/board/${params.project_uid}/settings/${params.action}`, undefined, {
             params: params.confirmed_title ? { confirmed_title: params.confirmed_title } : undefined,
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
         return res.data as IProjectLifecycleActionResponse;
     };

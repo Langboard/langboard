@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { getMcpToolStore, TMcpTool } from "@/core/stores/McpToolStore";
 
@@ -12,9 +12,7 @@ const useGetMcpToolList = (options?: TMutationOptions<{}, IGetMcpToolListRespons
 
     const getMcpToolList = async () => {
         const res = await api.get(Routing.API.MCP.GET_TOOL_LIST, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         getMcpToolStore().replaceTools(res.data.tools);

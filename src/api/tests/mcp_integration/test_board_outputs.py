@@ -76,7 +76,12 @@ def test_actual_template_board_handler_preserves_missing_guidance(monkeypatch):
 )
 def test_actual_card_details_handler_retains_partial_result(monkeypatch, payload):
     monkeypatch.setattr(CardMcp, "_require_task_card", lambda *args: None)
-    service = SimpleNamespace(card=SimpleNamespace(update=lambda *args: payload))
+
+    def update(*args, channel):
+        assert channel == CardMcp.CollaborationChannel.Mcp
+        return payload
+
+    service = SimpleNamespace(card=SimpleNamespace(update=update))
     expected = CardMcp.change_card_details("board", "card", object(), service, title="New")
     assert BOARD_OUTPUTS["change_card_details"].model_validate(expected).model_dump(mode="json") == payload
 

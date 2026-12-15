@@ -1,4 +1,4 @@
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Routing } from "@langboard/core/constants";
 
@@ -17,9 +17,7 @@ const useAddNewEmail = (options?: TMutationOptions<IAddNewEmailForm>) => {
                 ...params,
             },
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
 

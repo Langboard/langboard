@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 
 export interface IChangePasswordForm {
@@ -12,9 +12,7 @@ const useChangePassword = (options?: TMutationOptions<IChangePasswordForm>) => {
 
     const changePassword = async (params: IChangePasswordForm) => {
         const res = await api.put(Routing.API.ACCOUNT.CHANGE_PASSWORD, params, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

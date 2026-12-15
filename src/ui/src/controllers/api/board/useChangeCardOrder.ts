@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CanceledError } from "axios";
 import { useQueryClient } from "@tanstack/react-query";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import useAuthStore from "@/core/stores/AuthStore";
 import { Utils } from "@langboard/core/utils";
@@ -92,7 +92,7 @@ const useChangeCardOrder = (options?: TMutationOptions<IChangeCardOrderForm> & {
                         move_descendants: decision,
                         confirmation_revision: revision,
                     },
-                    { env: { interceptToast: options?.interceptToast } as never }
+                    { env: requestEnv(options?.interceptToast) }
                 );
                 assertCurrent();
                 if (!res.data?.confirmation_required) {

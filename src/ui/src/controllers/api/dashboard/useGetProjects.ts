@@ -1,7 +1,7 @@
 import useProjectWorkload from "./useProjectWorkload";
 import { isAxiosError } from "axios";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TQueryOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Project, ProjectColumn } from "@/core/models";
 import { deleteProjectModel } from "@/core/helpers/ModelHelper";
@@ -33,9 +33,7 @@ const useGetProjects = (
             const res = await api.get(Routing.API.DASHBOARD.PROJECTS, {
                 signal,
                 params: lifecycle !== "active" ? { lifecycle } : undefined,
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             });
 
             signal.throwIfAborted();

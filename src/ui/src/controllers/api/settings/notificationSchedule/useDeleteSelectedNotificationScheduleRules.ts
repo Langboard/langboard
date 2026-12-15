@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { NotificationScheduleRuleModel } from "@/core/models";
 
@@ -13,9 +13,7 @@ const useDeleteSelectedNotificationScheduleRules = (options?: TMutationOptions<I
     const deleteSelectedNotificationScheduleRules = async (params: IDeleteSelectedNotificationScheduleRulesForm) => {
         const res = await api.delete(Routing.API.SETTINGS.NOTIFICATION_SCHEDULE_RULE.DELETE_SELECTED, {
             data: params,
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         NotificationScheduleRuleModel.Model.deleteModels(params.rule_uids);

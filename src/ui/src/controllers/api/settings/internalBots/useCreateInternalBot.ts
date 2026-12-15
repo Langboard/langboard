@@ -3,7 +3,7 @@ import { CanceledError } from "axios";
 import { getAuthStore } from "@/core/stores/AuthStore";
 import { ROLE_ALL_GRANTED } from "@/core/models/roles/base";
 import { SettingRole } from "@/core/models/roles";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { InternalBotModel } from "@/core/models";
 import { EBotPlatform, EBotPlatformRunningType } from "@langboard/core/ai";
@@ -52,10 +52,7 @@ const useCreateInternalBot = (options?: TMutationOptions<ICreateInternalBotForm>
         });
 
         const res = await api.post(Routing.API.SETTINGS.INTERNAL_BOTS.CREATE, formData, {
-            env: {
-                interceptToast: image || options?.interceptToast,
-                secretInput: image,
-            } as never,
+            env: requestEnv(image || options?.interceptToast, { secretInput: image }),
         });
 
         if (image && !allowed()) throw new CanceledError("Image profile changed");

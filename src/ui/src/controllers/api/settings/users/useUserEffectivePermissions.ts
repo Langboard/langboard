@@ -1,4 +1,4 @@
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import useAuthStore from "@/core/stores/AuthStore";
 import { isAxiosError } from "axios";
 import { useEffect, useState } from "react";
@@ -37,7 +37,7 @@ export default function useUserEffectivePermissions(uid: string, projectUID: str
         api.get<{ inspection: UserEffectivePermissions }>(`/settings/users/${uid}/effective-permissions`, {
             signal: abort.signal,
             params: { project_uid: projectUID, ...(cardUID ? { card_uid: cardUID } : {}), ...(action !== "read" ? { action } : {}) },
-            env: { interceptToast: true } as never,
+            env: requestEnv(true),
         })
             .then(({ data }) => {
                 if (current()) setResult({ identity, data: data.inspection });
