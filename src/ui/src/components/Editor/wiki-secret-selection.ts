@@ -11,11 +11,7 @@ export interface WikiSecretSelection {
 }
 
 function isValidUtf16Boundary(text: string, offset: number): boolean {
-    return (
-        offset === 0 ||
-        offset === text.length ||
-        !(/[\uD800-\uDBFF]/.test(text[offset - 1]) && /[\uDC00-\uDFFF]/.test(text[offset]))
-    );
+    return offset === 0 || offset === text.length || !(/[\uD800-\uDBFF]/.test(text[offset - 1]) && /[\uDC00-\uDFFF]/.test(text[offset]));
 }
 
 function isSupportedSelectedSpan(selectedText: string): boolean {
@@ -23,10 +19,7 @@ function isSupportedSelectedSpan(selectedText: string): boolean {
     if (/[\n\r]/.test(selectedText) || selectedText.includes("secret://")) return false;
     if (/[\r[\]`|~<>\\]/.test(selectedText)) return false;
     if (/^\s*(?:#{1,6} |>|~~~|---)/.test(selectedText)) return false;
-    if (
-        (selectedText.startsWith("**") && selectedText.endsWith("**")) ||
-        (selectedText.startsWith("__") && selectedText.endsWith("__"))
-    ) {
+    if ((selectedText.startsWith("**") && selectedText.endsWith("**")) || (selectedText.startsWith("__") && selectedText.endsWith("__"))) {
         return false;
     }
     return true;
@@ -73,11 +66,16 @@ export function mapViewerTextSelection(
         if (!isValidUtf16Boundary(source, idx) || !isValidUtf16Boundary(source, end)) continue;
         if (secretMaskRanges.some(([ms, me]) => idx < me && end > ms)) continue;
 
-        const lineStart = source.lastIndexOf("\n", idx - 1) + 1;
+        const lineStart = idx === 0 ? 0 : source.lastIndexOf("\n", idx - 1) + 1;
         const rawLineEnd = source.indexOf("\n", end);
         const lineEnd = rawLineEnd < 0 ? source.length : rawLineEnd;
         const line = source.slice(lineStart, lineEnd);
-        if (line.includes("\r")) continue;
+        if (line.includes("\r") || /^ {0,3}#{1,6}(?:[ \t]|$)/.test(line)) continue;
+        // Literal text alongside formatting is safe only outside the formatted span.
+        const overlapsFormatting = Array.from(line.matchAll(/(\*{1,3}|_{1,3})(?=\S)(.+?)\1/g)).some(
+            (match) => idx < lineStart + match.index + match[0].length && end > lineStart + match.index
+        );
+        if (overlapsFormatting) continue;
 
         candidates.push({ start_utf16: idx, end_utf16: end });
     }
@@ -109,7 +107,7 @@ export function mapWikiSecretSelection(editor: WikiSelectionEditor, source: stri
     if (!range || JSON.stringify(range.anchor.path) !== JSON.stringify(range.focus.path)) return null;
     const path = range.anchor.path;
     const leaf = getNodeAtPath(editor.children, path) as { text?: unknown } | null;
-    if (!leaf || typeof leaf.text !== "string") return null;
+    if (!leaf || typeof leaf.text !== "string" || Object.keys(leaf).some((key) => key !== "text")) return null;
 
     const text = leaf.text;
     const start = Math.min(range.anchor.offset, range.focus.offset);
@@ -137,17 +135,15 @@ export function mapWikiSecretSelection(editor: WikiSelectionEditor, source: stri
             block.type === "p" &&
             block.children.length === 1 &&
             path[1] === 0 &&
-            !Object.keys(leaf).some((key) => key !== "text") &&
-            !/[\n\r\\`*_\[\]<>~|]/.test(text) &&
-            !/^\s*(?:[#>+\-]|\d+[.)])(?:\s|$)/.test(text)
+            !/[\n\r\\`*_[\]<>~|]/.test(text) &&
+            !/^\s*(?:[#>+-]|\d+[.)])(?:\s|$)/.test(text)
         ) {
             const token = `WIKISELECTION${crypto.randomUUID().replaceAll("-", "")}`;
             const begin = `${token}BEGIN`;
             const finish = `${token}END`;
             if (!source.includes(token)) {
                 const value = structuredClone(editor.children);
-                value[path[0]].children[0].text =
-                    text.slice(0, start) + begin + selectedText + finish + text.slice(end);
+                value[path[0]].children[0].text = text.slice(0, start) + begin + selectedText + finish + text.slice(end);
                 try {
                     const original = editor.api.markdown.serialize({ value: structuredClone(editor.children) });
                     const marked = editor.api.markdown.serialize({ value });
@@ -157,18 +153,16 @@ export function mapWikiSecretSelection(editor: WikiSelectionEditor, source: stri
                         if (serialized.split(begin).length === 2 && serialized.split(finish).length === 2) {
                             const start_utf16 = serialized.indexOf(begin);
                             const end_utf16 = serialized.indexOf(finish) - begin.length;
-                            if (
-                                end_utf16 > start_utf16 &&
-                                serialized.replace(begin, "").replace(finish, "") === source
-                            ) {
+                            if (end_utf16 > start_utf16 && serialized.replace(begin, "").replace(finish, "") === source) {
                                 return { start_utf16, end_utf16 };
                             }
                         }
                     }
                 } catch {
-                    // Fall through to context-based matching below.
+                    return null;
                 }
             }
+            return null;
         }
     }
 

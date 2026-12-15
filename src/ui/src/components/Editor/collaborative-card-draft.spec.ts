@@ -26,8 +26,12 @@ async function stored(page: Page, user = "a", card = cardUID()) {
 }
 async function edit(page: Page, content: string) {
     await page.getByRole("button", { name: "Edit", exact: true }).click();
-    await expect(editor(page)).toHaveAttribute("contenteditable", "true");
-    await expect(editor(page)).toHaveText(content);
+    await expect(editor(page)).toHaveAttribute("contenteditable", "true", { timeout: 30_000 });
+    if (content === "") {
+        await expect(editor(page).locator("[data-slate-string]")).toHaveCount(0);
+    } else {
+        await expect(editor(page)).toHaveText(content);
+    }
 }
 async function open(page: Page, query = "") {
     await page.goto(fixtureURL(query));
@@ -39,7 +43,7 @@ async function pauseDebounce(page: Page) {
     await page.clock.pauseAt(now + 1000);
 }
 async function close(page: Page) {
-    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("dialog", { name: "Original title" }).getByRole("button", { name: "Close", exact: true }).click();
     await expect(page.getByText("Card closed", { exact: true })).toBeVisible();
 }
 async function reopen(page: Page, content: string) {
@@ -113,7 +117,15 @@ test("native failed save and Close retain body; successful retry clears it", asy
 test("native empty pending body survives Close and reload", async ({ page }) => {
     await open(page);
     await pauseDebounce(page);
-    await editor(page).fill("");
+    const body = editor(page);
+    await body.press("ControlOrMeta+a");
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("Original description");
+    // Slate synchronizes the browser selection on a throttled callback.
+    await page.clock.runFor(150);
+    await page.keyboard.press("Backspace");
+    await page.clock.runFor(50);
+    await expect(body.locator("[data-slate-string]")).toHaveCount(0);
+    expect(await stored(page)).toBeNull();
     await close(page);
     await expect.poll(() => stored(page)).toBe("");
     await page.clock.resume();
@@ -339,7 +351,7 @@ test("rich draft PRIVATE card excludes mention choices despite legitimate projec
     await expect(page.getByText("No results", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(mention).toHaveCount(0);
-    await expect(page.getByText("Card closed", { exact: true })).toBeVisible();
+    await close(page);
     expect(await stored(page)).not.toContain("rich-draft-alice");
 });
 

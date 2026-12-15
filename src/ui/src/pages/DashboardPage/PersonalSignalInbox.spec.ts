@@ -43,8 +43,6 @@ test("readonly source handoff cannot expose mutation forms", async ({ page }) =>
 
 test("external inbox sign-in requires an explicit consent review", async ({ page }) => {
     await page.goto(path + "?consent");
-    await page.getByRole("combobox", { name: "App", exact: true }).selectOption("example");
-    await page.getByRole("combobox", { name: "Personal connection" }).selectOption("connection");
 
     const review = page.getByRole("button", { name: "Review connection", exact: true });
     await expect(review).toBeEnabled();
@@ -73,7 +71,8 @@ test("external inbox sign-in requires an explicit consent review", async ({ page
 
 test("mixed providers retain their source names without empty commit separators", async ({ page }) => {
     await page.goto(path + "?providers");
-    await expect(page.getByText("second/repo · GitHub · #55 · aaaaaaaaaaaa", { exact: true })).toBeVisible();
+    await expect(page.getByText("second/repo · GitHub · #55", { exact: true })).toBeVisible();
+    await expect(page.getByText("aaaaaaaaaaaa", { exact: true })).toBeVisible();
     await expect(page.getByText("errors · GlitchTip · #issue7", { exact: true })).toBeVisible();
     await expect(page.getByText("application · Dokploy · #deploy8", { exact: true })).toBeVisible();
     const calls = await page.evaluate(() => (window as unknown as { inboxCalls: { method: string }[] }).inboxCalls);
@@ -83,23 +82,20 @@ test("mixed providers retain their source names without empty commit separators"
 for (const action of ["Turn off subscription", "Remove destination"]) {
     test(`confirmed ${action} clears the obsolete selection`, async ({ page }) => {
         await page.goto(path + "?revoke");
-        await page.getByRole("combobox", { name: "Destination scope" }).selectOption("shared");
-        await page.getByRole("combobox", { name: "App", exact: true }).selectOption("example");
-        await page.getByRole("combobox", { name: "Personal connection" }).selectOption("connection");
-        const destination = page.getByRole("combobox", { name: "Destination", exact: true });
+        await page.getByRole("button", { name: "Shared room", exact: true }).click();
+        const destination = page.getByText("Example room", { exact: true });
         const subscription = page.getByRole("combobox", { name: "Subscription" });
         const deadline = page.getByRole("checkbox", { name: "Receive deadline notices for this board" });
-        await destination.selectOption("room");
         await expect(subscription).toHaveValue("subscription");
         await expect(deadline).toBeChecked();
         await page.getByRole("button", { name: action, exact: true }).click();
         await page.getByRole("button", { name: "Confirm", exact: true }).click();
         if (action === "Turn off subscription") {
-            await expect(destination).toHaveValue("room");
+            await expect(destination).toBeVisible();
             await expect(subscription).toHaveValue("");
             await expect(deadline).not.toBeChecked();
         } else {
-            await expect(destination).toHaveValue("");
+            await expect(destination).toHaveCount(0);
             await expect(subscription).toHaveCount(0);
         }
         await expect(page.getByRole("button", { name: "Turn off subscription" })).toHaveCount(0);
@@ -109,10 +105,7 @@ for (const action of ["Turn off subscription", "Remove destination"]) {
 for (const mode of ["personal", "shared"]) {
     test(`recovery summary requires an explicit consent change for ${mode}`, async ({ page }) => {
         await page.goto(path + `?summary=${mode}`);
-        await page.getByRole("combobox", { name: "Destination scope" }).selectOption(mode);
-        await page.getByRole("combobox", { name: "App", exact: true }).selectOption("example");
-        await page.getByRole("combobox", { name: "Personal connection" }).selectOption("connection");
-        await page.getByRole("combobox", { name: "Destination", exact: true }).selectOption("room");
+        await page.getByRole("button", { name: mode === "personal" ? "Personal" : "Shared room", exact: true }).click();
         await expect(page.getByRole("combobox", { name: "Subscription" })).toHaveValue("subscription");
         await expect(page.getByRole("checkbox", { name: "Receive deadline notices for this board" })).toBeChecked({ checked: mode === "shared" });
         const summary = page.getByRole("checkbox", { name: /Summarize.*for this subscription/ });
@@ -157,9 +150,7 @@ const testWrites = (page: import("@playwright/test").Page) =>
     page.evaluate(() => (window as unknown as { inboxTestWrites: TestWrite[] }).inboxTestWrites);
 const chooseTest = async (page: import("@playwright/test").Page, query = "") => {
     await page.goto(path + "?testNotification" + query);
-    await page.getByRole("combobox", { name: "App", exact: true }).selectOption("example");
-    await page.getByRole("combobox", { name: "Personal connection" }).selectOption("connection");
-    await page.getByRole("combobox", { name: "Destination", exact: true }).selectOption("room");
+    await expect(page.getByText("Example room", { exact: true })).toBeVisible();
 };
 const inboxWrites = (page: import("@playwright/test").Page) =>
     page.evaluate(() => (window as unknown as { inboxCalls: { method: string }[] }).inboxCalls.filter((call) => call.method !== "get"));
@@ -194,14 +185,11 @@ test("opening a destination restores its only enabled subscription and keeps an 
 test("partial and ambiguous subscription lists require a choice", async ({ page }) => {
     await chooseTest(page, "&savedConsent&subscriptionPages");
     const subscription = page.getByRole("combobox", { name: "Subscription", exact: true });
-    const destination = page.getByRole("combobox", { name: "Destination", exact: true });
     const reminders = page.getByRole("checkbox", { name: /Receive card reminders/ });
     await expect(subscription.getByRole("option")).toHaveCount(2);
     await expect(subscription).toHaveValue("");
     await page.getByRole("button", { name: "More", exact: true }).click();
     await expect(subscription.getByRole("option")).toHaveCount(3);
-    await destination.selectOption("");
-    await destination.selectOption("room");
     await expect(subscription).toHaveValue("");
     await expect(reminders).not.toBeChecked();
     await subscription.selectOption("subscription");
@@ -383,10 +371,7 @@ test("current test consent is required and stale consent cannot send", async ({ 
 });
 test("shared mode exposes no personal TEST composer", async ({ page }) => {
     await page.goto(path + "?summary=shared");
-    await page.getByRole("combobox", { name: "Destination scope" }).selectOption("shared");
-    await page.getByRole("combobox", { name: "App", exact: true }).selectOption("example");
-    await page.getByRole("combobox", { name: "Personal connection" }).selectOption("connection");
-    await page.getByRole("combobox", { name: "Destination", exact: true }).selectOption("room");
+    await page.getByRole("button", { name: "Shared room", exact: true }).click();
     await page.getByRole("combobox", { name: "Subscription", exact: true }).selectOption("subscription");
     await expect(page.getByRole("region", { name: "Personal TEST notification" })).toHaveCount(0);
     expect(await testWrites(page)).toHaveLength(0);

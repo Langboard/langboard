@@ -1,9 +1,10 @@
-import axios from "axios";
+import axios, { getAdapter } from "axios";
 import { createRoot } from "react-dom/client";
 import { useRef, useState } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthUser, ProjectCard } from "@/core/models";
+import { api } from "@/core/helpers/Api";
 import { ProjectRole } from "@/core/models/roles";
 import { BoardCardProvider } from "@/core/providers/BoardCardProvider";
 import { SocketProvider } from "@/core/providers/SocketProvider";
@@ -35,6 +36,13 @@ const userData = {
 };
 const user = AuthUser.Model.fromOne(userData);
 useAuthStore.setState({ currentUser: user, state: "loaded", getToken: () => "card-timeline-local-fixture" });
+api.defaults.adapter = (config) => {
+    if (config.url === "/editor-sync/rich/patch-request") {
+        config.headers.set("X-Api-Token", "fixture-only");
+        return getAdapter("xhr")({ ...config, baseURL: "http://127.0.0.1:4243" });
+    }
+    return getAdapter("xhr")(config);
+};
 const cards = ["first-card", "second-card"].map((uid) =>
     ProjectCard.Model.fromOne({
         uid,

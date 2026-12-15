@@ -72,6 +72,7 @@ export default function useBoardPanning(scrollableRef: React.RefObject<HTMLDivEl
 
                     // A compose gesture must not submit an existing draft as an outside click.
                     if (pullLeft || pullRight) start.stopPropagation();
+                    start.preventDefault();
 
                     const restoreCursor = () => {
                         if (!isPanning) return;

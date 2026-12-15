@@ -47,10 +47,11 @@ function Fixture() {
     const selectionChanged = useCallback(() => {
         epoch.current++;
     }, []);
-    const [dirty, setDirty] = useState(false);
     const [pending, setPending] = useState(false);
     const [status, setStatus] = useState("");
     const [stored, setStored] = useState(source);
+    const [markdown, setMarkdown] = useState(source);
+    const dirty = markdown !== stored && markdown !== stored + "\n";
     const convert = async (name: string) => {
         const selection = mapWikiSecretSelection(editor, stored);
         if (!selection || dirty || pending) return;
@@ -89,7 +90,7 @@ function Fixture() {
                 }}
             >
                 <main>
-                    <Plate editor={editor} onValueChange={() => setDirty(true)}>
+                    <Plate editor={editor} onValueChange={() => setMarkdown(editor.getApi(MarkdownPlugin).markdown.serialize())}>
                         <Toolbar>
                             <FloatingToolbarButtons />
                         </Toolbar>

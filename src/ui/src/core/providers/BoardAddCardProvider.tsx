@@ -306,7 +306,8 @@ export const BoardAddCardProvider = ({
         }
         if (!isDefaultCardColumn || !canWrite || newCardCommandHandled.current) return;
         newCardCommandHandled.current = true;
-        changeMode("edit");
+        if (isEditing) valueRef.current?.focus();
+        else changeMode("edit");
         setSearchParams(
             (params) => {
                 params.delete("new-card");
@@ -314,7 +315,7 @@ export const BoardAddCardProvider = ({
             },
             { replace: true }
         );
-    }, [isDefaultCardColumn, canWrite, searchParams, changeMode, setSearchParams]);
+    }, [isDefaultCardColumn, canWrite, isEditing, searchParams, changeMode, setSearchParams, valueRef]);
 
     useEffect(() => {
         if (!isEditing) {

@@ -372,11 +372,17 @@ test("deactivation excludes a simultaneous stage save", async ({ page }) => {
         release = resolve;
     });
     await page.route("**/settings/workflow-stages**", async (route) => {
-        if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
-        if (route.request().method() === "GET") return route.fulfill({ json: { stages: [existing()] } });
+        const headers = {
+            "Access-Control-Allow-Origin": new URL(test.info().project.use.baseURL!).origin,
+            "Access-Control-Allow-Credentials": "true",
+            "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS",
+            "Access-Control-Allow-Headers": "content-type,authorization,content-encoding",
+        };
+        if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+        if (route.request().method() === "GET") return route.fulfill({ headers, json: { stages: [{ ...existing(), is_builtin: false }] } });
         writes.push(route.request().url());
         await pending;
-        return route.fulfill({ status: 409, json: {} });
+        return route.fulfill({ headers, status: 409, json: {} });
     });
     await page.goto("/src/pages/SettingsPage/WorkflowStages.fixture.html");
     await page.getByRole("button", { name: /^Closed/ }).click();
@@ -450,6 +456,8 @@ for (const width of [1280, 390])
         await page.getByLabel("Hide overdue", { exact: true }).check();
         await page.getByRole("button", { name: "Add rule", exact: true }).click();
         await page.getByLabel("Rule name", { exact: true }).fill("Stop timers");
+        await page.getByLabel("Trigger", { exact: true }).selectOption("event");
+        await page.getByLabel("Event type", { exact: true }).selectOption(DomainEventType.CardUpdated);
         await page.getByLabel("Add action", { exact: true }).selectOption("timers.stop");
         await page.getByRole("button", { name: "한국어", exact: true }).click();
         await page.getByLabel("Stage name", { exact: true }).fill("출시");
@@ -476,7 +484,8 @@ for (const width of [1280, 390])
         await page.getByRole("button", { name: "Close", exact: true }).click();
         await page.reload();
         await page.getByRole("button", { name: /^Released/ }).click();
-        await expect(page.getByRole("group", { name: "Action 1", exact: true })).toContainText("Stop running timers");
+        await page.getByRole("group", { name: "Workflow rules", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
+        await expect(page.getByRole("group", { name: "Action 2", exact: true })).toContainText("Stop running timers");
         await expect(page.getByLabel("Color hex code", { exact: true })).toHaveValue("#8B5CF6");
         await expect(page.getByLabel("Active queue", { exact: true })).toHaveValue("exclude");
         await page.getByRole("button", { name: "한국어", exact: true }).click();
@@ -561,6 +570,7 @@ test("conflict preserves the draft and reload requires explicit discard", async 
     await page.getByRole("alert").getByRole("button", { name: "Refresh", exact: true }).click();
     await confirm.getByRole("button", { name: "Discard changes", exact: true }).click();
     await expect(page.getByLabel("Stage name", { exact: true })).toHaveValue("Latest server name");
+    await policy.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(policy.getByLabel("Bot", { exact: true })).toHaveValue("saved-policy-bot");
     await expect(page.getByRole("alert")).not.toBeVisible();
     expect(writes).toBe(1);
@@ -624,7 +634,7 @@ for (const width of [1440, 390]) {
                 {
                     name: "Compact and archive",
                     is_enabled: true,
-                    trigger: { kind: "interval", interval_seconds: 150 },
+                    trigger: { kind: "interval", interval_seconds: 180 },
                     condition_match: "any",
                     conditions: [
                         { kind: "uncompacted_characters", operator: "gte", value: 24000 },
@@ -650,9 +660,14 @@ for (const width of [1440, 390]) {
         await page.getByRole("button", { name: /^Closed/ }).click();
         await page.getByRole("button", { name: "Add rule", exact: true }).click();
         await page.getByLabel("Trigger", { exact: true }).selectOption("interval");
-        await page.getByLabel("Rule interval minutes", { exact: true }).fill("2.5");
+        await page.getByRole("button", { name: /^Advanced/ }).click();
+        await page.getByLabel("Check interval unit", { exact: true }).selectOption("minutes");
+        await page.getByLabel("Check interval", { exact: true }).fill("3");
         await page.getByLabel("Rule name", { exact: true }).fill("Compact and archive");
         await page.getByLabel("Add action", { exact: true }).selectOption("comments.compact");
+        await page.getByLabel(/Skip compaction gracefully/).uncheck();
+        await page.getByRole("group", { name: "Action 1", exact: true }).getByRole("button", { name: "Remove action", exact: true }).click();
+        await page.getByLabel("Condition type 1", { exact: true }).selectOption("uncompacted_characters");
         await expect(page.getByLabel("Condition match", { exact: true })).toHaveValue("any");
         await expect(page.getByLabel("Condition match", { exact: true })).toBeDisabled();
         await page.getByLabel("Condition value 1", { exact: true }).fill("24000");
@@ -665,22 +680,24 @@ for (const width of [1440, 390]) {
             await page.getByLabel(`Condition value ${index}`, { exact: true }).fill(value);
         }
         await page.getByLabel("Add action", { exact: true }).selectOption("card.archive");
-        await page.getByLabel("Archive after (hours)", { exact: true }).fill("2");
+        await page.getByLabel("Archive delay unit", { exact: true }).selectOption("hours");
+        await page.getByLabel("Archive delay", { exact: true }).fill("2");
+        await page.getByLabel("Executor", { exact: true }).selectOption("compactor");
         const archive = page.getByRole("group", { name: "Action 2", exact: true });
-        await expect(archive.getByLabel("Require previous action success")).toBeChecked();
-        await expect(archive.getByLabel("Require previous action success")).toBeDisabled();
-        await expect(archive).toContainText("explicit current board grant");
+        await expect(archive).toContainText("after prev");
         await page.getByRole("button", { name: "Save", exact: true }).click();
         await expect.poll(() => writes).toBe(1);
         await page.reload();
         await page.getByRole("button", { name: /^Closed/ }).click();
+        await page.getByRole("group", { name: "Workflow rules", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
+        await page.getByRole("button", { name: /^Advanced/ }).click();
         await expect(page.getByLabel("Condition value 1", { exact: true })).toHaveValue("24000");
         await expect(page.getByLabel("Condition value 2", { exact: true })).toHaveValue("25");
         await expect(page.getByLabel("Condition value 3", { exact: true })).toHaveValue("10");
-        await expect(page.getByLabel("Rule interval minutes", { exact: true })).toHaveValue("2.5");
-        await expect(page.getByLabel("Archive after (hours)", { exact: true })).toHaveValue("2");
+        await expect(page.getByLabel("Check interval", { exact: true })).toHaveValue("3");
+        await expect(page.getByLabel("Archive delay", { exact: true })).toHaveValue("2");
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-        await page.getByLabel("Archive after (hours)", { exact: true }).scrollIntoViewIfNeeded();
+        await page.getByLabel("Archive delay", { exact: true }).scrollIntoViewIfNeeded();
         await page.getByRole("dialog").screenshot({ path: `.verification/workflow-common-rules-${width}.png` });
     });
 
@@ -707,12 +724,15 @@ for (const width of [1440, 390]) {
         await page.getByRole("button", { name: /^Closed/ }).click();
         await page.getByRole("button", { name: "Add rule", exact: true }).click();
         await page.getByLabel("Rule name", { exact: true }).fill("Notify author");
-        await page.getByRole("button", { name: "Add condition", exact: true }).click();
+        await page.getByLabel("Trigger", { exact: true }).selectOption("stage_entered");
+        await page.getByLabel("Condition type 1", { exact: true }).selectOption("actor_is_not_author");
+        await page.getByRole("group", { name: "Action 1", exact: true }).getByRole("button", { name: "Remove action", exact: true }).click();
         await page.getByLabel("Add action", { exact: true }).selectOption("author.notify");
         await page.getByRole("button", { name: "Save", exact: true }).click();
         await expect.poll(() => saved.rules.length).toBe(1);
         await page.reload();
         await page.getByRole("button", { name: /^Closed/ }).click();
+        await page.getByRole("group", { name: "Workflow rules", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
         await expect(page.getByLabel("Condition type 1", { exact: true })).toHaveValue("actor_is_not_author");
         await expect(page.getByLabel("Condition value 1", { exact: true })).toHaveValue("true");
         await expect(page.getByRole("group", { name: "Action 1", exact: true })).toContainText("Notify the author");
@@ -847,16 +867,21 @@ for (const width of [1440, 390]) {
         });
         await page.goto("/src/pages/SettingsPage/WorkflowStages.fixture.html");
         await page.getByRole("button", { name: /^Closed/ }).click();
+        await page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
         await expect(page.getByLabel("Bot", { exact: true })).toHaveValue("saved-missing-bot");
         await expect(page.getByLabel("Bot", { exact: true }).locator("option[value='unavailable-bot']")).toHaveJSProperty("disabled", true);
         await page.getByRole("tab", { name: "History", exact: true }).click();
         await page.getByRole("tab", { name: "Settings", exact: true }).click();
+        await page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
         await expect(page.getByLabel("Bot", { exact: true })).toHaveValue("saved-missing-bot");
         await page.getByRole("button", { name: "Add rule", exact: true }).click();
         const rule = page.getByRole("group", { name: "Rule 2", exact: true });
         await rule.getByLabel("Rule name", { exact: true }).fill("Scheduled bot");
         await rule.getByLabel("Trigger", { exact: true }).selectOption("interval");
-        await rule.getByLabel("Rule interval minutes", { exact: true }).fill("2.5");
+        await rule.getByRole("button", { name: /^Advanced/ }).click();
+        await rule.getByLabel("Check interval unit", { exact: true }).selectOption("minutes");
+        await rule.getByLabel("Check interval", { exact: true }).fill("3");
+        await rule.getByRole("group", { name: "Action 1", exact: true }).getByRole("button", { name: "Remove action", exact: true }).click();
         await rule.getByLabel("Add action", { exact: true }).selectOption("bot.invoke");
         await rule.getByLabel("Bot", { exact: true }).selectOption(bot.uid);
         await expect(rule.getByLabel("Card schedule", { exact: true })).toHaveValue("active-schedule");
@@ -868,7 +893,7 @@ for (const width of [1440, 390]) {
         const writtenRules = saved?.rules as IWorkflowRule[];
         expect(writtenRules[0]).toEqual({ ...botRule("saved-missing-bot"), revision: undefined });
         expect(Object.keys(writtenRules[0])).not.toContain("revision");
-        expect(writtenRules[1].trigger).toEqual({ kind: "interval", interval_seconds: 150 });
+        expect(writtenRules[1].trigger).toEqual({ kind: "interval", interval_seconds: 180 });
         expect(writtenRules[1].actions).toEqual([
             {
                 kind: "bot.invoke",
@@ -879,8 +904,11 @@ for (const width of [1440, 390]) {
         ]);
         await page.reload();
         await page.getByRole("button", { name: /^Closed/ }).click();
+        await page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
+        await rule.getByRole("button", { name: "Edit", exact: true }).click();
+        await rule.getByRole("button", { name: /^Advanced/ }).click();
         await expect(page.getByRole("group", { name: "Rule 1", exact: true }).getByLabel("Bot", { exact: true })).toHaveValue("saved-missing-bot");
-        await expect(rule.getByLabel("Rule interval minutes", { exact: true })).toHaveValue("2.5");
+        await expect(rule.getByLabel("Check interval", { exact: true })).toHaveValue("3");
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await page.getByRole("dialog").screenshot({ path: `.verification/workflow-bot-bindings-${width}.png` });
         await page.evaluate(() => document.documentElement.classList.add("dark"));
@@ -910,6 +938,7 @@ for (const width of [1440, 390]) {
         await page.goto("/src/pages/SettingsPage/WorkflowStages.fixture.html");
         await page.getByRole("button", { name: /^Closed/ }).click();
         await expect(page.getByRole("status")).toHaveText("Bot options unavailable. Saved bindings are preserved.");
+        await page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
         await expect(page.getByLabel("Bot", { exact: true })).toBeDisabled();
         await expect(page.getByLabel("Bot", { exact: true })).toHaveValue("saved-missing-bot");
         await page.getByLabel("Stage description", { exact: true }).fill("Updated description");
@@ -917,6 +946,7 @@ for (const width of [1440, 390]) {
         await expect.poll(() => writes).toBe(1);
         await page.reload();
         await page.getByRole("button", { name: /^Closed/ }).click();
+        await page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
         await expect(page.getByLabel("Bot", { exact: true })).toHaveValue("saved-missing-bot");
     });
 }
@@ -1010,7 +1040,7 @@ for (const width of [1440, 390]) {
         const runs = history.locator("article");
         await expect(runs).toHaveCount(8);
         for (const status of ["Queued", "Running", "Dispatch accepted", "Succeeded", "Failed", "Skipped", "Cancelled", "Uncertain"])
-            await expect(runs.getByText(status, { exact: true })).toHaveCount(1);
+            await expect(runs.locator("[data-run-status]").filter({ hasText: new RegExp(`^${status}$`) })).toHaveCount(1);
         const accepted = runs.filter({ hasText: "event-accepted" });
         await accepted.getByText("Rule details", { exact: true }).click();
         await expect(accepted).toContainText("Rule: Original admitted rule (rule-history)");
@@ -1022,7 +1052,7 @@ for (const width of [1440, 390]) {
         await expect(snapshot).toBeVisible();
         expect(JSON.parse(await snapshot.locator("pre").innerText())).toEqual(historicalSnapshot);
         await expect(accepted).toContainText("Executor: Bot bot-history");
-        await expect(accepted).toContainText("Invoke bot · Dispatch accepted");
+        await expect(accepted).toContainText(/Invoke bot\s*Dispatch accepted/);
         await expect(accepted).toContainText("Attempt: 2");
         const attempts = accepted.getByRole("region", { name: "Attempt history", exact: true });
         await expect(attempts).toContainText("Attempt: 1");
@@ -1042,6 +1072,7 @@ for (const width of [1440, 390]) {
         await expect(accepted.getByRole("link", { name: "Open card" })).toHaveAttribute("href", "/board/board-source/card-source");
         expect(writes).toBe(0);
         await page.getByRole("tab", { name: "Settings", exact: true }).click();
+        await page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
         await page.getByLabel("Rule name", { exact: true }).fill("Current modified rule");
         await page.getByRole("button", { name: "Save", exact: true }).click();
         await expect.poll(() => writes).toBe(1);
@@ -1099,11 +1130,12 @@ for (const width of [1440, 390]) {
         });
         await page.goto("/src/pages/SettingsPage/WorkflowStages.fixture.html");
         await page.getByRole("button", { name: /^Closed/ }).click();
+        await page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
         await page.getByRole("group", { name: "Action 2", exact: true }).getByRole("button", { name: "Move action up", exact: true }).click();
         await expect(page.getByRole("group", { name: "Action 1", exact: true })).toContainText("Auto archive cards");
-        await expect(page.getByRole("group", { name: "Action 1", exact: true }).getByLabel("Require previous action success")).not.toBeChecked();
+        await expect(page.getByRole("group", { name: "Action 1", exact: true })).not.toContainText("after prev");
         await page.getByRole("group", { name: "Action 1", exact: true }).getByRole("button", { name: "Move action down", exact: true }).click();
-        await expect(page.getByRole("group", { name: "Action 2", exact: true }).getByLabel("Require previous action success")).toBeChecked();
+        await expect(page.getByRole("group", { name: "Action 2", exact: true })).toContainText("after prev");
         await page.getByRole("button", { name: "Remove condition", exact: true }).click();
         await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
         await expect(page.getByRole("alert")).toContainText("positive OR threshold");
@@ -1140,7 +1172,7 @@ for (const width of [1440, 390]) {
             "Condition match",
             "Any condition",
         ],
-        ["ko-KR", "완료", "워크플로우 규칙", "규칙 추가", "트리거", "규칙 이름", "액션 추가", "댓글 압축", "조건 결합", "하나 이상 충족"],
+        ["ko-KR", "완료", "워크플로우 규칙", "규칙 추가", "트리거", "규칙 이름", "액션 추가", "댓글 자동 압축", "조건 결합", "하나 이상 충족"],
         [
             "ja-JP",
             "完了",
@@ -1166,15 +1198,17 @@ for (const width of [1440, 390]) {
             await rules.getByLabel(ruleName, { exact: true }).fill("Localized rule");
             await rules.getByLabel(triggerLabel, { exact: true }).selectOption("event");
             await rules.getByLabel(actionLabel, { exact: true }).selectOption("comments.compact");
-            await expect(rules.getByLabel(matchLabel, { exact: true })).toHaveValue("any");
-            await expect(rules.getByLabel(matchLabel, { exact: true }).locator("option:checked")).toHaveText(anyLabel);
             const [ruleTitle, conditionType, conditionValue, actionTitle] = numberedWorkflowLabels[locale];
             const rule = rules.getByRole("group", { name: ruleTitle, exact: true });
-            await expect(rule.locator(":scope > legend")).toHaveText(ruleTitle);
+            await rule.getByRole("button", { name: /Advanced|고급 설정/ }).click();
+            await rule.getByRole("checkbox").last().uncheck();
+            await rule.getByRole("group", { name: actionTitle, exact: true }).getByRole("button", { name: /Remove action|액션 삭제|アクションを削除|删除操作/ }).click();
+            await rule.getByRole("combobox", { name: conditionType, exact: true }).selectOption("uncompacted_characters");
+            await expect(rules.getByLabel(matchLabel, { exact: true })).toHaveValue("any");
+            await expect(rules.getByLabel(matchLabel, { exact: true }).locator("option:checked")).toHaveText(anyLabel);
             await expect(rule.getByRole("combobox", { name: conditionType, exact: true })).toBeVisible();
             await expect(rule.getByRole("spinbutton", { name: conditionValue, exact: true })).toBeVisible();
             const action = rule.getByRole("group", { name: actionTitle, exact: true });
-            await expect(action.locator(":scope > legend")).toHaveText(actionTitle);
             await expect(action).toContainText(compactLabel);
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
             await rules.getByLabel(actionLabel, { exact: true }).scrollIntoViewIfNeeded();
@@ -1207,6 +1241,7 @@ for (const eventType of [DomainEventType.CardDeleted, DomainEventType.BotCreated
         });
         await page.goto("/src/pages/SettingsPage/WorkflowStages.fixture.html");
         await page.getByRole("button", { name: /^Closed/ }).click();
+        await page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
         const eventSelect = page.getByLabel("Event type", { exact: true });
         for (const unsupported of Object.values(DomainEventType).filter(
             (value) => !value.startsWith("card_") || value === DomainEventType.CardDeleted

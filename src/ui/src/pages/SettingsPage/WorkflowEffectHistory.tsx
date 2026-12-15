@@ -215,6 +215,7 @@ export default function WorkflowEffectHistory({ stageUID, actorUID, canRead }: {
                     {runs.map((run) => (
                         <article
                             key={run.uid}
+                            aria-label={run.event_id}
                             className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3.5 text-sm shadow-sm sm:p-4"
                         >
                             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-2.5">
@@ -223,6 +224,7 @@ export default function WorkflowEffectHistory({ stageUID, actorUID, canRead }: {
                                         {date(run.occurred_at)}
                                     </time>
                                     <span
+                                        data-run-status={run.status}
                                         className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-medium ${statusBadgeClass(run.status)}`}
                                     >
                                         {statusLabel(run.status)}

@@ -53,7 +53,7 @@ test("page and panel, folders, list/grid, download, preview and source", async (
     await attachments.getByRole("button", { name: "Source: Source card", exact: true }).click();
     await expect(page.locator("output")).toHaveText("/board/cloud-board/source-card");
     await page.getByRole("button", { name: "Links", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText("No links in the scanned sources");
+    await expect(page.getByRole("status").filter({ hasText: "No links in the scanned sources" })).toBeVisible();
     expect(requests.some((url) => url.includes("view=links"))).toBe(true);
     await expect(page.getByRole("button", { name: "Upload", exact: true })).toHaveCount(0);
 });
@@ -71,7 +71,7 @@ test("empty filtered continuation keeps opaque cursor and category scope", async
     });
     await page.goto(fixture);
     await page.getByRole("button", { name: "Files", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText("Continue loading");
+    await expect(page.getByRole("status").filter({ hasText: "Continue loading" })).toBeVisible();
     await page.getByRole("button", { name: "Load more", exact: true }).click();
     await expect(page.getByRole("list").getByText("older.pdf", { exact: true })).toBeVisible();
     expect(requests.find((url) => url.searchParams.has("cursor"))?.searchParams.get("cursor")).toBe("opaque+/=cursor");
@@ -96,7 +96,7 @@ test("loading, denied read, retry, actor and board isolation", async ({ page }) 
         return r.fulfill({ json: response([item(`read-${calls}`, "documents", board)]) });
     });
     await page.goto(fixture);
-    await expect(page.getByRole("status")).toContainText("Loading");
+    await expect(page.getByRole("status").filter({ hasText: "Loading" })).toBeVisible();
     release();
     await expect(page.getByRole("alert")).toContainText("Could not load");
     await page.getByRole("button", { name: "Retry", exact: true }).click();
@@ -246,13 +246,13 @@ test("link continuation preserves cursor, deduplicates loaded items and exposes 
     await page.getByRole("button", { name: "Load more", exact: true }).click();
     const links = page.getByRole("list", { name: "Links" });
     await expect(links.getByRole("link")).toHaveCount(2);
-    await expect(page.getByRole("status")).toContainText("1 sources exceed the scan budget");
+    await expect(page.getByRole("status").filter({ hasText: "1 sources exceed the scan budget" })).toBeVisible();
     await page.getByRole("button", { name: "Source: Large source", exact: true }).click();
     await expect(page.locator("output")).toHaveText("/board/cloud-board/source-card");
     expect(requests.find((url) => url.searchParams.has("cursor"))?.searchParams.get("cursor")).toBe("links+/=opaque");
     await page.getByLabel("Categories").getByRole("button", { name: "Recent", exact: true }).click();
     await expect(links).toHaveCount(0);
-    expect(requests.at(-1)?.searchParams.get("cursor")).toBeNull();
+    await expect.poll(() => requests.at(-1)?.searchParams.get("cursor")).toBeNull();
 });
 for (const url of ["javascript:alert(1)", "https://user:secret@external.invalid/private"]) {
     test(`unsafe projected link fails closed: ${url}`, async ({ page }) => {
@@ -566,9 +566,9 @@ async function expectDocumentDownload(page: Page, button: Locator, path: string,
     const [request, download] = await Promise.all([requested, started]);
     expect(request.method()).toBe("GET");
     expect(download.suggestedFilename()).toBe(filename);
-    const downloadedPath = await download.path();
-    expect(downloadedPath).not.toBeNull();
-    expect(await readFile(downloadedPath!, "utf8")).toBe(contents);
+    const downloadedPath = test.info().outputPath(filename);
+    await download.saveAs(downloadedPath);
+    expect(await readFile(downloadedPath, "utf8")).toBe(contents);
 }
 
 const nativeDocumentItem = () => ({
@@ -671,7 +671,7 @@ test("wiki document uses its own process, read and search routes with native cit
         wikiDocumentSource.name
     );
     await page.getByRole("button", { name: "Process document", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText("Processing queued");
+    await expect(page.getByRole("status").filter({ hasText: "Processing queued" })).toBeVisible();
     expect(calls).toEqual(["read", "search", "process"]);
 });
 
@@ -705,9 +705,8 @@ for (const status of ["pending", "processing", "failed"] as const) {
             await page.getByRole("button", { name: "Read document", exact: true }).click();
             await expect(page.getByLabel("Document text", { exact: true })).toHaveText("Private native fixture text");
             await expectDocumentDownload(page, page.getByRole("button", { name: `Source: ${source.name}`, exact: true }), source.url, source.name);
-            await expect(page.getByRole("status")).toContainText(
-                status === "pending" ? "Processing queued" : status === "processing" ? "Processing document" : "Document processing failed"
-            );
+            const message = status === "pending" ? "Processing queued" : status === "processing" ? "Processing document" : "Document processing failed";
+            await expect(page.getByRole("status").filter({ hasText: message })).toBeVisible();
             await expectDocumentDownload(
                 page,
                 page.getByRole("button", { name: "Original file", exact: true }),
@@ -803,7 +802,7 @@ test("native document explicit read, bounded pages, process receipt and semantic
     );
     expect(searches).toEqual([{ query: "native query", max_tokens: 2000 }]);
     await page.getByRole("button", { name: "Process document", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText("Processing queued");
+    await expect(page.getByRole("status").filter({ hasText: "Processing queued" })).toBeVisible();
     await expect(page.getByText("Native semantic fixture excerpt", { exact: true })).toHaveCount(0);
     expect(processes).toEqual([""]);
 });
@@ -836,7 +835,7 @@ for (const change of ["Switch actor", "Switch board"] as const) {
         });
         await documentCatalog(page);
         await page.getByRole("button", { name: "Read document", exact: true }).click();
-        await expect(page.getByRole("status")).toContainText("Loading document");
+        await expect(page.getByRole("status").filter({ hasText: "Loading document" })).toBeVisible();
         await page.getByRole("button", { name: change, exact: true, includeHidden: true }).evaluate((button: HTMLButtonElement) => button.click());
         await expect(page.getByRole("dialog")).toHaveCount(0);
         release();
@@ -964,17 +963,15 @@ test("compact panel and responsive grid retain bounded late-item access", async 
     await page.getByRole("button", { name: "Grid", exact: true }).click();
     for (const width of [1100, 390, 1100]) {
         await page.setViewportSize({ width, height: 1000 });
-        await expect
-            .poll(async () => {
-                await collection.evaluate((element) => {
-                    const viewport = element.parentElement!;
-                    viewport.parentElement!.scrollTop = viewport.parentElement!.scrollHeight;
-                    viewport.scrollTop = viewport.scrollHeight;
-                });
-                return collection.getByRole("button", { name: "responsive-4999.pdf", exact: true }).isVisible();
-            })
-            .toBe(true);
-        await expect(collection.getByRole("button", { name: "responsive-4999.pdf", exact: true })).toBeInViewport();
+        const last = collection.getByRole("button", { name: "responsive-4999.pdf", exact: true });
+        await expect(async () => {
+            await collection.evaluate((element) => {
+                const viewport = element.parentElement!;
+                viewport.parentElement!.scrollTop = viewport.parentElement!.scrollHeight;
+                viewport.scrollTop = viewport.scrollHeight;
+            });
+            await expect(last).toBeInViewport({ timeout: 750 });
+        }).toPass({ timeout: 10000 });
         expect(await collection.getByRole("listitem").count()).toBeLessThan(100);
     }
 });

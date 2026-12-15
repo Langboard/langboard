@@ -500,11 +500,11 @@ test("failed and unknown SMTP responses expose only safe error categories", asyn
     expect(calls).toBe(2);
 });
 
-for (const [locale, historyLabel, viewLabel, legacyLabel] of [
-    ["en-US", "Load history", "History view", "Legacy outbox latest state"],
-    ["ko-KR", "이력 조회", "이력 보기", "기존 아웃박스 최신 상태"],
-    ["ja-JP", "履歴を読み込む", "履歴表示", "既存アウトボックスの最新状態"],
-    ["zh-CN", "加载历史", "历史视图", "旧发件箱最新状态"],
+for (const [locale, historyLabel, viewLabel, legacyLabel, detailLabel] of [
+    ["en-US", "Load history", "History view", "Legacy outbox latest state", "Delivery detail"],
+    ["ko-KR", "이력 조회", "이력 보기", "기존 아웃박스 최신 상태", "발송 상세"],
+    ["ja-JP", "履歴を読み込む", "履歴表示", "既存アウトボックスの最新状態", "送信詳細"],
+    ["zh-CN", "加载历史", "历史视图", "旧发件箱最新状态", "发送详情"],
 ]) {
     test(`actual attempt detail and distinct legacy view at 390px in ${locale}`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
@@ -535,17 +535,18 @@ for (const [locale, historyLabel, viewLabel, legacyLabel] of [
         await page.goto(fixture);
         await page.getByRole("button", { name: historyLabel, exact: true }).click();
         await page.getByRole("button", { name: /01234567890/ }).click();
-        await expect(page.getByText("Langboard SMTP test message", { exact: true })).toBeVisible();
-        await expect(page.getByText("smtp_test", { exact: true })).toBeVisible();
-        await expect(page.getByText(attempt.completed_at, { exact: true })).toBeVisible();
-        await expect(page.getByText(attempt.outbox_key, { exact: true })).toBeVisible();
+        const detail = page.getByRole("region", { name: detailLabel, exact: true });
+        await expect(detail.getByText("Langboard SMTP test message", { exact: true })).toBeVisible();
+        await expect(detail.getByText("smtp_test", { exact: true })).toBeVisible();
+        await expect(detail.getByText(attempt.completed_at, { exact: true })).toBeVisible();
+        await expect(detail.getByText(attempt.outbox_key, { exact: true })).toBeVisible();
         const provenance = {
             "en-US": "Multiple associated SMTP attempts recorded.",
             "ko-KR": "연결된 SMTP 시도가 여러 건 기록되었습니다.",
             "ja-JP": "関連するSMTP試行が複数記録されています。",
             "zh-CN": "已记录多次关联的SMTP尝试。",
         };
-        await expect(page.getByText(provenance[locale as keyof typeof provenance], { exact: false })).toBeVisible();
+        await expect(detail.getByText(provenance[locale as keyof typeof provenance], { exact: false })).toBeVisible();
         await page.getByRole("combobox", { name: viewLabel, exact: true }).selectOption({ label: legacyLabel });
         await page.getByRole("button", { name: historyLabel, exact: true }).click();
         expect(queries.map((query) => query.get("view"))).toEqual(["attempts", "legacy"]);

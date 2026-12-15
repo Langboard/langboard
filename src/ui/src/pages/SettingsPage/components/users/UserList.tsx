@@ -491,7 +491,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         key: "email",
                         header: t("user.Email"),
                         align: "center",
-                        width: "w-[21%]",
+                        width: "w-[23%]",
                         sortable: true,
                         filterable: true,
                         render: ({ row }) => <UserListItemEmail user={row} />,
