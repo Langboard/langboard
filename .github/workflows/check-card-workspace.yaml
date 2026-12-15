@@ -39,6 +39,12 @@ on:
       - src/shared/py/langboard_shared/domain/models/Card.py
       - src/api/langboard/migrations/versions/20261031010000-efab123d4567.py
       - src/api/tests/native_fixtures.py
+      - src/api/tests/core/test_shared_conversion_contracts.py
+      - src/api/tests/runtime/test_order_repository.py
+      - src/api/tests/mcp_integration/test_langboardql.py
+      - src/api/tests/notifications/test_email_claims.py
+      - src/api/tests/graph_approvals/test_direct_resolution.py
+      - src/api/tests/apps/test_request_middleware.py
       - src/api/tests/core/test_snowflake_storage_safety.py
       - src/api/tests/core/test_direct_snowflake_allocation.py
       - src/api/tests/runtime/test_internal_bot_run.py

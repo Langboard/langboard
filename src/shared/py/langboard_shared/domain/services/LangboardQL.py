@@ -6,19 +6,19 @@ without introducing a separate graph store or N+1 query paths.
 """
 
 from __future__ import annotations
-import base64
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime
 from time import perf_counter
 from typing import Any
 from sqlalchemy import func, or_
 from sqlalchemy import select as sa_select
 from sqlalchemy.orm import load_only
 from ...core.db import DbSession, SqlBuilder
+from ...core.schema.Cursor import decode_cursor, encode_cursor
 from ...core.security.CollaborationChannel import CollaborationChannel
-from ...core.types import SnowflakeID
+from ...core.types import SafeDateTime, SnowflakeID
 from ..models import (
     Bot,
     Card,
@@ -594,16 +594,14 @@ def _validate_scalar_object(node: FieldNode, allowed: frozenset[str], path: str)
 # ---------------------------------------------------------------------------
 
 def _encode_cursor(offset: int) -> str:
-    raw = json.dumps({"o": offset}, separators=(",", ":")).encode("utf-8")
-    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    return encode_cursor({"o": offset})
 
 
 def _decode_cursor(cursor: str | None) -> int:
     if not cursor:
         return 0
     try:
-        padded = cursor + "=" * ((4 - len(cursor) % 4) % 4)
-        payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+        payload = decode_cursor(cursor, strict=False)
         offset = int(payload.get("o", 0))
         if offset < 0:
             raise ValueError("negative offset")
@@ -615,9 +613,7 @@ def _decode_cursor(cursor: str | None) -> int:
 def _iso_dt(value: datetime | None) -> str | None:
     if value is None:
         return None
-    if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc).isoformat()
-    return value.astimezone(timezone.utc).isoformat()
+    return SafeDateTime.as_utc(value).isoformat()
 
 
 def _parse_uid(raw: Any, field_name: str) -> SnowflakeID:
