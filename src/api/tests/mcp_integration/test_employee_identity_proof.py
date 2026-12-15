@@ -195,6 +195,49 @@ def test_identity_proof_is_scoped_and_bounded(monkeypatch, case):
         mcp_auth_context.reset(token)
 
 
+@pytest.mark.parametrize("required", [False, True])
+@pytest.mark.parametrize("membership", ["employee", "non-member", "unclassified", "unavailable"])
+def test_identity_proof_requires_current_employee_only_where_the_installation_asks(monkeypatch, required, membership):
+    """Entrance no longer checks employment, so the proof itself does where it is required."""
+    configure(monkeypatch)
+    monkeypatch.setattr(type(Env), "MCP_OAUTH_REQUIRE_EMPLOYEE", property(lambda _: required))
+    key = Ed25519PrivateKey.generate()
+    monkeypatch.setattr(proof, "identity_signer", lambda: (key, "public", "test"))
+    user = SimpleNamespace(id=123)
+    active = SimpleNamespace(id=123, activated_at=object(), deleted_at=None)
+    claims = {
+        "iss": ISSUER,
+        "sub": "keycloak-user",
+        "aud": "langboard-api",
+        "exp": int(datetime.now(timezone.utc).timestamp()) + 30,
+    }
+    checks = []
+    results = {"employee": True, "non-member": False, "unclassified": None}
+    service = SimpleNamespace(
+        identity_link=SimpleNamespace(
+            get_by_provider_external_id=lambda provider, subject, issuer: SimpleNamespace(
+                user_id=123, issuer=ISSUER, external_id="keycloak-user"
+            )
+        )
+    )
+    if membership != "unavailable":
+        service.scim_provisioning = SimpleNamespace(
+            is_employee=lambda actor: checks.append(actor) or results[membership]
+        )
+    monkeypatch.setattr(proof, "current_oidc_user", lambda _claims: active)
+    token = mcp_auth_context.set({"user_or_bot": user, "api_key": None, "oidc_claims": claims})
+    try:
+        if required and membership != "employee":
+            with pytest.raises(AuthorizationError, match="Current employee group membership"):
+                proof.get_employee_identity_proof(user, service, str(uuid4()))
+        else:
+            assert proof.get_employee_identity_proof(user, service, str(uuid4())).attestation
+        # Where it is not required, employment is never even consulted.
+        assert checks == ([user] if required and membership != "unavailable" else [])
+    finally:
+        mcp_auth_context.reset(token)
+
+
 @pytest.mark.parametrize(
     "overrides", [{}, {"aud": "other-api"}, {"iss": "https://evil.example"}, {"exp": 1}, {"typ": "ID"}]
 )
