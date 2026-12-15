@@ -143,6 +143,9 @@ async function mockBoardApi(page: Page, options: IMockOptions = {}): Promise<voi
     );
     await page.route("**/activity/project/fixtureproj/card/*/column-history", (route) => fulfillWithCors(route, { records: [], next_cursor: null }));
     await page.route("**/activity/project/fixtureproj/card/*/timeline**", (route) => fulfillWithCors(route, { records: [], next_cursor: null }));
+    await page.route("**/notification/settings/project/fixtureproj/card/*/activity", (route) =>
+        fulfillWithCors(route, { mode: "ignore", reasons: [] })
+    );
     await page.route("**/auth/**", (route) => fulfillWithCors(route, { access_token: "fixture-token", user: FIXTURE_USER, bots: [] }));
     await page.route("**/board/fixtureproj/card/*/decisions**", (route) => fulfillWithCors(route, { items: [], next_cursor: null }));
 }

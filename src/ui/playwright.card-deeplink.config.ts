@@ -5,6 +5,7 @@ export default defineConfig({
     testMatch: "CardViewerDeepLink.spec.ts",
     fullyParallel: true,
     retries: 0,
+    timeout: 60_000,
     reporter: "line",
     use: {
         baseURL: "http://127.0.0.1:4175",

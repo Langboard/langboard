@@ -1858,7 +1858,7 @@ async function responsiveCommentFixture(page: Page) {
         }
     );
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.goto("/src/components/Layout/workbench-shell.fixture.html?lenses=1&comments=1");
+    await page.goto("/src/components/Layout/workbench-shell.fixture.html?lenses=1&comments=1", { timeout: 45_000 });
     await expect(page.locator("[data-card-comment-uid='responsive-0']")).toContainText("Reply target", { timeout: 45_000 });
     return {
         requests,

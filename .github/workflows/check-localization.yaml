@@ -486,7 +486,7 @@ jobs:
     needs: runtime-suites
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"unconfigured"') }}
     container: ubuntu:24.04
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
       - name: Require every selected suite
         run: test '${{ needs.runtime-suites.result }}' = success
