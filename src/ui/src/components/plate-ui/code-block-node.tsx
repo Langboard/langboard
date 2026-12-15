@@ -61,7 +61,7 @@ export function CodeBlockElement(props: PlateElementProps<TCodeBlockElement>) {
 
                 <div className="absolute right-1 top-1 z-10 flex select-none items-center gap-0.5" contentEditable={false}>
                     {readOnly && isA2ui && hasInnerDiff && (
-                        <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">A2UI Diff</span>
+                        <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">{t("settings.interfaceText.A2UI changes")}</span>
                     )}
                     {!readOnly && isLangSupported(element.lang) && (
                         <Button

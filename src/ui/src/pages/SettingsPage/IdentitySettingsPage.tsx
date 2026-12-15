@@ -114,8 +114,8 @@ export default function IdentitySettingsPage() {
                     {(settings.deployment.oidc_enabled || settings.deployment.scim_enabled) && (
                         <section className="space-y-2 rounded-lg border p-4">
                             <h3 className="font-medium">{label("deployment")}</h3>
-                            {settings.deployment.oidc_enabled && <p className="break-all">OIDC · {settings.deployment.oidc_issuer}</p>}
-                            {settings.deployment.scim_enabled && <p className="break-all">SCIM · {settings.deployment.scim_issuer}</p>}
+                            {settings.deployment.oidc_enabled && <p className="break-all">{label("oidcProtocol")} · {settings.deployment.oidc_issuer}</p>}
+                            {settings.deployment.scim_enabled && <p className="break-all">{label("scimProtocol")} · {settings.deployment.scim_issuer}</p>}
                         </section>
                     )}
                     <div><span className="font-medium">{label("redirect")}</span><p className="break-all font-mono text-sm">{settings.redirect_uri}</p></div>
@@ -129,8 +129,8 @@ export default function IdentitySettingsPage() {
                                 </div>
                             </div>
                             <p className="break-all text-sm text-muted-foreground">{connection.issuer}</p>
-                            <p className="text-sm">OIDC · {label(connection.oidc_enabled ? "enabled" : "disabled")}</p>
-                            <p className="text-sm">SCIM · {label(connection.scim_enabled ? "enabled" : "disabled")} · {t("settings.identity.syncedGroups", { count: connection.group_count })}</p>
+                            <p className="text-sm">{label("oidcProtocol")} · {label(connection.oidc_enabled ? "enabled" : "disabled")}</p>
+                            <p className="text-sm">{label("scimProtocol")} · {label(connection.scim_enabled ? "enabled" : "disabled")} · {t("settings.identity.syncedGroups", { count: connection.group_count })}</p>
                             {connection.scim_enabled && <p className="break-all font-mono text-sm">{connection.scim_url}</p>}
                         </section>
                     ))}

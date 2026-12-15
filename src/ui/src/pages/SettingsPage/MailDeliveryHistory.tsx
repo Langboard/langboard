@@ -49,7 +49,7 @@ interface ITopicMeta {
 }
 
 function resolveTopic(item: IDelivery): ITopicMeta {
-    const raw = `${item.trigger || ""} ${item.template || ""}`.toLowerCase();
+    const raw = `${item.trigger || ""} ${item.template || ""} ${item.subject || ""}`.toLowerCase();
     if (raw.includes("smtp_test") || raw.includes("test message")) {
         return { id: "smtp_test", label: "테스트 메일", icon: "flask-conical", tone: "border-sky-500/30 bg-sky-500/10 text-sky-400" };
     }
@@ -166,6 +166,7 @@ export default function MailDeliveryHistory({ isCurrent, onPermissionDenied }: {
 
     useEffect(() => {
         active.current = true;
+        void request("filter", undefined, "attempts");
         return () => {
             active.current = false;
         };
@@ -223,7 +224,7 @@ export default function MailDeliveryHistory({ isCurrent, onPermissionDenied }: {
                         <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium", statusPillTone(item.status))}>
                             {stateLabel(item.status)}
                         </span>
-                        {item.source === "smtp_attempt" && item.subject && <span className="truncate text-xs text-muted-foreground">{item.subject}</span>}
+                        {item.subject && <span className="truncate text-xs text-muted-foreground">{item.subject}</span>}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                         <time dateTime={when} title={formatDateTime(new Date(when), i18n.language)}>
@@ -253,7 +254,7 @@ export default function MailDeliveryHistory({ isCurrent, onPermissionDenied }: {
                             groupByTopic ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
                         )}
                     >
-                        토픽별 묶음
+                        {t("settings.interfaceText.Group by topic")}
                     </button>
                     <button
                         type="button"
@@ -263,7 +264,7 @@ export default function MailDeliveryHistory({ isCurrent, onPermissionDenied }: {
                             !groupByTopic ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
                         )}
                     >
-                        시간순 목록
+                        {t("settings.interfaceText.Chronological list")}
                     </button>
                 </div>
             </Card.Header>
@@ -335,21 +336,21 @@ export default function MailDeliveryHistory({ isCurrent, onPermissionDenied }: {
                                             <span>{group.meta.label}</span>
                                         </span>
                                         <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-foreground">
-                                            {group.rows.length}건
+                                            {t("settings.interfaceText.Message total", { total: group.rows.length })}
                                         </span>
                                         {group.sentCount > 0 && (
                                             <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-400">
-                                                성공 {group.sentCount}
+                                                {t("settings.interfaceText.Sent total", { total: group.sentCount })}
                                             </span>
                                         )}
                                         {group.failedCount > 0 && (
                                             <span className="rounded-full border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[11px] text-rose-400">
-                                                실패 {group.failedCount}
+                                                {t("settings.interfaceText.Failed total", { total: group.failedCount })}
                                             </span>
                                         )}
                                     </div>
                                     <div className="flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
-                                        <span>수신자:</span>
+                                        <span>{t("settings.interfaceText.Recipients")}</span>
                                         {group.recipients.slice(0, 3).map((rec) => (
                                             <span key={rec} className="rounded bg-muted/80 px-1.5 py-0.5 font-mono text-[10px] text-foreground/85">
                                                 {rec}
@@ -388,32 +389,13 @@ export default function MailDeliveryHistory({ isCurrent, onPermissionDenied }: {
                                     ["source", t(`settings.mail.source_${detail.source}`)],
                                     ["trigger", detail.trigger],
                                     ...(detail.template ? [["template", detail.template]] : []),
-                                    ...(actualAttempt
-                                        ? [
-                                              ["subject", detail.subject || t("settings.mail.notRecorded")],
-                                              ["outboxKey", detail.outbox_key || t("settings.mail.notRecorded")],
-                                          ]
-                                        : []),
-                                    ["recordedAttemptCount", detail.recorded_attempt_count?.toString() ?? t("settings.mail.notRecorded")],
-                                    [
-                                        "retryProvenance",
-                                        t(
-                                            `settings.mail.${
-                                                detail.recorded_attempt_count == null
-                                                    ? "retryUnknown"
-                                                    : detail.recorded_attempt_count === 0
-                                                      ? "noRecordedAttempts"
-                                                      : detail.recorded_attempt_count === 1
-                                                        ? "oneRecordedAttempt"
-                                                        : "multipleRecordedAttempts"
-                                            }`
-                                        ),
-                                    ],
+                                    ...(detail.subject ? [["subject", detail.subject]] : []),
                                     ["attemptEvidence", t(`settings.mail.evidence_${attempt}`)],
+                                    ["inboxDelivery", t("settings.mail.inboxUnverified")],
                                     [actualAttempt ? "startedAt" : "createdAt", detail.started_at || detail.created_at],
                                     ...(detail.completed_at ? [["completedAt", detail.completed_at]] : []),
                                     ...(detail.sent_at ? [["sentAt", detail.sent_at]] : []),
-                                    ...(detail.safe_error_code ? [["safeError", t(`settings.mail.${safeError === "timeout" ? "attemptTimeout" : safeError}`)]] : []),
+                                    ...(detail.safe_error_code ? [["errorCode", t(`settings.mail.${safeError}`)]] : []),
                                 ].map(([label, value]) => (
                                     <div key={label} className="min-w-0">
                                         <dt className="text-muted-foreground">{t(`settings.mail.${label}`)}</dt>
@@ -429,17 +411,15 @@ export default function MailDeliveryHistory({ isCurrent, onPermissionDenied }: {
                                             className="text-xs text-primary underline"
                                             href={
                                                 resource.kind === "card" && resource.card_uid
-                                                    ? ROUTES.BOARD.CARD(encodeURIComponent(resource.project_uid), encodeURIComponent(resource.card_uid))
-                                                    : ROUTES.BOARD.MAIN(encodeURIComponent(resource.project_uid))
+                                                    ? ROUTES.BOARD.CARD(resource.project_uid, resource.card_uid)
+                                                    : ROUTES.BOARD.MAIN(resource.project_uid)
                                             }
                                         >
-                                            {t(`settings.mail.${resource.kind === "card" ? "relatedCard" : "relatedBoard"}`)}
+                                            {resource.kind === "card" ? t("dashboard.Card") : t("board.Board")}
                                         </a>
                                     ))}
                                 </div>
                             )}
-                            <p className="text-xs text-muted-foreground">{t("settings.mail.historyUnknown")}</p>
-                            <p className="text-xs text-muted-foreground">{t("settings.mail.inboxUnverified")}</p>
                         </section>
                     )}
                 </div>

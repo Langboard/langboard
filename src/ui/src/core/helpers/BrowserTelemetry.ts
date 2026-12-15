@@ -94,7 +94,6 @@ export async function initializeBrowserTelemetry(config: { dsn: string; environm
             graphQL: { document: false, variables: false },
             genAI: { inputs: false, outputs: false },
             databaseQueryData: false,
-            queues: false,
             stackFrameVariables: false,
             frameContextLines: 0,
         },

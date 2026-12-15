@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 const fixture = "/src/pages/SettingsPage/components/users/group-directory.fixture.html";
 const locales = ["en-US", "ko-KR", "ja-JP", "zh-CN", "en-US"];
 const privateMembershipDetail = "PRIVATE membership issuer diagnostic /srv/private/scim.json";
+const emptyMembership = { issuer: "", configured: false, group_uids: [], email_domains: [], revision: 7, groups: [] };
 const groups = [
     {
         uid: "00000000001",
@@ -112,9 +113,11 @@ async function setup(page: Page, mode = "group", shell = false, membershipStatus
             return route.fulfill({
                 json: {
                     issuer: membershipStatus === undefined ? "" : "https://issuer.example",
+                    email_domains: ["example.org"],
+                    revision: emptyMembership.revision,
                     configured: membershipStatus !== undefined,
                     group_uids: route.request().method() === "PUT" ? route.request().postDataJSON().group_uids : [],
-                    groups: membershipStatus === undefined ? [] : [{ uid: "membership-group", display_name: "Employees", external_id: "employees" }],
+                    groups: membershipStatus === undefined ? [] : [{ uid: "membership-group", display_name: "Employees", external_id: "employees", issuer: "https://issuer.example", source: "scim" }],
                 },
                 headers,
             });
@@ -141,9 +144,9 @@ async function setup(page: Page, mode = "group", shell = false, membershipStatus
 
 for (const status of [0, 503])
     test(`membership PUT ${status || "success"} status follows locale changes without reload`, async ({ page }, testInfo) => {
-        const state = await setup(page, "user", false, status);
+        const state = await setup(page, "group", false, status);
         const membership = page.locator("section[aria-labelledby=employee-membership-title]");
-        const save = membership.getByRole("button", { name: "Save · Employee membership", exact: true });
+        const save = membership.getByRole("button", { name: "Save · Platform operator groups", exact: true });
         await expect(save).toBeDisabled();
         await membership.getByRole("checkbox", { name: "Employees", exact: true }).check();
         await expect(save).toBeEnabled();
@@ -151,7 +154,9 @@ for (const status of [0, 503])
         await expect(save).toBeDisabled();
         expect(state.writes).toEqual([]);
         await membership.getByRole("checkbox", { name: "Employees", exact: true }).check();
+        const update = page.waitForRequest((request) => request.method() === "PUT" && request.url().endsWith("/settings/employee-membership"));
         await save.click();
+        expect((await update).postDataJSON()).toEqual({ group_uids: ["membership-group"], email_domains: ["example.org"], revision: 7 });
         const key = status ? "Membership settings failed" : "Membership settings saved";
         for (const locale of locales) {
             const labels = JSON.parse(readFileSync(new URL(`../../../../assets/locales/${locale}/settings.json`, import.meta.url), "utf8"));
@@ -161,7 +166,7 @@ for (const status of [0, 503])
             }, locale);
             await expect.soft(membership.getByRole("status")).toHaveText(labels[key], { timeout: 1500 });
             await expect(page.locator("body")).not.toContainText(privateMembershipDetail);
-            await expect(membership).toContainText(labels["Employee membership"]);
+            await expect(membership).toContainText(labels.platformOperators.title);
         }
         expect(state.writes.filter((path) => path.endsWith("/settings/employee-membership"))).toHaveLength(1);
         expect(state.reads.filter((path) => path.endsWith("/settings/employee-membership"))).toHaveLength(2);
@@ -176,12 +181,13 @@ for (const mode of ["group", "user", "create", "none", "nonadmin"]) {
         if (mode === "group") {
             await expect(page.getByRole("tab", { name: "Groups", exact: true })).toBeVisible();
             await expect(page.getByRole("button", { name: "Alpha", exact: true })).toBeVisible();
-            expect(state.reads.some((path) => path.includes("/users") || path.includes("employee-membership"))).toBe(false);
+            expect(state.reads.some((path) => path.includes("/users"))).toBe(false);
+            await expect.poll(() => state.reads.filter((path) => path.includes("employee-membership")).length).toBe(1);
             await expect(page.getByRole("tab", { name: "Users", exact: true })).toHaveCount(0);
         } else if (mode === "user") {
             await expect(page.getByRole("tab", { name: "Users", exact: true })).toBeVisible();
             await expect.poll(() => state.reads.filter((path) => path.includes("/users/page")).length).toBe(1);
-            await expect.poll(() => state.reads.filter((path) => path.includes("employee-membership")).length).toBe(1);
+            expect(state.reads.some((path) => path.includes("employee-membership"))).toBe(false);
             expect(state.reads.some((path) => path.includes("/settings/groups"))).toBe(false);
             await expect(page.getByRole("tab", { name: "Groups", exact: true })).toHaveCount(0);
         } else if (mode === "create") {
@@ -274,7 +280,8 @@ for (const mode of ["group", "user"]) {
         await expect(page.getByRole("tab", { name: mode === "group" ? "Groups" : "Users", exact: true })).toBeVisible();
         if (mode === "group") {
             await expect(page.getByRole("button", { name: "Alpha", exact: true })).toBeVisible();
-            expect(state.reads.some((path) => path.includes("/users") || path.includes("employee-membership"))).toBe(false);
+            expect(state.reads.some((path) => path.includes("/users"))).toBe(false);
+            await expect.poll(() => state.reads.filter((path) => path.includes("employee-membership")).length).toBe(1);
         } else {
             await expect.poll(() => state.reads.some((path) => path.includes("/users/page"))).toBe(true);
             expect(state.reads.some((path) => path.includes("/settings/groups"))).toBe(false);
@@ -381,6 +388,7 @@ async function setupManagement(page: Page, mode = "manage", source = "local") {
                 .catch(() => {});
         }
         reads.push(path + url.search);
+        if (path.endsWith("/settings/employee-membership")) return route.fulfill({ json: emptyMembership, headers });
         const candidate = { uid: "candidate-1", firstname: "Candidate", lastname: "One", username: "candidate", account_status: "active" };
         const json = path.endsWith("/candidates")
             ? { records: [candidate], total_records: 1 }

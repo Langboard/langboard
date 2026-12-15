@@ -153,11 +153,11 @@ const WikiContent = memo(({ wiki }: IWikiContentProps) => {
             const redacted = Number(data?.redacted_activities ?? 0);
             Toast.Add.success(
                 redacted > 0
-                    ? `과거 활동 이력 ${redacted}건의 시크릿 평문을 마스킹했습니다.`
-                    : "과거 활동 이력에 노출된 시크릿 평문이 없습니다."
+                    ? t("settings.interfaceText.Masked records", { total: redacted })
+                    : t("settings.interfaceText.No exposed secrets")
             );
         } catch {
-            Toast.Add.error("과거 이력 민감정보 정리에 실패했습니다.");
+            Toast.Add.error(t("settings.interfaceText.Mask failed"));
         } finally {
             setRedactBusy(false);
         }
@@ -651,7 +651,7 @@ const WikiContent = memo(({ wiki }: IWikiContentProps) => {
                                         size="sm"
                                         variant="secondary"
                                         disabled={redactBusy}
-                                        title="등록된 프로젝트 시크릿 평문을 이 위키의 과거 활동 이력에서 마스킹합니다."
+                                        title={t("settings.interfaceText.Mask secrets help")}
                                         onClick={() => void handleRedactHistory()}
                                     >
                                         <ShieldCheckIcon className="mr-1 h-3.5 w-3.5" />

@@ -214,7 +214,7 @@ export default function GlobalRelationshipsPage() {
 
     const handleDelete = async () => {
         if (!draft.uid || isLockedBuiltin || !canDelete || deleting) return;
-        if (!window.confirm(`"${draft.parent_name} → ${draft.child_name}" 관계를 삭제할까요?`)) return;
+        if (!window.confirm(t("settings.interfaceText.Delete named relationship", { parent: draft.parent_name, child: draft.child_name }))) return;
         setDeleting(true);
         try {
             await api.delete(`/settings/global-relationship/${draft.uid}`);
@@ -251,7 +251,7 @@ export default function GlobalRelationshipsPage() {
                     {builtin && (
                         <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
                             <IconComponent icon="lock" size="3" />
-                            {item.machine_semantic ? (SEMANTIC_LABEL[item.machine_semantic] ?? item.machine_semantic) : "기본 내장"}
+                            {item.machine_semantic ? (SEMANTIC_LABEL[item.machine_semantic] ?? item.machine_semantic) : t("settings.interfaceText.Builtin")}
                         </span>
                     )}
                 </div>
@@ -268,7 +268,7 @@ export default function GlobalRelationshipsPage() {
                 <div>
                     <h1 className="text-xl font-semibold tracking-tight">{t("settings.Global relationships")}</h1>
                     <p className="mt-1 text-xs text-muted-foreground">
-                        카드 간 상위·하위 연결 관계를 정의합니다. 랭보드 기본 내장 관계는 삭제할 수 없으며 다국어 표시명을 지원합니다.
+                        {t("settings.interfaceText.Relationship help")}
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -290,7 +290,7 @@ export default function GlobalRelationshipsPage() {
                         <div className="space-y-2">
                             <h2 className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                                 <IconComponent icon="shield-check" size="3.5" className="text-primary" />
-                                <span>기본 내장 관계 ({builtinItems.length})</span>
+                                <span>{t("settings.interfaceText.Builtin relationships", { total: builtinItems.length })}</span>
                             </h2>
                             <div className="space-y-2">{builtinItems.map((item) => renderListCard(item, true))}</div>
                         </div>
@@ -298,11 +298,11 @@ export default function GlobalRelationshipsPage() {
                     {!loading && (
                         <div className="space-y-2">
                             <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                사용자 정의 관계 ({customItems.length})
+                                {t("settings.interfaceText.Custom relationships", { total: customItems.length })}
                             </h2>
                             {customItems.length === 0 ? (
                                 <p className="rounded-xl border border-dashed border-border/70 p-4 text-center text-xs text-muted-foreground">
-                                    추가된 사용자 정의 관계가 없습니다.
+                                    {t("settings.interfaceText.No custom relationships yet")}
                                 </p>
                             ) : (
                                 <div className="space-y-2">{customItems.map((item) => renderListCard(item, false))}</div>
@@ -321,17 +321,17 @@ export default function GlobalRelationshipsPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
                         <div className="flex items-center gap-2 text-sm font-semibold">
                             <span className="rounded-md border border-border bg-muted/70 px-2 py-0.5">
-                                {currentLangText.parent_name || "상위 이름"}
+                                {currentLangText.parent_name || t("settings.interfaceText.Parent name")}
                             </span>
                             <IconComponent icon="arrow-right" size="4" className="text-primary" />
                             <span className="rounded-md border border-border bg-muted/70 px-2 py-0.5">
-                                {currentLangText.child_name || "하위 이름"}
+                                {currentLangText.child_name || t("settings.interfaceText.Child name")}
                             </span>
                         </div>
                         {isLockedBuiltin && (
                             <span className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs text-primary">
                                 <IconComponent icon="lock" size="3" />
-                                기본 내장
+                                {t("settings.interfaceText.Builtin")}
                             </span>
                         )}
                     </div>
@@ -363,7 +363,7 @@ export default function GlobalRelationshipsPage() {
                                 value={currentLangText.parent_name ?? ""}
                                 maxLength={100}
                                 disabled={!canSave}
-                                placeholder="예: 포함 / 선행작업 / Parent Task"
+                                placeholder={t("settings.interfaceText.Parent example")}
                                 onChange={(e) => editField("parent_name", e.target.value)}
                             />
                         </label>
@@ -373,7 +373,7 @@ export default function GlobalRelationshipsPage() {
                                 value={currentLangText.child_name ?? ""}
                                 maxLength={100}
                                 disabled={!canSave}
-                                placeholder="예: 소속 / 후속작업 / Child Task"
+                                placeholder={t("settings.interfaceText.Child example")}
                                 onChange={(e) => editField("child_name", e.target.value)}
                             />
                         </label>
@@ -386,7 +386,7 @@ export default function GlobalRelationshipsPage() {
                             maxLength={2000}
                             rows={3}
                             disabled={!canSave}
-                            placeholder="이 관계가 어떤 의미로 사용되는지 설명하세요."
+                            placeholder={t("settings.interfaceText.Describe this relationship")}
                             onChange={(e) => editField("description", e.target.value)}
                         />
                     </label>
@@ -395,7 +395,7 @@ export default function GlobalRelationshipsPage() {
                         <div className="flex flex-wrap gap-2">
                             <Input
                                 aria-label={t("settings.Language code")}
-                                placeholder="fr, de, zh-TW…"
+                                placeholder={t("settings.interfaceText.Language code examples")}
                                 value={newLanguage}
                                 onChange={(e) => setNewLanguage(e.target.value)}
                                 className="max-w-44"
@@ -432,7 +432,7 @@ export default function GlobalRelationshipsPage() {
                             {draft.uid && isLockedBuiltin ? (
                                 <span className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/60 px-2.5 py-1 text-xs text-muted-foreground">
                                     <IconComponent icon="lock" size="3.5" />
-                                    <span>기본 내장 관계 (삭제 불가)</span>
+                                    <span>{t("settings.interfaceText.Protected relationship")}</span>
                                 </span>
                             ) : draft.uid && canDelete ? (
                                 <Button type="button" variant="destructive" size="sm" disabled={saving || deleting} onClick={() => void handleDelete()}>
