@@ -8,7 +8,7 @@ import type { ICollaborativeTextMeta } from "@/components/Collaborative/useColla
 import BotScheduleListItemForm, { IBotScheduleControlMeta, IBotScheduleTriggersMap } from "@/components/bots/BotScheduleList/ItemForm";
 import { IBotScheduleFormMap, useBotScheduleList } from "@/components/bots/BotScheduleList/Provider";
 import useRescheduleBotCron from "@/controllers/api/shared/botSchedules/useRescheduleBotCron";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { BaseBotScheduleModel } from "@/core/models";
 import { EEditorCollaborationType } from "@langboard/core/constants";
 import { Utils } from "@langboard/core/utils";
@@ -235,13 +235,7 @@ function BotScheduleListItemEdit({
 
         Toast.Add.promise(promise, {
             loading: t("bot.schedules.Rescheduling..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 return t("successes.Bot rescheduled successfully.");
             },

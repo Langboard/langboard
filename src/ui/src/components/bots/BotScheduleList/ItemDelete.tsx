@@ -6,7 +6,7 @@ import SubmitButton from "@/components/base/SubmitButton";
 import Toast from "@/components/base/Toast";
 import { useBotScheduleList } from "@/components/bots/BotScheduleList/Provider";
 import useUnscheduleBotCron from "@/controllers/api/shared/botSchedules/useUnscheduleBotCron";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { BaseBotScheduleModel } from "@/core/models";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -43,13 +43,7 @@ function BotScheduleListItemDelete({
 
         Toast.Add.promise(promise, {
             loading: t("common.Deleting..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 return t("successes.Bot unscheduled successfully.");
             },

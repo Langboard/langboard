@@ -12,7 +12,7 @@ import SubmitButton from "@/components/base/SubmitButton";
 import Toast from "@/components/base/Toast";
 import useChangeProjectInternalBot from "@/controllers/api/board/settings/useChangeProjectInternalBot";
 import useChangeProjectInternalBotSettings from "@/controllers/api/board/settings/useChangeProjectInternalBotSettings";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { InternalBotModel, Project } from "@/core/models";
 import { useBoardSettings } from "@/core/providers/BoardSettingsProvider";
 import { EEditorCollaborationType } from "@langboard/core/constants";
@@ -51,13 +51,7 @@ const BoardSettingsInternalBot = memo(({ botType }: IBoardSettingsInternalBotPro
 
         Toast.Add.promise(promise, {
             loading: t("common.Changing..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 return t("successes.Internal bot changed successfully.");
             },
@@ -142,13 +136,7 @@ const BoardSettingsInternalBotSettings = memo(({ botType }: IBoardSettingsIntern
 
         Toast.Add.promise(promise, {
             loading: t("common.Changing..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 return t("successes.Internal bot settings changed successfully.");
             },
@@ -196,13 +184,7 @@ function BoardSettingsInternalBotSettingsPromptDialog({ botType, settings }: IBo
 
         Toast.Add.promise(promise, {
             loading: t("common.Saving..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 return t("successes.Internal bot settings changed successfully.");
             },

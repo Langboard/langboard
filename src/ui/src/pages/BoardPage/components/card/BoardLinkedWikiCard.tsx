@@ -10,7 +10,7 @@ import SubmitButton from "@/components/base/SubmitButton";
 import Toast from "@/components/base/Toast";
 import { PlateEditor } from "@/components/Editor/lazy-plate-editor";
 import useArchiveCard from "@/controllers/api/card/useArchiveCard";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
 import { useBoardCard } from "@/core/providers/BoardCardProvider";
 import { ROUTES } from "@/core/routing/constants";
@@ -46,12 +46,7 @@ export default function BoardLinkedWikiCard({ isExpanded, setIsExpanded, onClose
         const promise = removeCard({ project_uid: projectUID, card_uid: card.uid });
         Toast.Add.promise(promise, {
             loading: t("common.Updating..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => t("wiki.Linked card removed"),
             finally: () => setConfirmOpen(false),
         });

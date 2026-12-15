@@ -4,7 +4,7 @@ import Card from "@/components/base/Card";
 import ScrollArea from "@/components/base/ScrollArea";
 import Toast from "@/components/base/Toast";
 import useCreateProjectColumn from "@/controllers/api/board/useCreateProjectColumn";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import useChangeEditMode from "@/core/hooks/useChangeEditMode";
 import { ProjectRole } from "@/core/models/roles";
 import { useBoard } from "@/core/providers/BoardProvider";
@@ -37,13 +37,7 @@ const BoardColumnAdd = memo(() => {
 
             Toast.Add.promise(promise, {
                 loading: t("common.Adding..."),
-                error: (error) => {
-                    const messageRef = { message: "" };
-                    const { handle } = setupApiErrorHandler({}, messageRef);
-
-                    handle(error);
-                    return messageRef.message;
-                },
+                error: createApiErrorMessageHandler(),
                 success: () => {
                     return t("successes.Column added successfully.");
                 },

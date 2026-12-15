@@ -6,7 +6,7 @@ import Popover from "@/components/base/Popover";
 import SubmitButton from "@/components/base/SubmitButton";
 import Toast from "@/components/base/Toast";
 import useCreateCardChecklist from "@/controllers/api/card/checklist/useCreateCardChecklist";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { ProjectRole } from "@/core/models/roles";
 import { useBoardCard } from "@/core/providers/BoardCardProvider";
 import { ISharedBoardCardActionProps } from "@/pages/BoardPage/components/card/action/types";
@@ -52,13 +52,7 @@ const BoardCardActionAddChecklist = memo(({ buttonClassName }: IBoardCardActionA
 
         Toast.Add.promise(promise, {
             loading: t("common.Adding..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 return t("successes.Checklist added successfully.");
             },

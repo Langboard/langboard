@@ -1,7 +1,7 @@
 import SubmitButton from "@/components/base/SubmitButton";
 import Toast from "@/components/base/Toast";
 import useCreateProjectLabel from "@/controllers/api/board/settings/useCreateProjectLabel";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { useBoardSettings } from "@/core/providers/BoardSettingsProvider";
 import { Utils } from "@langboard/core/utils";
 import { useState } from "react";
@@ -29,13 +29,7 @@ function BoardSettingsLabelAddButton() {
 
         Toast.Add.promise(promise, {
             loading: t("common.Adding..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 return t("successes.Label added successfully.");
             },

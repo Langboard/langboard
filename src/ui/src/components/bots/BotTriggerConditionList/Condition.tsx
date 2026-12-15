@@ -5,7 +5,7 @@ import Toast from "@/components/base/Toast";
 import { useBotTriggerConditionList } from "@/components/bots/BotTriggerConditionList/Provider";
 import useCreateBotScope from "@/controllers/api/shared/botScopes/useCreateBotScope";
 import useToggleBotScopeTriggerCondition from "@/controllers/api/shared/botScopes/useToggleBotScopeTriggerCondition";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { BotDefaultScopeBranchModel } from "@/core/models";
 import * as BaseBotScopeModel from "@/core/models/botScopes/BaseBotScopeModel";
 import { DomainEventType } from "@/core/events/DomainEventType";
@@ -49,13 +49,7 @@ function BotTriggerConditionWithoutBotScope({ category, conditionType }: IBotTri
 
         Toast.Add.promise(promise, {
             loading: t("common.Changing..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 succeeded = true;
                 return t("successes.Bot trigger condition changed successfully.");
@@ -98,13 +92,7 @@ function BotTriggerConditionWithBotScope({
 
         Toast.Add.promise(promise, {
             loading: t("common.Changing..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 succeeded = true;
                 return t("successes.Bot trigger condition changed successfully.");

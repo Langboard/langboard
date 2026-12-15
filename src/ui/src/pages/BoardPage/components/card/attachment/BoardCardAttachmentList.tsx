@@ -8,7 +8,7 @@ import ImagePreviewDialog from "@/components/ImagePreviewDialog";
 import useChangeCardAttachmentOrder from "@/controllers/api/card/attachment/useChangeCardAttachmentOrder";
 import { useDeletedCardAttachments, useRestoreCardAttachment } from "@/controllers/api/card/attachment/useDeleteCardAttachment";
 import { singleDndHelpers } from "@/core/helpers/dnd";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import setupApiErrorHandler, { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import useColumnReordered from "@/core/hooks/useColumnReordered";
 import { ProjectCardAttachment } from "@/core/models";
 import { useBoardCard } from "@/core/providers/BoardCardProvider";
@@ -77,12 +77,7 @@ function BoardCardAttachmentList(): React.JSX.Element {
 
         Toast.Add.promise(promise, {
             loading: t("common.Restoring...", { defaultValue: "복구 중..." }),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 return t("card.attachment.File restored successfully.", { defaultValue: "파일이 복구되었습니다." });
             },
