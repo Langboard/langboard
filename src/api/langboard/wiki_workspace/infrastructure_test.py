@@ -126,7 +126,10 @@ def test_literal_search_filters_private_and_deleted_wikis_before_paging(monkeypa
                 ProjectWikiAssignedUser(project_assigned_id=member.id, project_wiki_id=records[2].id, user_id=user_id)
             )
         service = SimpleNamespace(
-            project=SimpleNamespace(get_by_id_like=lambda _: SimpleNamespace(id=project_id, owner_id=9))
+            project=SimpleNamespace(get_by_id_like=lambda _: SimpleNamespace(id=project_id, owner_id=9)),
+            project_wiki=SimpleNamespace(
+                get_by_id_like=lambda uid: next((wiki for wiki in records if wiki.get_uid() == uid), None)
+            ),
         )
         repository = NativeWikiRepository(SimpleNamespace(id=user_id, is_admin=False), service)
         first = repository.list_wikis("project", "100%_exact", None, 1)

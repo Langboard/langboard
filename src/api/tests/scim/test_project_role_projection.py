@@ -69,7 +69,7 @@ class IdentityService:
         self.external_users: dict[str, Any] = {}
         self.upserts: list[dict[str, Any]] = []
 
-    def get_by_user_provider(self, user: Any, _provider: Any) -> Any | None:
+    def get_by_user_provider(self, user: Any, _provider: Any, *, consistent: bool = False) -> Any | None:
         if user.id not in self.managed_user_ids:
             return None
         return SimpleNamespace(external_id=f"employee-{user.id}", issuer="https://directory.example/scim")
@@ -90,6 +90,7 @@ class IdentityService:
 def make_service(
     repository: Any, identity: IdentityService, user_service: Any | None = None
 ) -> ScimProvisioningService:
+    repository.user_identity_link = identity
     services = {
         "identity_link": identity,
         "user": user_service or SimpleNamespace(),

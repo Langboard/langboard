@@ -117,7 +117,7 @@ def test_summary_pages_filter_before_limit_and_never_select_or_serialize_bodies(
     assert [item["wiki_uid"] for page in (first, second, third) for item in page["items"]] == expected
     assert third["next_cursor"] is None
     assert all(
-        set(item) == {"wiki_uid", "title", "is_public"} for page in (first, second, third) for item in page["items"]
+        set(item) == {"wiki_uid", "title", "is_public", "order"} for page in (first, second, third) for item in page["items"]
     )
     assert "BODY" not in json.dumps([first, second, third])
     wiki_queries = [(sql, params) for sql, params in queries if "FROM project_wiki " in sql]

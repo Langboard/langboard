@@ -403,7 +403,14 @@ export default function WorkflowRuleEditor({
     };
 
     const update = (index: number, fields: Partial<IWorkflowRule>) =>
-        onChange(rules.map((rule, i) => (i === index ? { ...rule, ...fields } : rule)));
+        onChange(
+            rules.map((rule, i) => {
+                if (i !== index) return rule;
+                const next = { ...rule, ...fields };
+                if (isStrictCompaction(next)) next.condition_match = "any";
+                return next;
+            })
+        );
 
     const move = <T,>(items: T[], index: number, direction: number) => {
         const next = [...items];
@@ -524,6 +531,8 @@ export default function WorkflowRuleEditor({
                         return (
                             <div
                                 key={rule.uid ?? ri}
+                                role="group"
+                                aria-label={t("settings.Rule {{number}}", { number: position(ri) })}
                                 className={`min-w-0 overflow-hidden rounded-xl border transition-colors ${
                                     rule.is_enabled
                                         ? "border-border bg-card shadow-sm"
@@ -741,6 +750,7 @@ aria-label={t("settings.ruleControls.Enable", { name: ruleTitle })}
                                                                 <select
                                                                     className={selectClassName}
                                                                     value={condition.kind}
+                                                                    aria-label={t("settings.Condition type {{number}}", { number: position(ci) })}
                                                                     onChange={(event) => {
                                                                         const kind = event.target.value as TConditionKind;
                                                                         const next: TWorkflowCondition = numeric(kind)
@@ -801,6 +811,7 @@ aria-label={t("settings.ruleControls.Enable", { name: ruleTitle })}
                                                                         step={1}
                                                                         required
                                                                         value={condition.value}
+                                                                        aria-label={t("settings.Condition value {{number}}", { number: position(ci) })}
                                                                         onChange={(event) =>
                                                                             update(ri, {
                                                                                 conditions: rule.conditions.map((item, i) =>
@@ -818,6 +829,7 @@ aria-label={t("settings.ruleControls.Enable", { name: ruleTitle })}
                                                                     <select
                                                                         className={selectClassName}
                                                                         value={String(condition.value)}
+                                                                        aria-label={t("settings.Condition value {{number}}", { number: position(ci) })}
                                                                         onChange={(event) =>
                                                                             update(ri, {
                                                                                 conditions: rule.conditions.map((item, i) =>
@@ -873,6 +885,8 @@ aria-label={t("settings.ruleControls.Enable", { name: ruleTitle })}
                                                         return (
                                                             <div
                                                                 key={action.uid ?? ai}
+                                                                role="group"
+                                                                aria-label={t("settings.Action {{number}}", { number: position(ai) })}
                                                                 className="space-y-2.5 rounded-lg border border-border bg-muted/15 p-3"
                                                             >
                                                                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1117,6 +1131,7 @@ aria-label={t("settings.ruleControls.Enable", { name: ruleTitle })}
                                                                                 <span>{t("settings.ruleControls.Executor")}</span>
                                                                                 <select
                                                                                     className={selectClassName}
+                                                                                    aria-label={t("settings.ruleControls.Executor")}
                                                                                     value={action.executor.kind}
                                                                                     onChange={(event) => {
                                                                                         const execKind = event.target.value as
@@ -1164,6 +1179,7 @@ aria-label={t("settings.ruleControls.Enable", { name: ruleTitle })}
                                                                             <span>{label("Bot")}</span>
                                                                             <select
                                                                                 className={selectClassName}
+                                                                                aria-label={label("Bot")}
                                                                                 value={botUID}
                                                                                 required
                                                                                 disabled={!canReadBots || botOptionsError}
@@ -1198,8 +1214,15 @@ aria-label={t("settings.ruleControls.Enable", { name: ruleTitle })}
                                                                                 <option value="" disabled>
                                                                                     {label("Select bot")}
                                                                                 </option>
+                                                                                {botUID && !botOptions.bots.some((bot) => bot.uid === botUID) && (
+                                                                                    <option value={botUID} disabled>{label("Unavailable bot")}</option>
+                                                                                )}
                                                                                 {botOptions.bots.map((bot) => (
-                                                                                    <option key={bot.uid} value={bot.uid}>
+                                                                                    <option key={bot.uid} value={bot.uid} disabled={
+                                                                                    rule.trigger.kind === "interval"
+                                                                                        ? !botOptions.schedules.some((s) => s.bot_uid === bot.uid && s.is_available)
+                                                                                        : rule.trigger.kind === "stage_entered" ? !bot.entry_available : !bot.policy_available
+                                                                                }>
                                                                                         {bot.name}
                                                                                     </option>
                                                                                 ))}
@@ -1207,9 +1230,10 @@ aria-label={t("settings.ruleControls.Enable", { name: ruleTitle })}
                                                                         </label>
                                                                         {rule.trigger.kind === "interval" && (
                                                                             <label className="block min-w-0 space-y-1 text-xs font-medium text-muted-foreground">
-                                                                                <span>{label("Schedule")}</span>
+                                                                                <span>{label("Card schedule")}</span>
                                                                                 <select
                                                                                     className={selectClassName}
+                                                                                    aria-label={label("Card schedule")}
                                                                                     value={action.config.schedule_uid ?? ""}
                                                                                     disabled={!canReadBots || botOptionsError || !botUID}
                                                                                     onChange={(event) =>
@@ -1230,13 +1254,19 @@ aria-label={t("settings.ruleControls.Enable", { name: ruleTitle })}
                                                                                     }
                                                                                 >
                                                                                     <option value="" disabled>
-                                                                                        {label("Select schedule")}
+                                                                                        {label("Select an active card schedule")}
                                                                                     </option>
+                                                                                    {action.config.schedule_uid && !botOptions.schedules.some(
+                                                                                        (s) => s.bot_uid === botUID && s.uid === action.config.schedule_uid
+                                                                                    ) && (
+                                                                                        <option value={action.config.schedule_uid} disabled>{label("Unavailable")}</option>
+                                                                                    )}
                                                                                     {botOptions.schedules
                                                                                         .filter((s) => s.bot_uid === botUID)
                                                                                         .map((schedule) => (
                                                                                             <option
                                                                                                 key={schedule.uid}
+                                                                                                disabled={!schedule.is_available}
                                                                                                 value={schedule.uid}
                                                                                             >
                                                                                                 {schedule.name}
@@ -1245,6 +1275,9 @@ aria-label={t("settings.ruleControls.Enable", { name: ruleTitle })}
                                                                                 </select>
                                                                             </label>
                                                                         )}
+                                                                        <p className="text-xs text-muted-foreground sm:col-span-2">
+                                                                            {label("Native bot conditions, scope, active state and frozen state remain independent eligibility checks. Interval actions also require an available card schedule.")}
+                                                                        </p>
                                                                     </div>
                                                                 )}
                                                             </div>
@@ -1326,6 +1359,7 @@ aria-label={t("settings.ruleControls.Enable", { name: ruleTitle })}
                                                         <span>{label("Condition match")}</span>
                                                         <select
                                                             className={selectClassName}
+                                                            aria-label={label("Condition match")}
                                                             value={rule.condition_match}
                                                             disabled={strictCompact}
                                                             onChange={(event) =>

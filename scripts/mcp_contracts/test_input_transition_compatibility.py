@@ -71,7 +71,8 @@ def main(baseline_path: Path, candidate_path: Path) -> None:
             payload = {**cases[name], "priority": priority}
             Draft202012Validator(new[name]).validate(payload)
             assert not Draft202012Validator(old[name]).is_valid(payload)
-        for priority in ("P4", "high", 1, None):
+        Draft202012Validator(new[name]).validate({**cases[name], "priority": None})
+        for priority in ("P4", "high", 1, False):
             assert not Draft202012Validator(new[name]).is_valid({**cases[name], "priority": priority})
     print("Retained legacy examples and canonical leftmost creation accepted; rollback rejection confirmed.")
 

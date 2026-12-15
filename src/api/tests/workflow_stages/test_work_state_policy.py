@@ -54,12 +54,15 @@ def test_registry_edits_and_inactive_bindings_reinterpret_a_card_batch_without_e
     monkeypatch.setattr(import_module(CardService.__module__), "dependency_blockers", lambda ids, **kwargs: {i: [] for i in ids})
     monkeypatch.setattr(import_module(CardService.__module__), "execution_generations", lambda ids: {i: 0 for i in ids})
     monkeypatch.setattr(import_module(CardService.__module__), "pending_card_approvals", lambda ids: {})
+    leases = Mock(return_value={})
+    monkeypatch.setattr("langboard_shared.domain.services.CardWorkLeaseService.active_card_leases", leases)
     service = CardService(None, None, repo)
     queries = []
     event.listen(engine, "before_cursor_execute", lambda _c, _cursor, statement, *_: queries.append(statement))
     states = service.get_work_states(cards)
     assert all(s["completed"] is True and s["verification_state"] == "partial" for s in states.values())
     assert all(s["active_queue_eligible"] is False and s["overdue_suppressed"] is True for s in states.values())
+    leases.assert_called_once_with(list(range(1, 101)))
     assert len(queries) == 1 and "JOIN workflow_stage_definition" in queries[0]
     # Policy edits alter interpretation immediately; inactive bindings still resolve.
     fields.update(counts_as_completed=False, active_queue_policy="conditional", overdue_policy="normal")

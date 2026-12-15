@@ -45,7 +45,7 @@ def prose_lines(text: str):
 
 
 def event_fields(event_name: str, event: dict):
-    if event_name == "pull_request_target":
+    if event_name in ("pull_request", "pull_request_target"):
         pr = event["pull_request"]
         return [("PR title", pr["title"], False), ("PR body", pr.get("body") or "", True)]
     if event_name == "issue_comment" and "pull_request" in event.get("issue", {}):

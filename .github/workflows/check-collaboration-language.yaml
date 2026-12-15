@@ -1,7 +1,7 @@
 name: Check Collaboration Language
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
   issue_comment:
     types: [created, edited]
@@ -22,7 +22,7 @@ jobs:
       # Collaboration text is untrusted data. Never check out or execute PR code.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
           persist-credentials: false
           sparse-checkout: .github/scripts
       - uses: actions/setup-python@v5
@@ -31,4 +31,9 @@ jobs:
       - name: Verify the trusted language guard
         run: python -m unittest discover -s .github/scripts -p test_collaboration_language.py -v
       - name: Check collaboration event text
-        run: python .github/scripts/check_collaboration_language.py
+        run: |
+          # The trusted base may still use the previous event name for the same PR payload.
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            export GITHUB_EVENT_NAME=pull_request_target
+          fi
+          python .github/scripts/check_collaboration_language.py

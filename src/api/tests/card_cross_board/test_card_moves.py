@@ -88,13 +88,14 @@ def move_board(clone_board, monkeypatch):  # noqa: F811
             yield b.execution
 
         monkeypatch.setattr(CardMoveOperations, "execution_readiness_uow", recording_readiness)
-    b.activity_notifications = Mock()
+    b.activity_notifications = Mock(side_effect=lambda *args, **kwargs: kwargs["notified_user_ids"].add(42))
+    b.column_notifications = Mock()
     original = b.service._raw_get_service
     b.service._raw_get_service = lambda kind: (
         SimpleNamespace(
+            recent_workflow_stage_notified_user_ids=lambda card, column: {41},
             notify_card_activity=b.activity_notifications,
-            recent_workflow_stage_notified_user_ids=lambda *_: set(),
-            notify_column_activity=lambda *args, **kwargs: None,
+            notify_column_activity=b.column_notifications,
         )
         if kind is NotificationService
         else b.metadata
@@ -174,7 +175,11 @@ def test_move_preserves_identity_history_relations_and_whispers(move_board):
     b.removed.assert_not_called()
     assert b.refreshed.call_count == 2
     b.activity_notifications.assert_called_once()
-    assert b.activity_notifications.call_args.kwargs == {"new_column": b.column, "exclude_user_ids": set(), "notified_user_ids": set()}
+    assert b.activity_notifications.call_args.kwargs == {
+        "new_column": b.column, "exclude_user_ids": {41}, "notified_user_ids": {42},
+    }
+    b.column_notifications.assert_called_once()
+    assert b.column_notifications.call_args.kwargs == {"event": "card_arrived", "exclude_user_ids": {41, 42}}
 
     b.execution.watch_card_and_dependents.assert_called_once_with(original_id)
     assert all(call.args[1] == {"card_visibility_changed": True} for call in b.refreshed.call_args_list)

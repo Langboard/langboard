@@ -34,10 +34,11 @@ def test_user_catalog_is_paged_sanitized_current_and_not_an_install_grant(board,
                 "key": key, "name": key.title(), "version": "1.0.0", "description": "Public summary",
                 "capabilities": ["panels.render"], "resource_types": [],
                 "trust": {"data_origins": ["https://private.example.invalid"]},
-                "panel": {"url": "https://private.example.invalid/panel"},
+                "panel": {"url": "https://panel.example.invalid/panel"},
             }, package={"storage": {"secret": "private-storage-locator"}, "kind": "manual", "sha256": "a" * 64,
                         "store": {"icon": "panel/icon.svg", "icon_dark": "panel/icon-dark.svg", "internal": "private-metadata",
                                   **({"category": "operations"} if key in ("beta", "disabled") else {})}}))
+        alpha_revision = db.exec(SqlBuilder.select.table(AppDefinition).where(AppDefinition.key == "alpha")).first().edit_revision()
     app = FastAPI()
     app.include_router(AppRouter.api)
     app.add_middleware(ApiAuthMiddleware, routes=AppRouter.api.routes)
@@ -53,15 +54,17 @@ def test_user_catalog_is_paged_sanitized_current_and_not_an_install_grant(board,
         assert first["can_manage_installation"] is False
         assert first["effective_mode"] == "approved_only"
         assert first["next_cursor"] == "alpha"
-        assert first["items"] == [{"key": "alpha", "name": "Alpha", "version": "1.0.0",
+        item = first["items"]
+        assert len(item) == 1
+        assert item[0] == {"key": "alpha", "name": "Alpha", "version": "1.0.0",
+            "app_revision": alpha_revision, "app_kind": "board",
+            "panel": {"url": "https://panel.example.invalid/panel", "mode": "iframe", "supports_drag_to_board": False},
             "description": "Public summary", "capabilities": ["panels.render"],
             "resource_types": [], "is_installed": True, "source": "manual", "installation": {"kind": "manual", "sha256": "a" * 64,
-            "store": {"icon": "panel/icon.svg", "icon_dark": "panel/icon-dark.svg"}}}]
-        assert len(first["official"]) == 5
-        tweezer = next(item for item in first["official"] if item["key"] == "tweezer")
-        assert tweezer["repository"] == "yamonco/tweezer-langboard-app"
+            "store": {"icon": "panel/icon.svg", "icon_dark": "panel/icon-dark.svg"}}}
+        assert len(first["official"]) == 4
         devtron = next(item for item in first["official"] if item["key"] == "devtron-panel")
-        assert devtron["name"] == "DevTron"
+        assert devtron["name"] == "Devtron"
         assert devtron["repository"] == "yamonco/langboard-app-devtron"
         assert devtron["source"] == "official"
         assert first["official"][0]["is_installed"] is True
@@ -136,7 +139,8 @@ def test_catalog_groups_before_pagination_and_preserves_legacy_identity(board, m
         for key, enabled in (("alpha", True), ("github-panel", True), ("disabled", False), ("tools", True)):
             db.insert(AppDefinition(key=key, approved_by=2, is_enabled=enabled, declaration={
                 "name": key.title(), "version": "1.0.0", "description": "Public summary",
-                "capabilities": ["panels.render"], "resource_types": [], "panel": {"url": "https://private.invalid"},
+                "capabilities": ["panels.render"], "resource_types": [], "panel": {"url": "https://panel.example.invalid"},
+                "trust": {"data_origins": ["https://private.invalid"]},
             }))
         group = AppComposition(key="tools", name="Explicit tools", description="Two authorities", approved_by=2)
         db.insert(group)

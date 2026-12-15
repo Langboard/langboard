@@ -26,6 +26,8 @@ from langboard_shared.domain.models import (
     ProjectColumn,
     User,
     UserCardNotificationPreference,
+    UserColumnNotificationPreference,
+    UserNotification,
     WorkflowRule,
     WorkflowStageDefinition,
 )
@@ -76,6 +78,8 @@ def lagged_projection(request, monkeypatch, tmp_path):
             Checklist,
             CardChangeReceipt,
             UserCardNotificationPreference,
+            UserColumnNotificationPreference,
+            UserNotification,
             CardDecisionGate,
             WorkflowRule,
             WorkflowStageDefinition,

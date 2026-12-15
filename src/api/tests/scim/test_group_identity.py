@@ -5,7 +5,7 @@ from langboard_shared.core.db import DbSession
 from langboard_shared.core.db.DbEngine import DbEngine
 from langboard_shared.core.exceptions import ScimProvisioningException
 from langboard_shared.core.types import SafeDateTime
-from langboard_shared.domain.models import ScimGroup, ScimGroupMember, User, UserIdentityLink
+from langboard_shared.domain.models import DirectoryGroupEdge, ScimGroup, ScimGroupMember, User, UserIdentityLink
 from langboard_shared.domain.services import DomainService
 from langboard_shared.Env import Env
 from sqlalchemy import create_engine, select
@@ -22,7 +22,7 @@ def test_same_name_groups_do_not_replace_another_groups_identity_or_members(
     tmp_path, monkeypatch, existing_external_id, incoming_external_id
 ):
     engine = create_engine(f"sqlite:///{tmp_path / 'groups.sqlite'}")
-    for model in (User, UserIdentityLink, ScimGroup, ScimGroupMember):
+    for model in (User, UserIdentityLink, ScimGroup, ScimGroupMember, DirectoryGroupEdge):
         model.__table__.create(engine)
     monkeypatch.setattr(DbEngine, "get_main_engine", lambda: engine)
     monkeypatch.setattr(DbEngine, "get_readonly_engine", lambda: engine)
@@ -77,7 +77,7 @@ def test_group_write_identity_checks_use_primary_when_replica_is_behind(tmp_path
     primary = create_engine(f"sqlite:///{tmp_path / 'primary.sqlite'}")
     replica = create_engine(f"sqlite:///{tmp_path / 'replica.sqlite'}")
     for engine in (primary, replica):
-        for model in (User, UserIdentityLink, ScimGroup, ScimGroupMember):
+        for model in (User, UserIdentityLink, ScimGroup, ScimGroupMember, DirectoryGroupEdge):
             model.__table__.create(engine)
     monkeypatch.setattr(DbEngine, "get_main_engine", lambda: primary)
     monkeypatch.setattr(DbEngine, "get_readonly_engine", lambda: replica)

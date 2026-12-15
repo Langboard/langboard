@@ -5,8 +5,8 @@ from functools import wraps
 from inspect import signature
 from typing import Literal
 from fastmcp.tools import ToolResult
-from pydantic import Field, RootModel, ValidationError, model_serializer, model_validator
-from .Outputs import CommandOutput
+from pydantic import Field, RootModel, model_serializer, model_validator
+from .Outputs import CommandOutput, validate_command_output
 from .WorkOutputs import (
     CheckitemOutput,
     ChecklistOutput,
@@ -91,12 +91,7 @@ def with_card_creation_output(handler):
 
     @wraps(handler)
     async def validated(**kwargs):
-        payload = await handler(**kwargs)
-        try:
-            result = CardCreationOutput.model_validate(payload)
-        except ValidationError:
-            # Output errors occur after the write and cannot prove rollback.
-            raise RuntimeError("Invalid card creation output") from None
+        result = validate_command_output(CardCreationOutput, await handler(**kwargs))
         return ToolResult(structured_content=result.model_dump(mode="json"))
 
     validated.__signature__ = signature(handler).replace(return_annotation=ToolResult)

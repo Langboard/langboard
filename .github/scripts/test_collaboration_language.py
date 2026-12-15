@@ -3,6 +3,10 @@ from check_collaboration_language import violations
 
 
 class CollaborationLanguageTest(unittest.TestCase):
+    def test_pull_request_checks_both_fields(self):
+        event = {"pull_request": {"title": "제목", "body": "English\n본문"}}
+        self.assertEqual(violations("pull_request", event), [("PR title", 1), ("PR body", 2)])
+
     def test_unclosed_localized_example_is_rejected(self):
         event = {"review": {"body": "<!-- langboard:localized-example:start -->\nHidden prose"}}
         with self.assertRaisesRegex(ValueError, "Unclosed localized example"):
