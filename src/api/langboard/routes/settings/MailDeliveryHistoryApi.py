@@ -22,7 +22,13 @@ def get_mail_deliveries(
 ) -> JsonResponse:
     try:
         page = MailDeliveryHistory.page(
-            limit=limit, view=view, status=status, created_from=created_from, created_to=created_to, cursor=cursor
+            limit=limit,
+            view=view,
+            status=status,
+            created_from=created_from,
+            created_to=created_to,
+            cursor=cursor,
+            include_recipient=True,
         )
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid mail history filters or cursor") from None
@@ -38,7 +44,7 @@ def get_mail_delivery(
     user: User = Auth.scope("user"),
     service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
-    item = MailDeliveryHistory.detail(source, uid)
+    item = MailDeliveryHistory.detail(source, uid, include_recipient=True)
     if item is None:
         raise HTTPException(status_code=404, detail="Mail delivery not found")
     item["resources"] = MailDeliveryResourceLinks.resolve(

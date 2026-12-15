@@ -21,6 +21,10 @@ class MailDeliveryAttempt(BaseDbModel, table=True):
     source_uid: str | None = Field(default=None, nullable=True, max_length=11, index=True)
     linked_ids: dict[str, Any] | None = Field(default=None, nullable=True, sa_type=JSON)
 
+    @staticmethod
+    def mask_recipient(value: str | None) -> str:
+        return "***@***" if value and "@" in value else "***"
+
     def notification_data(self) -> dict[str, Any]:
         return {}
 
