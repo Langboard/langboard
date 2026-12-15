@@ -5,7 +5,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - .github/workflows/check-execution-cutover.yaml
-      - .github/actions/prepare-outbox-tests/**
+      - scripts/ci/setup-outbox-postgres.sh
       - pyproject.toml
       - uv.lock
       - src/shared/py/pyproject.toml
@@ -64,9 +64,19 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates curl git libsqlite3-0 tar unzip xz-utils
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/prepare-outbox-tests
+      - name: Configure service database
+        env:
+          POSTGRES_HOST: ${{ job.container.network && 'postgres' || '127.0.0.1' }}
+        run: bash scripts/ci/setup-outbox-postgres.sh
+      - uses: astral-sh/setup-uv@v6
         with:
-          host: ${{ job.container.network && 'postgres' || '127.0.0.1' }}
+          enable-cache: true
+          # PR checks restore caches; manual runs can warm them without blocking review.
+          save-cache: ${{ github.event_name != 'pull_request' }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
       - run: uv run --no-sync ruff check src/api/langboard/card_workspace/application/execution_receipts.py src/api/langboard/mcp_tools/ExecutionMcp.py src/api/tests/mcp_integration/test_execution_receipts_mcp.py src/api/tests/webhooks/test_card_context_execution.py src/api/tests/webhooks/test_execution_receipt_authorization.py src/api/tests/webhooks/test_dependency_policy_postgres.py src/api/tests/webhooks/test_execution_readiness_uow_postgres.py src/api/tests/webhooks/test_execution_outbox_postgres.py src/api/tests/webhooks/test_execution_signed_http.py src/api/tests/webhooks/test_native_execution_receipt_postgres.py src/api/tests/webhooks/test_execution_outbox.py src/api/tests/webhooks/test_execution_import_order.py src/api/tests/webhooks/test_execution_binding.py src/api/tests/webhooks/test_execution_event_contract.py src/shared/py/langboard_shared/domain/DependencyConditions.py src/shared/py/langboard_shared/domain/services/DependencyPolicy.py src/shared/py/langboard_shared/tasks/webhooks/ExecutionReadinessUow.py src/shared/py/langboard_shared/tasks/webhooks/ExecutionOutboxWorker.py src/api/langboard/routes/board/BoardCardApi.py src/api/langboard/routes/board/ExecutionReceiptApi.py
       - run: uv run --no-sync pytest -q src/api/tests/mcp_integration/test_execution_receipts_mcp.py src/api/tests/webhooks/test_card_context_execution.py src/api/tests/webhooks/test_execution_receipt_authorization.py src/api/tests/webhooks/test_dependency_policy_postgres.py src/api/tests/webhooks/test_execution_readiness_uow_postgres.py src/api/tests/webhooks/test_execution_outbox_postgres.py src/api/tests/webhooks/test_execution_signed_http.py src/api/tests/webhooks/test_native_execution_receipt_postgres.py src/api/tests/webhooks/test_execution_outbox.py src/api/tests/webhooks/test_execution_import_order.py src/api/tests/webhooks/test_execution_binding.py src/api/tests/webhooks/test_execution_event_contract.py
       - name: Verify durable receipt movement workflow admission

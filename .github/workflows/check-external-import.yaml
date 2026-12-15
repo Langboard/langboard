@@ -5,7 +5,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - .github/workflows/check-external-import.yaml
-      - .github/actions/prepare-outbox-tests/**
+      - scripts/ci/setup-outbox-postgres.sh
       - pyproject.toml
       - uv.lock
       - src/shared/py/pyproject.toml
@@ -56,8 +56,18 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates curl git libsqlite3-0 tar unzip xz-utils
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/prepare-outbox-tests
+      - name: Configure service database
+        env:
+          POSTGRES_HOST: ${{ job.container.network && 'postgres' || '127.0.0.1' }}
+        run: bash scripts/ci/setup-outbox-postgres.sh
+      - uses: astral-sh/setup-uv@v6
         with:
-          host: ${{ job.container.network && 'postgres' || '127.0.0.1' }}
+          enable-cache: true
+          # PR checks restore caches; manual runs can warm them without blocking review.
+          save-cache: ${{ github.event_name != 'pull_request' }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
       - run: uv run --no-sync ruff check src/api/langboard/external_import src/shared/py/langboard_shared/domain/services/factory/CardAttachmentService_document_test.py src/api/tests/external_import src/api/tests/card_workspace/test_completion_checklist_migration.py src/api/tests/card_workspace/test_completion_checklist_service.py src/shared/py/langboard_shared/domain/services/factory/CardService.py src/shared/py/langboard_shared/domain/services/factory/CheckitemService.py
       - run: uv run --no-sync pytest -q src/shared/py/langboard_shared/domain/services/factory/CardAttachmentService_document_test.py src/api/tests/external_import src/api/tests/card_workspace/test_completion_checklist_migration.py src/api/tests/card_workspace/test_completion_checklist_service.py

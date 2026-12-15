@@ -10,88 +10,30 @@ jobs:
   run-core-linter:
     name: Lint (src/shared/py via uv)
     if: vars.CI_RUNNER != ''
-    timeout-minutes: 20
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"unconfigured"') }}
-    container: ubuntu:24.04
-    defaults:
-      run:
-        shell: bash
-        working-directory: src/shared/py
-    steps:
-      - name: Prepare standard job tools
-        working-directory: /
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git libsqlite3-0 tar unzip xz-utils pipx
-          printf '%s/.local/bin\n' "$HOME" >> "$GITHUB_PATH"
-      - name: Checkout
-        uses: actions/checkout@v4
-      - uses: ./.github/actions/prepare-python
-        with:
-          directory: src/shared/py
-          prefix: core-
-          cache-path: src/shared/py/.cache/uv
-      - name: Lint (core)
-        run: |
-          uv run ruff check .
+    uses: ./.github/workflows/python-quality.yaml
+    with:
+      directory: src/shared/py
+      format-code: false
+      prefix: core-
+      cache-path: src/shared/py/.cache/uv
   run-root-linter:
     name: Lint (root via uv)
     if: vars.CI_RUNNER != ''
-    timeout-minutes: 20
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"unconfigured"') }}
-    container: ubuntu:24.04
-    defaults:
-      run:
-        shell: bash
     strategy:
       matrix:
         python-version:
           - "3.13"
           - "3.12"
-          - "3.11"
-          - "3.10"
-    steps:
-      - name: Prepare standard job tools
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git libsqlite3-0 tar unzip xz-utils pipx
-          printf '%s/.local/bin\n' "$HOME" >> "$GITHUB_PATH"
-      - name: Checkout
-        uses: actions/checkout@v4
-      - uses: ./.github/actions/prepare-python
-        with:
-          directory: .
-          prefix: root-
-      - name: Lint (root)
-        run: |
-          uv run ruff check .
+    uses: ./.github/workflows/python-quality.yaml
+    with:
+      directory: .
+      format-code: false
+      prefix: root-
+      python-version: ${{ matrix.python-version }}
   run-graph-linter:
     name: Lint (src/graph via uv)
     if: vars.CI_RUNNER != ''
-    timeout-minutes: 20
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"unconfigured"') }}
-    container: ubuntu:24.04
-    defaults:
-      run:
-        shell: bash
-        working-directory: src/graph
-    steps:
-      - name: Prepare standard job tools
-        working-directory: /
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git libsqlite3-0 tar unzip xz-utils pipx
-          printf '%s/.local/bin\n' "$HOME" >> "$GITHUB_PATH"
-      - name: Checkout
-        uses: actions/checkout@v4
-      - uses: ./.github/actions/prepare-python
-        with:
-          directory: src/graph
-      - name: Lint (graph)
-        run: uv run ruff check .
+    uses: ./.github/workflows/python-quality.yaml
+    with:
+      directory: src/graph
+      format-code: false

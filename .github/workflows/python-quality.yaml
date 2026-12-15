@@ -1,0 +1,68 @@
+name: Python quality checks
+on:
+  workflow_call:
+    inputs:
+      directory:
+        type: string
+        required: true
+      cache-path:
+        type: string
+        default: ~/.cache/uv
+      prefix:
+        type: string
+        default: ""
+      python-version:
+        type: string
+        default: "3.12"
+      format-code:
+        type: boolean
+        required: true
+jobs:
+  quality:
+    timeout-minutes: 20
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"unconfigured"') }}
+    container: ubuntu:24.04
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.directory }}
+    steps:
+      - name: Prepare standard job tools
+        working-directory: /
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git libsqlite3-0 tar unzip xz-utils pipx
+          printf '%s/.local/bin\n' "$HOME" >> "$GITHUB_PATH"
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python-version }}
+      - name: Install uv
+        run: pipx install uv
+      - name: Cache uv and venv
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ inputs.cache-path }}
+            ${{ inputs.directory }}/.venv
+          key: ${{ inputs.prefix }}uv-venv-${{ runner.os }}-${{ inputs.python-version }}-${{ hashFiles(format('{0}/uv.lock', inputs.directory), format('{0}/pyproject.toml', inputs.directory)) }}
+          restore-keys: ${{ inputs.prefix }}uv-venv-${{ runner.os }}-${{ inputs.python-version }}-
+      - name: Sync dependencies
+        run: |
+          if [ -f uv.lock ]; then
+            uv sync --frozen
+          else
+            uv sync
+          fi
+      - name: Lint
+        if: ${{ !inputs.format-code }}
+        run: uv run ruff check .
+      - name: Format
+        if: inputs.format-code
+        run: |
+          uv run ruff check . --fix
+          uv run ruff format .
