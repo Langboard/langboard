@@ -3,7 +3,7 @@ import Card from "@/components/base/Card";
 import Textarea from "@/components/base/Textarea";
 import Toast from "@/components/base/Toast";
 import useChangeUserGroupName from "@/controllers/api/account/useChangeUserGroupName";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import useChangeEditMode from "@/core/hooks/useChangeEditMode";
 import { UserGroup } from "@/core/models";
 import { cn } from "@/core/utils/ComponentUtils";
@@ -31,13 +31,7 @@ const AccountUserGroupName = memo(({ group }: IAccountUserGroupNameProps) => {
 
             Toast.Add.promise(promise, {
                 loading: t("common.Changing..."),
-                error: (error) => {
-                    const messageRef = { message: "" };
-                    const { handle } = setupApiErrorHandler({}, messageRef);
-
-                    handle(error);
-                    return messageRef.message;
-                },
+                error: createApiErrorMessageHandler(),
                 success: () => {
                     return t("successes.User group name changed successfully.");
                 },

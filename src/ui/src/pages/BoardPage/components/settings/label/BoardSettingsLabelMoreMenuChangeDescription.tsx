@@ -2,7 +2,7 @@ import Collaborative from "@/components/Collaborative";
 import Toast from "@/components/base/Toast";
 import MoreMenu from "@/components/MoreMenu";
 import useChangeProjectLabelDetails from "@/controllers/api/board/settings/useChangeProjectLabelDetails";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { ModelRegistry } from "@/core/models/ModelRegistry";
 import { useBoardSettings } from "@/core/providers/BoardSettingsProvider";
 import { EEditorCollaborationType } from "@langboard/core/constants";
@@ -39,13 +39,7 @@ function BoardSettingsLabelMoreChangeDescription(): React.JSX.Element {
 
         Toast.Add.promise(promise, {
             loading: t("common.Changing..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 return t("successes.Description changed successfully.");
             },

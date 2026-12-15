@@ -21,12 +21,14 @@ async def test_actual_db_roles_block_apply_and_revoked_replay(monkeypatch):
 
     server_module = importlib.import_module("langboard.mcp_integration.Server")
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    User.__table__.create(engine)
     Project.__table__.create(engine)
     ProjectRole.__table__.create(engine)
     project = Project(id=100, owner_id=999, title="QA")
     actor = User(id=200, firstname="QA", lastname="User", email="qa@example.invalid", password="unused", is_admin=False)
     role = ProjectRole(id=300, project_id=100, user_id=200, actions=["read"])
     with engine.begin() as conn:
+        conn.execute(User.__table__.insert(), {name: getattr(actor, name) for name in User.model_fields})
         conn.execute(Project.__table__.insert(), {name: getattr(project, name) for name in Project.model_fields})
         conn.execute(ProjectRole.__table__.insert(), {name: getattr(role, name) for name in ProjectRole.model_fields})
     monkeypatch.setattr(DbEngine, "get_main_engine", lambda: engine)
@@ -52,9 +54,8 @@ async def test_actual_db_roles_block_apply_and_revoked_replay(monkeypatch):
     }
     constructor = Mock(return_value=owner)
     monkeypatch.setattr(CardMcp, "WorkPlanService", constructor)
-    monkeypatch.setattr(server_module, "DomainService", lambda: SimpleNamespace(close=lambda: None))
     native_factory = Dependencies._factory_dependency
-    service_factory = Mock(side_effect=lambda: SimpleNamespace(close=lambda: None))
+    service_factory = Mock(side_effect=server_module.DomainService)
     monkeypatch.setattr(Dependencies, "_factory_dependency", lambda _: native_factory(service_factory))
     names = ("preview_card_work_plan", "apply_card_work_plan")
     metadata = {name: McpTool.get_tool(name) for name in names}

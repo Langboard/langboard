@@ -38,7 +38,6 @@ def conversion(secrets, monkeypatch):
     ProjectWikiAssignedUser.__table__.create(engine)
     Bot.__table__.create(engine, checkfirst=True)
     ProjectWikiActivity.__table__.create(engine)
-    UserNotification.__table__.create(engine)
     material = {}
 
     def store(key, value):
@@ -1302,11 +1301,8 @@ def test_secret_conversion_bounds_mention_reads_and_rolls_back_every_batch(conve
 @pytest.mark.parametrize("board", ["sqlite://", "postgresql-test"], indirect=True)
 def test_secret_conversion_masks_stored_wiki_mention_line(conversion):
     from langboard_shared.core.utils.EditorContentParser import find_mentioned
-    from langboard_shared.domain.models import UserNotification
     from langboard_shared.domain.models.UserNotification import NotificationType
 
-    engine = DbEngine.get_main_engine()
-    UserNotification.__table__.create(engine, checkfirst=True)
     _, board, _, wiki, source, _, _, _ = conversion
     # The native mention parser copies surrounding exact wiki text into durable message_vars.
     _, lines = find_mentioned(EditorContentModel(content=source + " [**@reader**](target)"))

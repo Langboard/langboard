@@ -1,7 +1,7 @@
 import SubmitButton from "@/components/base/SubmitButton";
 import Toast from "@/components/base/Toast";
 import useCreateProjectChatTemplate from "@/controllers/api/board/chat/useCreateProjectChatTemplate";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { useBoardSettings } from "@/core/providers/BoardSettingsProvider";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,13 +27,7 @@ function BoardSettingsChatTemplateAddButton() {
 
         Toast.Add.promise(promise, {
             loading: t("common.Adding..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 return t("successes.Chat template added successfully.");
             },

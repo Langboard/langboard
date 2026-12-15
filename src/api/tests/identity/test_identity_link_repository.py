@@ -3,8 +3,10 @@
 from contextlib import contextmanager
 from importlib import import_module
 from types import SimpleNamespace
-from sqlalchemy import create_engine, text
 from langboard_shared.domain.models import IdentityProvider
+from sqlalchemy import create_engine, text
+
+
 repository_module = import_module("langboard_shared.infrastructure.repositories.factory.UserIdentityLinkRepository")
 
 
@@ -15,7 +17,7 @@ def test_user_provider_lookup_finds_scoped_identity_and_honors_explicit_issuer(m
             CREATE TABLE user_identity_link (
                 id INTEGER PRIMARY KEY, created_at TIMESTAMP, updated_at TIMESTAMP,
                 user_id INTEGER NOT NULL, provider VARCHAR NOT NULL,
-                external_id VARCHAR NOT NULL, issuer VARCHAR NOT NULL, email VARCHAR
+                external_id VARCHAR NOT NULL, issuer VARCHAR NOT NULL, email VARCHAR, email_verified BOOLEAN NOT NULL DEFAULT FALSE
             )
         """))
         connection.execute(text("""

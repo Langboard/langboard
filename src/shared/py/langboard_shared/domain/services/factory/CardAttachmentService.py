@@ -688,14 +688,7 @@ class CardAttachmentService(BaseDomainService):
 
         attachment_id = InfraHelper.convert_id(attachment_uid)
         with DbSession.use(readonly=False) as db:
-            card_attachment = db.exec(
-                SqlBuilder.select.table(CardAttachment, with_deleted=True).where(
-                    (CardAttachment.id == attachment_id)
-                    & (CardAttachment.card_id == card.id)
-                    & CardAttachment.column("deleted_at").is_not(None)
-                    & CardAttachment.column("replaced_by_id").is_(None)
-                )
-            ).first()
+            card_attachment = db.exec(CardAttachment.restorable_query(card.id, attachment_id)).first()
             if not card_attachment:
                 return None
 

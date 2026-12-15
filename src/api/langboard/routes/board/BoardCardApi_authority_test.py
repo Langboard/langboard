@@ -1,6 +1,7 @@
 """Registered card reads and mutations enforce current native authority."""
 
 import asyncio
+from types import SimpleNamespace
 import pytest
 from langboard.mcp_tools import CardMcp
 from langboard.mcp_tools.RoleChecker import McpRoleChecker
@@ -70,7 +71,9 @@ def test_mcp_creation_uses_the_same_authority(monkeypatch, handler, actions, exp
     actor = User(
         id=SnowflakeID(1), firstname="External", lastname="Test", email="card@example.invalid", password="test-only"
     )
-    assert McpRoleChecker(None).check_permission(handler, actor, {"project_uid": "project-a"}) is expected
+
+    service = SimpleNamespace(project=SimpleNamespace(get_primary_by_id_like=lambda _: SimpleNamespace(is_writable=True)))
+    assert McpRoleChecker(service).check_permission(handler, actor, {"project_uid": "project-a"}) is expected
     assert checks == [(ProjectRole, {"project_uid": "project-a"})]
 
 
@@ -99,19 +102,18 @@ def _request(method, path, actor):
 
 def test_card_location_uses_only_authorized_card_identity():
     import json
-    from types import SimpleNamespace
-
     from starlette.requests import Request
 
     project = SimpleNamespace(get_uid=lambda: "project-a")
     card = SimpleNamespace(get_uid=lambda: "card-a")
     actor = object()
 
-    def resolve(project_uid, card_uid, user, channel):
+    def resolve(project_uid, card_uid, user, channel, *, metadata_only):
+        assert metadata_only is True
         assert (project_uid, card_uid, user) == ("project-a", "card-a", actor)
         return project, card, None
 
-    service = SimpleNamespace(card=SimpleNamespace(resolve_readable_card=resolve))
+    service = SimpleNamespace(card=SimpleNamespace(resolve_canonical_card=resolve))
     request = Request({"type": "http", "query_string": b"location_only=true"})
     response = BoardCardApi.get_card_details("project-a", "card-a", request, actor, service, location_only=True)
 
@@ -126,7 +128,6 @@ def test_card_location_uses_only_authorized_card_identity():
 @pytest.mark.parametrize("actions", [["read"], ["read", "update"], ["*"]])
 def test_details_selects_only_requested_sections_after_current_authority(monkeypatch, selection, linked, actions):
     import json
-    from types import SimpleNamespace
     from langboard_shared.core.security.CollaborationChannel import CollaborationChannel
     from langboard_shared.domain.services.CardVisibilityPolicy import CardVisibilityContext
     from starlette.requests import Request
@@ -208,7 +209,6 @@ def test_details_selects_only_requested_sections_after_current_authority(monkeyp
 
 @pytest.mark.parametrize("selection", ["", "unknown", "description,unknown", "description,", "description" * 30])
 def test_details_rejects_unbounded_or_unknown_sections(monkeypatch, selection):
-    from types import SimpleNamespace
     from starlette.requests import Request
 
     service = SimpleNamespace(
@@ -232,7 +232,6 @@ def test_details_rejects_unbounded_or_unknown_sections(monkeypatch, selection):
 
 
 def test_details_hidden_card_stops_before_any_section_read():
-    from types import SimpleNamespace
     from starlette.requests import Request
 
     service = SimpleNamespace(card=SimpleNamespace(resolve_canonical_card=lambda *args, **kwargs: None))
@@ -253,7 +252,6 @@ def test_real_details_service_skips_inactive_body_and_preserves_default(
     include_description,
     app_owned,
 ):
-    from types import SimpleNamespace
     from langboard_shared.core.db import DbSession, EditorContentModel
     from langboard_shared.domain.models import Card, CardAppOwnership
     from langboard_shared.domain.services.factory.CardService import CardService
@@ -314,7 +312,6 @@ def test_real_details_service_skips_inactive_body_and_preserves_default(
 @pytest.mark.parametrize("linked", [False, True])
 def test_details_preserves_bot_scope_gate(linked):
     import json
-    from types import SimpleNamespace
     from langboard_shared.core.security.CollaborationChannel import CollaborationChannel
     from langboard_shared.domain.models import Bot
     from langboard_shared.domain.services.CardVisibilityPolicy import CardVisibilityContext
@@ -351,7 +348,6 @@ def test_details_preserves_bot_scope_gate(linked):
 
 @pytest.fixture
 def canonical_http(mirror_board):  # noqa: F811 - native persisted fixture
-    from types import SimpleNamespace
     from fastapi import APIRouter, FastAPI
     from fastapi.testclient import TestClient
 

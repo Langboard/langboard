@@ -6,7 +6,7 @@ import Toast from "@/components/base/Toast";
 import BotScheduleListItemForm, { IBotScheduleTriggersMap } from "@/components/bots/BotScheduleList/ItemForm";
 import { IBotScheduleFormMap, useBotScheduleList } from "@/components/bots/BotScheduleList/Provider";
 import useScheduleBotCron from "@/controllers/api/shared/botSchedules/useScheduleBotCron";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { BaseBotScheduleModel } from "@/core/models";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -58,13 +58,7 @@ function BotScheduleListItemAddButton(): React.JSX.Element {
 
         Toast.Add.promise(promise, {
             loading: t("bot.schedules.Scheduling..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 return t("successes.Bot scheduled successfully.");
             },

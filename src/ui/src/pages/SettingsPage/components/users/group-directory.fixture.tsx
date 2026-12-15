@@ -29,6 +29,7 @@ const actions =
                   : mode === "both"
                     ? [SettingRole.EAction.UserRead, SettingRole.EAction.GroupRead]
                     : [];
+if (mode === "edit") actions.push(SettingRole.EAction.UserRead, SettingRole.EAction.UserUpdate);
 const currentUser = AuthUser.Model.fromOne({
     uid: "fixture-admin",
     type: "user",

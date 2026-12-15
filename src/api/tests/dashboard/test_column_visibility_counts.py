@@ -16,6 +16,7 @@ from langboard_shared.domain.models import (
     CardAssignedUser,
     Checkitem,
     Checklist,
+    EmployeeMembershipPolicy,
     Project,
     ProjectActivity,
     ProjectAssignedUser,
@@ -62,6 +63,7 @@ def counts_db(request, monkeypatch):
         for model in (
             User,
             UserNotification,
+            EmployeeMembershipPolicy,
             Project,
             ProjectColumn,
             ProjectRole,
@@ -321,7 +323,9 @@ def test_multipurpose_work_skips_dashboard_queries_and_reuses_current_scope(
                 actor, service, purposes=["assigned" if surface == "mcp_assigned" else "mentioned"], limit=1
             )
             assert result == {"cards": [], "returned_count": 0}
-    assert len(statements) == expected_queries
+    policy_reads = [sql for sql in statements if "FROM employee_membership_policy" in sql]
+    assert len(policy_reads) == int(surface == "rest")
+    assert len(statements) == expected_queries + len(policy_reads)
     assert not any("project_activity" in query or "max(card.last_change_seq)" in query for query in statements)
     with DbSession.use(readonly=False) as db:
         actor.activated_at = None

@@ -130,7 +130,8 @@ concurrency:
 jobs:
   runtime-suites:
     if: vars.CI_RUNNER != '' && (github.event_name == 'workflow_dispatch' || (github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository))
-    timeout-minutes: 20
+    # Cold Phoenix builds and the full browser suites must leave time for evidence upload.
+    timeout-minutes: 40
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"unconfigured"') }}
     strategy:
       fail-fast: false
@@ -149,7 +150,8 @@ jobs:
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
-          apt-get update
+          # A mirror can briefly serve an index inconsistent with its signed release.
+          apt-get update || { sleep 30 && apt-get update; }
           apt-get install -y --no-install-recommends ca-certificates curl git libsqlite3-0 tar unzip xz-utils
       - uses: actions/checkout@v4
       - name: Prepare native comment fixture dependencies
@@ -207,7 +209,7 @@ jobs:
       - run: node scripts/verify-ui-strings.mjs
         if: matrix.suite == 'locale'
         working-directory: src/ui
-      - run: node --test scripts/i18n-initialization.test.mjs
+      - run: node --experimental-strip-types --test scripts/i18n-initialization.test.mjs scripts/*locales.test.mjs
         if: matrix.suite == 'locale'
         working-directory: src/ui
       - run: node scripts/editor-media-localization.test.cjs
@@ -233,7 +235,7 @@ jobs:
         working-directory: src/ui
       - name: Verify native Markdown attachment roundtrip and text fallback
         if: matrix.suite == 'locale'
-        run: node --experimental-strip-types --test src/components/Editor/plugins/markdown/escape-angles.test.ts src/components/Editor/plugins/markdown/escape.test.ts
+        run: node scripts/run-store-tests.mjs /src/components/Editor/plugins/markdown/escape-angles.test.ts /src/components/Editor/plugins/markdown/escape.test.ts
         working-directory: src/ui
       - name: Verify board filters, deadline calendar and warning policies
         if: matrix.suite == 'locale'
@@ -485,7 +487,7 @@ jobs:
     needs: runtime-suites
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"unconfigured"') }}
     container: ubuntu:24.04
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
       - name: Require every selected suite
         run: test '${{ needs.runtime-suites.result }}' = success

@@ -5,7 +5,7 @@ import Input from "@/components/base/Input";
 import Collaborative from "@/components/Collaborative";
 import Toast from "@/components/base/Toast";
 import useChangeProjectColumnName from "@/controllers/api/board/useChangeProjectColumnName";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import useChangeEditMode from "@/core/hooks/useChangeEditMode";
 import { ProjectColumn } from "@/core/models";
 import { ProjectRole } from "@/core/models/roles";
@@ -63,13 +63,7 @@ const BoardColumnName = memo(
 
                 Toast.Add.promise(promise, {
                     loading: t("common.Changing..."),
-                    error: (error) => {
-                        const messageRef = { message: "" };
-                        const { handle } = setupApiErrorHandler({}, messageRef);
-
-                        handle(error);
-                        return messageRef.message;
-                    },
+                    error: createApiErrorMessageHandler(),
                     success: () => {
                         return t("successes.Column name changed successfully.");
                     },

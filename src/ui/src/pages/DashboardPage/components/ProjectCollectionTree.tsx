@@ -1,6 +1,5 @@
 import { useId, useMemo, useState } from "react";
 import { Tree } from "react-arborist";
-import { useDragDropManager } from "react-dnd";
 import { useTranslation } from "react-i18next";
 import SharedDndProvider from "@/components/SharedDndProvider";
 import Button from "@/components/base/Button";
@@ -38,7 +37,6 @@ export default function ProjectCollectionTree(props: Props) {
 }
 function CollectionTree({ collections, projects, busy, save, navigate, visibleCollectionUIDs }: Props) {
     const [t] = useTranslation();
-    const manager = useDragDropManager();
     const treeDragType = `application/x-langboard-collection-tree-${useId()
         .replace(/[^a-z0-9]/gi, "")
         .toLowerCase()}`;
@@ -178,7 +176,6 @@ function CollectionTree({ collections, projects, busy, save, navigate, visibleCo
                         return next;
                     })
                 }
-                dndManager={manager}
                 disableMultiSelection
                 disableEdit
                 disableDrag={(node) => busy || (!!visibleCollectionUIDs && !node.boardUID) || (!!node.boardUID && !projectMap.has(node.boardUID))}
@@ -242,11 +239,7 @@ function CollectionTree({ collections, projects, busy, save, navigate, visibleCo
                             {node.data.project ? (
                                 <ProjectAvatar project={node.data.project} className="size-5 rounded text-xs" />
                             ) : (
-                                <IconComponent
-                                    icon={node.isOpen ? "folder-open" : "folder"}
-                                    size="4"
-                                    className="shrink-0 text-muted-foreground"
-                                />
+                                <IconComponent icon={node.isOpen ? "folder-open" : "folder"} size="4" className="shrink-0 text-muted-foreground" />
                             )}
                             <span className="truncate">{node.data.name}</span>
                         </Button>

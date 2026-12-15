@@ -24,7 +24,7 @@ import useGetCardDetails, { IGetCardDetailsResponse } from "@/controllers/api/ca
 import useUnreadChangeNavigation, { highlightUnreadTarget } from "@/pages/BoardPage/components/card/useUnreadChangeNavigation";
 import { WORKBENCH_OUTLINE_EVENT } from "@/pages/DashboardPage/components/WorkbenchCommands";
 
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import setupApiErrorHandler, { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { BoardCardProvider, useBoardCard, useBoardCardPanel } from "@/core/providers/BoardCardProvider";
 import { useBoardController } from "@/core/providers/BoardController";
 import { ROUTES } from "@/core/routing/constants";
@@ -1098,13 +1098,7 @@ export function BoardCardFloatingNav({ isExpanded, sectionLoading }: { isExpande
 
                 Toast.Add.promise(promise, {
                     loading: t("common.Changing..."),
-                    error: (error) => {
-                        const messageRef = { message: "" };
-                        const { handle } = setupApiErrorHandler({}, messageRef);
-
-                        handle(error);
-                        return messageRef.message;
-                    },
+                    error: createApiErrorMessageHandler(),
                     success: () => t("successes.Card changed successfully."),
                 });
 

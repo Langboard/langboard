@@ -59,7 +59,7 @@ export default function BoardCardReactions() {
         name: `${member.firstname} ${member.lastname}`.trim() || member.username,
     }));
     const names = Object.fromEntries(
-        Object.entries(reactions).map(([reaction, uids]) => [reaction, resolveReactionActorNames(uids, actors, t("common.Unknown User"))])
+        Object.entries(reactions).map(([reaction, uids]) => [reaction, resolveReactionActorNames(uids ?? [], actors, t("common.Unknown User"))])
     );
 
     return (

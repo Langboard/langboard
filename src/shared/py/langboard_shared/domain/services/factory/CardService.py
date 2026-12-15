@@ -374,11 +374,7 @@ class CardService(BaseDomainService):
             return None
         # Read the primary: cached auth and replica membership may outlive revocation.
         project_id = InfraHelper.convert_id(project)
-        assigned = (
-            select(ProjectAssignedUser.id)
-            .where(ProjectAssignedUser.project_id == Project.id, ProjectAssignedUser.user_id == user.id)
-            .exists()
-        )
+        assigned = self._project_assignment(user)
         with DbSession.use(readonly=False) as db:
             current = db.exec(
                 select(Project, User, assigned)
@@ -393,16 +389,28 @@ class CardService(BaseDomainService):
         if project.deleted_at is not None or current_user.deleted_at is not None or not current_user.activated_at:
             return None
         member = project.owner_id == current_user.id or bool(assigned_member)
-        internal = self._resolve_internal_access(current_user) if member else False
-        context = CardVisibilityContext(
+        return project, self._user_visibility_context(current_user, channel, member=member)
+
+    @staticmethod
+    def _project_assignment(user: User):
+        return (
+            select(ProjectAssignedUser.id)
+            .where(ProjectAssignedUser.project_id == Project.id, ProjectAssignedUser.user_id == user.id)
+            .exists()
+        )
+
+    def _user_visibility_context(
+        self, user: User, channel: CollaborationChannel, *, member: bool
+    ) -> CardVisibilityContext:
+        internal = self._resolve_internal_access(user) if member else False
+        return CardVisibilityContext(
             channel=channel,
             active=True,
             project_member=member,
             internal_member=internal,
-            actor_user_id=int(current_user.id),
-            employee_member=self._resolve_whisper_employee(current_user, internal, channel) if member else False,
+            actor_user_id=int(user.id),
+            employee_member=self._resolve_whisper_employee(user, internal, channel) if member else False,
         )
-        return project, context
 
     def resolve_work_visibility_contexts(
         self,
@@ -427,14 +435,7 @@ class CardService(BaseDomainService):
             ).first()
             if current is None or current.deleted_at is not None or not current.activated_at:
                 return {}
-            membership = (
-                select(ProjectAssignedUser.id)
-                .where(
-                    ProjectAssignedUser.project_id == Project.id,
-                    ProjectAssignedUser.user_id == current.id,
-                )
-                .exists()
-            )
+            membership = self._project_assignment(current)
             actions = "," + sql_cast(ProjectRole.actions, Text) + ","
             read_grant = (
                 select(ProjectRole.id)
@@ -451,11 +452,7 @@ class CardService(BaseDomainService):
             if project_ids is not None:
                 query = query.where(Project.id.in_(project_ids))
             projects = db.exec(query).all()
-        internal = self._resolve_internal_access(current)
-        context = CardVisibilityContext(
-            channel, True, True, internal, actor_user_id=int(current.id),
-            employee_member=self._resolve_whisper_employee(current, internal, channel),
-        )
+        context = self._user_visibility_context(current, channel, member=True)
         return {int(project_id): context for project_id in projects}
 
     def _resolve_legacy_bot_visibility_contexts(
@@ -622,14 +619,7 @@ class CardService(BaseDomainService):
             current = db.exec(SqlBuilder.select.table(User).where(User.id == user.id)).first()
             if current is None or current.deleted_at is not None or not current.activated_at:
                 return {}
-            membership = (
-                select(ProjectAssignedUser.id)
-                .where(
-                    ProjectAssignedUser.project_id == Project.id,
-                    ProjectAssignedUser.user_id == current.id,
-                )
-                .exists()
-            )
+            membership = self._project_assignment(current)
             rows = db.exec(
                 SqlBuilder.select.columns(Card.id, Card.project_id, Card.visibility, Card.owner_user_id)
                 .join(Project, Project.id == Card.project_id)
@@ -3637,7 +3627,11 @@ class CardService(BaseDomainService):
                 pending = approvals.current_round(db, card)
                 if pending:
                     if pending.snapshot["column_uid"] == new_column.get_uid():
-                        return {"approval_required": True, "round_id": pending.round_id, "decision_uid": pending.get_uid()}
+                        return {
+                            "approval_required": True,
+                            "round_id": pending.round_id,
+                            "decision_uid": pending.get_uid(),
+                        }
                     raise DecisionGateBlocked("cancel_existing_approval")
             family = self._root_move_family(db, project, card, new_column)
             if family:
@@ -3801,7 +3795,9 @@ class CardService(BaseDomainService):
         )
         return descendants, sha256("|".join(payload).encode()).hexdigest()
 
-    def _change_order(self, user_or_bot, project, card, order, new_column, *, channel=CollaborationChannel.Api, approved_column=None):
+    def _change_order(
+        self, user_or_bot, project, card, order, new_column, *, channel=CollaborationChannel.Api, approved_column=None
+    ):
         params = InfraHelper.get_records_with_foreign_by_params((Project, project), (Card, card))
         if not params:
             return None
@@ -4273,9 +4269,7 @@ class CardService(BaseDomainService):
             db.insert(effect_run)
             return {"status": "completed", "legacy_effect_run_uid": effect_run.get_uid()}
 
-    def archive_by_workflow_rule(
-        self, project_id, card_id, *, rule_id, now=None
-    ) -> dict[str, str | int]:
+    def archive_by_workflow_rule(self, project_id, card_id, *, rule_id, now=None) -> dict[str, str | int]:
         """Archive a card via a system-executed workflow rule (does not require compactor profile)."""
         now = now or SafeDateTime.now()
         now = now.replace(tzinfo=timezone.utc) if now.tzinfo is None else now.astimezone(timezone.utc)
@@ -4329,7 +4323,9 @@ class CardService(BaseDomainService):
             entered = card.workflow_stage_entered_at
             if entered is None or card.workflow_stage_entered_key != stage.key:
                 return {"status": "skipped", "reason": "entry_evidence_missing"}
-            entered = entered.replace(tzinfo=timezone.utc) if entered.tzinfo is None else entered.astimezone(timezone.utc)
+            entered = (
+                entered.replace(tzinfo=timezone.utc) if entered.tzinfo is None else entered.astimezone(timezone.utc)
+            )
             if now < entered + timedelta(seconds=delay):
                 return {"status": "skipped", "reason": "not_due"}
             if bool(policy[1].config.get("require_verification", False)):

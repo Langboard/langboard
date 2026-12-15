@@ -83,7 +83,7 @@ async def test_registration_workflow_update_disable_and_admin_revocation(board, 
         assert saved["is_enabled"] and saved["generation"] == 1
         assert (await registry.list())[0]["declaration"] == DECLARATION
         entry = next(a for a in (await manager.catalog())["apps"] if a["key"] == "example-erp")
-        assert entry["panel"] == DECLARATION["panel"]
+        assert entry["panel"] == {**DECLARATION["panel"], "mode": "iframe", "supports_drag_to_board": False}
         assert entry["version"] == "1.0.0"
         assert entry["connection_setup_available"] is False
         assert entry["binding"] is None

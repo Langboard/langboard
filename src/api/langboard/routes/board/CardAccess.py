@@ -23,14 +23,21 @@ def require_visible_card(
     return resolved[1]
 
 
-def require_card_child(card: Card, model: type[CardComment | CardAttachment | Checklist | Checkitem], uid: str) -> None:
+def require_card_child(
+    card: Card, model: type[CardComment | CardAttachment | Checklist | Checkitem], uid: str, *, restoring: bool = False
+) -> None:
     """Reject foreign/deleted children before ownership or timer checks disclose state."""
-    query = SqlBuilder.select.table(model).where(model.id == InfraHelper.convert_id(uid), model.deleted_at.is_(None))
+    if restoring:
+        if model is not CardAttachment:
+            raise ApiException.NotFound_404(ApiErrorCode.NF2003)
+        query = CardAttachment.restorable_query(card.id, InfraHelper.convert_id(uid))
+    else:
+        query = SqlBuilder.select.table(model).where(model.id == InfraHelper.convert_id(uid), model.deleted_at.is_(None))
     if model is Checkitem:
         query = query.join(Checklist, Checklist.id == Checkitem.checklist_id).where(
             Checklist.card_id == card.id, Checklist.deleted_at.is_(None),
         )
-    else:
+    elif not restoring:
         query = query.where(model.card_id == card.id)
     with DbSession.use(readonly=False) as db:
         child = db.exec(query).first()

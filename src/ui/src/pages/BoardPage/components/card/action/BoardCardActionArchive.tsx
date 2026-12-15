@@ -6,7 +6,7 @@ import Popover from "@/components/base/Popover";
 import SubmitButton from "@/components/base/SubmitButton";
 import Toast from "@/components/base/Toast";
 import useArchiveCard from "@/controllers/api/card/useArchiveCard";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { useBoardCard } from "@/core/providers/BoardCardProvider";
 import { ISharedBoardCardActionProps } from "@/pages/BoardPage/components/card/action/types";
 import { memo, useState } from "react";
@@ -35,13 +35,7 @@ const BoardCardActionArchive = memo(({ buttonClassName }: IBoardCardActionArchiv
 
         Toast.Add.promise(promise, {
             loading: t("common.Updating..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 return t("successes.Card archived successfully.");
             },

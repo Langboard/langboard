@@ -8,7 +8,7 @@ import Toast from "@/components/base/Toast";
 import UserAvatar from "@/components/UserAvatar";
 import { useUserAvatar } from "@/components/UserAvatar/Provider";
 import useUnassignProjectAssignee from "@/controllers/api/board/useUnassignProjectAssignee";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { Project } from "@/core/models";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -39,13 +39,7 @@ function UserAvatarUserUnassignAction({ project, setIsAssignee }: IUserAvatarUse
 
         Toast.Add.promise(promise, {
             loading: t("common.Deleting..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 setIsAssignee(() => false);
                 return t("successes.Unassigned successfully.");

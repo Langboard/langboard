@@ -142,7 +142,6 @@ function DurationInput({
     maxSeconds = 31536000,
     disabled,
     compact = false,
-    isKo,
     onChange,
     ariaLabel,
 }: {
@@ -151,10 +150,10 @@ function DurationInput({
     maxSeconds?: number;
     disabled?: boolean;
     compact?: boolean;
-    isKo: boolean;
     onChange: (nextSeconds: number) => void;
     ariaLabel: string;
 }) {
+    const [t] = useTranslation();
     const initial = decomposeDuration(seconds);
     const [unit, setUnit] = useState<TDurationUnit>(initial.unit);
     const currentAmount = seconds === 0 ? 0 : Math.max(minSeconds === 0 ? 0 : 1, Math.round(seconds / UNIT_SECONDS[unit]));
@@ -178,7 +177,7 @@ function DurationInput({
                 }}
             />
             <select
-                aria-label={`${ariaLabel} unit`}
+aria-label={t("settings.ruleControls.Duration unit", { label: ariaLabel })}
                 disabled={disabled}
                 value={unit}
                 className={
@@ -196,9 +195,9 @@ function DurationInput({
                     onChange(nextSeconds);
                 }}
             >
-                <option value="minutes">{isKo ? "분" : "min"}</option>
-                <option value="hours">{isKo ? "시간" : "hr"}</option>
-                <option value="days">{isKo ? "일" : "days"}</option>
+                <option value="minutes">{t("settings.ruleControls.min")}</option>
+                <option value="hours">{t("settings.ruleControls.hr")}</option>
+                <option value="days">{t("settings.ruleControls.days")}</option>
             </select>
         </div>
     );
@@ -404,7 +403,14 @@ export default function WorkflowRuleEditor({
     };
 
     const update = (index: number, fields: Partial<IWorkflowRule>) =>
-        onChange(rules.map((rule, i) => (i === index ? { ...rule, ...fields } : rule)));
+        onChange(
+            rules.map((rule, i) => {
+                if (i !== index) return rule;
+                const next = { ...rule, ...fields };
+                if (isStrictCompaction(next)) next.condition_match = "any";
+                return next;
+            })
+        );
 
     const move = <T,>(items: T[], index: number, direction: number) => {
         const next = [...items];
@@ -469,7 +475,7 @@ export default function WorkflowRuleEditor({
                         onClick={restoreDefaults}
                     >
                         <RotateCcw className="size-3.5" aria-hidden="true" />
-                        {isKo ? "기본값 불러오기" : "Restore defaults"}
+                        {t("settings.ruleControls.Restore defaults")}
                     </Button>
                 )}
             </div>
@@ -481,9 +487,7 @@ export default function WorkflowRuleEditor({
                 >
                     <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     <span className="min-w-0 break-words">
-                        {isKo
-                            ? "각 규칙에는 이름, 1개 이상의 동작, 올바른 조건이 필요합니다."
-                            : label(
+                        {label(
                                   "Each rule requires a name, an action and valid conditions. Compaction requires at least one positive OR threshold."
                               )}
                     </span>
@@ -505,12 +509,12 @@ export default function WorkflowRuleEditor({
             {rules.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-border/80 bg-muted/20 px-4 py-6 text-center">
                     <p className="text-sm font-medium text-foreground">
-                        {isKo ? "설정된 자동화 규칙이 없습니다." : "No workflow rules configured yet."}
+                        {t("settings.ruleControls.No workflow rules configured yet")}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                        {isKo
-                            ? "아래 '추천 규칙 추가'로 자주 쓰는 정책을 바로 적용하거나 직접 규칙을 만들 수 있습니다."
-                            : "Pick a recommended preset below or add a custom rule."}
+{t("settings.ruleControls.Pick a recommended preset below or add a custom rule")}
+
+
                     </p>
                 </div>
             ) : (
@@ -543,7 +547,7 @@ export default function WorkflowRuleEditor({
                                                 type="button"
                                                 role="switch"
                                                 aria-checked={rule.is_enabled}
-                                                aria-label={isKo ? `${ruleTitle} 활성화` : `Enable ${ruleTitle}`}
+aria-label={t("settings.ruleControls.Enable", { name: ruleTitle })}
                                                 onClick={() => update(ri, { is_enabled: !rule.is_enabled })}
                                                 className={`mt-0.5 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                                                     rule.is_enabled ? "bg-primary" : "bg-muted-foreground/30"
@@ -577,7 +581,7 @@ export default function WorkflowRuleEditor({
                                                 ) : (
                                                     <ChevronRight className="size-3.5" aria-hidden="true" />
                                                 )}
-                                                {isKo ? (isExpanded ? "접기" : "편집") : isExpanded ? "Collapse" : "Edit"}
+                                                {isExpanded ? t("common.Collapse") : t("common.Edit")}
                                             </Button>
                                             <Button
                                                 type="button"
@@ -596,14 +600,14 @@ export default function WorkflowRuleEditor({
                                     {!isExpanded && residencyCond && residencyCond.operator === "gte" && (
                                         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
                                             <Clock className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-                                            <span>{isKo ? "기준 체류 시간:" : "Stay duration:"}</span>
+                                            <span>{t("settings.ruleControls.Stay duration")}</span>
                                             <DurationInput
                                                 seconds={residencyCond.value}
                                                 minSeconds={60}
                                                 disabled={disabled}
                                                 compact
-                                                isKo={isKo}
-                                                ariaLabel={isKo ? "기준 체류 시간" : "Stay duration"}
+
+                                                ariaLabel={t("settings.ruleControls.Stay duration")}
                                                 onChange={(nextSeconds) =>
                                                     update(ri, {
                                                         conditions: rule.conditions.map((c, ci) =>
@@ -612,7 +616,7 @@ export default function WorkflowRuleEditor({
                                                     })
                                                 }
                                             />
-                                            <span>{isKo ? "이상" : "or more"}</span>
+                                            <span>{t("settings.ruleControls.or more")}</span>
                                         </div>
                                     )}
                                 </div>
@@ -627,7 +631,7 @@ export default function WorkflowRuleEditor({
                                                 <Input
                                                     required
                                                     maxLength={100}
-                                                    placeholder={isKo ? "예: 검토 2일 경과 시 알림" : "e.g. Notify after 2 days"}
+                                                    placeholder={t("settings.ruleControls.Example rule name")}
                                                     value={rule.name}
                                                     onChange={(event) => update(ri, { name: event.target.value })}
                                                 />
@@ -639,12 +643,12 @@ export default function WorkflowRuleEditor({
                                             <div className="flex items-center gap-2">
                                                 <span className="inline-flex items-center gap-1 rounded-md bg-blue-500/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
                                                     <Zap className="size-3" aria-hidden="true" />
-                                                    {isKo ? "언제 (WHEN)" : "WHEN"}
+                                                    {t("settings.ruleControls.When")}
                                                 </span>
                                             </div>
                                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                                 <label className="block min-w-0 space-y-1 text-xs font-medium text-muted-foreground">
-                                                    <span>{isKo ? "실행 시점" : label("Trigger")}</span>
+                                                    <span>{label("Trigger")}</span>
                                                     <select
                                                         className={selectClassName}
                                                         aria-label={label("Trigger")}
@@ -661,13 +665,13 @@ export default function WorkflowRuleEditor({
                                                         }}
                                                     >
                                                         <option value="interval">
-                                                            {isKo ? "일정 시간 머물 때 (주기 확인)" : label("Interval elapsed")}
+                                                            {label("Interval elapsed")}
                                                         </option>
                                                         <option value="stage_entered">
-                                                            {isKo ? "이 단계로 진입할 때" : label("Stage entered")}
+                                                            {label("Stage entered")}
                                                         </option>
                                                         <option value="event">
-                                                            {isKo ? "특정 카드 이벤트 발생 시" : label("Event occurred")}
+                                                            {label("Event occurred")}
                                                         </option>
                                                     </select>
                                                 </label>
@@ -703,7 +707,7 @@ export default function WorkflowRuleEditor({
                                             <div className="flex flex-wrap items-center justify-between gap-2">
                                                 <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
                                                     <Filter className="size-3" aria-hidden="true" />
-                                                    {isKo ? "조건 (IF)" : "IF"}
+                                                    {t("settings.ruleControls.If")}
                                                 </span>
                                                 <Button
                                                     type="button"
@@ -730,7 +734,7 @@ export default function WorkflowRuleEditor({
                                                     }
                                                 >
                                                     <Plus className="size-3" aria-hidden="true" />
-                                                    {isKo ? "조건 추가" : label("Add condition")}
+                                                    {label("Add condition")}
                                                 </Button>
                                             </div>
 
@@ -742,11 +746,11 @@ export default function WorkflowRuleEditor({
                                                             className="grid min-w-0 grid-cols-1 items-end gap-2 rounded-lg border border-border/80 bg-muted/20 p-2.5 sm:grid-cols-[1fr_1fr_auto]"
                                                         >
                                                             <label className="block min-w-0 space-y-1 text-xs font-medium text-muted-foreground">
-                                                                <span>{isKo ? "조건 항목" : "Condition"}</span>
+                                                                <span>{t("settings.ruleControls.Condition")}</span>
                                                                 <select
                                                                     className={selectClassName}
-                                                                    aria-label={t("settings.Condition type {{number}}", { number: position(ci) })}
                                                                     value={condition.kind}
+                                                                    aria-label={t("settings.Condition type {{number}}", { number: position(ci) })}
                                                                     onChange={(event) => {
                                                                         const kind = event.target.value as TConditionKind;
                                                                         const next: TWorkflowCondition = numeric(kind)
@@ -781,15 +785,15 @@ export default function WorkflowRuleEditor({
                                                             </label>
 
                                                             <div className="block min-w-0 space-y-1 text-xs font-medium text-muted-foreground">
-                                                                <span>{isKo ? "기준값" : "Threshold"}</span>
+                                                                <span>{t("settings.ruleControls.Threshold")}</span>
                                                                 {condition.kind === "stage_residency_seconds" &&
                                                                 condition.operator === "gte" ? (
                                                                     <DurationInput
                                                                         seconds={condition.value}
                                                                         minSeconds={60}
                                                                         disabled={disabled}
-                                                                        isKo={isKo}
-                                                                        ariaLabel={isKo ? "단계 체류 시간" : "Stage residency"}
+
+                                                                        ariaLabel={t("settings.ruleControls.Stay duration")}
                                                                         onChange={(nextSeconds) =>
                                                                             update(ri, {
                                                                                 conditions: rule.conditions.map((item, i) =>
@@ -806,8 +810,8 @@ export default function WorkflowRuleEditor({
                                                                         min={1}
                                                                         step={1}
                                                                         required
-                                                                        aria-label={t("settings.Condition value {{number}}", { number: position(ci) })}
                                                                         value={condition.value}
+                                                                        aria-label={t("settings.Condition value {{number}}", { number: position(ci) })}
                                                                         onChange={(event) =>
                                                                             update(ri, {
                                                                                 conditions: rule.conditions.map((item, i) =>
@@ -824,8 +828,8 @@ export default function WorkflowRuleEditor({
                                                                 ) : (
                                                                     <select
                                                                         className={selectClassName}
-                                                                        aria-label={t("settings.Condition value {{number}}", { number: position(ci) })}
                                                                         value={String(condition.value)}
+                                                                        aria-label={t("settings.Condition value {{number}}", { number: position(ci) })}
                                                                         onChange={(event) =>
                                                                             update(ri, {
                                                                                 conditions: rule.conditions.map((item, i) =>
@@ -870,7 +874,7 @@ export default function WorkflowRuleEditor({
                                             <div className="flex items-center justify-between gap-2">
                                                 <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                                                     <Play className="size-3" aria-hidden="true" />
-                                                    {isKo ? "실행 동작 (THEN)" : "THEN"}
+                                                    {t("settings.ruleControls.Then")}
                                                 </span>
                                             </div>
 
@@ -896,7 +900,7 @@ export default function WorkflowRuleEditor({
                                                                         {action.requires_previous_success && ai > 0 && (
                                                                             <span className="inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
                                                                                 <Link2 className="size-2.5" />
-                                                                                {isKo ? "이전 성공 시" : "after prev"}
+                                                                                {t("settings.ruleControls.After previous success")}
                                                                             </span>
                                                                         )}
                                                                     </div>
@@ -975,7 +979,7 @@ export default function WorkflowRuleEditor({
                                                                                     })
                                                                                 }
                                                                             />
-                                                                            {isKo ? "카드 작성자 포함" : "Include author"}
+                                                                            {t("settings.ruleControls.Include author")}
                                                                         </label>
                                                                         <label className="inline-flex cursor-pointer items-center gap-2">
                                                                             <input
@@ -999,7 +1003,7 @@ export default function WorkflowRuleEditor({
                                                                                     })
                                                                                 }
                                                                             />
-                                                                            {isKo ? "카드 구독자 포함" : "Include subscribers"}
+                                                                            {t("settings.ruleControls.Include subscribers")}
                                                                         </label>
                                                                     </div>
                                                                 )}
@@ -1028,9 +1032,9 @@ export default function WorkflowRuleEditor({
                                                                                     })
                                                                                 }
                                                                             />
-                                                                            {isKo
-                                                                                ? "완료(closed) 칼럼으로 이동"
-                                                                                : "Move to Closed column"}
+{t("settings.ruleControls.Move to Closed column")}
+
+
                                                                         </label>
                                                                         <label className="inline-flex cursor-pointer items-center gap-2">
                                                                             <input
@@ -1054,9 +1058,9 @@ export default function WorkflowRuleEditor({
                                                                                     })
                                                                                 }
                                                                             />
-                                                                            {isKo
-                                                                                ? "미완료 체크항목도 완료 처리"
-                                                                                : "Complete unchecked items"}
+{t("settings.ruleControls.Complete unchecked items")}
+
+
                                                                         </label>
                                                                     </div>
                                                                 )}
@@ -1069,7 +1073,6 @@ export default function WorkflowRuleEditor({
                                                                             checked={Boolean(action.config?.best_effort)}
                                                                             onChange={(event) =>
                                                                                 update(ri, {
-                                                                                    ...(!event.target.checked ? { condition_match: "any" } : {}),
                                                                                     actions: orderActions(
                                                                                         rule.actions.map((item, i) =>
                                                                                             i === ai
@@ -1085,9 +1088,9 @@ export default function WorkflowRuleEditor({
                                                                                 })
                                                                             }
                                                                         />
-                                                                        {isKo
-                                                                            ? "모델 미설정·비정상 시 압축을 건너뛰고 다음 동작 계속 실행"
-                                                                            : "Skip compaction gracefully if model is unconfigured or unhealthy"}
+{t("settings.ruleControls.Skip unavailable compaction")}
+
+
                                                                     </label>
                                                                 )}
 
@@ -1096,15 +1099,15 @@ export default function WorkflowRuleEditor({
                                                                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                                                             <div className="space-y-1 text-xs font-medium text-muted-foreground">
                                                                                 <span>
-                                                                                    {isKo ? "추가 대기 시간" : "Archive grace period"}
+                                                                                    {t("settings.ruleControls.Archive grace period")}
                                                                                 </span>
                                                                                 <DurationInput
                                                                                     seconds={action.config.archive_after_seconds}
                                                                                     minSeconds={0}
                                                                                     disabled={disabled}
-                                                                                    isKo={isKo}
+
                                                                                     ariaLabel={
-                                                                                        isKo ? "아카이브 대기 시간" : "Archive delay"
+                                                                                        t("settings.ruleControls.Archive grace period")
                                                                                     }
                                                                                     onChange={(nextSeconds) =>
                                                                                         update(ri, {
@@ -1125,10 +1128,10 @@ export default function WorkflowRuleEditor({
                                                                                 />
                                                                             </div>
                                                                             <label className="space-y-1 text-xs font-medium text-muted-foreground">
-                                                                                <span>{isKo ? "실행 방식" : "Executor"}</span>
+                                                                                <span>{t("settings.ruleControls.Executor")}</span>
                                                                                 <select
                                                                                     className={selectClassName}
-                                                                                    aria-label={isKo ? "실행 방식" : "Executor"}
+                                                                                    aria-label={t("settings.ruleControls.Executor")}
                                                                                     value={action.executor.kind}
                                                                                     onChange={(event) => {
                                                                                         const execKind = event.target.value as
@@ -1157,12 +1160,12 @@ export default function WorkflowRuleEditor({
                                                                                     }}
                                                                                 >
                                                                                     <option value="system">
-                                                                                        {isKo ? "시스템 자동 아카이브" : "System auto-archive"}
+                                                                                        {t("settings.ruleControls.System autoarchive")}
                                                                                     </option>
                                                                                     <option value="compactor">
-                                                                                        {isKo
-                                                                                            ? "전용 압축기 (검증 완료 필수)"
-                                                                                            : "Dedicated compactor (verified only)"}
+{t("settings.ruleControls.Dedicated compactor")}
+
+
                                                                                     </option>
                                                                                 </select>
                                                                             </label>
@@ -1172,9 +1175,6 @@ export default function WorkflowRuleEditor({
 
                                                                 {action.kind === "bot.invoke" && (
                                                                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                                                        <p className="text-xs text-muted-foreground sm:col-span-2">
-                                                                            {label("Native bot conditions, scope, active state and frozen state remain independent eligibility checks. Interval actions also require an available card schedule.")}
-                                                                        </p>
                                                                         <label className="block min-w-0 space-y-1 text-xs font-medium text-muted-foreground">
                                                                             <span>{label("Bot")}</span>
                                                                             <select
@@ -1215,10 +1215,14 @@ export default function WorkflowRuleEditor({
                                                                                     {label("Select bot")}
                                                                                 </option>
                                                                                 {botUID && !botOptions.bots.some((bot) => bot.uid === botUID) && (
-                                                                                    <option value={botUID} disabled>{botUID}</option>
+                                                                                    <option value={botUID} disabled>{label("Unavailable bot")}</option>
                                                                                 )}
                                                                                 {botOptions.bots.map((bot) => (
-                                                                                    <option key={bot.uid} value={bot.uid} disabled={rule.trigger.kind === "interval" ? !bot.policy_available : !bot.entry_available}>
+                                                                                    <option key={bot.uid} value={bot.uid} disabled={
+                                                                                    rule.trigger.kind === "interval"
+                                                                                        ? !bot.policy_available || !botOptions.schedules.some((s) => s.bot_uid === bot.uid && s.is_available)
+                                                                                        : rule.trigger.kind === "stage_entered" ? !bot.entry_available : !bot.policy_available
+                                                                                }>
                                                                                         {bot.name}
                                                                                     </option>
                                                                                 ))}
@@ -1226,7 +1230,7 @@ export default function WorkflowRuleEditor({
                                                                         </label>
                                                                         {rule.trigger.kind === "interval" && (
                                                                             <label className="block min-w-0 space-y-1 text-xs font-medium text-muted-foreground">
-                                                                                <span>{label("Schedule")}</span>
+                                                                                <span>{label("Card schedule")}</span>
                                                                                 <select
                                                                                     className={selectClassName}
                                                                                     aria-label={label("Card schedule")}
@@ -1250,15 +1254,20 @@ export default function WorkflowRuleEditor({
                                                                                     }
                                                                                 >
                                                                                     <option value="" disabled>
-                                                                                        {label("Select schedule")}
+                                                                                        {label("Select an active card schedule")}
                                                                                     </option>
+                                                                                    {action.config.schedule_uid && !botOptions.schedules.some(
+                                                                                        (s) => s.bot_uid === botUID && s.uid === action.config.schedule_uid
+                                                                                    ) && (
+                                                                                        <option value={action.config.schedule_uid} disabled>{label("Unavailable")}</option>
+                                                                                    )}
                                                                                     {botOptions.schedules
                                                                                         .filter((s) => s.bot_uid === botUID)
                                                                                         .map((schedule) => (
                                                                                             <option
                                                                                                 key={schedule.uid}
-                                                                                                value={schedule.uid}
                                                                                                 disabled={!schedule.is_available}
+                                                                                                value={schedule.uid}
                                                                                             >
                                                                                                 {schedule.name}
                                                                                             </option>
@@ -1266,6 +1275,9 @@ export default function WorkflowRuleEditor({
                                                                                 </select>
                                                                             </label>
                                                                         )}
+                                                                        <p className="text-xs text-muted-foreground sm:col-span-2">
+                                                                            {label("Native bot conditions, scope, active state and frozen state remain independent eligibility checks. Interval actions also require an available card schedule.")}
+                                                                        </p>
                                                                     </div>
                                                                 )}
                                                             </div>
@@ -1293,7 +1305,7 @@ export default function WorkflowRuleEditor({
                                                         update(ri, { actions: orderActions([...rule.actions, added]) });
                                                     }}
                                                 >
-                                                    <option value="">{isKo ? "+ 동작 추가..." : "+ Add action..."}</option>
+                                                    <option value="">{t("settings.ruleControls.Add action option")}</option>
                                                     {actionOptions.map((kind) => {
                                                         const intervalBlocked =
                                                             rule.trigger.kind === "interval" &&
@@ -1316,7 +1328,7 @@ export default function WorkflowRuleEditor({
                                                 className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
                                             >
                                                 <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-                                                {isKo ? "고급 설정 (확인 주기 · 조건 결합)" : "Advanced (check interval, match mode)"}
+                                                {t("settings.ruleControls.Advanced options for intervals and conditions")}
                                                 {isAdvanced ? (
                                                     <ChevronDown className="size-3.5" />
                                                 ) : (
@@ -1327,14 +1339,14 @@ export default function WorkflowRuleEditor({
                                                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                                                     {rule.trigger.kind === "interval" && (
                                                         <div className="space-y-1 text-xs font-medium text-muted-foreground">
-                                                            <span>{isKo ? "검사 주기 (최대 1일)" : label("Rule interval minutes")}</span>
+                                                            <span>{label("Rule interval minutes")}</span>
                                                             <DurationInput
                                                                 seconds={rule.trigger.interval_seconds}
                                                                 minSeconds={60}
                                                                 maxSeconds={86400}
                                                                 disabled={disabled}
-                                                                isKo={isKo}
-                                                                ariaLabel={isKo ? "검사 주기" : "Check interval"}
+
+                                                                ariaLabel={label("Rule interval minutes")}
                                                                 onChange={(nextSeconds) =>
                                                                     update(ri, {
                                                                         trigger: { kind: "interval", interval_seconds: nextSeconds },
@@ -1344,11 +1356,11 @@ export default function WorkflowRuleEditor({
                                                         </div>
                                                     )}
                                                     <label className="space-y-1 text-xs font-medium text-muted-foreground">
-                                                        <span>{isKo ? "조건 결합 방식" : label("Condition match")}</span>
+                                                        <span>{label("Condition match")}</span>
                                                         <select
                                                             className={selectClassName}
                                                             aria-label={label("Condition match")}
-                                                            value={strictCompact ? "any" : rule.condition_match}
+                                                            value={rule.condition_match}
                                                             disabled={strictCompact}
                                                             onChange={(event) =>
                                                                 update(ri, {
@@ -1357,7 +1369,7 @@ export default function WorkflowRuleEditor({
                                                             }
                                                         >
                                                             <option value="all">
-                                                                {isKo ? "모든 조건 만족 (AND)" : label("All conditions")}
+                                                                {label("All conditions")}
                                                             </option>
                                                             <option value="any">
                                                                 {label("Any condition")}
@@ -1389,7 +1401,7 @@ export default function WorkflowRuleEditor({
                     <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
                             <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
-                            {isKo ? "추천 자동화 규칙 선택" : "Choose a recommended rule preset"}
+                            {t("settings.ruleControls.Choose a recommended rule preset")}
                         </span>
                         <Button
                             type="button"
@@ -1398,7 +1410,7 @@ export default function WorkflowRuleEditor({
                             className="h-6 px-2 text-xs"
                             onClick={() => setPresetPickerOpen(false)}
                         >
-                            {isKo ? "닫기" : "Close"}
+                            {t("common.Close")}
                         </Button>
                     </div>
                     <div className="grid grid-cols-1 gap-2">
@@ -1417,7 +1429,7 @@ export default function WorkflowRuleEditor({
                                         </span>
                                         {recommended && (
                                             <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                                                {isKo ? "이 단계 추천" : "Recommended"}
+                                                {t("settings.ruleControls.Recommended")}
                                             </span>
                                         )}
                                     </div>
@@ -1442,7 +1454,7 @@ export default function WorkflowRuleEditor({
                         onClick={() => setPresetPickerOpen((open) => !open)}
                     >
                         <Sparkles className="size-3.5" aria-hidden="true" />
-                        {isKo ? "추천 규칙 추가" : "Add preset rule"}
+                        {t("settings.ruleControls.Add preset rule")}
                     </Button>
                 )}
                 <Button

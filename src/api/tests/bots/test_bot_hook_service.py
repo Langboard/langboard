@@ -7,9 +7,24 @@ os.environ.setdefault("PROJECT_NAME", "langboard")
 
 from langboard_shared.ai import BotScopeHelper
 from langboard_shared.domain.constants.DomainEventType import DomainEventType
-from langboard_shared.domain.models import Bot, BotSchedule
+from langboard_shared.domain.models import Bot, BotSchedule, CardBotScope, ProjectBotScope, ProjectColumnBotScope
 from langboard_shared.domain.services.factory.BotService import BotService
 from langboard_shared.helpers import BotHelper, InfraHelper
+
+
+def test_native_scope_events_are_nested_and_isolated():
+    card = CardBotScope.get_available_conditions()
+    column = ProjectColumnBotScope.get_available_conditions()
+    project = ProjectBotScope.get_available_conditions()
+    assert card < column < project
+    assert column - card == {
+        DomainEventType.ProjectColumnNameChanged,
+        DomainEventType.ProjectColumnDeleted,
+        DomainEventType.CardCreated,
+    }
+    assert DomainEventType.ProjectUpdated in project - column
+    column.clear()
+    assert DomainEventType.CardMoved in ProjectColumnBotScope.get_available_conditions()
 
 
 class FakeScopeModel:

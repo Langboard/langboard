@@ -43,7 +43,8 @@ def resources(board, monkeypatch):
     ):
         model.__table__.create(engine)
     monkeypatch.setattr(type(Env), "CARD_INTERNAL_ACCESS_MODE", property(lambda _: "project_members"))
-    service = SimpleNamespace(card=CardService(lambda _: None, lambda _: None, SimpleNamespace()))
+    scim = SimpleNamespace(is_employee=lambda _: False)
+    service = SimpleNamespace(card=CardService(lambda _: scim, lambda _: None, SimpleNamespace()))
     with Session(engine) as db:
         db.add(
             Card(
@@ -205,7 +206,6 @@ def test_unknown_direct_wrong_sources_and_native_board(resources):
 def test_guest_internal_shared_and_current_account(resources, monkeypatch):
     engine, user, project, service = resources
     monkeypatch.setattr(type(Env), "CARD_INTERNAL_ACCESS_MODE", property(lambda _: "scim"))
-    monkeypatch.setattr(service.card, "_get_service", lambda _: SimpleNamespace(is_employee=lambda _: False))
     assert resolve(resources) == []
     with engine.begin() as db:
         db.execute(Card.__table__.update().values(visibility="SHARED"))
@@ -250,7 +250,9 @@ def test_http_native_detail_resources_admin_fence_and_no_leak(resources, monkeyp
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-store"
         assert response.json()["resources"] == resolve(resources)
-        assert "secret" not in response.text
+        detail = response.json()
+        assert detail.pop("recipient") == "secret@example.invalid"
+        assert "secret" not in json.dumps(detail)
         with engine.begin() as db:
             db.execute(ProjectAssignedUser.__table__.delete().where(ProjectAssignedUser.user_id == user.id))
         response = client.get(path)

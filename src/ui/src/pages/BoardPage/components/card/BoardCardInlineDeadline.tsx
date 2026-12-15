@@ -5,7 +5,7 @@ import DateTimePicker from "@/components/base/DateTimePicker";
 import IconComponent from "@/components/base/IconComponent";
 import Toast from "@/components/base/Toast";
 import useChangeCardDetails from "@/controllers/api/card/useChangeCardDetails";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { useBoardCard } from "@/core/providers/BoardCardProvider";
 import { useBoard } from "@/core/providers/BoardProvider";
 import { ProjectRole } from "@/core/models/roles";
@@ -45,11 +45,7 @@ export function InlineDeadlineField({
         Toast.Add.promise(promise, {
             loading: t("common.Changing..."),
             success: () => t("successes.Card changed successfully."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                setupApiErrorHandler({}, messageRef).handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
         });
         try {
             await promise;

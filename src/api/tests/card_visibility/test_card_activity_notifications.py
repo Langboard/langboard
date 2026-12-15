@@ -12,6 +12,7 @@ from langboard_shared.core.types import SafeDateTime
 from langboard_shared.domain.models import (
     Card,
     CardComment,
+    NotificationEmailDelivery,
     User,
     UserCardNotificationPreference,
     UserNotification,
@@ -20,6 +21,9 @@ from langboard_shared.domain.models import (
 from langboard_shared.domain.models.UserNotification import NotificationType
 from langboard_shared.domain.services.factory.NotificationService import NotificationService
 from langboard_shared.domain.services.factory.UserNotificationSettingService import UserNotificationSettingService
+from langboard_shared.infrastructure.repositories.factory.NotificationEmailDeliveryRepository import (
+    NotificationEmailDeliveryRepository,
+)
 from langboard_shared.infrastructure.repositories.factory.UserNotificationRepository import UserNotificationRepository
 from langboard_shared.infrastructure.repositories.factory.UserNotificationSettingRepository import (
     UserNotificationSettingRepository,
@@ -33,7 +37,7 @@ pytestmark = pytest.mark.parametrize("current_card", ["sqlite-http", "postgresql
 @pytest.fixture
 def activity(current_card, monkeypatch):
     owner, project, card, cards = current_card
-    for model in (CardComment, UserNotification, UserNotificationUnsubscription):
+    for model in (CardComment, UserNotification, NotificationEmailDelivery, UserNotificationUnsubscription):
         model.__table__.create(DbEngine.get_main_engine())
     settings = UserNotificationSettingService(
         lambda _: cards,
@@ -43,7 +47,10 @@ def activity(current_card, monkeypatch):
     notifications = NotificationService(
         lambda cls: settings if cls is UserNotificationSettingService else cards,
         lambda _: None,
-        SimpleNamespace(user_notification=UserNotificationRepository(None, None)),
+        SimpleNamespace(
+            user_notification=UserNotificationRepository(None, None),
+            notification_email_delivery=NotificationEmailDeliveryRepository(None, None),
+        ),
     )
     module = import_module("langboard_shared.domain.services.factory.NotificationService")
     monkeypatch.setattr(module, "publish_pending_work_events", lambda: None)

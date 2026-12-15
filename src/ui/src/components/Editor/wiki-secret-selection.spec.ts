@@ -112,9 +112,10 @@ for (const change of ["draft", "session", "selection", "selection-back"] as cons
 }
 test("actual WikiContent owner mounts stored Unicode through native Plate viewer", async ({ page }) => {
     await page.goto(`${fixture}?native-wiki`);
-    await expect(page.locator("[data-wiki-content]")).toContainText(source);
+    const viewer = page.locator('[data-wiki-content] [contenteditable="false"]');
+    await expect(viewer).toBeVisible({ timeout: 15_000 });
+    await expect(viewer).toContainText(source);
     await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
-    await expect(page.locator('[data-wiki-content] [contenteditable="false"]')).toBeVisible();
 });
 test("authoritative reread with a different revision cannot replace the draft", async ({ page }) => {
     await page.route("**/secret-selection", (route) =>

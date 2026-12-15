@@ -72,6 +72,7 @@ class MailDeliveryHistory:
         created_from: str | None = None,
         created_to: str | None = None,
         cursor: str | None = None,
+        include_recipient: bool = False,
     ) -> dict:
         if view not in ("attempts", "legacy"):
             raise ValueError("Invalid history view")
@@ -144,7 +145,10 @@ class MailDeliveryHistory:
                 )
             found.sort(key=lambda row: row[:3], reverse=True)
             selected = found[:limit]
-            items = cls._recorded_counts(db, [cls._project(source, row) for _, _, _, source, row in selected])
+            items = cls._recorded_counts(
+                db,
+                [cls._project(source, row, include_recipient=include_recipient) for _, _, _, source, row in selected],
+            )
         next_cursor = None
         if len(found) > limit:
             at, rank, identifier, _, _ = selected[-1]
@@ -156,7 +160,7 @@ class MailDeliveryHistory:
         }
 
     @classmethod
-    def detail(cls, source: str, uid: str) -> dict | None:
+    def detail(cls, source: str, uid: str, *, include_recipient: bool = False) -> dict | None:
         model = cls.SOURCES.get(source)
         if model is None or len(uid) != 11 or not uid.isascii() or not uid.isalnum():
             return None
@@ -165,7 +169,11 @@ class MailDeliveryHistory:
             return None
         with DbSession.use(readonly=False, sensitive=True) as db:
             row = db.exec(SqlBuilder.select.table(model).where(model.column("id") == identifier).limit(1)).first()
-            return cls._recorded_counts(db, [cls._project(source, row)])[0] if row is not None else None
+            return (
+                cls._recorded_counts(db, [cls._project(source, row, include_recipient=include_recipient)])[0]
+                if row is not None
+                else None
+            )
 
     @staticmethod
     def _recorded_counts(db, items: list[dict]) -> list[dict]:
@@ -193,7 +201,10 @@ class MailDeliveryHistory:
         return items
 
     @classmethod
-    def _project(cls, source: str, row) -> dict:
+    def _project(cls, source: str, row, *, include_recipient: bool = False) -> dict:
+        address = row.recipient_masked if source == "smtp_attempt" else row.recipient_email
+        masked = MailDeliveryAttempt.mask_recipient(address)
+        recipient = address if include_recipient and address and "@" in address and address != masked else None
         if source == "smtp_attempt":
             template = row.template_name if row.template_name in get_args(TEmailTemplateName) else None
             # Sender metadata contains fixed native labels only; reject arbitrary stored content.
@@ -216,8 +227,6 @@ class MailDeliveryHistory:
                     identifier = SnowflakeID.from_short_code(uid)
                     if identifier > 0 and identifier.to_short_code() == uid:
                         outbox_key = f"{row.source}:{uid}"
-            raw_recipient = (row.recipient_masked or "").strip()
-            recipient = raw_recipient if "@" in raw_recipient and raw_recipient != "***@***" else None
             return {
                 "key": f"smtp_attempt:{row.get_uid()}",
                 "source": "smtp_attempt",
@@ -229,7 +238,7 @@ class MailDeliveryHistory:
                 "claimed_at": None,
                 "sent_at": None,
                 "status": {"accepted": "sent", "rejected": "failed"}.get(row.outcome, "uncertain"),
-                "recipient_masked": "***@***" if "@" in raw_recipient else "***",
+                "recipient_masked": masked,
                 "recipient": recipient,
                 "trigger": row.trigger
                 if row.trigger in (*get_args(TEmailTemplateName), "direct", "template", "smtp_test")
@@ -277,8 +286,8 @@ class MailDeliveryHistory:
             "claimed_at": cls._iso(row.claimed_at),
             "sent_at": cls._iso(row.sent_at),
             "status": status,
-            "recipient_masked": "***@***" if "@" in row.recipient_email else "***",
-            "recipient": row.recipient_email,
+            "recipient_masked": masked,
+            "recipient": recipient,
             "trigger": row.notification_type.value if source == "notification" else "project_activity",
             "template": template,
             "template_provenance": "persisted" if source == "notification" else "native_sender",

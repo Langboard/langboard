@@ -1,4 +1,4 @@
-import { useGetGlobalLabels, IGlobalLabel } from "@/controllers/api/settings/globalLabels/useGlobalLabels";
+import { useGetGlobalLabels } from "@/controllers/api/settings/globalLabels/useGlobalLabels";
 import { globalLabelDisplay } from "@/core/utils/LabelDisplay";
 import Input from "@/components/base/Input";
 import Textarea from "@/components/base/Textarea";
@@ -10,7 +10,6 @@ import Toast from "@/components/base/Toast";
 import { cn } from "@/core/utils/ComponentUtils";
 import {
     IProjectTemplate,
-    ITemplateBotChoice,
     useGetTemplateBots,
     ITemplateColumn,
     useSaveProjectTemplate,
@@ -20,6 +19,18 @@ import {
 import { usePageHeader } from "@/core/providers/PageHeaderProvider";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+
+async function loadChoices(pending: { current: boolean }, load: (input: object) => Promise<unknown>) {
+    if (pending.current) return;
+    pending.current = true;
+    try {
+        await load({});
+    } catch {
+        // Each mutation exposes its own retry action without resetting the draft.
+    } finally {
+        pending.current = false;
+    }
+}
 
 function ProjectTemplatesPage() {
     const savingRef = useRef(false);
@@ -48,13 +59,9 @@ function ProjectTemplatesPage() {
     useLayoutEffect(() => {
         draftRef.current = draft;
     }, [draft]);
-    const [bots, setBots] = useState<ITemplateBotChoice[]>([]);
-    const [botsLoaded, setBotsLoaded] = useState(false);
-    const [labelsFailed, setLabelsFailed] = useState(false);
     const [botsChanged, setBotsChanged] = useState(false);
-    const { mutateAsync: getBots } = useGetTemplateBots();
-    const [labels, setLabels] = useState<IGlobalLabel[]>([]);
-    const { mutateAsync: getLabels, isPending: labelsLoading } = useGetGlobalLabels();
+    const { mutateAsync: getBots, data: bots = [], isError: botsFailed, isSuccess: botsLoaded } = useGetTemplateBots();
+    const { mutateAsync: getLabels, data: labels = [], isError: labelsFailed, isSuccess: labelsLoaded } = useGetGlobalLabels();
     const [language, setLanguage] = useState("en");
     const [newLanguage, setNewLanguage] = useState("");
     const [error, setError] = useState(false);
@@ -79,30 +86,8 @@ function ProjectTemplatesPage() {
         }
     };
 
-    const loadBots = async () => {
-        if (botsRequestRef.current) return;
-        botsRequestRef.current = true;
-        try {
-            setBots(await getBots({}));
-            setBotsLoaded(true);
-        } catch {
-            // Bots are optional in advanced template settings.
-        } finally {
-            botsRequestRef.current = false;
-        }
-    };
-    const loadLabels = async () => {
-        if (labelsRequestRef.current) return;
-        labelsRequestRef.current = true;
-        try {
-            setLabels(await getLabels({}));
-            setLabelsFailed(false);
-        } catch {
-            setLabelsFailed(true);
-        } finally {
-            labelsRequestRef.current = false;
-        }
-    };
+    const loadBots = () => loadChoices(botsRequestRef, getBots);
+    const loadLabels = () => loadChoices(labelsRequestRef, getLabels);
 
     useEffect(() => {
         setPageAliasRef.current(t("settings.Project templates"));
@@ -166,6 +151,7 @@ function ProjectTemplatesPage() {
             savingRef.current = false;
         }
     };
+    const languages = new Set(["en", ...(draft?.columns.flatMap((column) => Object.keys(column.translations ?? {})) ?? [])]);
     const stageByKey = new Map(stages.map((stage) => [stage.key, stage]));
     const activeStages = stages.filter((stage) => stage.is_active);
 
@@ -191,7 +177,10 @@ function ProjectTemplatesPage() {
             )}
 
             {templatesFailed && (
-                <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+                <div
+                    role="alert"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
+                >
                     <span>{t("errors.Internal server error")}</span>
                     <Button variant="outline" size="sm" onClick={() => void loadTemplates()}>
                         {t("common.Retry")}
@@ -206,22 +195,22 @@ function ProjectTemplatesPage() {
                         return (
                             <div
                                 key={template.uid}
-                                role="button"
-                                tabIndex={0}
-                                onClick={() => setSelected(template.name)}
-                                onKeyDown={(e) => {
-                                    if (e.key === "Enter" || e.key === " ") {
-                                        e.preventDefault();
-                                        setSelected(template.name);
-                                    }
-                                }}
+                                role="group"
+                                aria-label={template.name}
                                 className={cn(
-                                    "flex cursor-pointer flex-col justify-between gap-3 rounded-2xl border p-4 text-left transition-all",
+                                    "relative flex min-w-0 flex-col justify-between gap-3 rounded-2xl border p-4 text-left transition-all",
                                     isSelected
                                         ? "border-primary bg-primary/5 shadow-sm ring-1 ring-primary/30"
                                         : "border-border/70 bg-card/70 hover:border-primary/40 hover:bg-card"
                                 )}
                             >
+                                <button
+                                    type="button"
+                                    aria-label={template.name}
+                                    aria-pressed={isSelected}
+                                    onClick={() => setSelected(template.name)}
+                                    className="absolute inset-0 rounded-2xl focus-visible:ring-2 focus-visible:ring-primary"
+                                />
                                 <div className="space-y-2">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <span className="truncate text-base font-semibold text-foreground">{template.name}</span>
@@ -229,19 +218,17 @@ function ProjectTemplatesPage() {
                                             {template.is_default && (
                                                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-400">
                                                     <IconComponent icon="check" size="3" />
-                                                    기본값
+                                                    {t("settings.interfaceText.Default")}
                                                 </span>
                                             )}
                                             {template.is_builtin && (
                                                 <span className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-[11px] text-muted-foreground">
-                                                    기본 내장
+                                                    {t("settings.interfaceText.Builtin")}
                                                 </span>
                                             )}
                                         </div>
                                     </div>
-                                    {template.description && (
-                                        <p className="line-clamp-2 text-xs text-muted-foreground">{template.description}</p>
-                                    )}
+                                    {template.description && <p className="line-clamp-2 text-xs text-muted-foreground">{template.description}</p>}
                                     <div className="flex flex-wrap items-center gap-1.5 pt-1">
                                         {template.columns.map((colName, idx) => {
                                             const def = template.column_definitions?.[idx];
@@ -266,15 +253,14 @@ function ProjectTemplatesPage() {
                                         })}
                                     </div>
                                 </div>
-                                <div className="flex items-center justify-end gap-2 border-t border-border/50 pt-2.5">
+                                <div className="relative flex flex-wrap items-center justify-end gap-2 border-t border-border/50 pt-2.5">
                                     {!template.is_default && (
                                         <Button
                                             type="button"
                                             size="sm"
                                             variant={isSelected ? "default" : "outline"}
                                             disabled={isPending}
-                                            onClick={(e) => {
-                                                e.stopPropagation();
+                                            onClick={() => {
                                                 setSelected(template.name);
                                                 if (!defaultSavingRef.current) {
                                                     defaultSavingRef.current = true;
@@ -301,8 +287,7 @@ function ProjectTemplatesPage() {
                                         type="button"
                                         size="sm"
                                         variant="outline"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
+                                        onClick={() => {
                                             setSelected(template.name);
                                             edit(template);
                                         }}
@@ -327,7 +312,7 @@ function ProjectTemplatesPage() {
                 >
                     <div className="flex items-center justify-between border-b border-border/60 pb-3">
                         <h2 className="text-base font-semibold text-foreground">
-                            {draft.uid ? `${draft.name} 편집` : t("settings.New template")}
+                            {draft.uid ? t("settings.interfaceText.Edit named template", { name: draft.name }) : t("settings.New template")}
                         </h2>
                         <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>
                             <IconComponent icon="x" size="4" />
@@ -341,7 +326,7 @@ function ProjectTemplatesPage() {
                                 aria-label={t("settings.Template name")}
                                 value={draft.name}
                                 maxLength={100}
-                                placeholder="예: 제품 개발 스프린트"
+                                placeholder={t("settings.interfaceText.Template name example")}
                                 disabled={templates.find((template) => template.uid === draft.uid)?.is_builtin}
                                 onChange={(event) => setDraft({ ...draft, name: event.target.value })}
                                 required
@@ -352,7 +337,7 @@ function ProjectTemplatesPage() {
                             <Input
                                 aria-label={t("settings.Template description")}
                                 maxLength={4096}
-                                placeholder="이 템플릿의 용도를 간단히 설명하세요."
+                                placeholder={t("settings.interfaceText.Briefly describe the purpose of this template")}
                                 value={draft.description}
                                 onChange={(event) => setDraft({ ...draft, description: event.target.value })}
                             />
@@ -361,10 +346,12 @@ function ProjectTemplatesPage() {
 
                     <div className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-sm font-medium text-foreground">칸반 열 구성 ({draft.columns.length})</span>
+                            <span className="text-sm font-medium text-foreground">
+                                {t("settings.interfaceText.Board columns", { total: draft.columns.length })}
+                            </span>
                             {activeStages.length > 0 && (
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className="text-xs text-muted-foreground">빠른 추가:</span>
+                                    <span className="text-xs text-muted-foreground">{t("settings.interfaceText.Quick add")}</span>
                                     {activeStages.slice(0, 6).map((stage) => {
                                         const stDisplay = metadataDisplay(stage, stage.translations, i18n.language);
                                         return (
@@ -405,17 +392,11 @@ function ProjectTemplatesPage() {
                                         : updateColumn(index, { translations: { ...column.translations, [language]: { ...display, ...fields } } });
                                 const matchedStage = column.workflow_stage ? stageByKey.get(column.workflow_stage) : undefined;
                                 return (
-                                    <fieldset
-                                        key={index}
-                                        className="flex flex-col gap-2.5 rounded-xl border border-border/70 bg-background/70 p-3"
-                                    >
+                                    <fieldset key={index} className="flex flex-col gap-2.5 rounded-xl border border-border/70 bg-background/70 p-3">
                                         <div className="flex items-center justify-between gap-2">
                                             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-                                                <span
-                                                    className="size-2 rounded-full"
-                                                    style={{ backgroundColor: matchedStage?.color || "#64748B" }}
-                                                />
-                                                열 {index + 1}
+                                                <span className="size-2 rounded-full" style={{ backgroundColor: matchedStage?.color || "#64748B" }} />
+                                                {t("settings.interfaceText.Column", { index: index + 1 })}
                                             </span>
                                             <div className="flex items-center gap-0.5">
                                                 <Button
@@ -448,7 +429,7 @@ function ProjectTemplatesPage() {
                                         </div>
                                         <Input
                                             aria-label={t("settings.Column name")}
-                                            placeholder="열 이름"
+                                            placeholder={t("settings.interfaceText.Column name")}
                                             value={display.name}
                                             maxLength={100}
                                             required={language === "en"}
@@ -476,7 +457,7 @@ function ProjectTemplatesPage() {
                                         </select>
                                         <Textarea
                                             aria-label={t("project.Column description")}
-                                            placeholder="열 가이드 설명 (선택)"
+                                            placeholder={t("settings.interfaceText.Column guidance")}
                                             rows={2}
                                             value={display.description}
                                             maxLength={4096}
@@ -488,7 +469,9 @@ function ProjectTemplatesPage() {
                             })}
                             <button
                                 type="button"
-                                onClick={() => setDraft({ ...draft, columns: [...draft.columns, { name: "", description: "", workflow_stage: null }] })}
+                                onClick={() =>
+                                    setDraft({ ...draft, columns: [...draft.columns, { name: "", description: "", workflow_stage: null }] })
+                                }
                                 className="flex min-h-36 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/80 bg-muted/20 p-4 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/5 hover:text-foreground"
                             >
                                 <IconComponent icon="plus" size="5" />
@@ -499,10 +482,15 @@ function ProjectTemplatesPage() {
 
                     <details className="rounded-xl border border-border/60 bg-background/50 p-3">
                         <summary className="cursor-pointer text-sm font-medium text-foreground">
-                            고급 옵션 (기본 레이블 · 기본 봇 · 다국어 열 이름)
+                            {t("settings.interfaceText.Advanced template options")}
                         </summary>
                         <div className="mt-4 space-y-4">
-                            <fieldset className="space-y-2" disabled={labelsLoading || labelsFailed}>
+                            {labelsFailed && (
+                                <Button type="button" size="sm" variant="outline" onClick={() => void loadLabels()}>
+                                    {t("settings.Default labels")} · {t("common.Retry")}
+                                </Button>
+                            )}
+                            <fieldset className="space-y-2" disabled={!labelsLoaded}>
                                 <legend className="text-xs font-semibold text-muted-foreground">{t("settings.Default labels")}</legend>
                                 <div className="flex flex-wrap gap-2">
                                     {labels.map((label) => {
@@ -511,8 +499,10 @@ function ProjectTemplatesPage() {
                                             <label
                                                 key={label.uid}
                                                 className={cn(
-                                                    "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
-                                                    checked ? "border-primary bg-primary/15 text-foreground" : "border-border/70 bg-card/60 text-muted-foreground"
+                                                    "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors focus-within:ring-2 focus-within:ring-primary",
+                                                    checked
+                                                        ? "border-primary bg-primary/15 text-foreground"
+                                                        : "border-border/70 bg-card/60 text-muted-foreground"
                                                 )}
                                             >
                                                 <input
@@ -536,13 +526,20 @@ function ProjectTemplatesPage() {
                                 </div>
                             </fieldset>
 
+                            {botsFailed && (
+                                <Button type="button" size="sm" variant="outline" onClick={() => void loadBots()}>
+                                    {t("settings.Default bots")} · {t("common.Retry")}
+                                </Button>
+                            )}
                             <fieldset className="space-y-2.5 border-t border-border/50 pt-3" disabled={!botsLoaded}>
                                 <legend className="text-xs font-semibold text-muted-foreground">{t("settings.Default bots")}</legend>
                                 {["project_chat", "editor_chat", "editor_copilot"].map((role) => {
                                     const selectedBot = (draft.internal_bot_uids ?? []).find(
                                         (uid) =>
                                             bots.some((bot) => bot.uid === uid && bot.bot_type === role) ||
-                                            editedTemplate?.internal_bot_selections?.some((bot) => bot.internal_bot_uid === uid && bot.bot_type === role)
+                                            editedTemplate?.internal_bot_selections?.some(
+                                                (bot) => bot.internal_bot_uid === uid && bot.bot_type === role
+                                            )
                                     );
                                     return (
                                         <label key={role} className="grid gap-1 text-xs sm:grid-cols-2 sm:items-center">
@@ -566,6 +563,11 @@ function ProjectTemplatesPage() {
                                                 }}
                                             >
                                                 <option value="">{t("settings.Use solution default")}</option>
+                                                {selectedBot && !bots.some((bot) => bot.uid === selectedBot && bot.bot_type === role) && (
+                                                    <option value={selectedBot} disabled>
+                                                        {t("settings.Unavailable bot")}
+                                                    </option>
+                                                )}
                                                 {bots
                                                     .filter((bot) => bot.bot_type === role)
                                                     .map((bot) => (
@@ -580,15 +582,16 @@ function ProjectTemplatesPage() {
                             </fieldset>
 
                             <div className="space-y-2 border-t border-border/50 pt-3">
-                                <span className="text-xs font-semibold text-muted-foreground">열 다국어 편집 언어</span>
+                                <span className="text-xs font-semibold text-muted-foreground">
+                                    {t("settings.interfaceText.Column translation language")}
+                                </span>
                                 <div className="flex flex-wrap gap-1.5">
-                                    {Array.from(
-                                        new Set(["en", "ko", "ja", "zh", ...draft.columns.flatMap((column) => Object.keys(column.translations ?? {}))])
-                                    ).map((code) => (
+                                    {Array.from(new Set(["en", "ko", "ja", "zh", ...languages])).map((code) => (
                                         <Button
                                             key={code}
                                             type="button"
                                             size="sm"
+                                            disabled={languages.size >= 30 && !languages.has(code)}
                                             variant={language === code ? "secondary" : "ghost"}
                                             onClick={() => setLanguage(code)}
                                         >
@@ -598,7 +601,7 @@ function ProjectTemplatesPage() {
                                     <Input
                                         className="h-8 max-w-28 text-xs"
                                         aria-label={t("settings.Language code")}
-                                        placeholder="언어 코드"
+                                        placeholder={t("settings.interfaceText.Language code")}
                                         value={newLanguage}
                                         onChange={(event) => setNewLanguage(event.target.value)}
                                     />
@@ -607,9 +610,9 @@ function ProjectTemplatesPage() {
                                         size="sm"
                                         variant="outline"
                                         disabled={
-                                            newLanguage === "en" ||
+                                            languages.size >= 30 ||
                                             !/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(newLanguage) ||
-                                            draft.columns.some((column) => !!column.translations?.[newLanguage])
+                                            languages.has(newLanguage)
                                         }
                                         onClick={() => {
                                             setDraft({
@@ -651,11 +654,13 @@ function ProjectTemplatesPage() {
                 <div className="space-y-3 rounded-2xl border border-border/70 bg-card/50 p-5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <h2 className="text-base font-semibold text-foreground">{selectedTemplate.name} 미리보기</h2>
-                            <p className="text-xs text-muted-foreground">새 보드 생성 시 아래 칸반 열 구조로 초기화됩니다.</p>
+                            <h2 className="text-base font-semibold text-foreground">
+                                {t("settings.interfaceText.Template preview", { name: selectedTemplate.name })}
+                            </h2>
+                            <p className="text-xs text-muted-foreground">{t("settings.interfaceText.New board preview")}</p>
                         </div>
                         <span className="rounded-full border border-border/70 bg-muted/60 px-2.5 py-0.5 text-xs text-muted-foreground">
-                            {selectedTemplate.columns.length}개 열
+                            {t("settings.interfaceText.Column count", { total: selectedTemplate.columns.length })}
                         </span>
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
@@ -675,7 +680,7 @@ function ProjectTemplatesPage() {
                                 >
                                     <div className="flex items-center justify-between gap-1">
                                         <span className="truncate text-sm font-semibold text-foreground">{display.name}</span>
-                                        <span className="text-[11px] font-mono text-muted-foreground">#{index + 1}</span>
+                                        <span className="font-mono text-[11px] text-muted-foreground">#{index + 1}</span>
                                     </div>
                                     <p className="text-xs leading-relaxed text-muted-foreground">
                                         {display.description || t("project.No column description")}

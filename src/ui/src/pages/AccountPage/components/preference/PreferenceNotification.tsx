@@ -1,8 +1,6 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useTranslation } from "react-i18next";
 import Box from "@/components/base/Box";
 import Flex from "@/components/base/Flex";
-import { Utils } from "@langboard/core/utils";
 import { cn } from "@/core/utils/ComponentUtils";
 import { useAccountSetting } from "@/core/providers/AccountSettingProvider";
 import { DEEP_NOTIFICATION_TYPE_MAP, TNotificationSpecificType, TNotificationType } from "@/core/models/types/notification.type";
@@ -24,7 +22,7 @@ function PreferenceNotification() {
             <SignalPersonalInbox userUID={currentUser.uid} />
             <AutomaticDeadlineReminder />
             <Box px="4" py="3" rounded="md" border>
-                <PreferenceNotificationRecursive typeMap={DEEP_NOTIFICATION_TYPE_MAP as any} deep={0} />
+                <PreferenceNotificationRecursive typeMap={DEEP_NOTIFICATION_TYPE_MAP} deep={0} />
             </Box>
         </Box>
     );
@@ -64,13 +62,19 @@ function AutomaticDeadlineReminder() {
                     {t("common.Retry")}
                 </Button>
             )}
-            {save.isError && <p role="alert" className="mt-2 text-sm text-destructive">{t("card.reminder.saveError")}</p>}
+            {save.isError && (
+                <p role="alert" className="mt-2 text-sm text-destructive">
+                    {t("card.reminder.saveError")}
+                </p>
+            )}
         </Box>
     );
 }
 
+type NotificationTree = { [K in TNotificationSpecificType]?: TNotificationType[] | NotificationTree };
+
 interface IPreferenceNotificationRecursiveProps {
-    typeMap: Record<TNotificationSpecificType, TNotificationType[] | Record<TNotificationSpecificType, TNotificationType[]>>;
+    typeMap: NotificationTree;
     deep: number;
 }
 
@@ -95,9 +99,11 @@ function PreferenceNotificationRecursive({ typeMap, deep }: IPreferenceNotificat
 
     return (
         <Flex position="relative" direction="col" gap="3" ml={deep ? "4" : undefined} style={style}>
-            {Object.entries(typeMap).map(([typeKey, types]) => {
+            {(Object.keys(typeMap) as TNotificationSpecificType[]).map((typeKey) => {
+                const types = typeMap[typeKey];
+                if (!types) return null;
                 return (
-                    <Box key={Utils.String.Token.shortUUID()} className={cn("relative", verticalLineClassNames)}>
+                    <Box key={typeKey} className={cn("relative", verticalLineClassNames)}>
                         <Flex
                             position="relative"
                             weight="semibold"
@@ -122,12 +128,12 @@ function PreferenceNotificationRecursive({ typeMap, deep }: IPreferenceNotificat
                                 }}
                             />
                         </Flex>
-                        {!Utils.Type.isArray(types) ? (
-                            <PreferenceNotificationRecursive typeMap={types} deep={++deep} />
+                        {!Array.isArray(types) ? (
+                            <PreferenceNotificationRecursive typeMap={types} deep={deep + 1} />
                         ) : (
                             <Flex direction="col" gap="2">
                                 {types.map((type) => (
-                                    <Flex key={Utils.String.Token.shortUUID()} items="center" justify="between" h="8">
+                                    <Flex key={type} items="center" justify="between" h="8">
                                         <Box position="relative" ml="4" textSize="sm" className={cn(horizontalLineClassNames)}>
                                             {t(`notification.settings.types.${type}`)}
                                         </Box>

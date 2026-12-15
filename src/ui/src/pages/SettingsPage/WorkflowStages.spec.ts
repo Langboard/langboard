@@ -571,7 +571,7 @@ test("conflict preserves the draft and reload requires explicit discard", async 
     await confirm.getByRole("button", { name: "Discard changes", exact: true }).click();
     await expect(page.getByLabel("Stage name", { exact: true })).toHaveValue("Latest server name");
     await policy.getByRole("button", { name: "Edit", exact: true }).click();
-    await expect(policy.getByLabel("Bot", { exact: true })).toHaveValue("saved-policy-bot");
+    await expect(policy.getByRole("combobox", { name: "Bot", exact: true })).toHaveValue("saved-policy-bot");
     await expect(page.getByRole("alert")).not.toBeVisible();
     expect(writes).toBe(1);
 });
@@ -661,11 +661,11 @@ for (const width of [1440, 390]) {
         await page.getByRole("button", { name: "Add rule", exact: true }).click();
         await page.getByLabel("Trigger", { exact: true }).selectOption("interval");
         await page.getByRole("button", { name: /^Advanced/ }).click();
-        await page.getByLabel("Check interval unit", { exact: true }).selectOption("minutes");
-        await page.getByLabel("Check interval", { exact: true }).fill("3");
+        await page.getByLabel("Unit for Rule interval minutes", { exact: true }).selectOption("minutes");
+        await page.getByLabel("Rule interval minutes", { exact: true }).fill("3");
         await page.getByLabel("Rule name", { exact: true }).fill("Compact and archive");
         await page.getByLabel("Add action", { exact: true }).selectOption("comments.compact");
-        await page.getByLabel(/Skip compaction gracefully/).uncheck();
+        await page.getByLabel(/Skip compaction if the model is unavailable/).uncheck();
         await page.getByRole("group", { name: "Action 1", exact: true }).getByRole("button", { name: "Remove action", exact: true }).click();
         await page.getByLabel("Condition type 1", { exact: true }).selectOption("uncompacted_characters");
         await expect(page.getByLabel("Condition match", { exact: true })).toHaveValue("any");
@@ -680,11 +680,11 @@ for (const width of [1440, 390]) {
             await page.getByLabel(`Condition value ${index}`, { exact: true }).fill(value);
         }
         await page.getByLabel("Add action", { exact: true }).selectOption("card.archive");
-        await page.getByLabel("Archive delay unit", { exact: true }).selectOption("hours");
-        await page.getByLabel("Archive delay", { exact: true }).fill("2");
+        await page.getByLabel("Unit for Archive grace period", { exact: true }).selectOption("hours");
+        await page.getByLabel("Archive grace period", { exact: true }).fill("2");
         await page.getByLabel("Executor", { exact: true }).selectOption("compactor");
         const archive = page.getByRole("group", { name: "Action 2", exact: true });
-        await expect(archive).toContainText("after prev");
+        await expect(archive).toContainText("After previous success");
         await page.getByRole("button", { name: "Save", exact: true }).click();
         await expect.poll(() => writes).toBe(1);
         await page.reload();
@@ -694,10 +694,10 @@ for (const width of [1440, 390]) {
         await expect(page.getByLabel("Condition value 1", { exact: true })).toHaveValue("24000");
         await expect(page.getByLabel("Condition value 2", { exact: true })).toHaveValue("25");
         await expect(page.getByLabel("Condition value 3", { exact: true })).toHaveValue("10");
-        await expect(page.getByLabel("Check interval", { exact: true })).toHaveValue("3");
-        await expect(page.getByLabel("Archive delay", { exact: true })).toHaveValue("2");
+        await expect(page.getByLabel("Rule interval minutes", { exact: true })).toHaveValue("3");
+        await expect(page.getByLabel("Archive grace period", { exact: true })).toHaveValue("2");
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-        await page.getByLabel("Archive delay", { exact: true }).scrollIntoViewIfNeeded();
+        await page.getByLabel("Archive grace period", { exact: true }).scrollIntoViewIfNeeded();
         await page.getByRole("dialog").screenshot({ path: `.verification/workflow-common-rules-${width}.png` });
     });
 
@@ -868,22 +868,22 @@ for (const width of [1440, 390]) {
         await page.goto("/src/pages/SettingsPage/WorkflowStages.fixture.html");
         await page.getByRole("button", { name: /^Closed/ }).click();
         await page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
-        await expect(page.getByLabel("Bot", { exact: true })).toHaveValue("saved-missing-bot");
-        await expect(page.getByLabel("Bot", { exact: true }).locator("option[value='unavailable-bot']")).toHaveJSProperty("disabled", true);
+        await expect(page.getByRole("combobox", { name: "Bot", exact: true })).toHaveValue("saved-missing-bot");
+        await expect(page.getByRole("combobox", { name: "Bot", exact: true }).locator("option[value='unavailable-bot']")).toHaveJSProperty("disabled", true);
         await page.getByRole("tab", { name: "History", exact: true }).click();
         await page.getByRole("tab", { name: "Settings", exact: true }).click();
         await page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
-        await expect(page.getByLabel("Bot", { exact: true })).toHaveValue("saved-missing-bot");
+        await expect(page.getByRole("combobox", { name: "Bot", exact: true })).toHaveValue("saved-missing-bot");
         await page.getByRole("button", { name: "Add rule", exact: true }).click();
         const rule = page.getByRole("group", { name: "Rule 2", exact: true });
         await rule.getByLabel("Rule name", { exact: true }).fill("Scheduled bot");
         await rule.getByLabel("Trigger", { exact: true }).selectOption("interval");
         await rule.getByRole("button", { name: /^Advanced/ }).click();
-        await rule.getByLabel("Check interval unit", { exact: true }).selectOption("minutes");
-        await rule.getByLabel("Check interval", { exact: true }).fill("3");
+        await rule.getByLabel("Unit for Rule interval minutes", { exact: true }).selectOption("minutes");
+        await rule.getByLabel("Rule interval minutes", { exact: true }).fill("3");
         await rule.getByRole("group", { name: "Action 1", exact: true }).getByRole("button", { name: "Remove action", exact: true }).click();
         await rule.getByLabel("Add action", { exact: true }).selectOption("bot.invoke");
-        await rule.getByLabel("Bot", { exact: true }).selectOption(bot.uid);
+        await rule.getByRole("combobox", { name: "Bot", exact: true }).selectOption(bot.uid);
         await expect(rule.getByLabel("Card schedule", { exact: true })).toHaveValue("active-schedule");
         await expect(rule.getByLabel("Card schedule", { exact: true }).locator("option[value='frozen-schedule']")).toHaveJSProperty("disabled", true);
         await expect(rule).toContainText("independent eligibility checks");
@@ -907,8 +907,8 @@ for (const width of [1440, 390]) {
         await page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
         await rule.getByRole("button", { name: "Edit", exact: true }).click();
         await rule.getByRole("button", { name: /^Advanced/ }).click();
-        await expect(page.getByRole("group", { name: "Rule 1", exact: true }).getByLabel("Bot", { exact: true })).toHaveValue("saved-missing-bot");
-        await expect(rule.getByLabel("Check interval", { exact: true })).toHaveValue("3");
+        await expect(page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("combobox", { name: "Bot", exact: true })).toHaveValue("saved-missing-bot");
+        await expect(rule.getByLabel("Rule interval minutes", { exact: true })).toHaveValue("3");
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await page.getByRole("dialog").screenshot({ path: `.verification/workflow-bot-bindings-${width}.png` });
         await page.evaluate(() => document.documentElement.classList.add("dark"));
@@ -939,15 +939,15 @@ for (const width of [1440, 390]) {
         await page.getByRole("button", { name: /^Closed/ }).click();
         await expect(page.getByRole("status")).toHaveText("Bot options unavailable. Saved bindings are preserved.");
         await page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
-        await expect(page.getByLabel("Bot", { exact: true })).toBeDisabled();
-        await expect(page.getByLabel("Bot", { exact: true })).toHaveValue("saved-missing-bot");
+        await expect(page.getByRole("combobox", { name: "Bot", exact: true })).toBeDisabled();
+        await expect(page.getByRole("combobox", { name: "Bot", exact: true })).toHaveValue("saved-missing-bot");
         await page.getByLabel("Stage description", { exact: true }).fill("Updated description");
         await page.getByRole("button", { name: "Save", exact: true }).click();
         await expect.poll(() => writes).toBe(1);
         await page.reload();
         await page.getByRole("button", { name: /^Closed/ }).click();
         await page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
-        await expect(page.getByLabel("Bot", { exact: true })).toHaveValue("saved-missing-bot");
+        await expect(page.getByRole("combobox", { name: "Bot", exact: true })).toHaveValue("saved-missing-bot");
     });
 }
 
@@ -1133,9 +1133,9 @@ for (const width of [1440, 390]) {
         await page.getByRole("group", { name: "Rule 1", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
         await page.getByRole("group", { name: "Action 2", exact: true }).getByRole("button", { name: "Move action up", exact: true }).click();
         await expect(page.getByRole("group", { name: "Action 1", exact: true })).toContainText("Auto archive cards");
-        await expect(page.getByRole("group", { name: "Action 1", exact: true })).not.toContainText("after prev");
+        await expect(page.getByRole("group", { name: "Action 1", exact: true })).not.toContainText("After previous success");
         await page.getByRole("group", { name: "Action 1", exact: true }).getByRole("button", { name: "Move action down", exact: true }).click();
-        await expect(page.getByRole("group", { name: "Action 2", exact: true })).toContainText("after prev");
+        await expect(page.getByRole("group", { name: "Action 2", exact: true })).toContainText("After previous success");
         await page.getByRole("button", { name: "Remove condition", exact: true }).click();
         await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
         await expect(page.getByRole("alert")).toContainText("positive OR threshold");
@@ -1200,7 +1200,7 @@ for (const width of [1440, 390]) {
             await rules.getByLabel(actionLabel, { exact: true }).selectOption("comments.compact");
             const [ruleTitle, conditionType, conditionValue, actionTitle] = numberedWorkflowLabels[locale];
             const rule = rules.getByRole("group", { name: ruleTitle, exact: true });
-            await rule.getByRole("button", { name: /Advanced|고급 설정/ }).click();
+            await rule.getByRole("button", { name: /Advanced|고급 설정|詳細設定|高级设置/ }).click();
             await rule.getByRole("checkbox").last().uncheck();
             await rule.getByRole("group", { name: actionTitle, exact: true }).getByRole("button", { name: /Remove action|액션 삭제|アクションを削除|删除操作/ }).click();
             await rule.getByRole("combobox", { name: conditionType, exact: true }).selectOption("uncompacted_characters");

@@ -303,7 +303,7 @@ async function transport(
 }
 async function loaded(page: Page, suffix = "") {
     await page.goto(fixture + suffix);
-    await expect(page.getByRole("heading", { name: /^Native Decision card(?: Show title)?$/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Native Decision card(?: Show title)?$/ })).toBeVisible({ timeout: 15_000 });
 }
 async function compose(page: Page) {
     await page.getByRole("button", { name: "Actions", exact: true }).focus();

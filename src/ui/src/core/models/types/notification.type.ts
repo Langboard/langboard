@@ -49,67 +49,28 @@ export const ALL_NOTIFICATION_TYPES = Object.keys(ENotificationType)
     .filter((key) => !DISABLED_NOTIFICATION_TYPES.includes(ENotificationType[key]))
     .map((key) => ENotificationType[key]) as TNotificationType[];
 
+const cardTypes: TNotificationType[] = [
+    ENotificationType.MentionedInCard,
+    ENotificationType.MentionedInComment,
+    ENotificationType.AssignedToCard,
+    ENotificationType.ReactedToComment,
+    ENotificationType.NotifiedFromChecklist,
+    ENotificationType.ScheduledRule,
+    ENotificationType.CardReminder,
+    ENotificationType.BotScheduleFailed,
+    ENotificationType.WorkflowStageEntered,
+    ENotificationType.CardCommentAdded,
+    ENotificationType.CardMoved,
+];
+const wikiTypes: TNotificationType[] = [ENotificationType.MentionedInWiki];
+
 export const DEEP_NOTIFICATION_TYPE_MAP = {
-    project: {
-        column: {
-            card: [
-                ENotificationType.MentionedInCard,
-                ENotificationType.MentionedInComment,
-                ENotificationType.AssignedToCard,
-                ENotificationType.ReactedToComment,
-                ENotificationType.NotifiedFromChecklist,
-                ENotificationType.ScheduledRule,
-                ENotificationType.CardReminder,
-                ENotificationType.BotScheduleFailed,
-                ENotificationType.WorkflowStageEntered,
-                ENotificationType.CardCommentAdded,
-                ENotificationType.CardMoved,
-            ],
-        },
-        wiki: [ENotificationType.MentionedInWiki],
-    },
+    project: { column: { card: cardTypes }, wiki: wikiTypes },
 };
 
 export const FLAT_NOTIFICATION_TYPE_MAP: Record<TNotificationSpecificType, TNotificationType[]> = {
-    project: [
-        ENotificationType.MentionedInCard,
-        ENotificationType.MentionedInComment,
-        ENotificationType.AssignedToCard,
-        ENotificationType.ReactedToComment,
-        ENotificationType.NotifiedFromChecklist,
-        ENotificationType.ScheduledRule,
-        ENotificationType.CardReminder,
-        ENotificationType.BotScheduleFailed,
-        ENotificationType.WorkflowStageEntered,
-        ENotificationType.CardCommentAdded,
-        ENotificationType.CardMoved,
-        ENotificationType.MentionedInWiki,
-    ],
-    column: [
-        ENotificationType.MentionedInCard,
-        ENotificationType.MentionedInComment,
-        ENotificationType.AssignedToCard,
-        ENotificationType.ReactedToComment,
-        ENotificationType.NotifiedFromChecklist,
-        ENotificationType.ScheduledRule,
-        ENotificationType.CardReminder,
-        ENotificationType.BotScheduleFailed,
-        ENotificationType.WorkflowStageEntered,
-        ENotificationType.CardCommentAdded,
-        ENotificationType.CardMoved,
-    ],
-    card: [
-        ENotificationType.MentionedInCard,
-        ENotificationType.MentionedInComment,
-        ENotificationType.AssignedToCard,
-        ENotificationType.ReactedToComment,
-        ENotificationType.NotifiedFromChecklist,
-        ENotificationType.ScheduledRule,
-        ENotificationType.CardReminder,
-        ENotificationType.BotScheduleFailed,
-        ENotificationType.WorkflowStageEntered,
-        ENotificationType.CardCommentAdded,
-        ENotificationType.CardMoved,
-    ],
-    wiki: [ENotificationType.MentionedInWiki],
+    project: [...cardTypes, ...wikiTypes],
+    column: cardTypes,
+    card: cardTypes,
+    wiki: wikiTypes,
 };

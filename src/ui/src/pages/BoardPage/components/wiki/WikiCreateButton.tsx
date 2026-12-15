@@ -2,7 +2,7 @@ import Button from "@/components/base/Button";
 import IconComponent from "@/components/base/IconComponent";
 import Toast from "@/components/base/Toast";
 import useCreateWiki from "@/controllers/api/wiki/useCreateWiki";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { useBoardWiki } from "@/core/providers/BoardWikiProvider";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
@@ -20,13 +20,7 @@ const WikiCreateButton = memo(() => {
 
         Toast.Add.promise(promise, {
             loading: t("common.Creating..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: (data) => {
                 const changeCreatedTab = () => {
                     const wikiTab = document.getElementById(`board-wiki-${data.wiki.uid}-tab`);

@@ -16,6 +16,7 @@ from langboard_shared.core.security import AuthSecurity
 from langboard_shared.core.types import SafeDateTime
 from langboard_shared.domain.models import (
     Card,
+    EmployeeMembershipPolicy,
     SettingRole,
     WorkflowActionRun,
     WorkflowEffectRun,
@@ -38,6 +39,7 @@ def history(board, monkeypatch):
     _, user, project, member, role, columns, stages = board
     engine = DbEngine.get_main_engine()
     Card.__table__.create(engine)
+    EmployeeMembershipPolicy.__table__.create(engine, checkfirst=True)
     for model in (WorkflowEffectRun, WorkflowRuleRun, WorkflowActionRun, WorkflowRule, WorkflowRuleCondition, WorkflowRuleAction):
         model.__table__.create(engine, checkfirst=True)
     cards = []
@@ -70,7 +72,8 @@ def history(board, monkeypatch):
             stage_id=stages[1].id, stage_revision="b" * 64,
             project_id=10, card_id=cards[0].id, actor_id=2, actor_type="bot",
         ))
-    card_service = CardService(lambda _: None, lambda _: None, None)
+    directory = SimpleNamespace(is_employee=lambda _: False)
+    card_service = CardService(lambda _: directory, lambda _: None, None)
     service = WorkflowStageService(lambda cls: card_service if cls is CardService else None, lambda _: None, None)
     return SimpleNamespace(service=service, user=user, project=project, member=member, role=role,
                            stages=stages, cards=cards)

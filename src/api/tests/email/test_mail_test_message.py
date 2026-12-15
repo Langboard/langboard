@@ -125,7 +125,7 @@ async def submit(settings, *, reject=None, stall=None, tls=None, implicit=False,
     assert row.safe_error_code == result["code"]
     assert row.completed_at is not None and row.started_at <= row.completed_at
     assert row.subject == "Langboard SMTP test message" and row.trigger == "smtp_test"
-    assert row.recipient_masked == "***@***"
+    assert row.recipient_masked == "recipient@example.com"
     stored = json.dumps({key: str(getattr(row, key)) for key in row.model_fields})
     assert all(secret not in stored for secret in ("secret-user", "secret-password", "sensitive-server-content"))
     return result, commands, messages

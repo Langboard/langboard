@@ -41,6 +41,7 @@ export const useTranslation = () => [(text: string) => text];
 export const useNativeImageComments = () => ({ isCurrent: () => true });
 export const useToggleEditingByClickOutside = () => ({ stopEditing: () => {} });
 export const setupApiErrorHandler = () => ({ handle: () => {} });
+export const createApiErrorMessageHandler = () => () => "";
 export const cn = (...values: unknown[]) => values.filter(Boolean).join(" ");
 export function getMentionOnSelectItem() {
     return () => {};

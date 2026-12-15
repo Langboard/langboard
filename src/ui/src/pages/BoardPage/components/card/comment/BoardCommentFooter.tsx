@@ -6,7 +6,7 @@ import Toast from "@/components/base/Toast";
 import { isEmptyEditorContent, sanitizeEditorContent, sanitizeEditorValue } from "@/components/Editor/utils";
 import useDeleteCardComment from "@/controllers/api/card/comment/useDeleteCardComment";
 import useUpdateCardComment from "@/controllers/api/card/comment/useUpdateCardComment";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import setupApiErrorHandler, { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { IEditorContent } from "@/core/models/Base";
 import { isModel, ModelRegistry } from "@/core/models/ModelRegistry";
 import { ProjectRole } from "@/core/models/roles";
@@ -198,13 +198,7 @@ function BoardCommentFooterActions() {
 
         Toast.Add.promise(promise, {
             loading: t("common.Deleting..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 deletedComment(comment.uid);
                 return t("successes.Comment deleted successfully.");

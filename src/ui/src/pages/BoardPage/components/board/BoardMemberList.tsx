@@ -3,7 +3,7 @@ import Toast from "@/components/base/Toast";
 import { EMAIL_REGEX } from "@/constants";
 import useUpdateProjectAssignedUsers from "@/controllers/api/board/useUpdateProjectAssignedUsers";
 import { api } from "@/core/helpers/Api";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { BotModel, User } from "@/core/models";
 import { TUserLikeModel } from "@/core/models/ModelRegistry";
 import { ProjectRole } from "@/core/models/roles";
@@ -156,13 +156,7 @@ const BoardMemberList = memo(({ isSelectCardView }: IBoardMemberListProps) => {
 
         Toast.Add.promise(promise, {
             loading: t("common.Updating..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 return t("successes.Assigned members updated and invited new users successfully.");
             },

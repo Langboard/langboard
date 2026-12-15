@@ -552,11 +552,13 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                 }
             }
         });
-    const subscriptionsForDestination = (uid: string) =>
-        subscriptions.filter((item) => item.destination_uid === uid && item.state === "enabled" && item.scope === mode);
-    const availableSubscriptions = subscriptionsForDestination(destination).filter((item) =>
-        destinations.some((dest) => dest.destination_uid === destination && dest.revision === item.destination_revision)
-    );
+    const subscriptionsForDestination = (uid: string) => {
+        const dest = destinations.find((item) => item.destination_uid === uid && item.kind === mode && item.state === "verified");
+        return dest ? subscriptions.filter((item) =>
+            item.destination_uid === uid && item.destination_revision === dest.revision && item.state === "enabled" && item.scope === mode
+        ) : [];
+    };
+    const availableSubscriptions = subscriptionsForDestination(destination);
     const selectedSubscription = availableSubscriptions.find((item) => item.subscription_uid === subscription);
     const chooseSubscription = (selected?: Subscription) => {
         setSubscription(selected?.subscription_uid ?? "");
@@ -568,9 +570,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
     };
     const chooseDestination = (uid: string) => {
         setDestination(uid);
-        const dest = destinations.find((item) => item.destination_uid === uid);
-        // An enabled row can survive revocation and belong to an earlier approval of this destination.
-        const options = subscriptionsForDestination(uid).filter((item) => dest && item.destination_revision === dest.revision);
+        const options = subscriptionsForDestination(uid);
         chooseSubscription(subCursor === null && options.length === 1 ? options[0] : undefined);
     };
     const configure = async (selected: Subscription, includeDeadline: boolean, signal: AbortSignal) => {
@@ -852,11 +852,11 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                             {activeDestination ? (
                                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
                                     <span className="size-1.5 rounded-full bg-emerald-400" />
-                                    {selectedSubscription ? "알림 활성" : "수신처 연결됨"}
+                                    {selectedSubscription ? t("settings.interfaceText.Notifications on") : t("settings.interfaceText.Destination connected")}
                                 </span>
                             ) : (
                                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                                    미연결
+                                    {t("settings.interfaceText.Not connected")}
                                 </span>
                             )}
                         </div>
@@ -864,14 +864,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                     </div>
                 </div>
                 {connection && (
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-7 shrink-0 px-2 text-xs"
-                        aria-label={text("refresh")}
-                        disabled={busy || custodyBusy}
-                        onClick={() => refresh()}
-                    >
+                    <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-xs" aria-label={text("refresh")} disabled={busy || custodyBusy} onClick={() => refresh()}>
                         <IconComponent icon="refresh-cw" size="3.5" className={busy ? "animate-spin" : undefined} />
                     </Button>
                 )}
@@ -884,13 +877,15 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                         {(["personal", "shared"] as const).map((item) => (
                             <button
                                 key={item}
-                                type="button"
                                 aria-pressed={mode === item}
+                                type="button"
                                 disabled={busy || custodyBusy}
                                 onClick={() => chooseMode(item)}
                                 className={cn(
                                     "flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-                                    mode === item ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                                    mode === item
+                                        ? "bg-background text-foreground shadow-sm"
+                                        : "text-muted-foreground hover:text-foreground"
                                 )}
                             >
                                 <IconComponent icon={item === "personal" ? "user" : "users"} size="3.5" />
@@ -958,7 +953,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
             {/* If app selected but no connected connection yet */}
             {app && !connection && !busy && (
                 <div className="flex flex-col items-center gap-2.5 rounded-xl border border-dashed border-border/70 bg-muted/20 p-4 text-center">
-                    <p className="text-xs text-muted-foreground">아직 이 앱과의 알림 연결이 생성되지 않았습니다.</p>
+                    <p className="text-xs text-muted-foreground">{t("settings.interfaceText.No notification connection")}</p>
                     <Button size="sm" disabled={busy || uncertain} onClick={createConnection}>
                         {text("createConnection")}
                     </Button>
@@ -1003,11 +998,16 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                                         <p className="text-xs text-muted-foreground">{text("consentHelp")}</p>
                                     </div>
                                     <div className="rounded-lg border border-border/60 bg-background/60 p-2.5 text-xs">
-                                        <dl className="mb-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                                        <dl className="mb-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 break-words">
                                             <dt>{text("consentApp")}</dt>
-                                            <dd>{selectedApp?.name}</dd>
+                                            <dd>{selectedApp?.name ?? app}</dd>
+                                            {projectUID && <><dt>{text("consentBoard")}</dt><dd>{projectUID}</dd></>}
+                                            <dt>{text("consentUser")}</dt>
+                                            <dd>{userUID}</dd>
+                                            <dt>{text("consentMode")}</dt>
+                                            <dd>{text(mode === "personal" ? "personalMode" : "sharedMode")}</dd>
                                             <dt>{text("consentOrigin")}</dt>
-                                            <dd className="break-all">{onboarding.entry?.origin}</dd>
+                                            <dd>{onboarding.entry?.origin}</dd>
                                         </dl>
                                         <ul className="list-disc space-y-1 pl-4 text-foreground/85">
                                             {consentScopes.map((scope) => (
@@ -1048,8 +1048,8 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                                     <div className="flex items-center gap-2.5">
                                         <IconComponent icon="loader-circle" size="4" className="shrink-0 animate-spin text-primary" />
                                         <div>
-                                            <p className="font-medium text-foreground">연결 창에서 계정 확인을 기다리는 중…</p>
-                                            <p className="text-[11px] text-muted-foreground">확인을 마치면 자동으로 다음 단계로 넘어갑니다.</p>
+                                            <p className="font-medium text-foreground">{t("settings.interfaceText.Awaiting verification")}</p>
+                                            <p className="text-[11px] text-muted-foreground">{t("settings.interfaceText.After verification")}</p>
                                         </div>
                                     </div>
                                     <Button size="sm" variant="outline" className="h-7 shrink-0 px-2 text-[11px]" disabled={busy} onClick={refreshChallenge}>
@@ -1064,7 +1064,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                                         <p className="text-xs font-semibold text-emerald-300">{text("reviewProof")}</p>
                                         <p className="text-sm font-semibold text-foreground">{challenge.proof.destination.display_name}</p>
                                         <p className="truncate text-[11px] text-muted-foreground" title={challenge.proof.external_identity.issuer}>
-                                            외부 계정 인증 완료
+                                            {t("settings.interfaceText.External account verified")}
                                         </p>
                                     </div>
                                     <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
@@ -1112,7 +1112,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                                 </div>
                                 {onboarding?.available && custodyReady && !showConsentReview && (
                                     <Button size="sm" variant="outline" className="h-7 shrink-0 px-2 text-[11px]" disabled={busy || custodyBusy || uncertain} onClick={openConsentReview}>
-                                        다른 수신처 추가
+                                        {t("settings.interfaceText.Add another destination")}
                                     </Button>
                                 )}
                             </div>
@@ -1123,19 +1123,14 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                                         {text("subscription")}
                                         <select
                                             className="mt-1 w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
-                                            value={subscription}
+                                            aria-label={text("subscription")}
+                                            value={selectedSubscription?.subscription_uid ?? ""}
                                             disabled={busy || uncertain}
-                                            onChange={(event) =>
-                                                chooseSubscription(
-                                                    availableSubscriptions.find((item) => item.subscription_uid === event.target.value)
-                                                )
-                                            }
+                                            onChange={(event) => chooseSubscription(availableSubscriptions.find((item) => item.subscription_uid === event.target.value))}
                                         >
                                             <option value="">{text("newSubscription")}</option>
                                             {availableSubscriptions.map((item) => (
-                                                <option key={item.subscription_uid} value={item.subscription_uid}>
-                                                    {item.subscription_uid}
-                                                </option>
+                                                <option key={item.subscription_uid} value={item.subscription_uid}>{item.subscription_uid}</option>
                                             ))}
                                         </select>
                                     </label>
@@ -1266,7 +1261,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                     {(custodyApproved || custodyReady) && (
                         <details className="rounded-xl border border-border/50 bg-muted/15 px-3 py-2 text-xs">
                             <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
-                                고급 설정 (연결·자격증명 관리)
+                                {t("settings.interfaceText.Advanced settings")}
                             </summary>
                             <div className="mt-3 space-y-3">
                                 {connectedConnections.length > 1 && (

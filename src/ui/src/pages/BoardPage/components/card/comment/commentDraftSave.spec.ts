@@ -23,7 +23,7 @@ test.beforeAll(async () => {
         "@/core/providers/EditorDataProvider": "EditorDataProvider",
         "@/components/ImagePreviewDialog/NativeImageCommentContext": "useNativeImageComments",
         "@/core/hooks/useToggleEditingByClickOutside": "useToggleEditingByClickOutside as default",
-        "@/core/helpers/setupApiErrorHandler": "setupApiErrorHandler as default",
+        "@/core/helpers/setupApiErrorHandler": "setupApiErrorHandler as default, createApiErrorMessageHandler",
         "@/core/utils/ComponentUtils": "cn",
         "@platejs/mention": "getMentionOnSelectItem",
         "@langboard/core/constants": "EEditorType",

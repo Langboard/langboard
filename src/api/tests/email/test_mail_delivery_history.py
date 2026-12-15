@@ -176,8 +176,8 @@ def test_current_native_admin_middleware_and_http_filters(history_store, monkeyp
                 created_at=at,
                 started_at=at,
                 outcome="unknown",
-                recipient_masked="***",
-                trigger="direct",
+                recipient_masked="operator@example.test",
+                trigger="smtp_test",
             )
         )
     actor = User.model_construct(id=1, is_admin=True)
@@ -198,6 +198,8 @@ def test_current_native_admin_middleware_and_http_filters(history_store, monkeyp
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-store"
         item = response.json()["items"][0]
+        assert item["recipient"] == "secret-recipient@secret-domain.test"
+        assert item["recipient_masked"] == "***@***"
         path = f"/settings/mail/deliveries/{item['source']}/{item['uid']}"
         assert client.get(path).json() == {**item, "resources": []}
         for query in ("limit=101", "limit=0", "cursor=" + "x" * 513):
@@ -212,6 +214,8 @@ def test_current_native_admin_middleware_and_http_filters(history_store, monkeyp
         attempts = client.get("/settings/mail/deliveries?view=attempts")
         assert attempts.status_code == 200
         attempt = attempts.json()["items"][0]
+        assert attempt["recipient"] == "operator@example.test"
+        assert attempt["recipient_masked"] == "***@***"
         attempt_path = f"/settings/mail/deliveries/smtp_attempt/{attempt['uid']}"
         assert client.get(attempt_path).json() == {**attempt, "resources": []}
         assert client.get("/settings/mail/deliveries?view=combined").status_code == 400
@@ -327,7 +331,7 @@ def test_actual_attempt_view_is_bounded_separate_and_safe(history_store):
             MailDeliveryAttempt.__table__.update().values(
                 subject="secret-subject",
                 safe_error_code="secret-code",
-                recipient_masked="secret-email",
+                recipient_masked="secret-email@example.invalid",
                 trigger="secret-trigger",
                 template_name="secret-template",
                 source_uid="bad",

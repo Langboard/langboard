@@ -19,17 +19,17 @@ import { EHttpStatus } from "@langboard/core/enums";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-function UserFirstname({ user }: { user: User.TModel }) {
+function UserNameField({ user, field }: { user: User.TModel; field: "firstname" | "lastname" }) {
     const [t] = useTranslation();
     const navigate = usePageNavigateRef();
     const { currentUser } = useAppSetting();
     const settingRoleActions = currentUser.useField("setting_role_actions");
     const { hasRoleAction } = useRoleActionFilter(settingRoleActions);
     const canUpdateUser = hasRoleAction(SettingRole.EAction.UserUpdate);
-    const firstname = user.useField("firstname");
-    const editorName = `${user.uid}-user-firstname`;
+    const name = user.useField(field);
+    const editorName = `${user.uid}-user-${field}`;
     const { mutateAsync } = useUpdateUserInSettings(user, { interceptToast: true });
-    const resetCollaborativeFirstnameRef = useRef<((value: string) => void) | null>(null);
+    const resetValueRef = useRef<((value: string) => void) | null>(null);
 
     const { valueRef, isEditing, setIsEditing, changeMode } = useChangeEditMode({
         canEdit: () => canUpdateUser,
@@ -37,24 +37,26 @@ function UserFirstname({ user }: { user: User.TModel }) {
         editorName,
         save: (value, endCallback) => {
             const promise = mutateAsync({
-                firstname: value,
+                [field]: value,
             });
 
             Toast.Add.promise(promise, {
                 loading: t("common.Changing..."),
                 error: createApiErrorMessageHandler(() => navigate(ROUTES.ERROR(EHttpStatus.HTTP_403_FORBIDDEN), { replace: true })),
                 success: () => {
-                    return t("successes.User first name changed successfully.");
+                    return field === "firstname"
+                        ? t("successes.User first name changed successfully.")
+                        : t("successes.User last name changed successfully.");
                 },
                 finally: () => {
                     endCallback();
                 },
             });
         },
-        originalValue: firstname,
+        originalValue: name,
     });
     const cancelEditing = () => {
-        resetCollaborativeFirstnameRef.current?.(firstname);
+        resetValueRef.current?.(name);
         setIsEditing(false);
     };
 
@@ -63,7 +65,7 @@ function UserFirstname({ user }: { user: User.TModel }) {
             {!isEditing ? (
                 <Flex cursor="pointer" justify="center" items="center" gap="1" position="relative" onClick={() => changeMode("edit")}>
                     <Box as="span" className="min-w-0 [overflow-wrap:anywhere]">
-                        {firstname}
+                        {name}
                     </Box>
                     <span className="shrink-0 text-muted-foreground">
                         <IconComponent icon="pencil" size="3.5" />
@@ -75,15 +77,15 @@ function UserFirstname({ user }: { user: User.TModel }) {
                         collaborationType={EEditorCollaborationType.AppSettings}
                         uid={user.uid}
                         section="user"
-                        field="firstname"
+                        field={field}
                         ref={valueRef}
                         className={cn(
                             "h-6 rounded-none border-x-0 border-t-0 bg-transparent p-0 text-center scrollbar-hide",
                             "focus-visible:border-b-primary focus-visible:ring-0"
                         )}
-                        defaultValue={firstname}
+                        defaultValue={name}
                         onCollaborativeValueResetReady={(resetValue) => {
-                            resetCollaborativeFirstnameRef.current = resetValue;
+                            resetValueRef.current = resetValue;
                         }}
                         onClick={(e) => {
                             e.preventDefault();
@@ -110,4 +112,4 @@ function UserFirstname({ user }: { user: User.TModel }) {
     );
 }
 
-export default UserFirstname;
+export default UserNameField;

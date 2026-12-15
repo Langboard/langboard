@@ -24,8 +24,8 @@ const deferred = () => {
     });
     return { promise, resolve };
 };
-const expectSignedOut = async (page: Page) => {
-    await expect(page).toHaveURL(/\/auth\/signin$/);
+const expectSignedOut = async (page: Page, expectedUrl = "/auth/signin?continue=%2Fdashboard") => {
+    await expect(page).toHaveURL(expectedUrl);
     await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
     await expect(page.locator("[role=status][aria-busy=true]")).toHaveCount(0);
     await expect(page.getByLabel("Auth state")).toHaveText(JSON.stringify({ state: "loaded", user: null, pathname: "/auth/signin" }));
@@ -84,7 +84,7 @@ test("signed-out client navigation from sign-in re-evaluates the protected route
         return route.fulfill({ status: 401, json: {} });
     });
     await page.goto(`${fixture}?initial=/auth/signin`);
-    await expectSignedOut(page);
+    await expectSignedOut(page, "/auth/signin");
     await page.getByRole("button", { name: "Open protected page", exact: true }).click();
     await expectSignedOut(page);
     expect(refreshes).toBe(1);

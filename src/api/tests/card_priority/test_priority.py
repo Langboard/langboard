@@ -99,8 +99,18 @@ def test_invalid_null_priority_rejected(value):
     for cls, kwargs in ((ChangeCardDetailsForm, {}), (CreateCardForm, {"title": "Card", "project_column_uid": "column"})):
         with pytest.raises(ValidationError):
             cls(**kwargs, priority=value)
+
+
+@pytest.mark.parametrize("value", [None, "P4", False, [], ""])
+def test_mcp_rejects_invalid_priority(value):
     with pytest.raises(ValidationError):
         TypeAdapter(CardChange).validate_python({"action": "priority", "priority": value})
+
+
+@pytest.mark.parametrize("value", ["p0", " P0", 0])
+def test_mcp_normalizes_priority_aliases(value):
+    change = TypeAdapter(CardChange).validate_python({"action": "priority", "priority": value})
+    assert change.priority == "P0"
 
 
 @pytest.mark.parametrize("priority", ["P0", "P1", "P2", "P3"])
@@ -151,9 +161,13 @@ def test_rest_mcp_current_audience_and_omission(current_card):  # noqa: F811 - i
     service = SimpleNamespace(card=SimpleNamespace(resolve_readable_card=reader.resolve_readable_card, update=update))
     request = SimpleNamespace(scope={"collaboration_channel": CollaborationChannel.HumanUI})
     BoardCardApi.change_card_details(project.get_uid(), card.get_uid(), request, ChangeCardDetailsForm(priority="P1"), user, service)
-    update.assert_called_with(user, project.get_uid(), card.get_uid(), {"priority": "P1"})
+    update.assert_called_with(
+        user, project.get_uid(), card.get_uid(), {"priority": "P1"}, channel=CollaborationChannel.HumanUI
+    )
     BoardCardApi.change_card_details(project.get_uid(), card.get_uid(), request, ChangeCardDetailsForm(title="Title"), user, service)
-    update.assert_called_with(user, project.get_uid(), card.get_uid(), {"title": "Title"})
+    update.assert_called_with(
+        user, project.get_uid(), card.get_uid(), {"title": "Title"}, channel=CollaborationChannel.HumanUI
+    )
     assert CardMcp.change_card_details(project.get_uid(), card.get_uid(), user, service, priority="P3") == {"priority": "P3"}
     with DbSession.atomic() as db:
         card.owner_user_id = user.id + 1

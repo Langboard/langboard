@@ -5,7 +5,7 @@ import Toast from "@/components/base/Toast";
 import UserAvatar from "@/components/UserAvatar";
 import UserAvatarDefaultList from "@/components/UserAvatarDefaultList";
 import useUpdateProjectUserRoles from "@/controllers/api/board/settings/useUpdateProjectUserRoles";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { User } from "@/core/models";
 import { ProjectRole } from "@/core/models/roles";
 import { ROLE_ALL_GRANTED } from "@/core/models/roles/base";
@@ -44,13 +44,7 @@ const BoardSettingsMemberRole = memo(({ member, isValidating, setIsValidating }:
 
             Toast.Add.promise(promise, {
                 loading: t("common.Updating..."),
-                error: (error) => {
-                    const messageRef = { message: "" };
-                    const { handle } = setupApiErrorHandler({}, messageRef);
-
-                    handle(error);
-                    return messageRef.message;
-                },
+                error: createApiErrorMessageHandler(),
                 success: () => {
                     return t("successes.Member roles updated successfully.");
                 },

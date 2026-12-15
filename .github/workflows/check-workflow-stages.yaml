@@ -148,7 +148,7 @@ concurrency:
 jobs:
   policy-and-transition:
     if: vars.CI_RUNNER != '' && (github.event_name == 'workflow_dispatch' || (github.event.pull_request.state == 'open' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository))
-    timeout-minutes: 30
+    timeout-minutes: 45
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"unconfigured"') }}
     container: ubuntu:24.04
     defaults:
@@ -174,7 +174,8 @@ jobs:
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
-          apt-get update
+          # A mirror can briefly serve an index inconsistent with its signed release.
+          apt-get update || { sleep 30 && apt-get update; }
           apt-get install -y --no-install-recommends ca-certificates curl git libsqlite3-0 tar unzip xz-utils
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

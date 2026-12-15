@@ -12,7 +12,9 @@ from langboard_shared.core.db.DbEngine import DbEngine
 from langboard_shared.core.exceptions import ScimProvisioningException
 from langboard_shared.core.types import SafeDateTime
 from langboard_shared.domain.models import (
+    DirectoryGroupEdge,
     EmployeeMembershipPolicy,
+    IdentityConnection,
     IdentityProvider,
     ScimGroup,
     ScimGroupMember,
@@ -57,7 +59,7 @@ def database(request, tmp_path, monkeypatch):
 
 
 def create_tables(engine):
-    for model in (User, UserIdentityLink, ScimGroup, ScimGroupMember, EmployeeMembershipPolicy):
+    for model in (User, UserIdentityLink, ScimGroup, ScimGroupMember, DirectoryGroupEdge, IdentityConnection, EmployeeMembershipPolicy):
         model.__table__.create(engine)
 
 
@@ -101,18 +103,21 @@ def test_scim_reads_mutations_settings_and_deactivation_isolate_authority(databa
         ):
             with pytest.raises(ScimProvisioningException.InvalidRequest):
                 action()
-        with pytest.raises(ValueError):
-            service.save_employee_membership_settings([group.get_uid()])
-    assert [g["uid"] for g in service.get_employee_membership_settings()["groups"]] == [groups[0].get_uid()]
+        if group.source != "local":
+            with pytest.raises(ValueError):
+                service.save_employee_membership_settings([group.get_uid()])
+    settings = service.get_employee_membership_settings()
+    assert {g["uid"] for g in settings["groups"]} == {groups[0].get_uid(), groups[3].get_uid()}
+    assert settings["group_uids"] == [groups[0].get_uid()]
     assert service.is_employee(user) is True
     assert service.list_employees()["items"][0]["uid"] == user.get_uid()
     service.repo.scim_group_member.delete_all_by_group(groups[0])
     assert service.is_employee(user) is False
     assert service.list_employees()["items"] == []
     assert service.classify_members([user.id])[user.get_uid()] == "external"
-    # A persisted selection of local or unresolved group UIDs must also fail closed.
+    # A persisted selection of foreign or unresolved group UIDs must also fail closed.
     with DbSession.atomic() as db:
-        db.insert(EmployeeMembershipPolicy(issuer=ISSUER, group_uids=[g.get_uid() for g in groups[1:]]))
+        db.insert(EmployeeMembershipPolicy(issuer=ISSUER, group_uids=[g.get_uid() for g in groups[1:3]]))
     assert service.is_employee(user) is False
     assert service.list_employees()["items"] == []
     assert service.classify_members([user.id])[user.get_uid()] == "external"

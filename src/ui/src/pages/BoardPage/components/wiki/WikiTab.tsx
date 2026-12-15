@@ -116,6 +116,9 @@ const WikiTabDisplay = memo(({ wiki, draggableRef }: IWikiTabDisplayProps) => {
             reordered.splice(targetIndex, 0, moved);
 
             const { undo } = applyOptimisticOrder(ordered, reordered);
+            const rollback = () => {
+                undo();
+            };
             changeWikiOrderMutate(
                 {
                     project_uid: project.uid,
@@ -125,8 +128,8 @@ const WikiTabDisplay = memo(({ wiki, draggableRef }: IWikiTabDisplayProps) => {
                 {
                     onError: (error) => {
                         const { handle } = setupApiErrorHandler({
-                            code: { after: undo },
-                            wildcard: { after: undo },
+                            code: { after: rollback },
+                            wildcard: { after: rollback },
                         });
                         handle(error);
                     },
@@ -168,16 +171,15 @@ const WikiTabDisplay = memo(({ wiki, draggableRef }: IWikiTabDisplayProps) => {
                 id={`board-wiki-${wiki.uid}-tab`}
                 disabled={forbidden}
                 className={cn(
-                    "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium ring-primary transition-colors data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm",
+                    "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium ring-primary transition-colors",
+                    "data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm",
                     modeType === "delete" && "pr-1",
                     modeType === "reorder" && !forbidden && "cursor-grab gap-1 px-2 active:cursor-grabbing"
                 )}
                 onClick={handleTriggerClick}
                 ref={draggableRef}
             >
-                {modeType === "reorder" && !forbidden && (
-                    <IconComponent icon="grip-vertical" size="3" className="text-muted-foreground" />
-                )}
+                {modeType === "reorder" && !forbidden && <IconComponent icon="grip-vertical" size="3" className="text-muted-foreground" />}
                 <Tooltip.Trigger asChild>
                     <span className="max-w-40 truncate">{forbidden ? t("wiki.Private") : title}</span>
                 </Tooltip.Trigger>

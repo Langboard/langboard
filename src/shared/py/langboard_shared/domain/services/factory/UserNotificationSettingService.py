@@ -73,7 +73,9 @@ class UserNotificationSettingService(BaseDomainService):
                     "reasons": list(preference.reasons) if preference else [],
                 }
             if preference is None:
-                preference = UserCardNotificationPreference(user_id=current.id, card_id=target.id, mode=mode, reasons=["direct"])
+                preference = UserCardNotificationPreference(
+                    user_id=current.id, card_id=target.id, mode=mode, reasons=["direct"]
+                )
                 db.insert(preference)
             elif preference.mode != mode or "direct" not in preference.reasons:
                 preference.mode = mode
@@ -236,9 +238,11 @@ class UserNotificationSettingService(BaseDomainService):
                 ).first()
                 reasons = reasons_by_user[current.id]
                 if preference is None:
-                    db.insert(UserCardNotificationPreference(
-                        user_id=current.id, card_id=target.id, mode="comments_and_moves", reasons=reasons
-                    ))
+                    db.insert(
+                        UserCardNotificationPreference(
+                            user_id=current.id, card_id=target.id, mode="comments_and_moves", reasons=reasons
+                        )
+                    )
                 else:
                     added = [reason for reason in reasons if reason not in preference.reasons]
                     if added:
@@ -268,6 +272,32 @@ class UserNotificationSettingService(BaseDomainService):
             cast(list, unsubs_type[unsub.channel.value]).append(unsub.specific_id.to_short_code())
         return unsubs
 
+    def _matching_unsubscriptions(
+        self,
+        user: User,
+        channel: NotificationChannel,
+        notification_types: NotificationType | list[NotificationType],
+        scope: NotificationScope,
+        model: BaseDbModel | None,
+    ):
+        if not isinstance(notification_types, list):
+            notification_types = [notification_types]
+
+        notification_types[:] = [
+            kind for kind in notification_types if kind not in UserNotificationUnsubscription.UNAVAILABLE_TYPES
+        ]
+
+        query = self.repo.user_notification_setting.get_unsubscriptions_query_builder(user)
+        query = query.where_channel(channel).where_notification_type(notification_types)
+        if scope == NotificationScope.Specific:
+            if not model:
+                return None
+            query = query.where_scope(scope, model)
+        else:
+            query = query.where_scope(scope)
+
+        return notification_types, query.all()
+
     @overload
     def subscribe(
         self,
@@ -293,23 +323,10 @@ class UserNotificationSettingService(BaseDomainService):
         scope: NotificationScope,
         model: BaseDbModel | None = None,
     ):
-        if not isinstance(notification_types, list):
-            notification_types = [notification_types]
-
-        for notification_type in [*notification_types]:
-            if notification_type in UserNotificationUnsubscription.UNAVAILABLE_TYPES:
-                notification_types.remove(notification_type)
-
-        query = self.repo.user_notification_setting.get_unsubscriptions_query_builder(user)
-        query = query.where_channel(channel).where_notification_type(notification_types)
-        if scope == NotificationScope.Specific:
-            if not model:
-                return False
-            query = query.where_scope(scope, model)
-        else:
-            query = query.where_scope(scope)
-
-        unsubscriptions = query.all()
+        selection = self._matching_unsubscriptions(user, channel, notification_types, scope, model)
+        if selection is None:
+            return False
+        notification_types, unsubscriptions = selection
 
         for unsubscription in unsubscriptions:
             self.repo.user_notification_setting.delete(unsubscription)
@@ -341,23 +358,11 @@ class UserNotificationSettingService(BaseDomainService):
         scope: NotificationScope,
         model: BaseDbModel | None = None,
     ):
-        if not isinstance(notification_types, list):
-            notification_types = [notification_types]
+        selection = self._matching_unsubscriptions(user, channel, notification_types, scope, model)
+        if selection is None:
+            return False
+        notification_types, unsubscriptions = selection
 
-        for notification_type in [*notification_types]:
-            if notification_type in UserNotificationUnsubscription.UNAVAILABLE_TYPES:
-                notification_types.remove(notification_type)
-
-        query = self.repo.user_notification_setting.get_unsubscriptions_query_builder(user)
-        query = query.where_channel(channel).where_notification_type(notification_types)
-        if scope == NotificationScope.Specific:
-            if not model:
-                return False
-            query = query.where_scope(scope, model)
-        else:
-            query = query.where_scope(scope)
-
-        unsubscriptions = query.all()
         already_unsubscribed_types = [unsubscription.notification_type for unsubscription in unsubscriptions]
 
         for notification_type in notification_types:

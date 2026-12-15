@@ -1,11 +1,11 @@
 {
   "change_card_details": {
     "baseline": "10a96029bd4e7918cdd5c6c2525568f1479678209e524e5bdba85b21d56d357f",
-    "candidate": "e71d678a7d353bdc7f7ed55841e03ef78c3d826545171fd0a6506e93600876fa"
+    "candidate": "8f7dc054c7dd1e74cf48ff0ac21adc59f860752859255505fc930034a0922aa4"
   },
   "create_card": {
     "baseline": "330b4826edd8cc11263afb6058e66c9c32871c6f6775d54c28adbb0afdeb8e7d",
-    "candidate": "a8b2e3488d6acd62b5bd6dce694d0c32047b33a8f45d07cd34019a97dac2f34d"
+    "candidate": "bcd4465ac18ec0d8cbd68788e6f648cd755adb503e86d7048684dc023ce84b39"
   },
   "search_project_cards": {
     "baseline": "8440e132cc7bc5db81883bf04c7708cb3b7ab77e527c1bdbda812a8e19bb9d95",
@@ -13,10 +13,10 @@
   },
   "update_bot_hook": {
     "baseline": "52c0828190b20c5925e4f3cf9c773145717723a37a95a74149c8575475222852",
-    "candidate": "75b0d9b75e43f55e1006ffe55555105ab2d2319e9213715e420030875ba8a45c"
+    "candidate": "73dc3c00a8d33ab627fe7469abde99bde9320523417a84bcb7cfd9578f21a905"
   },
   "upsert_bot_hook": {
     "baseline": "11325df9041d11d1c53df6d4205c979688c87606a7bf9c6a3e067c7ed90b829e",
-    "candidate": "bdba2c0fb9996e25f80aa41d320c0857575cc966fbb2daaceedd4de2ecc86017"
+    "candidate": "d9516d5aa0905eae092d54a8c4e3bcc4dace3c2b8055cb388235281e87e5039c"
   }
 }

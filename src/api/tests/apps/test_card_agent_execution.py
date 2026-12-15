@@ -214,6 +214,8 @@ def test_explicit_native_active_handoff_preserves_snapshot_until_content_changes
         DecisionCase,
         EmployeeMembershipPolicy,
         ProjectExecutionBinding,
+        UserColumnNotificationPreference,
+        UserNotification,
     )
     from langboard_shared.domain.services.AppExecutionActive import activate_app_runtime
     from langboard_shared.domain.services.AppExecutionGrant import evaluate_current_execution_grant
@@ -228,6 +230,8 @@ def test_explicit_native_active_handoff_preserves_snapshot_until_content_changes
     DecisionCase.__table__.create(engine, checkfirst=True)
     CardDecisionGate.__table__.create(engine, checkfirst=True)
     CardReminderRule.__table__.create(engine, checkfirst=True)
+    UserNotification.__table__.create(engine, checkfirst=True)
+    UserColumnNotificationPreference.__table__.create(engine, checkfirst=True)
     with engine.begin() as db:
         db.execute(text("CREATE SEQUENCE content_change_seq START 100"))
     monkeypatch.setattr(DbEngine, "get_readonly_engine", DbEngine.get_main_engine)

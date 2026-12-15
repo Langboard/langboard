@@ -22,6 +22,23 @@ class InternalBotRunService(BaseDomainService):
     def name() -> str:
         return "internal_bot_run"
 
+    @staticmethod
+    def _request_digest(
+        internal_bot_id: SnowflakeID, scope_table: str, scope_uid: str | None, request_payload: dict[str, Any]
+    ) -> str:
+        return sha256(
+            dumps(
+                {
+                    "internal_bot_id": int(internal_bot_id),
+                    "scope_table": scope_table,
+                    "scope_uid": scope_uid,
+                    "request_payload": request_payload,
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode()
+        ).hexdigest()
+
     def accept_board_chat(
         self,
         *,
@@ -45,21 +62,9 @@ class InternalBotRunService(BaseDomainService):
             request_payload["attachment"] = {
                 key: value for key, value in attachment_values.items() if isinstance(value, str)
             }
-        request_digest = sha256(
-            dumps(
-                {
-                    "internal_bot_id": int(internal_bot_id),
-                    "scope_table": scope_table,
-                    "scope_uid": scope_uid,
-                    "request_payload": request_payload,
-                },
-                sort_keys=True,
-                separators=(",", ":"),
-            ).encode()
-        ).hexdigest()
         candidate = InternalBotRun(
             request_key=request_key,
-            request_digest=request_digest,
+            request_digest=self._request_digest(internal_bot_id, scope_table, scope_uid, request_payload),
             client_task_id=str(task_id),
             user_id=user_id,
             project_id=project_id,
@@ -107,21 +112,9 @@ class InternalBotRunService(BaseDomainService):
             raise ValueError("Editor AI request payload is invalid")
 
         request_key = self._editor_request_key(kind, task_id, user_id, project_id)
-        request_digest = sha256(
-            dumps(
-                {
-                    "internal_bot_id": int(internal_bot_id),
-                    "scope_table": scope_table,
-                    "scope_uid": scope_uid,
-                    "request_payload": request_payload,
-                },
-                sort_keys=True,
-                separators=(",", ":"),
-            ).encode()
-        ).hexdigest()
         candidate = InternalBotRun(
             request_key=request_key,
-            request_digest=request_digest,
+            request_digest=self._request_digest(internal_bot_id, scope_table, scope_uid, request_payload),
             client_task_id=str(task_id),
             user_id=user_id,
             project_id=project_id,

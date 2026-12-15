@@ -14,12 +14,10 @@ import UserDirectoryTable from "./UserDirectoryTable";
 import Button from "@/components/base/Button";
 import Select from "@/components/base/Select";
 import { api } from "@/core/helpers/Api";
-import UserFirstname from "@/pages/SettingsPage/components/users/UserFirstname";
-import UserLastname from "@/pages/SettingsPage/components/users/UserLastname";
+import UserNameField from "@/pages/SettingsPage/components/users/UserNameField";
 import UserActivation from "@/pages/SettingsPage/components/users/UserActivation";
 import UserSettingRole from "@/pages/SettingsPage/components/users/UserSettingRole";
-import UserApiKeyRole from "@/pages/SettingsPage/components/users/UserApiKeyRole";
-import UserMcpRole from "@/pages/SettingsPage/components/users/UserMcpRole";
+import UserAccessRole from "@/pages/SettingsPage/components/users/UserAccessRole";
 import UserMoreMenu from "@/pages/SettingsPage/components/users/UserMoreMenu";
 import DateDistance from "@/components/DateDistance";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -503,7 +501,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         width: "w-[10%]",
                         sortable: true,
                         filterable: true,
-                        render: ({ row }) => <UserFirstname user={row} />,
+                        render: ({ row }) => <UserNameField field="firstname" user={row} />,
                     },
                     {
                         key: "lastname",
@@ -512,7 +510,7 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         width: "w-[10%]",
                         sortable: true,
                         filterable: true,
-                        render: ({ row }) => <UserLastname user={row} />,
+                        render: ({ row }) => <UserNameField field="lastname" user={row} />,
                     },
                     {
                         key: "activated_at",
@@ -533,14 +531,14 @@ function UserList({ selectedUsers, setSelectedUsers }: IUserListProps) {
                         header: t("settings.API key"),
                         align: "center",
                         width: "w-[5%]",
-                        render: ({ row }) => <UserApiKeyRole user={row} />,
+                        render: ({ row }) => <UserAccessRole role="api_key" user={row} />,
                     },
                     {
                         key: "mcp_role_actions",
                         header: t("settings.MCP"),
                         align: "center",
                         width: "w-[5%]",
-                        render: ({ row }) => <UserMcpRole user={row} />,
+                        render: ({ row }) => <UserAccessRole role="mcp" user={row} />,
                     },
                     {
                         key: "created_at",

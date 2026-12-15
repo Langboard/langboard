@@ -4,7 +4,7 @@ from pydantic import Field as PydanticField
 from pydantic_core import PydanticUndefined as Undefined
 from pydantic_core import PydanticUndefinedType as UndefinedType
 from sqlalchemy import Column
-from typing_extensions import Literal
+from typing_extensions import Literal, TypedDict, Unpack
 from .ApiField import ApiField
 
 
@@ -18,35 +18,39 @@ class SqlFieldMetadata:
     values: dict[str, Any]
 
 
+class _FieldOptions(TypedDict, total=False):
+    default_factory: Optional[NoArgAnyCallable]
+    alias: Optional[str]
+    title: Optional[str]
+    description: Optional[str]
+    api_field: Optional[ApiField]
+    exclude: Union[AbstractSet[Union[int, str]], Mapping[Union[int, str], Any], Any]
+    include: Union[AbstractSet[Union[int, str]], Mapping[Union[int, str], Any], Any]
+    const: Optional[bool]
+    gt: Optional[float]
+    ge: Optional[float]
+    lt: Optional[float]
+    le: Optional[float]
+    multiple_of: Optional[float]
+    max_digits: Optional[int]
+    decimal_places: Optional[int]
+    min_items: Optional[int]
+    max_items: Optional[int]
+    unique_items: Optional[bool]
+    min_length: Optional[int]
+    max_length: Optional[int]
+    allow_mutation: bool
+    regex: Optional[str]
+    discriminator: Optional[str]
+    repr: bool
+    schema_extra: Optional[Dict[str, Any]]
+
+
 # include sa_type, sa_column_args, sa_column_kwargs
 @overload
 def Field(
     default: Any = Undefined,
     *,
-    default_factory: Optional[NoArgAnyCallable] = None,
-    alias: Optional[str] = None,
-    title: Optional[str] = None,
-    description: Optional[str] = None,
-    api_field: Optional[ApiField] = None,
-    exclude: Union[AbstractSet[Union[int, str]], Mapping[Union[int, str], Any], Any] = None,
-    include: Union[AbstractSet[Union[int, str]], Mapping[Union[int, str], Any], Any] = None,
-    const: Optional[bool] = None,
-    gt: Optional[float] = None,
-    ge: Optional[float] = None,
-    lt: Optional[float] = None,
-    le: Optional[float] = None,
-    multiple_of: Optional[float] = None,
-    max_digits: Optional[int] = None,
-    decimal_places: Optional[int] = None,
-    min_items: Optional[int] = None,
-    max_items: Optional[int] = None,
-    unique_items: Optional[bool] = None,
-    min_length: Optional[int] = None,
-    max_length: Optional[int] = None,
-    allow_mutation: bool = True,
-    regex: Optional[str] = None,
-    discriminator: Optional[str] = None,
-    repr: bool = True,
     primary_key: Union[bool, UndefinedType] = Undefined,
     foreign_key: UndefinedType = Undefined,
     unique: Union[bool, UndefinedType] = Undefined,
@@ -56,7 +60,7 @@ def Field(
     sa_type: Union[Type[Any], UndefinedType] = Undefined,
     sa_column_args: Union[Sequence[Any], UndefinedType] = Undefined,
     sa_column_kwargs: Union[Mapping[str, Any], UndefinedType] = Undefined,
-    schema_extra: Optional[Dict[str, Any]] = None,
+    **options: Unpack[_FieldOptions],
 ) -> Any: ...
 
 
@@ -66,30 +70,6 @@ def Field(
 def Field(
     default: Any = Undefined,
     *,
-    default_factory: Optional[NoArgAnyCallable] = None,
-    alias: Optional[str] = None,
-    title: Optional[str] = None,
-    description: Optional[str] = None,
-    api_field: Optional[ApiField] = None,
-    exclude: Union[AbstractSet[Union[int, str]], Mapping[Union[int, str], Any], Any] = None,
-    include: Union[AbstractSet[Union[int, str]], Mapping[Union[int, str], Any], Any] = None,
-    const: Optional[bool] = None,
-    gt: Optional[float] = None,
-    ge: Optional[float] = None,
-    lt: Optional[float] = None,
-    le: Optional[float] = None,
-    multiple_of: Optional[float] = None,
-    max_digits: Optional[int] = None,
-    decimal_places: Optional[int] = None,
-    min_items: Optional[int] = None,
-    max_items: Optional[int] = None,
-    unique_items: Optional[bool] = None,
-    min_length: Optional[int] = None,
-    max_length: Optional[int] = None,
-    allow_mutation: bool = True,
-    regex: Optional[str] = None,
-    discriminator: Optional[str] = None,
-    repr: bool = True,
     primary_key: Union[bool, UndefinedType] = Undefined,
     foreign_key: str,
     ondelete: Union[OnDeleteType, UndefinedType] = Undefined,
@@ -100,7 +80,7 @@ def Field(
     sa_type: Union[Type[Any], UndefinedType] = Undefined,
     sa_column_args: Union[Sequence[Any], UndefinedType] = Undefined,
     sa_column_kwargs: Union[Mapping[str, Any], UndefinedType] = Undefined,
-    schema_extra: Optional[Dict[str, Any]] = None,
+    **options: Unpack[_FieldOptions],
 ) -> Any: ...
 
 
@@ -118,32 +98,8 @@ def Field(
 def Field(
     default: Any = Undefined,
     *,
-    default_factory: Optional[NoArgAnyCallable] = None,
-    alias: Optional[str] = None,
-    title: Optional[str] = None,
-    description: Optional[str] = None,
-    api_field: Optional[ApiField] = None,
-    exclude: Union[AbstractSet[Union[int, str]], Mapping[Union[int, str], Any], Any] = None,
-    include: Union[AbstractSet[Union[int, str]], Mapping[Union[int, str], Any], Any] = None,
-    const: Optional[bool] = None,
-    gt: Optional[float] = None,
-    ge: Optional[float] = None,
-    lt: Optional[float] = None,
-    le: Optional[float] = None,
-    multiple_of: Optional[float] = None,
-    max_digits: Optional[int] = None,
-    decimal_places: Optional[int] = None,
-    min_items: Optional[int] = None,
-    max_items: Optional[int] = None,
-    unique_items: Optional[bool] = None,
-    min_length: Optional[int] = None,
-    max_length: Optional[int] = None,
-    allow_mutation: bool = True,
-    regex: Optional[str] = None,
-    discriminator: Optional[str] = None,
-    repr: bool = True,
     sa_column: Union[Column[Any], UndefinedType] = Undefined,
-    schema_extra: Optional[Dict[str, Any]] = None,
+    **options: Unpack[_FieldOptions],
 ) -> Any: ...
 
 

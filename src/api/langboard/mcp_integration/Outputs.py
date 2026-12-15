@@ -3,7 +3,8 @@
 from functools import wraps
 from inspect import signature
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_serializer
+from .Annotations import READ_ONLY_TOOLS
 
 
 class CommandOutput(BaseModel):
@@ -142,6 +143,14 @@ COMMAND_OUTPUTS = {
 }
 
 
+def validate_command_output(model, payload):
+    # The handler already ran. Invalid output cannot establish that the write rolled back.
+    try:
+        return model.model_validate(payload)
+    except ValidationError:
+        raise RuntimeError("Invalid command output") from None
+
+
 def with_typed_output(name, handler, output_model=None):
     """Use native FastMCP return annotations and validate after domain execution."""
     model = output_model or COMMAND_OUTPUTS.get(name)
@@ -150,7 +159,10 @@ def with_typed_output(name, handler, output_model=None):
 
     @wraps(handler)
     async def validated(**kwargs):
-        return model.model_validate(await handler(**kwargs))
+        payload = await handler(**kwargs)
+        if name in READ_ONLY_TOOLS:
+            return model.model_validate(payload)
+        return validate_command_output(model, payload)
 
     validated.__signature__ = signature(handler).replace(return_annotation=model)
     return validated

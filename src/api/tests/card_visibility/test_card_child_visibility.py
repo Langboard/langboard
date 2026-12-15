@@ -103,12 +103,20 @@ def test_primary_child_provenance_rejects_foreign_and_deleted_rows(current_card,
     with pytest.raises(ApiException.NotFound_404):
         require_card_child(card, model, child.get_uid())
 
+    if model is CardAttachment:
+        require_card_child(card, model, child.get_uid(), restoring=True)
+        with DbSession.use(readonly=False) as db:
+            child.replaced_by_id = child.id + 1
+            db.update(child)
+        with pytest.raises(ApiException.NotFound_404):
+            require_card_child(card, model, child.get_uid(), restoring=True)
+
 
 @pytest.mark.parametrize("module,name", [(m, n) for m, n in ROUTES if any(
     p in inspect.signature(getattr(m, n)).parameters for p in ("comment_uid", "attachment_uid", "checkitem_uid", "checklist_uid"))])
 def test_foreign_child_rejected_before_ownership_check(current_card, module, name, monkeypatch):
     user, project, card, card_service = current_card
-    def reject(*_):
+    def reject(*_, **_kwargs):
         raise ApiException.NotFound_404()
     gate = Mock(side_effect=reject)
     monkeypatch.setattr(module, "require_card_child", gate)

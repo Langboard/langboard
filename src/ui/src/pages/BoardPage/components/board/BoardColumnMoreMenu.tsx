@@ -12,7 +12,7 @@ import ColumnActivitySettings, { useColumnActivityMode } from "@/components/Noti
 import { DISABLE_DRAGGING_ATTR } from "@/constants";
 import useDeleteProjectColumn from "@/controllers/api/board/useDeleteProjectColumn";
 import useReplaceProjectColumnDock from "@/controllers/api/board/useReplaceProjectColumnDock";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import setupApiErrorHandler, { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { ProjectColumn } from "@/core/models";
 import { pinnedProjectDockColumns } from "@/core/models/projectDock";
 import { ProjectRole } from "@/core/models/roles";
@@ -186,13 +186,7 @@ const BoardColumnMoreMenuDelete = memo(({ column }: IBoardColumnMoreMenuProps) =
 
         Toast.Add.promise(promise, {
             loading: t("common.Deleting..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 return t("successes.Column deleted successfully.");
             },

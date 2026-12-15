@@ -47,7 +47,7 @@ import { DomainEventType } from "@/core/events/DomainEventType";
 import { TBotScopeModel, TBotScopeModelName } from "@/core/models/ModelRegistry";
 import { ProjectRole } from "@/core/models/roles";
 import { TBotRelatedTargetTable } from "@/core/models/types/bot.related.type";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { cn } from "@/core/utils/ComponentUtils";
 import { IBoardRelatedPageProps } from "@/pages/BoardPage/types";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -654,13 +654,7 @@ function BoardBotScopeFreezeButton({ target, bot, botScope }: IBoardBotScopeFree
         });
         Toast.Add.promise(promise, {
             loading: t("common.Changing..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => t(isFrozen ? "successes.Bot unfrozen successfully." : "successes.Bot frozen successfully."),
         });
     };

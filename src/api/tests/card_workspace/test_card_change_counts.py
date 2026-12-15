@@ -43,6 +43,7 @@ from langboard_shared.domain.models import (
     User,
     UserCardNotificationPreference,
     UserCardReadState,
+    UserColumnNotificationPreference,
     UserNotification,
 )
 from langboard_shared.domain.models.AppNotificationSubscription import AppNotificationSubscription
@@ -89,7 +90,7 @@ def counts(request, monkeypatch):
                   CardComment, CardContentBlock, CardAttachment, Checklist, Checkitem,
                   CardAssignedUser, CardAssignedProjectLabel, ProjectLabel, CardRelationship,
                   GlobalCardRelationshipType, CardMetadata, UserNotification, NotificationEmailDelivery, EmployeeMembershipPolicy,
-                  UserCardNotificationPreference, AppNotificationSubscription):
+                  UserCardNotificationPreference, UserColumnNotificationPreference, AppNotificationSubscription):
         include(model.__table__)
     Card.metadata.create_all(engine, tables=list(tables))
     if schema:
@@ -320,7 +321,9 @@ def notification_recipient(counts, monkeypatch):
     monkeypatch.setattr(
         notifications,
         "_resolve_notification_recipient",
-        lambda target, kind, refs, *, allow_private_deadline=False: (f.other, refs),
+        lambda target, kind, refs, *, allow_private_deadline=False: (
+            f.user if getattr(target, "id", target) in (f.user.id, f.user.get_uid()) else f.other, refs
+        ),
     )
     settings = f.get(UserNotificationSettingService)
     monkeypatch.setattr(settings, "has_unsubscription", lambda *args: False)
@@ -337,7 +340,7 @@ def test_native_notifications_remain_transactional(
 
     f, observed = counts, native_delivery
     mention = EditorContentModel(content=f"[**@Owner**]({f.other.get_uid()})")
-    notification_count = 2 if operation == "comment" else 1  # Comment activity and mention are persisted separately.
+    notification_count = 1  # Neither the author nor a mentioned subscriber receives duplicate activity.
     if operation in {"create", "assignment"}:
         with DbSession.atomic() as db:
             db.insert(ProjectAssignedUser(project_id=f.project.id, user_id=f.other.id))
@@ -836,6 +839,7 @@ def test_card_creation_labels_assignment_relationship_and_column_move(counts, mo
     monkeypatch.setattr(f.cards, "notify_order_changed", Mock())
     monkeypatch.setattr(CardPublisher, "assigned_users_updated", Mock())
     notification, policy = Mock(), Mock()
+    notification.recent_workflow_stage_notified_user_ids.return_value = set()
     f.cards._raw_get_service = lambda cls: notification if cls is NotificationService else policy if cls is WorkflowStagePolicyService else f.get(cls)
     created, _ = f.cards.create(f.user, f.project, f.column, "Created", EditorContentModel(content="Body"), dispatch_effects=False)
     assert f.state(created)["unread_change_count"] == 1

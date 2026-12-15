@@ -219,6 +219,7 @@ def restore_card_attachment(
     service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
     card = require_visible_card(project_uid, card_uid, request, user, service)
+    require_card_child(card, CardAttachment, attachment_uid, restoring=True)
     if not user.is_admin:
         role_filter = RoleSecurity(ProjectRole)
         if not role_filter.is_authorized(

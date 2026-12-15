@@ -9,7 +9,7 @@ import Toast from "@/components/base/Toast";
 import UserAvatar from "@/components/UserAvatar";
 import { useUserAvatar } from "@/components/UserAvatar/Provider";
 import useCreateCard from "@/controllers/api/board/useCreateCard";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { Project, ProjectColumn, User } from "@/core/models";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -59,13 +59,7 @@ function UserAvatarUserCreateAssignedCardAction({ user, project }: IUserAvatarUs
 
         Toast.Add.promise(promise, {
             loading: t("common.Adding..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: (data) => {
                 const openCard = () => {
                     const card = document.getElementById(`board-card-${data.uid}`);

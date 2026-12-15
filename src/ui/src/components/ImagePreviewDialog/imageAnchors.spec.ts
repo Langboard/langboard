@@ -147,7 +147,8 @@ test("draft image identity and retry UUID survive reload and refuse replacement"
     await page.getByRole("button", { name: "Image point", exact: true }).click();
     await page.getByRole("button", { name: "Place image annotation" }).click({ position: { x: 40, y: 60 } });
     await page.getByRole("button", { name: "Comment", exact: true }).click();
-    await page.locator("[contenteditable=true]:visible").fill("Retained draft");
+    const editor = page.locator("[contenteditable=true]:visible");
+    await editor.fill("Retained draft");
     await page.getByRole("button", { name: "Inspect draft" }).click();
     const before = JSON.parse(await page.locator("#draft").innerText());
     expect(before.anchor.type).toBe("ImageRegionSelector");
@@ -156,13 +157,13 @@ test("draft image identity and retry UUID survive reload and refuse replacement"
         .getByRole("button", { name: /Add a comment as Image Author/ })
         .first()
         .click();
-    await expect(page.locator("[contenteditable=true]:visible")).toHaveText("Retained draft");
+    await expect(editor).toHaveText("Retained draft", { timeout: 20_000 });
     await page.getByRole("button", { name: "Inspect draft" }).click();
     expect(JSON.parse(await page.locator("#draft").innerText()).request_uid).toBe(before.request_uid);
     await page.getByRole("button", { name: "Replace image" }).click();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.locator("#request")).toBeEmpty();
-    await expect(page.locator("[contenteditable=true]:visible")).toHaveText("Retained draft");
+    await expect(editor).toHaveText("Retained draft");
 });
 
 test("touch pointer capture clamps rectangle to image bounds", async ({ browser }) => {

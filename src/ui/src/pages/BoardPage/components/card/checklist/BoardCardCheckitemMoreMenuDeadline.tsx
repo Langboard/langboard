@@ -8,7 +8,7 @@ import { useCollaborativeText } from "@/components/Collaborative/useCollaborativ
 import type { ICollaborativeTextMeta } from "@/components/Collaborative/useCollaborativeText";
 import MoreMenu from "@/components/MoreMenu";
 import useChangeCardCheckitemDeadline from "@/controllers/api/card/checkitem/useChangeCardCheckitemDeadline";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
+import { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import { ModelRegistry } from "@/core/models/ModelRegistry";
 import { useBoardCard } from "@/core/providers/BoardCardProvider";
 import { cn } from "@/core/utils/ComponentUtils";
@@ -105,13 +105,7 @@ function BoardCardCheckitemMoreMenuDeadline(): React.JSX.Element {
 
         Toast.Add.promise(promise, {
             loading: t("common.Changing..."),
-            error: (error) => {
-                const messageRef = { message: "" };
-                const { handle } = setupApiErrorHandler({}, messageRef);
-
-                handle(error);
-                return messageRef.message;
-            },
+            error: createApiErrorMessageHandler(),
             success: () => {
                 return t("successes.Checkitem deadline changed successfully.");
             },

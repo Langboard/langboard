@@ -5,15 +5,15 @@ effort: SMTP acceptance remains authoritative even when its update cannot commit
 An unfinished row is unknown and must never be interpreted as permission to resend.
 """
 
-from email.message import EmailMessage
-from email.utils import parseaddr
 import logging
+from email.message import EmailMessage
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 from ...core.db import DbSession
 from ...core.db.DbEngine import DbEngine
 from ...core.types import SafeDateTime
 from ..models.MailDeliveryAttempt import MailDeliveryAttempt
+
 
 _logger = logging.getLogger(__name__)
 
@@ -27,10 +27,16 @@ class MailDeliveryAttemptLog:
     def start(message: EmailMessage) -> MailDeliveryAttempt:
         metadata = getattr(message, "_langboard_attempt_metadata", {})
         try:
-            _, parsed_to = parseaddr(str(message.get("To", "")))
-            recipient_display = (parsed_to or str(message.get("To", ""))).strip()[:254] or "***"
+            # Only native sends have trusted metadata. Never persist arbitrary direct headers.
+            to = message.get("To")
+            recipient = MailDeliveryAttempt.mask_recipient(str(to or ""))
+            addresses = getattr(to, "addresses", ())
+            if metadata and len(addresses) == 1 and addresses[0].domain and not to.defects:
+                mailbox = addresses[0].addr_spec
+                if len(mailbox) <= 254:
+                    recipient = mailbox
             row = MailDeliveryAttempt(
-                recipient_masked=recipient_display,
+                recipient_masked=recipient,
                 **metadata,
             )
             # Do not join a caller's atomic transaction: it may roll back after

@@ -1,8 +1,5 @@
 "use client";
 
-import {
-    createSlatePlugin,
-} from "platejs";
 import { AutoformatPlugin } from "@platejs/autoformat";
 
 // Preserve the existing symbol substitutions using Plate's native input-rule runtime.
@@ -236,6 +233,12 @@ const patterns = [
 
 export const AutoformatKit = [
     AutoformatPlugin.configure({
-        options: { rules: patterns.map(({ match, format }) => ({ match, mode: "text" as const, format })) },
+        options: {
+            rules: [
+                { mode: "block", type: "h1", match: "# " },
+                { mode: "mark", type: "bold", match: "**" },
+                ...patterns.map(({ match, format }) => ({ match, mode: "text" as const, format })),
+            ],
+        },
     }),
 ];
