@@ -1,4 +1,10 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+
+const openOptions = (page: Page) => page.locator("form details > summary").click();
+const selectTemplate = (page: Page, name: string) => page.getByRole("button", { name: name.trim(), exact: true });
+const editTemplate = (page: Page, name: string) =>
+    page.getByRole("group", { name: name.trim(), exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
+
 for (const width of [1280, 390])
     test(`template column editor retains failed draft and sends structured columns at ${width}px`, async ({ page }) => {
         await page.setViewportSize({ width, height: 850 });
@@ -54,7 +60,9 @@ for (const width of [1280, 390])
         await expect(page.getByLabel("Column name", { exact: true })).toHaveValue("Queue");
         await page.getByLabel("Column description", { exact: true }).fill("Edited guidance");
         await page.getByLabel("Board template description", { exact: true }).fill("Reusable support board");
-        await page.getByRole("checkbox", { name: "Question" }).check();
+        await openOptions(page);
+        await page.getByText("Question", { exact: true }).click();
+        await expect(page.getByRole("checkbox", { name: "Question" })).toBeChecked();
         await page.getByRole("combobox", { name: "Project chat", exact: true }).selectOption("bot");
         await page.getByRole("button", { name: "ko", exact: true }).click();
         await page.getByLabel("Column name", { exact: true }).fill("대기");
@@ -95,6 +103,7 @@ test("failed bot choices preserve saved selection during unrelated edits", async
     });
     await page.goto("/src/pages/SettingsPage/ProjectTemplates.fixture.html");
     await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await openOptions(page);
     await expect(page.getByRole("combobox", { name: "Project chat", exact: true })).toBeDisabled();
     await expect(page.getByRole("combobox", { name: "Project chat", exact: true })).toHaveValue("existing");
     await page.getByLabel("Board template description", { exact: true }).fill("Unrelated change");
@@ -137,12 +146,12 @@ for (const action of ["replace", "clear", "unrelated"] as const)
             return route.fulfill({ json: { template: { ...templates[0], ...body } } });
         });
         await page.goto("/src/pages/SettingsPage/ProjectTemplates.fixture.html");
-        await page.getByRole("button", { name: "Edit", exact: true }).click();
+        await editTemplate(page, "Template A");
+        await openOptions(page);
         await page.getByLabel("Board template description", { exact: true }).fill("Unsaved A description");
         await page.getByLabel("Column name", { exact: true }).fill("Unsaved A queue");
-        await page.getByRole("combobox").first().click();
-        await page.getByRole("option", { name: "Template B · Queue B", exact: true }).click();
-        await expect(page.getByRole("combobox").first()).toHaveText("Template B · Queue B");
+        await selectTemplate(page, "Template B").click();
+        await expect(selectTemplate(page, "Template B")).toHaveAttribute("aria-pressed", "true");
         await expect(page.getByLabel("Board template name", { exact: true })).toHaveValue("Template A");
         await expect(page.getByLabel("Column name", { exact: true })).toHaveValue("Unsaved A queue");
         if (action !== "unrelated") {
@@ -164,7 +173,7 @@ for (const action of ["replace", "clear", "unrelated"] as const)
     });
 
 for (const width of [1280, 390])
-    test(`long template menus stay within the viewport and remain selectable at ${width}px`, async ({ page }) => {
+    test(`long template cards stay within the viewport and remain selectable at ${width}px`, async ({ page }) => {
         await page.setViewportSize({ width, height: 850 });
         const name = "Client-Delivery " + "Long template name ".repeat(8);
         const columns = ["Intake", "Scoping", "Proposal", "Approved", "Delivery", "Client Review", "Completed"];
@@ -182,17 +191,16 @@ for (const width of [1280, 390])
             })
         );
         await page.goto("/src/pages/SettingsPage/ProjectTemplates.fixture.html");
-        await page.getByRole("combobox").click();
-        const menu = page.getByRole("listbox");
-        await expect(menu).toBeVisible();
-        const bounds = await menu.boundingBox();
+        const long = selectTemplate(page, name);
+        await expect(long).toBeVisible();
+        const bounds = await long.boundingBox();
         expect(bounds!.x).toBeGreaterThanOrEqual(0);
         expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
-        await page.getByRole("option", { name: "Short · Queue", exact: true }).click();
-        await expect(page.getByRole("combobox")).toHaveText("Short · Queue");
-        await page.getByRole("combobox").click();
-        await page.getByRole("option", { name: name + " · " + columns.join(" → "), exact: true }).click();
-        await page.getByRole("button", { name: "Edit", exact: true }).click();
+        await selectTemplate(page, "Short").click();
+        await expect(selectTemplate(page, "Short")).toHaveAttribute("aria-pressed", "true");
+        await long.press("Enter");
+        await expect(long).toHaveAttribute("aria-pressed", "true");
+        await editTemplate(page, name);
         await expect(page.getByLabel("Board template name", { exact: true })).toHaveValue(name);
     });
 
@@ -221,15 +229,15 @@ for (const width of [1920, 390])
         await page.goto("/src/pages/SettingsPage/ProjectTemplates.fixture.html");
         await expect(page.getByRole("alert")).toBeVisible();
         await expect(page.getByRole("button", { name: "New board template", exact: true })).toBeDisabled();
-        await expect(page.getByRole("button", { name: "Save default", exact: true })).toBeDisabled();
+        await expect(page.getByRole("button", { name: "Save default", exact: true })).toHaveCount(0);
         await page.getByRole("button", { name: "Retry", exact: true }).click();
         await expect(page.getByRole("status")).toBeVisible();
-        await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeDisabled();
+        await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
         release();
         await expect(page.getByRole("alert")).toHaveCount(0);
         await expect(page.getByRole("status")).toHaveCount(0);
         await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeEnabled();
-        await expect(page.getByRole("combobox").first()).toContainText("Recovered");
+        await expect(selectTemplate(page, "Recovered")).toHaveAttribute("aria-pressed", "true");
         expect(reads).toBe(2);
         expect(writes).toBe(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -246,6 +254,7 @@ for (const width of [1920, 390])
         );
         await page.goto("/src/pages/SettingsPage/ProjectTemplates.fixture.html");
         await page.getByRole("button", { name: "Edit", exact: true }).click();
+        await openOptions(page);
         await page.getByLabel("Language code", { exact: true }).fill("en");
         await expect(page.getByRole("button", { name: "Add language", exact: true })).toBeDisabled();
         await page.getByLabel("Language code", { exact: true }).fill("fr");
@@ -292,6 +301,7 @@ for (const width of [1920, 390])
         });
         await page.goto("/src/pages/SettingsPage/ProjectTemplates.fixture.html");
         await page.getByRole("button", { name: "Edit", exact: true }).click();
+        await openOptions(page);
         for (const [code, name, description] of [
             ["ko", "접수", "한국어 안내"],
             ["ja", "受付", "日本語案内"],
@@ -307,6 +317,7 @@ for (const width of [1920, 390])
         await page.reload();
         await page.getByRole("button", { name: "Edit", exact: true }).click();
         await expect(page.getByLabel("Column name", { exact: true }).nth(1)).toHaveValue("Intake");
+        await openOptions(page);
         for (const [code, name, description] of [
             ["ko", "접수", "한국어 안내"],
             ["ja", "受付", "日本語案内"],
@@ -350,6 +361,7 @@ test("language limit considers every column and canonical English", async ({ pag
     );
     await page.goto("/src/pages/SettingsPage/ProjectTemplates.fixture.html");
     await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await openOptions(page);
     await page.getByLabel("Language code", { exact: true }).fill("fr");
     await expect(page.getByRole("button", { name: "Add language", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "Move up", exact: true }).nth(1).click();
@@ -418,7 +430,7 @@ test("default template selection rejects simultaneous duplicate clicks and allow
                             uid: "one",
                             name: "Custom",
                             columns: ["Queue"],
-                            is_default: true,
+                            is_default: false,
                         },
                     ],
                 },
@@ -485,6 +497,7 @@ for (const width of [1280, 390])
         await page.goto("/src/pages/SettingsPage/ProjectTemplates.fixture.html");
         await page.getByRole("button", { name: "Edit", exact: true }).click();
         await page.getByLabel("Board template description", { exact: true }).fill("Unsaved retained description");
+        await openOptions(page);
         await page.getByRole("button", { name: "Default bots · Retry", exact: true }).click();
         await expect(page.getByRole("combobox", { name: "Project chat", exact: true })).toBeEnabled();
         await expect(page.getByRole("combobox", { name: "Project chat", exact: true })).toHaveValue("bot");
@@ -548,11 +561,8 @@ for (const scenario of ["edit", "create", "new session", "reopen session", "fail
         await expect(page.getByLabel("Board template description", { exact: true })).toHaveValue("Later description");
         await expect(page.getByRole("alert")).toHaveCount(0);
         if (!scenario.startsWith("failed")) {
-            const selection = page.getByRole("combobox").first();
-            await expect(selection).toContainText(scenario === "new session" ? "Custom" : "Submitted");
-            await selection.click();
-            await expect(page.getByRole("option", { name: "Submitted · Queue", exact: true })).toBeVisible();
-            await page.keyboard.press("Escape");
+            await expect(selectTemplate(page, scenario === "new session" ? "Custom" : "Submitted")).toHaveAttribute("aria-pressed", "true");
+            await expect(selectTemplate(page, "Submitted")).toBeVisible();
         }
         await page.getByRole("button", { name: "Save", exact: true }).click();
         await expect.poll(() => writes.length).toBe(2);
