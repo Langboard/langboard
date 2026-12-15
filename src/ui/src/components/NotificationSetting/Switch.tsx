@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 
 interface INotificationSettingChannelSwitchProps {
     channel: ENotificationChannel;
-    toggle: (channel: ENotificationChannel, endCallback: () => void) => void;
+    toggle: (endCallback: () => void) => void;
     hasSubscription: bool;
 }
 
@@ -23,7 +23,7 @@ const NotificationSettingChannelSwitch = memo(({ channel, toggle, hasSubscriptio
 
         setIsValidating(true);
 
-        toggle(channel, () => {
+        toggle(() => {
             setIsValidating(false);
         });
     };
