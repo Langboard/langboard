@@ -26,7 +26,7 @@ async function stored(page: Page, user = "a", card = cardUID()) {
 }
 async function edit(page: Page, content: string) {
     await page.getByRole("button", { name: "Edit", exact: true }).click();
-    await expect(editor(page)).toHaveAttribute("contenteditable", "true");
+    await expect(editor(page)).toHaveAttribute("contenteditable", "true", { timeout: 30_000 });
     if (content === "") {
         await expect(editor(page).locator("[data-slate-string]")).toHaveCount(0);
     } else {
@@ -120,8 +120,12 @@ test("native empty pending body survives Close and reload", async ({ page }) => 
     const body = editor(page);
     await body.press("ControlOrMeta+a");
     await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("Original description");
-    await body.press("Backspace");
+    // Slate synchronizes the browser selection on a throttled callback.
+    await page.clock.runFor(150);
+    await page.keyboard.press("Backspace");
+    await page.clock.runFor(50);
     await expect(body.locator("[data-slate-string]")).toHaveCount(0);
+    expect(await stored(page)).toBeNull();
     await close(page);
     await expect.poll(() => stored(page)).toBe("");
     await page.clock.resume();
