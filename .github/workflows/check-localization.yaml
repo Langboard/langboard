@@ -150,7 +150,8 @@ jobs:
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
-          apt-get update
+          # A mirror can briefly serve an index inconsistent with its signed release.
+          apt-get update || { sleep 30 && apt-get update; }
           apt-get install -y --no-install-recommends ca-certificates curl git libsqlite3-0 tar unzip xz-utils
       - uses: actions/checkout@v4
       - name: Prepare native comment fixture dependencies
