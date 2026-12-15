@@ -5,6 +5,7 @@ from langboard_shared.core.db import DbSession
 from langboard_shared.core.db.DbEngine import DbEngine
 from langboard_shared.domain.models import IdentityProvider, ProjectAssignedUser, User, UserIdentityLink
 from langboard_shared.domain.services.CardVisibilityPolicy import CardVisibility, CollaborationChannel
+from langboard_shared.domain.services.factory.ScimProvisioningService import ScimProvisioningService
 from langboard_shared.Env import Env
 from langboard_shared.infrastructure.repositories.factory.UserIdentityLinkRepository import UserIdentityLinkRepository
 from sqlalchemy import event
@@ -40,7 +41,7 @@ def test_selected_identity_authority_separates_customer_without_email_inference(
     if issuer is not None:
         with DbSession.use(readonly=False) as db:
             db.insert(UserIdentityLink(user_id=user.id, provider=IdentityProvider.Oidc, issuer=issuer, external_id=subject))
-    service._raw_get_service = lambda _: type("ScimFixture", (), {"_employee_policy": lambda _: None})()
+    monkeypatch.setattr(service._get_service(ScimProvisioningService), "_employee_policy", lambda: None, raising=False)
     _, context = service.resolve_visibility_context(project, user, CollaborationChannel.HumanUI)
     assert context.can_read_card(CardVisibility.Internal) is allowed
     assert context.can_read_card(CardVisibility.Shared)

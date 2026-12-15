@@ -2,7 +2,6 @@
 
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-
 from langboard_shared.domain.models.ProjectActivity import ProjectActivityType
 from langboard_shared.domain.services.EmailDigestHelper import (
     DigestEmailItem,
@@ -88,7 +87,6 @@ def test_build_digest_email_message_korean_and_english():
 
 
 def test_matches_card_move_target_prefers_workflow_review_stage():
-    policy = SimpleNamespace(card_move_target_columns=["Review"])
     # Korean column name mapped to workflow_stage="review" matches even though name != "Review"
     activity = SimpleNamespace(
         activity_type=ProjectActivityType.CardMoved,
@@ -133,7 +131,10 @@ def test_email_i18n_templates_and_activity_labels():
     assert normalize_email_lang("fr-FR") == "en-US"
 
     assert localize_activity_label("card_comment_added", "ko-KR") == "댓글 작성"
-    assert localize_activity_label("card_moved", "ko-KR", column_name="검토", stage_key="review") == "'검토'(검토) 단계로 이동"
+    assert (
+        localize_activity_label("card_moved", "ko-KR", column_name="검토", stage_key="review")
+        == "'검토'(검토) 단계로 이동"
+    )
     assert localize_activity_label("card_comment_added", "ja-JP") == "コメント追加"
     assert localize_activity_label("card_comment_added", "zh-CN") == "添加评论"
 

@@ -3,6 +3,7 @@ from ...core.types import SnowflakeID
 from ..constants.DomainEventType import DomainEventType
 from .bases import BaseBotScopeModel
 from .Project import Project
+from .ProjectColumnBotScope import ProjectColumnBotScope
 
 
 class ProjectBotScope(BaseBotScopeModel, table=True):
@@ -23,36 +24,7 @@ class ProjectBotScope(BaseBotScopeModel, table=True):
             DomainEventType.ProjectWikiPublicityChanged,
             DomainEventType.ProjectWikiDeleted,
             DomainEventType.ProjectColumnCreated,
-            DomainEventType.ProjectColumnNameChanged,
-            DomainEventType.ProjectColumnDeleted,
-            DomainEventType.CardCreated,
-            DomainEventType.CardUpdated,
-            DomainEventType.CardMoved,
-            DomainEventType.CardLabelsUpdated,
-            DomainEventType.CardRelationshipsUpdated,
-            DomainEventType.CardDeleted,
-            DomainEventType.CardAttachmentUploaded,
-            DomainEventType.CardAttachmentNameChanged,
-            DomainEventType.CardAttachmentDeleted,
-            DomainEventType.CardCommentAdded,
-            DomainEventType.CardCommentUpdated,
-            DomainEventType.CardCommentDeleted,
-            DomainEventType.CardCommentReacted,
-            DomainEventType.CardCommentUnreacted,
-            DomainEventType.CardChecklistCreated,
-            DomainEventType.CardChecklistTitleChanged,
-            DomainEventType.CardChecklistChecked,
-            DomainEventType.CardChecklistUnchecked,
-            DomainEventType.CardChecklistDeleted,
-            DomainEventType.CardCheckitemCreated,
-            DomainEventType.CardCheckitemTitleChanged,
-            DomainEventType.CardCheckitemTimerStarted,
-            DomainEventType.CardCheckitemTimerPaused,
-            DomainEventType.CardCheckitemTimerStopped,
-            DomainEventType.CardCheckitemChecked,
-            DomainEventType.CardCheckitemUnchecked,
-            DomainEventType.CardCheckitemCardified,
-            DomainEventType.CardCheckitemDeleted,
+            *ProjectColumnBotScope.get_available_conditions(),
         }
 
     @staticmethod

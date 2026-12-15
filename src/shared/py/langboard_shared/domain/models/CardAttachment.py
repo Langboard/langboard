@@ -2,7 +2,7 @@ from hashlib import sha256
 from json import dumps
 from typing import Any
 from sqlalchemy import TEXT, Index
-from ...core.db import ApiField, Field, ModelColumnType, SnowflakeIDField, SoftDeleteModel
+from ...core.db import ApiField, Field, ModelColumnType, SnowflakeIDField, SoftDeleteModel, SqlBuilder
 from ...core.storage import FileModel
 from ...core.types import SnowflakeID
 from .Card import Card
@@ -27,6 +27,15 @@ class CardAttachment(SoftDeleteModel, table=True):
         default="", nullable=False, exclude=True, sa_type=TEXT, sa_column_kwargs={"server_default": ""}
     )
     order: int = Field(default=0, api_field=ApiField())
+
+    @classmethod
+    def restorable_query(cls, card_id: SnowflakeID, attachment_id: SnowflakeID):
+        return SqlBuilder.select.table(cls, with_deleted=True).where(
+            cls.id == attachment_id,
+            cls.card_id == card_id,
+            cls.column("deleted_at").is_not(None),
+            cls.column("replaced_by_id").is_(None),
+        )
 
     @property
     def image_revision(self) -> str:

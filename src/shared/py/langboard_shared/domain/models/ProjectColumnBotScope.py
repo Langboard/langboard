@@ -2,6 +2,7 @@ from ...core.db import ApiField, SnowflakeIDField
 from ...core.types import SnowflakeID
 from ..constants.DomainEventType import DomainEventType
 from .bases import BaseBotScopeModel
+from .CardBotScope import CardBotScope
 from .ProjectColumn import ProjectColumn
 
 
@@ -16,33 +17,7 @@ class ProjectColumnBotScope(BaseBotScopeModel, table=True):
             DomainEventType.ProjectColumnNameChanged,
             DomainEventType.ProjectColumnDeleted,
             DomainEventType.CardCreated,
-            DomainEventType.CardUpdated,
-            DomainEventType.CardMoved,
-            DomainEventType.CardLabelsUpdated,
-            DomainEventType.CardRelationshipsUpdated,
-            DomainEventType.CardDeleted,
-            DomainEventType.CardAttachmentUploaded,
-            DomainEventType.CardAttachmentNameChanged,
-            DomainEventType.CardAttachmentDeleted,
-            DomainEventType.CardCommentAdded,
-            DomainEventType.CardCommentUpdated,
-            DomainEventType.CardCommentDeleted,
-            DomainEventType.CardCommentReacted,
-            DomainEventType.CardCommentUnreacted,
-            DomainEventType.CardChecklistCreated,
-            DomainEventType.CardChecklistTitleChanged,
-            DomainEventType.CardChecklistChecked,
-            DomainEventType.CardChecklistUnchecked,
-            DomainEventType.CardChecklistDeleted,
-            DomainEventType.CardCheckitemCreated,
-            DomainEventType.CardCheckitemTitleChanged,
-            DomainEventType.CardCheckitemTimerStarted,
-            DomainEventType.CardCheckitemTimerPaused,
-            DomainEventType.CardCheckitemTimerStopped,
-            DomainEventType.CardCheckitemChecked,
-            DomainEventType.CardCheckitemUnchecked,
-            DomainEventType.CardCheckitemCardified,
-            DomainEventType.CardCheckitemDeleted,
+            *CardBotScope.get_available_conditions(),
         }
 
     @staticmethod

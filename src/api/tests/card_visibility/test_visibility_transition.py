@@ -23,7 +23,8 @@ def transition_card(current_card, monkeypatch):
         db.update(card)
         db.insert(ProjectRole(project_id=project.id, user_id=user.id, actions=["card_update"]))
     project_service = SimpleNamespace(get_user_role_actions_by_project=lambda *_: ["card_update"])
-    service._get_service = lambda kind: project_service if kind is ProjectService else None
+    original_service = service._get_service
+    service._get_service = lambda kind: project_service if kind is ProjectService else original_service(kind)
     monkeypatch.setattr(ProjectPublisher, "updated", Mock())
     return user, project, card, service
 

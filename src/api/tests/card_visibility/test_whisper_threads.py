@@ -24,6 +24,7 @@ from langboard_shared.domain.models import (
 )
 from langboard_shared.domain.models.ProjectRole import ProjectRoleAction
 from langboard_shared.domain.services.CardVisibilityPolicy import CollaborationChannel
+from langboard_shared.domain.services.factory.ScimProvisioningService import ScimProvisioningService
 from langboard_shared.domain.services.WhisperThreads import (
     WhisperUnavailable,
     create_thread,
@@ -47,6 +48,8 @@ HUMAN = CollaborationChannel.HumanUI
 def discussion(current_card, monkeypatch):
     user, project, card, card_service = current_card
     monkeypatch.setattr(type(Env), "CARD_INTERNAL_ACCESS_MODE", property(lambda _: "project_members"))
+    directory = card_service._get_service(ScimProvisioningService)
+    monkeypatch.setattr(directory, "is_employee", lambda _: True)
     for model in (
         GlobalCardRelationshipType,
         CardRelationship,
@@ -171,6 +174,7 @@ def test_nonhuman_channels_cannot_discover_or_mutate_discussions(discussion, cha
 def test_current_policy_and_account_revocation_hide_existing_threads(discussion, monkeypatch):
     args = _args(discussion)
     uid = create_thread(*args, "Hidden after revocation")["thread"]["uid"]
+    monkeypatch.setattr(discussion[3].card._get_service(ScimProvisioningService), "is_employee", lambda _: False)
     monkeypatch.setattr(type(Env), "CARD_INTERNAL_ACCESS_MODE", property(lambda _: "scim"))
     with pytest.raises(WhisperUnavailable):
         read_messages(*args, uid)
@@ -470,6 +474,8 @@ def test_card_details_projects_only_current_human_whisper_capability(
 
     actor, project, card, native = discussion
     monkeypatch.setattr(type(Env), "CARD_INTERNAL_ACCESS_MODE", property(lambda _: mode))
+    if mode == "scim":
+        monkeypatch.setattr(native.card._get_service(ScimProvisioningService), "is_employee", lambda _: False)
     if visibility == "PRIVATE":
         with DbSession.use(readonly=False) as db:
             card.visibility, card.owner_user_id = visibility, actor.id
