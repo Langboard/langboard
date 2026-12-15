@@ -36,6 +36,7 @@ function UserAccessRole({ user, role }: { user: User.TModel; role: keyof typeof 
     const roles: string[] = user.useField(`${role}_role_actions`) ?? [];
     const isAdmin = user.useField("is_admin");
     const { actions: allActions, read, icon } = accessRoles[role];
+    const label = role === "api_key" ? t("settings.API key permissions") : t("settings.MCP permissions");
     const allGranted = roles.includes(ROLE_ALL_GRANTED);
 
     const save = (actions: string[], onForbidden?: () => void) => {
@@ -83,14 +84,22 @@ function UserAccessRole({ user, role }: { user: User.TModel; role: keyof typeof 
     return (
         <Popover.Root>
             <Popover.Trigger asChild>
-                <Button variant="ghost" size="icon-sm" title={getTooltipText()} titleAlign="center" titleSide="bottom" disabled={!canUpdateUser}>
+                <Button
+                    aria-label={label}
+                    variant="ghost"
+                    size="icon-sm"
+                    title={getTooltipText()}
+                    titleAlign="center"
+                    titleSide="bottom"
+                    disabled={!canUpdateUser}
+                >
                     <IconComponent icon={icon} size="4" />
                 </Button>
             </Popover.Trigger>
             <Popover.Content className="w-96" align="start" side="left">
                 <Box p="2">
                     <Flex justify="between" items="center" mb="3">
-                        <Box weight="bold">{role === "api_key" ? t("settings.API key permissions") : t("settings.MCP permissions")}</Box>
+                        <Box weight="bold">{label}</Box>
                         <Checkbox
                             checked={allGranted}
                             onClick={() => save(allGranted ? [] : allActions)}

@@ -1,7 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 const fixture = "/src/pages/SettingsPage/components/users/group-directory.fixture.html?mode=user";
-async function setup(page: Page, activityAt: string | null = "2026-10-23T02:30:00Z", identitySources?: ("oidc" | "scim")[]) {
+async function setup(page: Page, activityAt: string | null = "2026-10-23T02:30:00Z", identitySources?: ("oidc" | "scim")[], edit = false) {
     const reads: URL[] = [];
+    const writes: { path: string; body: unknown }[] = [];
     let fail = false;
     await page.route("**/*", async (route) => {
         const url = new URL(route.request().url());
@@ -11,11 +12,19 @@ async function setup(page: Page, activityAt: string | null = "2026-10-23T02:30:0
             "access-control-allow-origin": "http://127.0.0.1:4199",
             "access-control-allow-credentials": "true",
             "access-control-allow-headers": "*",
+            "access-control-allow-methods": "GET, PUT, OPTIONS",
         };
         if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+        if (route.request().method() === "PUT") {
+            writes.push({ path: url.pathname.split("/settings/users/")[1], body: route.request().postDataJSON() });
+            return route.fulfill({ json: {}, headers });
+        }
         if (url.pathname.endsWith("/dashboard/projects")) return route.fulfill({ json: { projects: [], columns: [] }, headers });
         if (url.pathname.endsWith("/settings/roles"))
-            return route.fulfill({ json: { setting_role_actions: ["user_read"], api_key_role_actions: [], mcp_role_actions: [] }, headers });
+            return route.fulfill({
+                json: { setting_role_actions: edit ? ["user_read", "user_update"] : ["user_read"], api_key_role_actions: [], mcp_role_actions: [] },
+                headers,
+            });
         if (url.pathname.endsWith("/settings/users/page")) {
             reads.push(url);
             if (fail) return route.fulfill({ status: 500, json: {}, headers });
@@ -40,7 +49,7 @@ async function setup(page: Page, activityAt: string | null = "2026-10-23T02:30:0
                             account_status: "active",
                             setting_role_actions: [],
                             api_key_role_actions: [],
-                            mcp_role_actions: [],
+                            mcp_role_actions: edit ? ["*"] : [],
                         },
                     ],
                     total_records: filtered ? 1 : url.searchParams.get("account_status") === "active" ? 16 : 20,
@@ -80,12 +89,13 @@ async function setup(page: Page, activityAt: string | null = "2026-10-23T02:30:0
             return route.fulfill({ json: { records: [], page: 1, limit: 20, has_more: false }, headers });
         return route.fulfill({ json: {}, headers });
     });
-    await page.goto(fixture);
+    await page.goto(edit ? fixture.replace("mode=user", "mode=edit") : fixture);
     await expect(page.getByText("range@example.invalid", { exact: true })).toBeVisible();
     await expect(page.getByLabel("User ID", { exact: true })).toHaveText("00000000001");
     await expect(page.getByText("@range-person", { exact: true })).toBeVisible();
     return {
         reads,
+        writes,
         fail: () => {
             fail = true;
         },
@@ -412,4 +422,26 @@ test("administrator classification resets page and preserves identity and status
         expect(state.reads.at(-1)?.searchParams.get("account_status")).toBe("active");
         expect(state.reads.at(-1)?.searchParams.get("identity_provider")).toBe("all");
     }
+});
+
+test("API key and MCP changes use the selected role, read dependency and wildcard expansion", async ({ page }) => {
+    const { writes } = await setup(page, null, undefined, true);
+    const row = page.getByRole("row").filter({ hasText: "range@example.invalid" });
+    await row.getByRole("button", { name: "API key permissions" }).click();
+    await page.getByRole("checkbox", { name: "Create", exact: true }).click();
+    await expect.poll(() => writes[0]).toEqual({ path: "00000000001/api-key-role", body: { actions: ["create", "read"] } });
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await row.getByRole("button", { name: "MCP permissions" }).click();
+    await page.getByRole("checkbox", { name: "Delete", exact: true }).click();
+    await expect.poll(() => writes[1]).toEqual({ path: "00000000001/mcp-role", body: { actions: ["read", "create", "update"] } });
+    await page.getByRole("checkbox", { name: "Read", exact: true }).click();
+    await expect.poll(() => writes[2]).toEqual({ path: "00000000001/mcp-role", body: { actions: [] } });
+});
+
+test("directory readers cannot change API key or MCP permissions", async ({ page }) => {
+    await setup(page);
+    const row = page.getByRole("row").filter({ hasText: "range@example.invalid" });
+    await expect(row.getByRole("button", { name: "API key permissions" })).toBeDisabled();
+    await expect(row.getByRole("button", { name: "MCP permissions" })).toBeDisabled();
 });
