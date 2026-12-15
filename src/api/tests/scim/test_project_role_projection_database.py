@@ -97,6 +97,7 @@ def role_database(monkeypatch):
                 models.UserIdentityLink,
                 models.ScimGroup,
                 models.ScimGroupMember,
+                models.DirectoryGroupEdge,
             )
         }
         pending = list(required)

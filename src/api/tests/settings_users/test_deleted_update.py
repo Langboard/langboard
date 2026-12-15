@@ -12,7 +12,14 @@ from langboard_shared.core.db.DbEngine import DbEngine
 from langboard_shared.core.routing import AppRouter
 from langboard_shared.core.security import AuthSecurity
 from langboard_shared.core.types import SafeDateTime
-from langboard_shared.domain.models import Organization, SettingRole, User, UserProfile
+from langboard_shared.domain.models import (
+    Organization,
+    SettingRole,
+    User,
+    UserEmail,
+    UserProfile,
+    UserWebPushSubscription,
+)
 from langboard_shared.domain.services.factory.UserService import UserService
 from langboard_shared.Env import Env
 from langboard_shared.publishers import AppSettingPublisher, UserPublisher
@@ -21,7 +28,7 @@ from sqlalchemy import create_engine, select
 
 def test_deleted_target_stops_update_and_password_change(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'deleted-update.sqlite'}")
-    for model in (User, UserProfile, SettingRole, Organization):
+    for model in (User, UserEmail, UserProfile, UserWebPushSubscription, SettingRole, Organization):
         model.__table__.create(engine)
     monkeypatch.setattr(DbEngine, "get_main_engine", lambda: engine)
     monkeypatch.setattr(DbEngine, "get_readonly_engine", lambda: engine)

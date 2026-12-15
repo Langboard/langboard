@@ -372,6 +372,7 @@ def test_postgres_native_context_rejects_unchanged_revision_content_divergence(b
                 get_api_assigned_user_list=people,
                 get_active_workers=lambda *args: {100: []},
             ),
+            project=SimpleNamespace(get_details=lambda *args: (project, {"all_members": people()})),
             project_column=SimpleNamespace(
                 get_by_id_like=lambda *args: columns[0], get_workflow_guidance=lambda *args: {columns[0].id: {}}
             ),

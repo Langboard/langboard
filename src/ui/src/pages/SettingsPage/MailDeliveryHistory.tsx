@@ -49,7 +49,7 @@ interface ITopicMeta {
 }
 
 function resolveTopic(item: IDelivery): ITopicMeta {
-    const raw = `${item.trigger || ""} ${item.template || ""} ${item.subject || ""}`.toLowerCase();
+    const raw = `${item.trigger || ""} ${item.template || ""}`.toLowerCase();
     if (raw.includes("smtp_test") || raw.includes("test message")) {
         return { id: "smtp_test", label: "테스트 메일", icon: "flask-conical", tone: "border-sky-500/30 bg-sky-500/10 text-sky-400" };
     }
@@ -166,7 +166,6 @@ export default function MailDeliveryHistory({ isCurrent, onPermissionDenied }: {
 
     useEffect(() => {
         active.current = true;
-        void request("filter", undefined, "attempts");
         return () => {
             active.current = false;
         };
@@ -224,7 +223,7 @@ export default function MailDeliveryHistory({ isCurrent, onPermissionDenied }: {
                         <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium", statusPillTone(item.status))}>
                             {stateLabel(item.status)}
                         </span>
-                        {item.subject && <span className="truncate text-xs text-muted-foreground">{item.subject}</span>}
+                        {item.source === "smtp_attempt" && item.subject && <span className="truncate text-xs text-muted-foreground">{item.subject}</span>}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                         <time dateTime={when} title={formatDateTime(new Date(when), i18n.language)}>
@@ -389,13 +388,32 @@ export default function MailDeliveryHistory({ isCurrent, onPermissionDenied }: {
                                     ["source", t(`settings.mail.source_${detail.source}`)],
                                     ["trigger", detail.trigger],
                                     ...(detail.template ? [["template", detail.template]] : []),
-                                    ...(detail.subject ? [["subject", detail.subject]] : []),
+                                    ...(actualAttempt
+                                        ? [
+                                              ["subject", detail.subject || t("settings.mail.notRecorded")],
+                                              ["outboxKey", detail.outbox_key || t("settings.mail.notRecorded")],
+                                          ]
+                                        : []),
+                                    ["recordedAttemptCount", detail.recorded_attempt_count?.toString() ?? t("settings.mail.notRecorded")],
+                                    [
+                                        "retryProvenance",
+                                        t(
+                                            `settings.mail.${
+                                                detail.recorded_attempt_count == null
+                                                    ? "retryUnknown"
+                                                    : detail.recorded_attempt_count === 0
+                                                      ? "noRecordedAttempts"
+                                                      : detail.recorded_attempt_count === 1
+                                                        ? "oneRecordedAttempt"
+                                                        : "multipleRecordedAttempts"
+                                            }`
+                                        ),
+                                    ],
                                     ["attemptEvidence", t(`settings.mail.evidence_${attempt}`)],
-                                    ["inboxDelivery", t("settings.mail.inboxUnverified")],
                                     [actualAttempt ? "startedAt" : "createdAt", detail.started_at || detail.created_at],
                                     ...(detail.completed_at ? [["completedAt", detail.completed_at]] : []),
                                     ...(detail.sent_at ? [["sentAt", detail.sent_at]] : []),
-                                    ...(detail.safe_error_code ? [["errorCode", t(`settings.mail.${safeError}`)]] : []),
+                                    ...(detail.safe_error_code ? [["safeError", t(`settings.mail.${safeError === "timeout" ? "attemptTimeout" : safeError}`)]] : []),
                                 ].map(([label, value]) => (
                                     <div key={label} className="min-w-0">
                                         <dt className="text-muted-foreground">{t(`settings.mail.${label}`)}</dt>
@@ -411,15 +429,17 @@ export default function MailDeliveryHistory({ isCurrent, onPermissionDenied }: {
                                             className="text-xs text-primary underline"
                                             href={
                                                 resource.kind === "card" && resource.card_uid
-                                                    ? ROUTES.BOARD.CARD(resource.project_uid, resource.card_uid)
-                                                    : ROUTES.BOARD.MAIN(resource.project_uid)
+                                                    ? ROUTES.BOARD.CARD(encodeURIComponent(resource.project_uid), encodeURIComponent(resource.card_uid))
+                                                    : ROUTES.BOARD.MAIN(encodeURIComponent(resource.project_uid))
                                             }
                                         >
-                                            {resource.kind === "card" ? t("dashboard.Card") : t("board.Board")}
+                                            {t(`settings.mail.${resource.kind === "card" ? "relatedCard" : "relatedBoard"}`)}
                                         </a>
                                     ))}
                                 </div>
                             )}
+                            <p className="text-xs text-muted-foreground">{t("settings.mail.historyUnknown")}</p>
+                            <p className="text-xs text-muted-foreground">{t("settings.mail.inboxUnverified")}</p>
                         </section>
                     )}
                 </div>

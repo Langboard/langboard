@@ -1220,7 +1220,7 @@ aria-label={t("settings.ruleControls.Enable", { name: ruleTitle })}
                                                                                 {botOptions.bots.map((bot) => (
                                                                                     <option key={bot.uid} value={bot.uid} disabled={
                                                                                     rule.trigger.kind === "interval"
-                                                                                        ? !botOptions.schedules.some((s) => s.bot_uid === bot.uid && s.is_available)
+                                                                                        ? !bot.policy_available || !botOptions.schedules.some((s) => s.bot_uid === bot.uid && s.is_available)
                                                                                         : rule.trigger.kind === "stage_entered" ? !bot.entry_available : !bot.policy_available
                                                                                 }>
                                                                                         {bot.name}

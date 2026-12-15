@@ -552,8 +552,12 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                 }
             }
         });
-    const subscriptionsForDestination = (uid: string) =>
-        subscriptions.filter((item) => item.destination_uid === uid && item.state === "enabled" && item.scope === mode);
+    const subscriptionsForDestination = (uid: string) => {
+        const dest = destinations.find((item) => item.destination_uid === uid && item.kind === mode && item.state === "verified");
+        return dest ? subscriptions.filter((item) =>
+            item.destination_uid === uid && item.destination_revision === dest.revision && item.state === "enabled" && item.scope === mode
+        ) : [];
+    };
     const availableSubscriptions = subscriptionsForDestination(destination);
     const selectedSubscription = availableSubscriptions.find((item) => item.subscription_uid === subscription);
     const chooseSubscription = (selected?: Subscription) => {
@@ -566,9 +570,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
     };
     const chooseDestination = (uid: string) => {
         setDestination(uid);
-        const dest = destinations.find((item) => item.destination_uid === uid);
-        // An enabled row can survive revocation and belong to an earlier approval of this destination.
-        const options = subscriptionsForDestination(uid).filter((item) => dest && item.destination_revision === dest.revision);
+        const options = subscriptionsForDestination(uid);
         chooseSubscription(subCursor === null && options.length === 1 ? options[0] : undefined);
     };
     const configure = async (selected: Subscription, includeDeadline: boolean, signal: AbortSignal) => {
@@ -862,7 +864,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                     </div>
                 </div>
                 {connection && (
-                    <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-xs" disabled={busy || custodyBusy} onClick={() => refresh()}>
+                    <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-xs" aria-label={text("refresh")} disabled={busy || custodyBusy} onClick={() => refresh()}>
                         <IconComponent icon="refresh-cw" size="3.5" className={busy ? "animate-spin" : undefined} />
                     </Button>
                 )}
@@ -875,6 +877,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                         {(["personal", "shared"] as const).map((item) => (
                             <button
                                 key={item}
+                                aria-pressed={mode === item}
                                 type="button"
                                 disabled={busy || custodyBusy}
                                 onClick={() => chooseMode(item)}
@@ -995,6 +998,17 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                                         <p className="text-xs text-muted-foreground">{text("consentHelp")}</p>
                                     </div>
                                     <div className="rounded-lg border border-border/60 bg-background/60 p-2.5 text-xs">
+                                        <dl className="mb-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 break-words">
+                                            <dt>{text("consentApp")}</dt>
+                                            <dd>{selectedApp?.name ?? app}</dd>
+                                            {projectUID && <><dt>{text("consentBoard")}</dt><dd>{projectUID}</dd></>}
+                                            <dt>{text("consentUser")}</dt>
+                                            <dd>{userUID}</dd>
+                                            <dt>{text("consentMode")}</dt>
+                                            <dd>{text(mode === "personal" ? "personalMode" : "sharedMode")}</dd>
+                                            <dt>{text("consentOrigin")}</dt>
+                                            <dd>{onboarding.entry?.origin}</dd>
+                                        </dl>
                                         <ul className="list-disc space-y-1 pl-4 text-foreground/85">
                                             {consentScopes.map((scope) => (
                                                 <li key={scope}>{scope}</li>
@@ -1083,6 +1097,7 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                                     ) : (
                                         <select
                                             className="mt-1 w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
+                                            aria-label={text("destination")}
                                             value={destination}
                                             disabled={busy}
                                             onChange={(event) => chooseDestination(event.target.value)}
@@ -1104,6 +1119,26 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
 
                             {destination && (
                                 <div className="space-y-2.5 border-t border-border/50 pt-3">
+                                    <label className="block text-xs text-muted-foreground">
+                                        {text("subscription")}
+                                        <select
+                                            className="mt-1 w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
+                                            aria-label={text("subscription")}
+                                            value={selectedSubscription?.subscription_uid ?? ""}
+                                            disabled={busy || uncertain}
+                                            onChange={(event) => chooseSubscription(availableSubscriptions.find((item) => item.subscription_uid === event.target.value))}
+                                        >
+                                            <option value="">{text("newSubscription")}</option>
+                                            {availableSubscriptions.map((item) => (
+                                                <option key={item.subscription_uid} value={item.subscription_uid}>{item.subscription_uid}</option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                    {subCursor && (
+                                        <Button size="sm" variant="outline" disabled={busy} onClick={() => moreSettings("subscriptions", subCursor)}>
+                                            {text("more")}
+                                        </Button>
+                                    )}
                                     <div className="space-y-1.5 text-xs">
                                         {!isGlobal && (
                                             <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/60">
@@ -1265,11 +1300,6 @@ function SignalPersonalInboxContent({ projectUID, userUID, onTestReceipt }: { pr
                                     )}
                                     {destCursor && (
                                         <Button size="sm" variant="outline" disabled={busy} onClick={() => moreSettings("destinations", destCursor)}>
-                                            {text("more")}
-                                        </Button>
-                                    )}
-                                    {subCursor && (
-                                        <Button size="sm" variant="outline" disabled={busy} onClick={() => moreSettings("subscriptions", subCursor)}>
                                             {text("more")}
                                         </Button>
                                     )}
