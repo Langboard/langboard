@@ -126,6 +126,8 @@ def upload_app_card_attachment(token, project_id, card_id, file_key, sha256, byt
                 "attachment_uid": attachment.get_uid(),
                 "file_key": file_key,
                 "filename": filename,
+                # The stored file's address, the value the native upload returns.
+                "url": attachment.file.path,
                 "sha256": digest,
                 "byte_size": size,
                 "revision": attachment.image_revision,

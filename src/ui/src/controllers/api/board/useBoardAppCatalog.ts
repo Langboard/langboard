@@ -36,6 +36,7 @@ export interface CatalogApp {
         granted_capabilities: string[];
         stage_transitions_enabled: boolean;
         archive_sync_types?: string[];
+        submission_scope?: "members" | "users";
     } | null;
 }
 

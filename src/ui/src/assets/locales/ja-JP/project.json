@@ -156,6 +156,8 @@
     "Save reviewed permissions": "確認した権限を保存",
     "Clear App permissions": "選択をクリア",
     "Back and refresh App permissions": "戻って更新",
+    "Allow any signed-in account to send this app's cards to this board": "ログイン済みのすべてのアカウントがこのアプリのカードをこのボードに送信できます",
+    "App open submission help": "オフの場合:このボードで権限を持つ人のみ送信できます。オンの場合:LangBoardにサインインできるすべてのアカウントがこのボードに送信できます。",
     "Confirm inbound change": "確認",
     "Manage inbound connections": "サービス接続の管理",
     "Inbound connection help": "Langboard の受信サービスIDを登録します。外部ログインやボード権限の付与は行いません。",

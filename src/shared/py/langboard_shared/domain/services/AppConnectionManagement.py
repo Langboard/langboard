@@ -1,6 +1,10 @@
 """Explicit inbound service identities and board resource consent for approved apps."""
 
-from sqlalchemy import update
+import re
+from datetime import timedelta
+from hashlib import sha256
+from secrets import token_urlsafe
+from sqlalchemy import or_, update
 from ...core.db import DbSession, SqlBuilder
 from ...core.types import SafeDateTime
 from ...publishers import AppSettingPublisher
@@ -11,6 +15,7 @@ from ..models import (
     AppMcpConsent,
     AppResourceBinding,
     BoardAppBinding,
+    Project,
 )
 from ..models.ProjectRole import ProjectRoleAction
 from .AppConnectionAuthentication import _identity_hash, _manage, is_native_inbound_connection
@@ -22,9 +27,13 @@ from .AppGovernance import (
     current_policy,
     lock_policy_mutation,
     require_connection_access,
+    require_current_project_policy,
 )
 from .AppManifest import APP_MANIFESTS
 from .AppRegistry import AppRegistryConflict
+
+
+APP_SESSION_BOARD_LIMIT = 100
 
 
 def _definition(db, key, revision, *, revocation=False):
@@ -305,4 +314,149 @@ def select_inbound_resource(
             "access_state": resource.access_state,
             "access_revision": resource.access_revision,
             "binding_revision": binding.edit_revision(),
+        }
+
+
+def _granted_resources(db, binding, connection, definition):
+    """Selected resources of one connection on one board that card creation accepts."""
+    statement = SqlBuilder.select.table(AppResourceBinding).where(
+        AppResourceBinding.board_binding_id == binding.id,
+        AppResourceBinding.connection_id == connection.id,
+        AppResourceBinding.is_selected == True,  # noqa: E712
+        AppResourceBinding.access_state == "granted",
+        or_(
+            AppResourceBinding.identity_hash == "",
+            AppResourceBinding.identity_hash == _identity_hash(db, connection, definition=definition),
+        ),
+        AppResourceBinding.resource_type.in_(definition.declaration.get("resource_types", [])),
+    )
+    return db.exec(statement.order_by(AppResourceBinding.id)).all()
+
+
+def _submission_boards(db, actor, definition, connection):
+    """Name every board where this account's connection may create the app's cards.
+
+    A board opened to every active account is named without board rights. Any
+    other board needs the rights that unattended card creation checks, and a
+    resource the board managers already selected for this connection.
+    """
+    from .DomainService import DomainService
+
+    rows = db.exec(
+        SqlBuilder.select.tables(BoardAppBinding, Project)
+        .join(Project, Project.id == BoardAppBinding.project_id)
+        .where(
+            BoardAppBinding.app_key == definition.key,
+            BoardAppBinding.state == "enabled",
+            Project.deleted_at.is_(None),
+        )
+        .order_by(Project.id)
+        .limit(APP_SESSION_BOARD_LIMIT)
+    ).all()
+    service = DomainService()
+    boards = []
+    try:
+        for binding, project in rows:
+            opened = binding.submission_scope == "users"
+            try:
+                require_current_project_policy(db, project)
+                if not opened:
+                    require_connection_access(db, actor, project, connection, unattended=True, for_update=False)
+                    if (
+                        service.workflow_stage._authorized_app_board(actor, project.id, ProjectRoleAction.CardUpdate)
+                        is None
+                    ):
+                        continue
+            except AppGovernanceDenied:
+                continue
+            resources = _granted_resources(db, binding, connection, definition)
+            if not opened and not resources:
+                continue
+            boards.append(
+                {
+                    "uid": project.get_uid(),
+                    "title": project.title,
+                    "submission_scope": binding.submission_scope,
+                    "card_types": sorted(definition.declaration.get("card_lifecycle", {})),
+                    "resource_types": list(definition.declaration.get("resource_types", [])),
+                    "resources": [
+                        {
+                            "uid": resource.get_uid(),
+                            "type": resource.resource_type,
+                            "external_id": resource.external_resource_id,
+                        }
+                        for resource in resources
+                    ],
+                }
+            )
+    finally:
+        service.close()
+    return boards
+
+
+def open_app_session(actor, app_key, *, expires_in_seconds=3600):
+    """Join the signed-in account to an installed app for one client session.
+
+    The account's connected personal connection is reused; a connection that was
+    disconnected or revoked is left behind and a new one takes its place. The
+    credential is returned once and is never stored in its clear form.
+    """
+    if not isinstance(app_key, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", app_key):
+        raise ValueError("Invalid app key")
+    if type(expires_in_seconds) is not int or not 60 <= expires_in_seconds <= 86400:
+        raise ValueError("Credential lifetime must be 60 to 86400 seconds")
+    with DbSession.atomic() as db:
+        lock_policy_mutation(db)
+        actor = _actor(db, actor)
+        if current_policy(db, None)["effective_mode"] == "disabled":
+            raise AppGovernanceDenied()
+        # Built-in provider identities must continue through their verified adapters.
+        if app_key in APP_MANIFESTS:
+            raise AppGovernanceDenied()
+        definition = db.exec(
+            SqlBuilder.select.table(AppDefinition).where(AppDefinition.key == app_key).with_for_update()
+        ).first()
+        if definition is None or not definition.is_enabled:
+            raise AppGovernanceDenied()
+        connection = db.exec(
+            SqlBuilder.select.table(AppConnection)
+            .where(
+                AppConnection.app_key == app_key,
+                AppConnection.ownership == "personal",
+                AppConnection.owner_id == actor.id,
+                AppConnection.state == "connected",
+                AppConnection.credential_reference.is_(None),
+                AppConnection.instance_url == "",
+                AppConnection.external_account_id == "",
+            )
+            .with_for_update()
+        ).first()
+        if connection is None:
+            connection = AppConnection(
+                app_key=app_key, owner_id=actor.id, organization_id=None, ownership="personal", state="connected"
+            )
+            db.insert(connection)
+            # Receipts must use the same persisted timestamp representation as
+            # later listing, credential issuance and concurrency checks.
+            connection = _current(db, AppConnection, connection.id)
+            db.after_commit(AppSettingPublisher.apps_changed)
+        token = "lbac_" + token_urlsafe(32)
+        credential = AppConnectionCredential(
+            connection_id=connection.id,
+            issued_by=actor.id,
+            token_hash=sha256(token.encode()).hexdigest(),
+            identity_hash=_identity_hash(db, connection, definition=definition),
+            expires_at=SafeDateTime.now() + timedelta(seconds=expires_in_seconds),
+        )
+        db.insert(credential)
+        boards = _submission_boards(db, actor, definition, connection)
+        return {
+            "app": {
+                "key": definition.key,
+                "name": definition.declaration.get("name") or definition.key,
+                "version": definition.declaration.get("version"),
+            },
+            "connection": {"uid": connection.get_uid(), "state": connection.state},
+            "credential": {"token": token, "expires_at": credential.expires_at.isoformat()},
+            "boards": boards,
         }

@@ -397,6 +397,79 @@ test("independent board consent requires explicit selection and save", async ({ 
     });
 });
 
+test("open submission is unavailable until cards.create is granted, then saves users scope", async ({ page }) => {
+    await page.goto(`${path}?store&external&consent&cardcreate`);
+    await page
+        .getByRole("article")
+        .filter({ has: page.getByRole("heading", { name: "Example ERP", exact: true }) })
+        .getByRole("button")
+        .first()
+        .click();
+    await page.getByRole("button", { name: "Permissions", exact: true }).click();
+    const app = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Example ERP", exact: true }) });
+    await app.getByRole("button", { name: "Review permissions", exact: true }).click();
+    const openSubmission = app.getByRole("checkbox", { name: "Allow any signed-in account to send this app's cards to this board", exact: true });
+    await expect(openSubmission).toBeDisabled();
+    await expect(openSubmission).not.toBeChecked();
+    await app.getByRole("checkbox", { name: "Create cards", exact: true }).click();
+    await expect(openSubmission).toBeEnabled();
+    await openSubmission.click();
+    await expect(openSubmission).toBeChecked();
+    await app.getByRole("button", { name: "Save reviewed permissions", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { workflowWrites: unknown[] }).workflowWrites.length)).toBe(1);
+    expect(await page.evaluate(() => (window as unknown as { workflowWrites: unknown[] }).workflowWrites[0])).toEqual({
+        url: "/board/fixture/settings/apps/example-erp/consent",
+        app_revision: "a".repeat(64),
+        binding_uid: "binding",
+        expected_revision: "a".repeat(64),
+        capabilities: ["cards.create"],
+        submission_scope: "users",
+    });
+});
+
+test("clearing App permissions resets open submission to the members scope", async ({ page }) => {
+    await page.goto(`${path}?store&external&consent&cardcreate&opensubmission`);
+    await page
+        .getByRole("article")
+        .filter({ has: page.getByRole("heading", { name: "Example ERP", exact: true }) })
+        .getByRole("button")
+        .first()
+        .click();
+    await page.getByRole("button", { name: "Permissions", exact: true }).click();
+    const app = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Example ERP", exact: true }) });
+    await app.getByRole("button", { name: "Review permissions", exact: true }).click();
+    const openSubmission = app.getByRole("checkbox", { name: "Allow any signed-in account to send this app's cards to this board", exact: true });
+    await expect(openSubmission).toBeChecked();
+    await app.getByRole("button", { name: "Clear selection", exact: true }).click();
+    await expect(openSubmission).not.toBeChecked();
+    await app.getByRole("button", { name: "Save reviewed permissions", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { workflowWrites: unknown[] }).workflowWrites.length)).toBe(1);
+    expect(await page.evaluate(() => (window as unknown as { workflowWrites: unknown[] }).workflowWrites[0])).toEqual({
+        url: "/board/fixture/settings/apps/example-erp/consent",
+        app_revision: "a".repeat(64),
+        binding_uid: "binding",
+        expected_revision: "a".repeat(64),
+        capabilities: [],
+        submission_scope: "members",
+    });
+});
+
+test("apps without cards.create do not offer open submission", async ({ page }) => {
+    await page.goto(`${path}?store&external&consent`);
+    await page
+        .getByRole("article")
+        .filter({ has: page.getByRole("heading", { name: "Example ERP", exact: true }) })
+        .getByRole("button")
+        .first()
+        .click();
+    await page.getByRole("button", { name: "Permissions", exact: true }).click();
+    const app = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Example ERP", exact: true }) });
+    await app.getByRole("button", { name: "Review permissions", exact: true }).click();
+    await expect(app.getByRole("checkbox", { name: "Open app panel", exact: true })).toBeVisible();
+    const openSubmission = app.getByRole("checkbox", { name: "Allow any signed-in account to send this app's cards to this board", exact: true });
+    await expect(openSubmission).toHaveCount(0);
+});
+
 test("event-only apps can prepare and grant board event consent", async ({ page }) => {
     await page.goto(`${path}?store&eventonly`);
     const app = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Event Relay", exact: true }) });

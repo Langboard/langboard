@@ -142,6 +142,7 @@ class WorkflowStageService(BaseDomainService):
                         "granted_capabilities": list(binding.granted_capabilities),
                         "stage_transitions_enabled": binding.stage_transitions_enabled,
                         "archive_sync_types": list(binding.archive_sync_types),
+                        "submission_scope": binding.submission_scope,
                     },
                 })
             return items

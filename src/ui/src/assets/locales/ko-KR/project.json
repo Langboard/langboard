@@ -156,6 +156,8 @@
     "Save reviewed permissions": "검토한 권한 저장",
     "Clear App permissions": "선택 비우기",
     "Back and refresh App permissions": "돌아가서 새로 조회",
+    "Allow any signed-in account to send this app's cards to this board": "모든 로그인 사용자가 이 앱의 카드를 이 보드로 보낼 수 있음",
+    "App open submission help": "끄면 이 보드에서 권한이 있는 사람만 보낼 수 있습니다. 켜면 LangBoard에 로그인할 수 있는 누구나 이 보드로 보낼 수 있습니다.",
     "Confirm inbound change": "확인",
     "Manage inbound connections": "서비스 연결 관리",
     "Inbound connection help": "Langboard 인입 서비스 주체를 등록합니다. 외부 계정 로그인이나 보드 권한 부여는 수행하지 않습니다.",
