@@ -50,6 +50,7 @@ from langboard_shared.domain.services.AppRegistry import set_board_consent
 from langboard_shared.domain.services.NativeMcpConsent import connect_native_client
 from langboard_shared.Env import Env
 from langboard_shared.publishers import CardAttachmentPublisher, CardPublisher
+from langboard_shared.tasks.notifications import ProjectEmailNotificationTask
 from test_app_card_creation import creation  # noqa: F401
 
 
@@ -105,6 +106,12 @@ def consent(creation, capabilities, submission_scope=None):
         capabilities,
         submission_scope,
     )
+
+
+@pytest.fixture(autouse=True)
+def no_email_fanout(monkeypatch):
+    """No mail fan-out thread may outlive a test and race the schema drop."""
+    monkeypatch.setattr(ProjectEmailNotificationTask, "fanout_project_activity_email", lambda *args: None)
 
 
 @pytest.fixture
