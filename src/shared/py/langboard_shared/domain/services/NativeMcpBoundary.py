@@ -71,14 +71,31 @@ def _predicate(table, ids, paths=None):
     return and_(*parts) if parts else None
 
 
-def _tables(from_clause):
+def _tables(from_clause, nullable=False):
+    """Yield (table, nullable) for each table of a FROM clause.
+
+    A table on the side of an outer join that nothing matched has no row of its
+    own in that result row: every one of its columns is NULL there.
+    """
     if isinstance(from_clause, Join):
-        yield from _tables(from_clause.left)
-        yield from _tables(from_clause.right)
+        outer = bool(from_clause.isouter) or bool(from_clause.full)
+        yield from _tables(from_clause.left, nullable or bool(from_clause.full))
+        yield from _tables(from_clause.right, nullable or outer)
     elif isinstance(from_clause, TableClause) or (
         isinstance(from_clause, Alias) and isinstance(from_clause.original, TableClause)
     ):
-        yield from (from_clause,)
+        yield from_clause, nullable
+
+
+def _absent(table):
+    """A condition that is true exactly when an outer join matched no row of `table`.
+
+    Only a non-nullable primary key column can say that. A table without one
+    keeps its scope condition unconditional.
+    """
+    source = table.original if isinstance(table, Alias) and isinstance(table.original, TableClause) else table
+    keys = [column for column in getattr(source, "primary_key", ()) if getattr(column, "nullable", None) is False]
+    return table.c[keys[0].name].is_(None) if keys else None
 
 
 def _restricted_select(statement, ids):
@@ -95,10 +112,14 @@ def _restricted_select(statement, ids):
     def restrict(node):
         predicates = []
         for from_clause in node.get_final_froms():
-            for table in _tables(from_clause):
+            for table, nullable in _tables(from_clause):
                 condition = _predicate(table, ids)
-                if condition is not None:
-                    predicates.append(condition)
+                if condition is None:
+                    continue
+                # A left row stays when nothing matched on the nullable side; a
+                # row that did match still has to be inside the current scope.
+                absent = _absent(table) if nullable else None
+                predicates.append(or_(absent, condition) if absent is not None else condition)
         if predicates:
             node._where_criteria += tuple(predicates)
 
