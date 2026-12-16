@@ -8,6 +8,7 @@ from langboard_sdk.workflow import WorkflowRequirements
 from ...core.db import DbSession, SqlBuilder
 from ...publishers import AppSettingPublisher
 from ..models import AppConnection, AppDefinition, BoardAppBinding, User
+from ..models.BoardAppBinding import SUBMISSION_SCOPES
 from .AppGovernance import lock_policy_mutation
 from .AppManifest import APP_MANIFESTS, AppManifest, AppSignalPolicy
 
@@ -280,11 +281,18 @@ def prepare_board_consent(service, actor, project_uid, app_key, app_revision):
             db.after_commit(AppSettingPublisher.apps_changed)
         return {"uid": binding.get_uid(), "state": binding.state,
                 "revision": binding.edit_revision(), "granted_capabilities": binding.granted_capabilities,
-                "stage_transitions_enabled": binding.stage_transitions_enabled}
+                "stage_transitions_enabled": binding.stage_transitions_enabled,
+                "submission_scope": binding.submission_scope}
 
 
-def set_board_consent(service, actor, project_uid, app_key, app_revision, binding_uid, expected_revision, capabilities):
-    """Explicitly replace an external app's board grants; never infer them from its declaration."""
+def set_board_consent(
+    service, actor, project_uid, app_key, app_revision, binding_uid, expected_revision, capabilities, submission_scope=None
+):
+    """Explicitly replace an external app's board grants; never infer them from its declaration.
+
+    ``submission_scope`` is omitted when a caller keeps the current scope. "users"
+    lets every active account submit this app's cards here through its own connection.
+    """
     from ...helpers import InfraHelper
     from ..models import Project
     from ..models.ProjectRole import ProjectRoleAction
@@ -295,6 +303,10 @@ def set_board_consent(service, actor, project_uid, app_key, app_revision, bindin
         or len(capabilities) != len(set(capabilities))
     ):
         raise ValueError("Consent capabilities must be a unique list")
+    if submission_scope is not None and submission_scope not in SUBMISSION_SCOPES:
+        raise ValueError("Invalid board submission scope")
+    if submission_scope == "users" and "cards.create" not in capabilities:
+        raise ValueError("Open submissions require the cards.create capability")
     with DbSession.atomic() as db:
         board = db.exec(
             SqlBuilder.select.table(Project).where(Project.id == InfraHelper.convert_id(project_uid)).with_for_update()
@@ -329,6 +341,8 @@ def set_board_consent(service, actor, project_uid, app_key, app_revision, bindin
             raise AppRegistryConflict()
         binding.granted_capabilities = sorted(capabilities)
         binding.state = "enabled" if capabilities else "disabled"
+        if submission_scope is not None:
+            binding.submission_scope = submission_scope
         # Consent grants capabilities; only the workflow editor can enable transitions.
         if "workflow.transition" not in capabilities:
             binding.stage_transitions_enabled = False
@@ -344,4 +358,5 @@ def set_board_consent(service, actor, project_uid, app_key, app_revision, bindin
             "revision": binding.edit_revision(),
             "granted_capabilities": binding.granted_capabilities,
             "stage_transitions_enabled": binding.stage_transitions_enabled,
+            "submission_scope": binding.submission_scope,
         }

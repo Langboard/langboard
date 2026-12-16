@@ -90,6 +90,7 @@ EXTERNAL_SUPPORTED_TOOLS = frozenset(
         "change_column_name",
         "change_column_order",
         "change_column_workflow_stage",
+        "connect_app",
         "create_card",
         "create_card_checkitem",
         "create_card_checklist",
@@ -215,6 +216,15 @@ def _scope(auth, tool_name, arguments):
         raise AuthorizationError("This capability cannot currently preserve external native board consent")
     reads = effective_board_ids(actor, connection_id, "read")
     writes = effective_board_ids(actor, connection_id, "write")
+    if tool_name == "connect_app":
+        # The tool reviews its own grants and names boards this account has not
+        # approved for the native client, so it carries no board scope.
+        return {
+            "actor_id": int(actor.id),
+            "connection_id": int(connection_id),
+            "read": frozenset(),
+            "write": frozenset(),
+        }
     is_read = tool_name in READ_ONLY_TOOLS
     allowed = reads if is_read else writes
     if not is_read and not writes:

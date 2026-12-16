@@ -22,6 +22,7 @@ from langboard_shared.domain.models import (
     WorkflowStageDefinition,
 )
 from langboard_shared.domain.services.AppCardCreation import AppCardCreationConflict, create_app_card
+from langboard_shared.domain.services.AppCardDescription import description_revision
 from langboard_shared.domain.services.AppConnectionAuthentication import issue_connection_credential
 from langboard_shared.domain.services.AppGovernance import AppGovernanceDenied
 from langboard_shared.domain.services.factory.CardService import CardService
@@ -569,7 +570,8 @@ def test_independent_monitor_creates_owned_card_then_requests_hitl_over_http(cre
         current_card = asyncio.run(reader.read(board[2].get_uid(), created["card_uid"], limit=2))
         assert current_card["title"] == body["title"]
         assert current_card["execution_generation"] == 0
-        assert current_card["description"] == {"content": "한글", "format": "markdown", "total_chars": 18, "next_offset": 2}
+        assert current_card["description"] == {"content": "한글", "format": "markdown", "total_chars": 18, "next_offset": 2,
+                                               "revision": description_revision("한글 current content")}
         assert current_card["resources"][0]["resource_uid"] == resource.get_uid()
         assert current_card["ownership_revision"] == current_card["selection_revision"] == 1
         assert "credential" not in str(current_card) and token not in str(current_card)

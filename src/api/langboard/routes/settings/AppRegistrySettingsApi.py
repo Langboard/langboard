@@ -194,6 +194,8 @@ class BoardAppConsentForm(BaseFormModel):
     binding_uid: str = Field(pattern=r"^[A-Za-z0-9]{11}$")
     expected_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
     capabilities: list[str] = Field(max_length=32)
+    # Omitted by callers that keep the current scope.
+    submission_scope: str | None = Field(default=None, pattern=r"^(members|users)$")
 
 
 @AppRouter.api.put("/board/{project_uid}/settings/apps/{app_key}/consent", tags=["Board.Apps"])
@@ -217,6 +219,7 @@ def save_board_app_consent(
             form.binding_uid,
             form.expected_revision,
             form.capabilities,
+            form.submission_scope,
         )
         return JsonResponse(content=result)
     finally:

@@ -12,6 +12,7 @@ export default function BoardSettingsAppConsent({ app, onRefresh }: { app: Catal
     const [opened, setOpened] = useState(false);
     const [preparing, setPreparing] = useState(false);
     const [grants, setGrants] = useState(app.binding?.granted_capabilities ?? []);
+    const [openSubmission, setOpenSubmission] = useState(app.binding?.submission_scope === "users");
     const [pending, setPending] = useState(false);
     const [failed, setFailed] = useState(false);
     const writing = useRef(false);
@@ -23,6 +24,7 @@ export default function BoardSettingsAppConsent({ app, onRefresh }: { app: Catal
                 setFailed(false);
                 setOpened(false);
                 setGrants(app.binding?.granted_capabilities ?? []);
+                setOpenSubmission(app.binding?.submission_scope === "users");
             } else setFailed(true);
         } catch {
             setFailed(true);
@@ -51,6 +53,10 @@ export default function BoardSettingsAppConsent({ app, onRefresh }: { app: Catal
                     binding_uid: app.binding.uid,
                     expected_revision: app.binding.revision,
                     capabilities: grants,
+                    // Only an app that creates cards carries a submission scope.
+                    ...(app.capabilities.includes("cards.create")
+                        ? { submission_scope: openSubmission && grants.includes("cards.create") ? "users" : "members" }
+                        : {}),
                 },
                 { env: { interceptToast: true } as never }
             );
@@ -140,6 +146,15 @@ export default function BoardSettingsAppConsent({ app, onRefresh }: { app: Catal
                             }
                         />
                     ))}
+                    {app.capabilities.includes("cards.create") && (
+                        <Checkbox
+                            label={t("project.settings.Allow any signed-in account to send this app's cards to this board")}
+                            description={t("project.settings.App open submission help")}
+                            checked={openSubmission && grants.includes("cards.create")}
+                            disabled={!canEditBasicInfo || pending || failed || app.is_available === false || !grants.includes("cards.create")}
+                            onCheckedChange={(checked) => setOpenSubmission(checked === true)}
+                        />
+                    )}
                     {failed && (
                         <p role="alert" className="text-sm">
                             {t("project.settings.Inbound connection refresh required")}
@@ -159,6 +174,7 @@ export default function BoardSettingsAppConsent({ app, onRefresh }: { app: Catal
                             disabled={!canEditBasicInfo || pending || failed}
                             onClick={() => {
                                 setGrants([]);
+                                setOpenSubmission(false);
                             }}
                         >
                             {t("project.settings.Clear App permissions")}

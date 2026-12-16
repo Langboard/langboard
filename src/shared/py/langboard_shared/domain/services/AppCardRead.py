@@ -2,6 +2,7 @@
 
 from ...core.db import DbSession
 from ...core.types import SnowflakeID
+from .AppCardDescription import description_revision
 from .AppCardScope import require_app_card_scope
 from .AppConnectionAuthentication import authenticate_connection_credential
 from .AppExecutionGrant import AppExecutionCredentialDenied
@@ -31,7 +32,8 @@ def read_app_card(token, project_id, card_id, *, offset=0, limit=16000):
             "card_revision": card.last_change_seq,
             "execution_generation": execution_generations([card_id]).get(int(card_id), 0),
             "description": {"content": content[offset:end], "format": "markdown",
-                            "total_chars": len(content), "next_offset": end if end < len(content) else None},
+                            "total_chars": len(content), "next_offset": end if end < len(content) else None,
+                            "revision": description_revision(content)},
             "source": {"app_key": principal.app_key, "connection_uid": SnowflakeID(principal.connection_id).to_short_code()},
             "ownership_revision": owner.revision,
             "selection_revision": selection.revision,

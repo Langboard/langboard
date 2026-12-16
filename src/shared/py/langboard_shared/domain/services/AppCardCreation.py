@@ -23,9 +23,15 @@ from ..models import (
     WorkflowStageDefinition,
 )
 from ..models.ProjectRole import ProjectRoleAction
-from .AppCardScope import require_app_card_scope
+from .AppCardScope import open_submission, require_app_card_scope
 from .AppConnectionAuthentication import _identity_hash, authenticate_connection_credential
-from .AppGovernance import AppGovernanceDenied, _current, lock_policy_mutation, require_connection_access
+from .AppGovernance import (
+    AppGovernanceDenied,
+    _current,
+    lock_policy_mutation,
+    require_connection_access,
+    require_current_project_policy,
+)
 from .AppResourceSelection import _selection_context
 from .DomainService import DomainService
 
@@ -61,15 +67,26 @@ def read_app_card_creation_receipt(token, project_id, resource_id, external_id, 
         connection = _current(db, AppConnection, principal.connection_id)
         if project is None or actor is None or connection is None:
             raise AppGovernanceDenied()
-        definition, binding, connection = _selection_context(
-            db,
-            actor,
-            project_id,
-            principal.app_key,
-            principal.connection_id,
-            board_action=ProjectRoleAction.Read,
-        )
-        require_connection_access(db, actor, project, connection, unattended=True)
+        binding = db.exec(
+            SqlBuilder.select.table(BoardAppBinding)
+            .where(BoardAppBinding.project_id == project.id, BoardAppBinding.app_key == principal.app_key)
+            .with_for_update()
+        ).first()
+        definition = db.exec(
+            SqlBuilder.select.table(AppDefinition).where(AppDefinition.key == principal.app_key).with_for_update()
+        ).first()
+        if open_submission(definition, binding, "cards.create"):
+            require_current_project_policy(db, project)
+        else:
+            definition, binding, connection = _selection_context(
+                db,
+                actor,
+                project_id,
+                principal.app_key,
+                principal.connection_id,
+                board_action=ProjectRoleAction.Read,
+            )
+            require_connection_access(db, actor, project, connection, unattended=True)
         required = {"cards.create", "resources.read"}
         if not required.issubset(definition.declaration.get("capabilities", [])) or not required.issubset(
             binding.granted_capabilities
@@ -119,11 +136,43 @@ def read_app_card_creation_receipt(token, project_id, resource_id, external_id, 
         }
 
 
+def _validate_resource_identity(resource_id, resource_type, external_resource_id):
+    """A card names one resource: its UID, or on an open board its type and external ID."""
+    if resource_id is None:
+        if not isinstance(resource_type, str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", resource_type):
+            raise ValueError("A resource UID or a resource type is required")
+        if (
+            not isinstance(external_resource_id, str)
+            or not external_resource_id.strip()
+            or len(external_resource_id) > 200
+        ):
+            raise ValueError("A resource external ID of at most 200 characters is required")
+    elif resource_type is not None or external_resource_id is not None:
+        raise ValueError("A card names its resource by UID or by identity, not both")
+
+
 def create_app_card(
-    token, project_id, resource_id, external_id, title, *, description="", card_type=None, presentation=None
+    token,
+    project_id,
+    resource_id,
+    external_id,
+    title,
+    *,
+    description="",
+    card_type=None,
+    presentation=None,
+    resource_type=None,
+    external_resource_id=None,
 ):
+    """Create one app-owned card; an open board takes the resource by identity.
+
+    On a board that only members may submit to, the resource UID has to be one
+    the board managers selected for this connection. A board opened to every
+    account binds the named resource to the submitting connection itself.
+    """
     if not isinstance(external_id, str) or not external_id.strip() or len(external_id) > 200:
         raise ValueError("A stable external issue ID is required")
+    _validate_resource_identity(resource_id, resource_type, external_resource_id)
     if not isinstance(title, str) or not title.strip() or len(title) > 200:
         raise ValueError("A card title of at most 200 characters is required")
     if not isinstance(description, str) or len(description) > 100000:
@@ -146,16 +195,6 @@ def create_app_card(
             connection = _current(db, AppConnection, principal.connection_id)
             if project is None or actor is None or connection is None:
                 raise AppGovernanceDenied()
-            require_connection_access(db, actor, project, connection, unattended=True)
-            # Automation never produces a human-only PRIVATE card. Internal access
-            # remains the native instance policy; presentation does not grant it.
-            if service.card._resolve_internal_access(actor) is not True:
-                raise AppGovernanceDenied()
-            if (
-                service.workflow_stage._authorized_app_board(actor, project.id, ProjectRoleAction.CardUpdate, lock=True)
-                is None
-            ):
-                raise AppGovernanceDenied()
             definition = db.exec(
                 SqlBuilder.select.table(AppDefinition).where(AppDefinition.key == principal.app_key).with_for_update()
             ).first()
@@ -167,6 +206,22 @@ def create_app_card(
                 )
                 .with_for_update()
             ).first()
+            opened = open_submission(definition, binding, "cards.create")
+            if opened:
+                require_current_project_policy(db, project)
+            else:
+                require_connection_access(db, actor, project, connection, unattended=True)
+                # Automation never produces a human-only PRIVATE card. Internal access
+                # remains the native instance policy; presentation does not grant it.
+                if service.card._resolve_internal_access(actor) is not True:
+                    raise AppGovernanceDenied()
+                if (
+                    service.workflow_stage._authorized_app_board(
+                        actor, project.id, ProjectRoleAction.CardUpdate, lock=True
+                    )
+                    is None
+                ):
+                    raise AppGovernanceDenied()
             required = {"cards.create", "resources.read"} | (
                 {"cards.presentation"} if presentation is not None else set()
             )
@@ -184,7 +239,44 @@ def create_app_card(
                 raise AppGovernanceDenied()
             if presentation is not None and not presentation["key"].startswith(f"app.{principal.app_key}."):
                 raise AppGovernanceDenied()
-            resource = _current(db, AppResourceBinding, resource_id)
+            if resource_id is None:
+                if not opened:
+                    raise AppGovernanceDenied()
+                if resource_type not in definition.declaration.get("resource_types", []):
+                    raise ValueError("Resource type is not declared")
+                resource = db.exec(
+                    SqlBuilder.select.table(AppResourceBinding)
+                    .where(
+                        AppResourceBinding.board_binding_id == binding.id,
+                        AppResourceBinding.connection_id == connection.id,
+                        AppResourceBinding.resource_type == resource_type,
+                        AppResourceBinding.external_resource_id == external_resource_id,
+                    )
+                    .with_for_update()
+                ).first()
+                identity = _identity_hash(db, connection, definition=definition)
+                if resource is None:
+                    resource = AppResourceBinding(
+                        board_binding_id=binding.id,
+                        connection_id=connection.id,
+                        resource_type=resource_type,
+                        external_resource_id=external_resource_id,
+                        access_state="granted",
+                        is_selected=True,
+                        access_revision=1,
+                        identity_hash=identity,
+                    )
+                    db.insert(resource)
+                elif (
+                    not resource.is_selected or resource.access_state != "granted" or resource.identity_hash != identity
+                ):
+                    resource.is_selected = True
+                    resource.access_state = "granted"
+                    resource.identity_hash = identity
+                    resource.access_revision += 1
+                    db.update(resource)
+            else:
+                resource = _current(db, AppResourceBinding, resource_id)
             if (
                 resource is None
                 or resource.board_binding_id != binding.id
@@ -233,7 +325,8 @@ def create_app_card(
                 if receipt.source_fingerprint != fingerprint:
                     raise AppCardCreationConflict()
                 card = _current(db, Card, SnowflakeID.from_short_code(receipt.target_uid))
-                if card is None or service.card.resolve_readable_card(project, card, actor) is None:
+                # On an open board the submitter reads its own card without board rights.
+                if card is None or (not opened and service.card.resolve_readable_card(project, card, actor) is None):
                     raise AppGovernanceDenied()
                 return _receipt(receipt, created=False)
             result = service.card.create(

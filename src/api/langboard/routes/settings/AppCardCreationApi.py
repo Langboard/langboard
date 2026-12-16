@@ -14,7 +14,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class AppCardCreationBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    resource_uid: str = Field(strict=True, pattern=r"^[A-Za-z0-9]{11}$")
+    # Exactly one of resource_uid or resource_type with external_resource_id.
+    # The identity pair is accepted on boards opened to every account.
+    resource_uid: str | None = Field(default=None, strict=True, pattern=r"^[A-Za-z0-9]{11}$")
+    resource_type: str | None = Field(default=None, strict=True, pattern=r"^[a-z][a-z0-9_.-]{0,63}$")
+    external_resource_id: str | None = Field(default=None, strict=True, min_length=1, max_length=200)
     external_id: str = Field(strict=True, min_length=1, max_length=200)
     title: str = Field(strict=True, min_length=1, max_length=200)
     description: str = Field(strict=True, default="", max_length=100000)
@@ -33,12 +37,14 @@ def create_external_app_card(
         result = create_app_card(
             token,
             SnowflakeID.from_short_code(project_uid),
-            SnowflakeID.from_short_code(body.resource_uid),
+            SnowflakeID.from_short_code(body.resource_uid) if body.resource_uid else None,
             body.external_id,
             body.title,
             description=body.description,
             card_type=body.card_type,
             presentation=body.presentation,
+            resource_type=body.resource_type,
+            external_resource_id=body.external_resource_id,
         )
     except AppGovernanceDenied as exc:
         raise ApiException.Forbidden_403() from exc

@@ -156,6 +156,8 @@
     "Save reviewed permissions": "Save reviewed permissions",
     "Clear App permissions": "Clear selection",
     "Back and refresh App permissions": "Back and refresh",
+    "Allow any signed-in account to send this app's cards to this board": "Allow any signed-in account to send this app's cards to this board",
+    "App open submission help": "Off: only people with rights on this board can send them. On: anyone who can sign in to LangBoard can send them to this board.",
     "Confirm inbound change": "Confirm",
     "Manage inbound connections": "Manage service connections",
     "Inbound connection help": "Registers a Langboard inbound service identity. Does not sign in to an external account or grant board access.",

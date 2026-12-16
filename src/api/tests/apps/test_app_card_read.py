@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from langboard.routes.settings import AppCardReadApi  # noqa: F401
 from langboard_shared.core.db import DbSession, EditorContentModel
 from langboard_shared.core.routing import AppRouter
+from langboard_shared.domain.services.AppCardDescription import description_revision
 from test_app_execution_grant import grant_scope
 
 
@@ -31,7 +32,8 @@ def test_card_read_native_revision_paging_and_current_authority(board):
         assert first.status_code == 200, first.text
         value = first.json()
         assert value['card_revision'] == 47 and value['execution_generation'] == 3
-        assert value['description'] == {'content': 'abcd', 'format': 'markdown', 'total_chars': 10, 'next_offset': 4}
+        assert value['description'] == {'content': 'abcd', 'format': 'markdown', 'total_chars': 10, 'next_offset': 4,
+                                        'revision': description_revision('abcdefghij')}
         assert first.headers['cache-control'] == 'no-store'
         assert client.get(path, headers=headers, params={'offset': 4, 'limit': 6}).json()['description']['content'] == 'efghij'
         assert client.get(path, headers=headers, params={'offset': 100, 'limit': 4}).json()['description']['next_offset'] is None

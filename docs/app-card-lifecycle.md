@@ -149,3 +149,47 @@ After a timeout, read the same route with GET and compare the receipt to the
 original request. GET is read-only, returns `found` and `receipt`, and rechecks
 current authority. `available: false` indicates that the original attachment
 version is no longer current. A missing receipt is a point-in-time observation.
+version is no longer current. A missing receipt is a point-in-time observation.
+A receipt written since the address was added also carries `url`, the stored
+file's address, which is the value the native attachment upload returns.
+
+## Submissions from every signed-in account
+
+By default only an account with rights on a board may create an app's cards
+there, and a personal connection does so unattended only on a board the account
+owns alone. A board manager who wants cards from everybody, employees and other
+accounts alike, opens the board to submissions: the board's app consent takes
+`submission_scope` next to the capabilities, with `users` in place of the
+default `members`. `users` requires the `cards.create` capability, and the
+board's revision changes only while a board is open.
+
+An app client reaches that board with the sign-in alone. The native tool
+`connect_app` takes an `app_key` and needs no board approval. It joins the
+signed-in account to the installed app, reusing the account's connected personal
+connection for that app, and returns one short-lived connection credential and
+the boards where the app may create cards for this account: every open board,
+and every other board where the account has the rights and a selected resource
+that unattended creation checks. Each board entry names its submission kind,
+card types, resource types and the connection's selected resources. The
+credential is returned once and is bound to that connection; a client that
+loses it or meets HTTP 401 calls the tool again.
+
+On an open board the connection's own submission needs neither board membership
+nor the instance's internal access nor a board role:
+
+- `POST /apps/v1/boards/{board}/cards` names the resource by `resource_type`
+  and `external_resource_id` instead of `resource_uid`. The board binds that
+  resource to the submitting connection as selected and granted. A
+  `resource_uid` is still accepted and still has to belong to the connection.
+- The attachment upload above, `GET .../cards/{card}` and the creation receipt
+  read answer for a card that this very connection created.
+- `PUT /apps/v1/boards/{board}/cards/{card}/description` with `description`
+  and an optional `expected_revision` replaces the body of such a card. The
+  revision is the `description.revision` a card read returns; a stale revision
+  answers 409 and an unchanged body is reported with `changed: false`.
+
+Every call rechecks the current grants: closing the board ends these rights at
+once, and a card of another connection on the same board stays closed. A
+PRIVATE card is never lent to an app, and the instance's app policy applies as
+everywhere else. `connect_app` is not listed in the default native tool catalog;
+clients call it by name.

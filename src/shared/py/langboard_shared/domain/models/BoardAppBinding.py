@@ -7,6 +7,11 @@ from ...core.types import SnowflakeID
 from .Project import Project
 
 
+# "members": only accounts with rights on the board. "users": every active
+# account may submit the app's cards here through its own connection.
+SUBMISSION_SCOPES = ("members", "users")
+
+
 class BoardAppBinding(BaseDbModel, table=True):
     """Board-owned App settings, independent of the discovery catalog."""
 
@@ -19,23 +24,24 @@ class BoardAppBinding(BaseDbModel, table=True):
     archive_sync_types: list[str] = Field(default_factory=list, sa_type=JSON, nullable=False)
     resource_selection_revision: int = Field(default=0, nullable=False)
     archive_sync_revision: int = Field(default=1, nullable=False)
+    submission_scope: str = Field(default="members", nullable=False)
 
     def edit_revision(self) -> str:
-        payload = json.dumps(
-            {
-                "id": int(self.id),
-                "state": self.state,
-                "workflow_mapping": self.workflow_mapping,
-                "granted_capabilities": self.granted_capabilities,
-                "stage_transitions_enabled": self.stage_transitions_enabled,
-                "archive_sync_types": self.archive_sync_types,
-                "resource_selection_revision": self.resource_selection_revision,
-                "archive_sync_revision": self.archive_sync_revision,
-            },
-            sort_keys=True,
-            separators=(",", ":"),
-        )
-        return hashlib.sha256(payload.encode()).hexdigest()
+        values = {
+            "id": int(self.id),
+            "state": self.state,
+            "workflow_mapping": self.workflow_mapping,
+            "granted_capabilities": self.granted_capabilities,
+            "stage_transitions_enabled": self.stage_transitions_enabled,
+            "archive_sync_types": self.archive_sync_types,
+            "resource_selection_revision": self.resource_selection_revision,
+            "archive_sync_revision": self.archive_sync_revision,
+        }
+        # Bindings that never opened submissions keep the revision they had
+        # before this option existed.
+        if self.submission_scope != "members":
+            values["submission_scope"] = self.submission_scope
+        return hashlib.sha256(json.dumps(values, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
     def notification_data(self) -> dict[str, Any]:
         return {}

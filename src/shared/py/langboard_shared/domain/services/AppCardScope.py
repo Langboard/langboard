@@ -16,8 +16,32 @@ from ..models import (
     User,
 )
 from .AppConnectionAuthentication import _identity_hash
-from .AppGovernance import AppGovernanceDenied, _current, require_connection_access
+from .AppGovernance import (
+    AppGovernanceDenied,
+    _current,
+    require_connection_access,
+    require_current_project_policy,
+)
 from .DomainService import DomainService
+
+
+def open_submission(definition, binding, capability):
+    """True when every active account may submit this app's cards to the board.
+
+    The board's own grant takes the place of board rights for the cards a
+    connection submits there: the submitter is neither a board member nor an
+    employee, and the card body may stay internal to the instance.
+    """
+    required = {capability, "resources.read"}
+    return (
+        definition is not None
+        and binding is not None
+        and definition.is_enabled
+        and binding.state == "enabled"
+        and binding.submission_scope == "users"
+        and required.issubset(definition.declaration.get("capabilities", []))
+        and required.issubset(binding.granted_capabilities)
+    )
 
 
 def require_app_card_scope(
@@ -33,18 +57,6 @@ def require_app_card_scope(
         or card.deleted_at
         or (card.archived_at and not allow_archived)
         or card.source_type
-    ):
-        raise AppGovernanceDenied()
-    require_connection_access(db, actor, project, connection, unattended=unattended)
-    role = db.exec(
-        SqlBuilder.select.table(ProjectRole).where(
-            ProjectRole.project_id == project.id, ProjectRole.user_id == actor.id
-        )
-    ).first()
-    if project.owner_id != actor.id and (role is None or not role.is_granted(role_action)):
-        raise AppGovernanceDenied()
-    if card.visibility not in ("SHARED", "INTERNAL") or (
-        card.visibility == "INTERNAL" and not DomainService().card._resolve_internal_access(actor)
     ):
         raise AppGovernanceDenied()
     owner = db.exec(
@@ -63,6 +75,22 @@ def require_app_card_scope(
         .where(BoardAppBinding.project_id == project.id, BoardAppBinding.app_key == principal.app_key)
         .with_for_update()
     ).first()
+    if open_submission(definition, binding, capability):
+        require_current_project_policy(db, project)
+    else:
+        require_connection_access(db, actor, project, connection, unattended=unattended)
+        role = db.exec(
+            SqlBuilder.select.table(ProjectRole).where(
+                ProjectRole.project_id == project.id, ProjectRole.user_id == actor.id
+            )
+        ).first()
+        if project.owner_id != actor.id and (role is None or not role.is_granted(role_action)):
+            raise AppGovernanceDenied()
+        if card.visibility == "INTERNAL" and not DomainService().card._resolve_internal_access(actor):
+            raise AppGovernanceDenied()
+    # An open board still never lends a person's private card to the app.
+    if card.visibility not in ("SHARED", "INTERNAL"):
+        raise AppGovernanceDenied()
     if (
         owner is None
         or owner.app_key != principal.app_key

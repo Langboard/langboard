@@ -153,7 +153,7 @@ api.defaults.adapter = async (config) => {
             status: 200,
             statusText: "OK",
             headers: {},
-            data: {
+            data: fixCatalog({
                 compositions: new URLSearchParams(location.search).has("grouped")
                     ? [
                           {
@@ -221,7 +221,7 @@ api.defaults.adapter = async (config) => {
                         workflow_requirements: key === "dokploy" || key === "event-app" ? null : { required: ["active", "review", "closed"], optional: [] },
                     })
                 ),
-            },
+            }),
         };
     if (config.url?.endsWith("/workflow") && new URLSearchParams(location.search).has("legacyclosed"))
         return {
@@ -284,6 +284,23 @@ api.defaults.adapter = async (config) => {
         },
     };
 };
+// Card-creating consent fixtures: `cardcreate` grants the capability, `opensubmission` also pre-grants it with the users scope.
+// Generic, so the catalog literal keeps its own inferred shape.
+function fixCatalog<T extends { apps: { key: string; capabilities: string[]; binding: { granted_capabilities: string[]; submission_scope?: "members" | "users" } | null }[] }>(
+    catalog: T
+): T {
+    const open = new URLSearchParams(location.search);
+    if (!open.has("cardcreate") && !open.has("opensubmission")) return catalog;
+    for (const app of catalog.apps) {
+        if (app.key !== "example-erp") continue;
+        if (open.has("cardcreate")) app.capabilities = [...app.capabilities, "cards.create"];
+        if (open.has("opensubmission") && app.binding) {
+            app.binding.granted_capabilities = [...app.binding.granted_capabilities, "cards.create"];
+            app.binding.submission_scope = "users";
+        }
+    }
+    return catalog;
+}
 const base = { created_at: new Date(), updated_at: new Date() };
 const readonly = new URLSearchParams(location.search).has("readonly");
 const user = AuthUser.Model.fromOne({ ...base, uid: "me", type: "user", firstname: "Test", lastname: "User", username: "test", is_admin: !readonly });
