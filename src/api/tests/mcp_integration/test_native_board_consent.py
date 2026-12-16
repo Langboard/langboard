@@ -441,6 +441,118 @@ async def test_actual_project_columns_scope_all_counts_to_visible_cards(native, 
         mcp_auth_context.reset(token)
 
 
+def _column_counts(engine):
+    """The query a board uses to list its columns with the number of cards in each."""
+    from langboard_shared.domain.services.DomainService import DomainService
+
+    service = DomainService()
+    try:
+        return {column["name"]: column["count"] for column in service.project_column.get_api_list_by_project(10)}
+    finally:
+        service.close()
+
+
+async def test_card_less_column_stays_visible_under_board_consent(native):
+    """A column with no card yet is still a column: counts must not hide it from an external account."""
+    from langboard.mcp_integration.Server import McpServer
+    from langboard.mcp_tools.CardMcp import get_project_identity
+
+    engine, user, _, boards = native
+    with Session(engine) as db:
+        db.add(ProjectColumn(id=111, project_id=10, name="Empty column"))
+        db.commit()
+    connection = connect_native_client(user, "native-column-reader")
+    save_native_board_consent(user, connection.id, 10, ["read"], None)
+    token = mcp_auth_context.set({"transport": "oauth", "user_or_bot": user, "native_connection_id": connection.id})
+    try:
+        identity = await McpServer._wrap_tool("get_project_identity", get_project_identity)(
+            project_uid=boards[0].get_uid()
+        )
+        assert {column["name"] for column in identity.columns.items} == {"Column 10", "Empty column"}
+        boundary = native_mcp_boundary.set({"read": frozenset({10}), "write": frozenset()})
+        try:
+            assert _column_counts(engine) == {"Column 10": 1, "Empty column": 0}
+        finally:
+            native_mcp_boundary.reset(boundary)
+    finally:
+        mcp_auth_context.reset(token)
+
+
+def test_outer_joined_rows_outside_board_consent_are_withheld(native):
+    """A nullable side decides which left rows survive; it never decides what may be read."""
+    engine, user, _, boards = native
+    with Session(engine) as db:
+        db.add_all([
+            ProjectColumn(id=111, project_id=10, name="Second column"),
+            ProjectColumn(id=112, project_id=10, name="Third column"),
+        ])
+        db.flush()
+        db.add_all([
+            # Both cards name a column of board 10; only one belongs to board 10.
+            Card(id=240, project_id=20, project_column_id=111, title="Other board", visibility="SHARED"),
+            Card(id=241, project_id=10, project_column_id=111, title="This board", visibility="SHARED"),
+        ])
+        db.commit()
+    pairs = select(ProjectColumn.__table__.c.id, Card.__table__.c.id, Card.__table__.c.title).select_from(
+        ProjectColumn.__table__.outerjoin(
+            Card.__table__, Card.__table__.c.project_column_id == ProjectColumn.__table__.c.id
+        )
+    )
+    token = native_mcp_boundary.set({"read": frozenset({10}), "write": frozenset()})
+    try:
+        with Session(engine) as db:
+            assert set(db.execute(pairs).all()) == {(110, 210, "Card 10"), (111, 241, "This board"), (112, None, None)}
+        assert _column_counts(engine) == {"Column 10": 1, "Second column": 1, "Third column": 0}
+        # An aliased nullable side is scoped the same way.
+        visible_card = aliased(Card.__table__, name="visible_card")
+        aliased_pairs = select(ProjectColumn.__table__.c.id, visible_card.c.id).select_from(
+            ProjectColumn.__table__.outerjoin(
+                visible_card, visible_card.c.project_column_id == ProjectColumn.__table__.c.id
+            )
+        )
+        with Session(engine) as db:
+            assert sorted(db.execute(aliased_pairs).all()) == [(110, 210), (111, 241), (112, None)]
+    finally:
+        native_mcp_boundary.reset(token)
+
+
+async def test_create_card_accepts_a_card_less_column_under_board_consent(native):
+    """`create_card` picks its column through the counted column query; an empty column is a candidate."""
+    from langboard.mcp_tools.CardMcp import create_card
+    from langboard_shared.domain.services.DomainService import DomainService
+
+    engine, user, _, boards = native
+    with Session(engine) as db:
+        db.add(ProjectColumn(id=111, project_id=10, name="Empty column"))
+        db.commit()
+    connection = connect_native_client(user, "native-first-card")
+    save_native_board_consent(user, connection.id, 10, ["read", "write"], None)
+    # The project and column reads are real and go through the boundary; only the
+    # card write is a stand-in, so nothing here needs a broker or a worker.
+    service = DomainService()
+    created = []
+    stand_in = SimpleNamespace(
+        project=service.project,
+        project_column=service.project_column,
+        card=SimpleNamespace(
+            default_creation_visibility=lambda *_args, **_kwargs: "SHARED",
+            create=lambda *args, **kwargs: created.append(args) or (object(), {"card_uid": "new", "created": True}),
+        ),
+    )
+    token = mcp_auth_context.set({"transport": "oauth", "user_or_bot": user, "native_connection_id": connection.id})
+    try:
+        arguments = {
+            "project_uid": boards[0].get_uid(), "column_uid": SnowflakeID(111).to_short_code(), "title": "First card"
+        }
+        async with native_call_boundary("create_card", arguments):
+            result = create_card(**arguments, user_or_bot=user, service=stand_in)
+        assert result["created"] is True
+        assert created[0][2] == SnowflakeID(111).to_short_code()
+    finally:
+        mcp_auth_context.reset(token)
+        service.close()
+
+
 def test_persistent_own_connections_cas_role_and_membership_revocation(native):
     engine, user, other, boards = native
     a = connect_native_client(user, "native-client-a")
