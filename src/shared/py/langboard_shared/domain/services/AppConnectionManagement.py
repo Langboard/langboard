@@ -338,7 +338,9 @@ def _submission_boards(db, actor, definition, connection):
 
     A board opened to every active account is named without board rights. Any
     other board needs the rights that unattended card creation checks, and a
-    resource the board managers already selected for this connection.
+    resource the board managers already selected for this connection. Each
+    entry names the capabilities the board grants the app, so a client can
+    tell which of its requests the board would accept.
     """
     from .DomainService import DomainService
 
@@ -357,6 +359,11 @@ def _submission_boards(db, actor, definition, connection):
     boards = []
     try:
         for binding, project in rows:
+            granted = sorted(set(binding.granted_capabilities) & set(definition.declaration.get("capabilities", [])))
+            # Creating a card needs these two grants everywhere, so a board
+            # without them cannot take this connection's cards at all.
+            if not {"cards.create", "resources.read"}.issubset(granted):
+                continue
             opened = binding.submission_scope == "users"
             try:
                 require_current_project_policy(db, project)
@@ -377,6 +384,7 @@ def _submission_boards(db, actor, definition, connection):
                     "uid": project.get_uid(),
                     "title": project.title,
                     "submission_scope": binding.submission_scope,
+                    "capabilities": granted,
                     "card_types": sorted(definition.declaration.get("card_lifecycle", {})),
                     "resource_types": list(definition.declaration.get("resource_types", [])),
                     "resources": [
