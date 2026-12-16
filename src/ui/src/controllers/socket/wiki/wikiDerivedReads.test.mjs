@@ -1,3 +1,4 @@
+import { requestEnv } from "../../../core/helpers/RequestEnv.ts";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -108,6 +109,7 @@ for (const outcome of ["masked", "revoked", "failed"]) {
         const reader = nativeFactory(
             "useGetWikis",
             {
+                requestEnv,
                 useAuthStore: { getState: () => ({}) },
                 workspaceSummaryAuthScope: () => "actor:1:1",
                 Routing: { API: { BOARD: { WIKI: { GET_ALL: "/board/{uid}/wikis" } } } },
@@ -181,6 +183,7 @@ for (const outcome of ["replica", "missing-generation", "account", "abort", "rev
         const reader = nativeFactory(
             "useGetWikis",
             {
+                requestEnv,
                 useAuthStore: { getState: () => ({}) },
                 workspaceSummaryAuthScope: () => auth,
                 Routing: { API: { BOARD: { WIKI: { GET_ALL: "/wikis" } } } },
