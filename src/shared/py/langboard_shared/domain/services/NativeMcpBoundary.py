@@ -12,7 +12,15 @@ from sqlalchemy import and_, event, or_, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.sql import visitors
 from sqlalchemy.sql.dml import Delete, Insert, Update
-from sqlalchemy.sql.elements import BinaryExpression, BindParameter, ColumnClause, TextClause
+from sqlalchemy.sql.elements import (
+    BinaryExpression,
+    BindParameter,
+    ColumnClause,
+    ReleaseSavepointClause,
+    RollbackToSavepointClause,
+    SavepointClause,
+    TextClause,
+)
 from sqlalchemy.sql.selectable import Alias, Join, Select, TableClause
 
 
@@ -294,6 +302,11 @@ def _current_scope(connection, scope):
 def _apply_native_boundary(connection, statement, multiparams, params, execution_options):
     scope = native_mcp_boundary.get()
     if scope is None:
+        return statement, multiparams, params
+    if isinstance(statement, (SavepointClause, ReleaseSavepointClause, RollbackToSavepointClause)):
+        # A savepoint names no table and carries no row, and it must run even while
+        # a failed statement has left the transaction aborted. The statements inside
+        # it are scoped like every other.
         return statement, multiparams, params
     scope = _current_scope(connection, scope)
     if isinstance(statement, TextClause):

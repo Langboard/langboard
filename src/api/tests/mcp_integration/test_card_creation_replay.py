@@ -139,3 +139,40 @@ def test_replay_of_retired_optional_field_only_accepts_original_null(creation_bo
     call(other, [*intent[:-1], "historical value", "P2"])
     with pytest.raises(CardInputRejected, match="different input"):
         call(other, intent)
+
+
+async def test_external_member_reserves_and_replays_under_board_consent(creation_board, board):
+    """Idempotent creation keeps its receipt and its card together behind savepoints."""
+    from langboard.mcp_integration.NativeConsent import native_call_boundary
+    from langboard.middlewares.McpAuthMiddleware import mcp_auth_context
+    from langboard_shared.domain.models import (
+        EmployeeMembershipPolicy,
+        NativeMcpBoardConsent,
+        NativeMcpConnection,
+        ProjectRole,
+        UserIdentityLink,
+    )
+    from langboard_shared.domain.services.NativeMcpConsent import connect_native_client, save_native_board_consent
+    from sqlalchemy import update
+    from sqlalchemy.orm import Session
+
+    call, _, _ = creation_board
+    _, actor, project, _, role, _, _ = board
+    engine = DbEngine.get_main_engine()
+    for model in (EmployeeMembershipPolicy, UserIdentityLink, NativeMcpConnection, NativeMcpBoardConsent):
+        model.__table__.create(engine, checkfirst=True)
+    with Session(engine) as db:
+        db.execute(update(ProjectRole).where(ProjectRole.id == role.id).values(actions=["read", "card_write"]))
+        db.commit()
+    connection = connect_native_client(actor, "external-creator")
+    save_native_board_consent(actor, connection.id, project.id, ["read", "write"], None)
+    token = mcp_auth_context.set({"transport": "oauth", "user_or_bot": actor, "native_connection_id": connection.id})
+    try:
+        key = str(uuid4())
+        async with native_call_boundary("create_card", {"project_uid": project.get_uid()}):
+            first = call(key)
+            assert call(key) == {**first, "replayed": True}
+        with DbSession.atomic() as db:
+            assert len(db.exec(SqlBuilder.select.table(Card)).all()) == 1
+    finally:
+        mcp_auth_context.reset(token)
