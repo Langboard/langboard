@@ -8,7 +8,6 @@ import i18n from "@/i18n";
 import "@/assets/styles/main.css";
 import { AxiosError } from "axios";
 import { api } from "@/core/helpers/Api";
-import type { CatalogApp } from "@/controllers/api/board/useBoardAppCatalog";
 // Controlled transport for local component regressions; this is not deployed E2E.
 const writes: unknown[] = [];
 const reads: string[] = [];
@@ -286,7 +285,10 @@ api.defaults.adapter = async (config) => {
     };
 };
 // Card-creating consent fixtures: `cardcreate` grants the capability, `opensubmission` also pre-grants it with the users scope.
-function fixCatalog(catalog: { compositions: unknown[]; apps: CatalogApp[] }) {
+// Generic, so the catalog literal keeps its own inferred shape.
+function fixCatalog<T extends { apps: { key: string; capabilities: string[]; binding: { granted_capabilities: string[]; submission_scope?: "members" | "users" } | null }[] }>(
+    catalog: T
+): T {
     const open = new URLSearchParams(location.search);
     if (!open.has("cardcreate") && !open.has("opensubmission")) return catalog;
     for (const app of catalog.apps) {
