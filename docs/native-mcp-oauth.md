@@ -110,11 +110,15 @@ records per page), deduplicates overlapping memberships, and exposes public
 UID/name fields only. Non-admin directory access needs an explicit future
 permission policy; it is not inferred from organization membership.
 
-To restrict native MCP OAuth to current employees, set
-`MCP_OAUTH_REQUIRE_EMPLOYEE=true` after configuring the SCIM employee group
-policy. Each request to the employee-facing OAuth endpoint checks current SCIM membership after resolving the active
-account. Upstream OIDC sessions require an explicit issuer and subject link.
-Langboard-issued sessions resolve the active Langboard account directly. Missing or unknown membership denies access, and
-email-based account lookup is disabled on this path. Existing OAuth scopes
-and board and card roles still apply. The default leaves employee-only access
-disabled. The separate customer OAuth endpoint retains its customer audience checks.
+Every request to the employee-facing OAuth endpoint resolves a verified account:
+upstream OIDC sessions need an explicit issuer and subject link, and Langboard-issued
+sessions resolve the active Langboard account directly; identity is never inferred
+from names or email. Board and card permissions then decide each call, exactly as on
+the web and app routes, so an account that is not an employee works on the boards it
+was granted. Employee classification is not an entrance gate.
+
+To require a current employee for `get_employee_identity_proof`, set
+`MCP_OAUTH_REQUIRE_EMPLOYEE=true` after configuring the SCIM employee group policy.
+The proof then refuses missing or unknown membership; nothing else depends on the
+setting, and the default leaves it off. `list_employees` keeps its own internal
+member check. The separate customer OAuth endpoint retains its customer audience checks.

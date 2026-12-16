@@ -840,8 +840,13 @@ def create_customer_oauth_provider(*, client_storage=None):
     )
 
 
-def resolve_principal(access_token, service, check_employee_policy=True):
-    """Resolve verified native or OIDC claims; never infer identity from names or email."""
+def resolve_principal(access_token, service):
+    """Resolve verified native or OIDC claims; never infer identity from names or email.
+
+    Board and card permissions then decide every call, as they do on the web and
+    app routes. Employee classification is not an entrance gate: an account an
+    administrator put on a board works there whether or not it is an employee.
+    """
     claims = access_token.claims if access_token else None
     if not isinstance(claims, dict):
         raise AuthorizationError("A verified identity is required")
@@ -871,13 +876,6 @@ def resolve_principal(access_token, service, check_employee_policy=True):
         if not user or not user.activated_at or user.deleted_at:
             raise AuthorizationError("An active linked user is required")
 
-    if (
-        check_employee_policy
-        and getattr(Env, "MCP_OAUTH_REQUIRE_EMPLOYEE", False)
-        and service.scim_provisioning.is_employee(user) is not True
-    ):
-        raise AuthorizationError("Current employee group membership is required")
-
     from langboard_shared.domain.services.NativeMcpConsent import connect_native_client
 
     connection = connect_native_client(user, client_id)
@@ -893,15 +891,10 @@ def resolve_principal(access_token, service, check_employee_policy=True):
 class NativeOAuthMiddleware(Middleware):
     """Refresh linked-user status on each authenticated MCP request."""
 
-    def __init__(self, *, check_employee_policy: bool = True):
-        self._check_employee_policy = check_employee_policy
-
     async def on_request(self, context, call_next):
         service = DomainService()
         try:
-            principal = await call_sync_fn_in_threadpool(
-                resolve_principal, get_access_token(), service, self._check_employee_policy
-            )
+            principal = await call_sync_fn_in_threadpool(resolve_principal, get_access_token(), service)
         finally:
             service.close()
         token = mcp_auth_context.set(principal)

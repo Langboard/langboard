@@ -82,6 +82,12 @@ def get_employee_identity_proof(user: User, service: DomainService, request_nonc
         or claims["exp"] <= now
     ):
         raise AuthorizationError("Current OIDC account identity unavailable")
+    # The proof vouches for a current employee. Entrance no longer asks for that,
+    # so the proof itself must wherever the installation requires it.
+    if Env.MCP_OAUTH_REQUIRE_EMPLOYEE:
+        provisioning = getattr(service, "scim_provisioning", None)
+        if provisioning is None or provisioning.is_employee(user) is not True:
+            raise AuthorizationError("Current employee group membership is required")
     key, _, kid = identity_signer()
     expires = min(now + 60, claims["exp"])
     payload = {
