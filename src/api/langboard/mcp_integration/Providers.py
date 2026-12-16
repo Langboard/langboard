@@ -29,6 +29,7 @@ from .CardLinks import with_card_links
 from .ContentOutputs import CONTENT_OUTPUTS
 from .CreationOutputs import CREATION_OUTPUTS, CardCreationOutput, with_card_creation_output
 from .GraphOutputs import GRAPH_OUTPUTS
+from .LeaseTools import OAUTH_LEASE_TOOLS
 from .NotificationOutputs import NOTIFICATION_OUTPUTS
 from .Outputs import with_typed_output
 from .ProjectDiscovery import with_project_discovery
@@ -46,6 +47,7 @@ from .WorkPlanOutputs import WORK_PLAN_OUTPUTS
 # without imposing an organization policy on the default work catalog.
 AGENT_CORE_TOOLS = frozenset(
     {
+        *OAUTH_LEASE_TOOLS,
         "diagnose_connection",
         "get_projects",
         "get_project_identity",
@@ -212,10 +214,14 @@ def create_native_domain_provider(
     wrap_tool: Callable[[str, Callable[..., Any]], Callable[..., Any]],
     *,
     modern_annotations: bool = False,
+    oauth: bool = False,
 ) -> LocalProvider:
     """Adapt the native registry once; every profile uses identical domain wrappers."""
     provider = LocalProvider(on_duplicate="error")
     for name, metadata in McpTool.get_tools().items():
+        if oauth and name in OAUTH_LEASE_TOOLS:
+            fn = OAUTH_LEASE_TOOLS[name]
+            metadata = {**metadata, "handler": fn, "description": fn.__doc__}
         provider.add_tool(create_native_tool(name, metadata, wrap_tool, modern_annotations=modern_annotations))
     if modern_annotations and McpTool.get_tool("preview_card_work_plan"):
         add_native_app_resources(provider)
@@ -276,7 +282,7 @@ def create_compatibility_provider(wrap_tool: Callable[[str, Callable[..., Any]],
 
 def create_native_agent_provider(wrap_tool: Callable[[str, Callable[..., Any]], Callable[..., Any]]) -> LocalProvider:
     """Default native discovery pins core actions and searches every other command."""
-    provider = create_native_domain_provider(wrap_tool, modern_annotations=True)
+    provider = create_native_domain_provider(wrap_tool, modern_annotations=True, oauth=True)
     provider.add_transform(
         RegexSearchTransform(
             max_results=5,

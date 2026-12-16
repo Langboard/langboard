@@ -1,5 +1,6 @@
 import AgentSlotGlyph from "@/components/AgentSlotGlyph";
 import type { IWorkState } from "@/core/models/ProjectCard";
+import { useEffect, useReducer } from "react";
 import { useTranslation } from "react-i18next";
 
 const reasonKeys: Record<string, string> = {
@@ -33,11 +34,32 @@ export type WorkStateSummary = Pick<
     state_inconsistency: Array<Pick<IWorkState["state_inconsistency"][number], "code">>;
 };
 
-function formatLeaseMinutes(expiresAt: string): string | null {
-    const ms = Date.parse(expiresAt) - Date.now();
-    if (!Number.isFinite(ms) || ms <= 0) return null;
-    const mins = Math.max(1, Math.ceil(ms / 60_000));
-    return `${mins}m`;
+export function CardLeaseBadge({ lease }: { lease: IWorkState["active_lease"] }) {
+    const [tick, refresh] = useReducer((value: number) => value + 1, 0);
+    const expiry = Date.parse(lease?.expires_at ?? "");
+    useEffect(() => {
+        const remaining = expiry - Date.now();
+        if (!Number.isFinite(remaining) || remaining <= 0) return;
+        const timer = window.setTimeout(refresh, remaining % 60_000 || 60_000);
+        return () => window.clearTimeout(timer);
+    }, [expiry, tick]);
+    const remaining = expiry - Date.now();
+    if (!lease || !Number.isFinite(remaining) || remaining <= 0) return null;
+
+    const duration = `${Math.ceil(remaining / 60_000)}m`;
+    const label = `${lease.holder_name} · #${lease.slot_index} (${duration})`;
+    return (
+        <span
+            data-agent-lease-badge=""
+            className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary"
+            title={label}
+            aria-label={label}
+        >
+            <AgentSlotGlyph glyphId={lease.glyph_id} />
+            <bdi className="max-w-36 truncate">{lease.holder_name}</bdi>
+            <span className="shrink-0 tabular-nums">{duration}</span>
+        </span>
+    );
 }
 
 function statusKey(state: WorkStateSummary): string {
@@ -70,28 +92,13 @@ export default function BoardCardWorkState({ state }: { state: WorkStateSummary 
           : undefined;
     const summary = [t(`card.Work state ${statusKey(state)}`), reasonKey && t(`card.${reasonKey}`)].filter(Boolean).join(" · ");
 
-    const lease = state.active_lease;
-    const leaseRemaining = lease ? formatLeaseMinutes(lease.expires_at) : null;
-    const leaseTooltip = lease
-        ? `${lease.holder_name} · #${lease.slot_index}${leaseRemaining ? ` (${leaseRemaining})` : ""}`
-        : undefined;
-
     return (
         <span
             data-board-card-work-state=""
             className="mt-1 flex items-center gap-1.5 truncate text-xs font-normal text-muted-foreground"
-            title={leaseTooltip ? `${summary} · ${leaseTooltip}` : summary}
+            title={summary}
         >
-            {lease && leaseRemaining && (
-                <span
-                    data-agent-lease-badge=""
-                    className="inline-flex shrink-0 items-center gap-1 rounded bg-muted/70 px-1 py-0.5 text-[11px] leading-none text-muted-foreground"
-                    title={leaseTooltip}
-                >
-                    <AgentSlotGlyph glyphId={lease.glyph_id} />
-                    <span className="tabular-nums">{leaseRemaining}</span>
-                </span>
-            )}
+            {state.active_lease && <CardLeaseBadge lease={state.active_lease} />}
             <span className="sr-only">{t("card.Work state")}: </span>
             <span className="truncate">{summary}</span>
         </span>

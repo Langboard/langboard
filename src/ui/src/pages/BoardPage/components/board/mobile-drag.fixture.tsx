@@ -68,6 +68,19 @@ const cards = ProjectCard.Model.fromArray(
         deadline_at: params.has("checkbox") && order === 0 ? "2099-12-31T00:00:00Z" : null,
     }))
 );
+if (params.has("lease")) {
+    cards[0].work_state = {
+        ...cards[0].work_state,
+        execution_state: "agent_active",
+        active_lease: {
+            lease_uid: "slot",
+            holder_name: "QA Worker",
+            slot_index: 1,
+            glyph_id: "orbit",
+            expires_at: new Date(Date.now() + 120_000).toISOString(),
+        },
+    } as ProjectCard.IWorkState;
+}
 getUserSettingsStore().updateSettingsByKey(
     "column_card_sorts",
     Object.fromEntries(columns.map((column) => [`undefined:${project.uid}:${column.uid}`, column.uid === "automatic" ? "created_newest" : mode]))

@@ -7,6 +7,8 @@ AGENT_POLICY = (
     "(see skill://langboard/references/langboardql.md); select only needed fields to save tokens. "
     "Use get_project_identity and get_card_bundle workflow/work_state; never infer stages from column names. "
     "Preserve assignees and review/verification/dependency/blocker gates; Checklist completion is not approval. "
+    "For actual card work claim_card_slot once, heartbeat_card_slot before expiry, release_card_slot on exit. "
+    "Stop on conflict or lost lease. Never publish work_ref. "
     "Use native checklists (never Markdown checkboxes). Prefer A2UI v1.0 fenced blocks (```a2ui) for structured "
     "card descriptions, status/review comments, and wiki pages instead of plain prose walls (see "
     "skill://langboard/references/a2ui.md). Prefer board-local labels, then global; create local labels "

@@ -5,9 +5,10 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta
 from typing import Any
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from ...core.db import DbSession
+from ...core.db.DbEngine import DbEngine
 from ...core.types import SafeDateTime, SnowflakeID
 from ..models import CardWorkLease
 
@@ -108,6 +109,13 @@ def _serialize_lease(row: CardWorkLease) -> dict[str, Any]:
     }
 
 
+def _lock_board(db, project_id: int) -> None:
+    # PostgreSQL cannot row-lock an empty set of slots. SQLite serializes the
+    # first UPDATE in the transaction, including when there is no stale row.
+    if DbEngine.get_main_engine().dialect.name == "postgresql":
+        db.exec(select(func.pg_advisory_xact_lock(func.hashtextextended(f"langboard_slots:{project_id}", 0))))
+
+
 def _expire_stale_project_leases(db, project_id: int, now: datetime) -> None:
     db.exec(
         update(CardWorkLease)
@@ -129,6 +137,7 @@ def claim_card_slot(
     ttl_seconds: int = DEFAULT_LEASE_TTL_SECONDS,
     max_slots: int = DEFAULT_MAX_SLOTS,
     generation: int = 0,
+    managed_token: str | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Atomically claim one board work slot and non-overlapping micro-glyph for a card."""
@@ -138,9 +147,9 @@ def claim_card_slot(
     ttl = _validate_ttl(ttl_seconds)
     if not isinstance(max_slots, int) or not (1 <= max_slots <= 20):
         raise CardLeaseError("max_slots must be between 1 and 20")
-    current_time = _utc(now or SafeDateTime.now())
-
     with DbSession.atomic() as db:
+        _lock_board(db, project_id)
+        current_time = _utc(now or SafeDateTime.now())
         _expire_stale_project_leases(db, int(project_id), current_time)
         active_rows = [
             _unwrap(row)
@@ -171,7 +180,7 @@ def claim_card_slot(
         slot_index = next(idx for idx in range(1, max_slots + 1) if idx not in used_slots)
         glyph_id = _pick_non_overlapping_glyph(clean_holder, used_glyphs)
 
-        raw_token = secrets.token_hex(32)
+        raw_token = managed_token or secrets.token_hex(32)
         lease = CardWorkLease(
             project_id=int(project_id),
             card_id=int(card_id),
@@ -186,10 +195,35 @@ def claim_card_slot(
         )
         db.insert(lease)
         payload = _serialize_lease(lease)
-        payload["lease_token"] = raw_token
+        if managed_token is None:
+            payload["lease_token"] = raw_token
         payload["max_slots"] = max_slots
         payload["active_slots"] = len(active_rows) + 1
         return payload
+
+
+def _live_lease(db, project_id, card_id, lease_token, current_time, generation):
+    if not lease_token or len(lease_token) < 16:
+        raise CardLeaseInvalidTokenError("Invalid lease_token")
+    lease = _unwrap(
+        db.exec(
+            select(CardWorkLease)
+            .where(
+                CardWorkLease.project_id == int(project_id),
+                CardWorkLease.card_id == int(card_id),
+                CardWorkLease.state == "active",
+                CardWorkLease.expires_at > current_time,
+            )
+            .with_for_update()
+        ).first()
+    )
+    if (
+        lease is None
+        or not secrets.compare_digest(lease.lease_token_hash, _hash_token(lease_token))
+        or (generation is not None and lease.generation != generation)
+    ):
+        raise CardLeaseInvalidTokenError("No matching live lease for this execution")
+    return lease
 
 
 def heartbeat_card_slot(
@@ -198,35 +232,18 @@ def heartbeat_card_slot(
     card_id: int,
     lease_token: str,
     ttl_seconds: int = DEFAULT_LEASE_TTL_SECONDS,
+    generation: int | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Extend a live card work lease using its secret lease_token."""
-    if not lease_token or len(lease_token) < 16:
-        raise CardLeaseInvalidTokenError("Invalid lease_token")
+    """Extend a live lease without shortening an existing deadline."""
     ttl = _validate_ttl(ttl_seconds)
-    current_time = _utc(now or SafeDateTime.now())
-    token_hash = _hash_token(lease_token)
-
     with DbSession.atomic() as db:
-        _expire_stale_project_leases(db, int(project_id), current_time)
-        lease = _unwrap(
-            db.exec(
-                select(CardWorkLease).where(
-                    CardWorkLease.project_id == int(project_id),
-                    CardWorkLease.card_id == int(card_id),
-                    CardWorkLease.state == "active",
-                    CardWorkLease.expires_at > current_time,
-                )
-            ).first()
-        )
-        if lease is None or not secrets.compare_digest(lease.lease_token_hash, token_hash):
-            raise CardLeaseInvalidTokenError("Active lease not found or token mismatch")
-        new_expiry = current_time + timedelta(seconds=ttl)
-        db.exec(
-            update(CardWorkLease)
-            .where(CardWorkLease.id == lease.id)
-            .values(expires_at=new_expiry)
-        )
+        _lock_board(db, project_id)
+        current_time = _utc(now or SafeDateTime.now())
+        _expire_stale_project_leases(db, project_id, current_time)
+        lease = _live_lease(db, project_id, card_id, lease_token, current_time, generation)
+        new_expiry = max(_utc(lease.expires_at), current_time + timedelta(seconds=ttl))
+        db.exec(update(CardWorkLease).where(CardWorkLease.id == lease.id).values(expires_at=new_expiry))
         payload = _serialize_lease(lease)
         payload["expires_at"] = new_expiry.isoformat()
         return payload
@@ -238,28 +255,17 @@ def release_card_slot(
     card_id: int,
     lease_token: str,
     outcome: str = "completed",
+    generation: int | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Release an active card work lease immediately."""
     if outcome not in {"completed", "paused", "failed"}:
         raise CardLeaseError("outcome must be one of completed, paused, failed")
-    if not lease_token or len(lease_token) < 16:
-        raise CardLeaseInvalidTokenError("Invalid lease_token")
-    current_time = _utc(now or SafeDateTime.now())
-    token_hash = _hash_token(lease_token)
-
     with DbSession.atomic() as db:
-        lease = _unwrap(
-            db.exec(
-                select(CardWorkLease).where(
-                    CardWorkLease.project_id == int(project_id),
-                    CardWorkLease.card_id == int(card_id),
-                    CardWorkLease.state == "active",
-                )
-            ).first()
-        )
-        if lease is None or not secrets.compare_digest(lease.lease_token_hash, token_hash):
-            raise CardLeaseInvalidTokenError("Active lease not found or token mismatch")
+        _lock_board(db, project_id)
+        current_time = _utc(now or SafeDateTime.now())
+        _expire_stale_project_leases(db, project_id, current_time)
+        lease = _live_lease(db, project_id, card_id, lease_token, current_time, generation)
         db.exec(
             update(CardWorkLease)
             .where(CardWorkLease.id == lease.id)
@@ -275,8 +281,10 @@ def force_release_card_slot(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Allow an authorized human/board member to force-release a stuck AI lease."""
-    current_time = _utc(now or SafeDateTime.now())
     with DbSession.atomic() as db:
+        _lock_board(db, project_id)
+        current_time = _utc(now or SafeDateTime.now())
+        _expire_stale_project_leases(db, project_id, current_time)
         rows = [
             _unwrap(row)
             for row in db.exec(
