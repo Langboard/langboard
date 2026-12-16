@@ -50,6 +50,8 @@ from langboard_shared.domain.services.AppRegistry import set_board_consent
 from langboard_shared.domain.services.NativeMcpConsent import connect_native_client
 from langboard_shared.Env import Env
 from langboard_shared.publishers import CardAttachmentPublisher, CardPublisher
+from langboard_shared.tasks.activities import CardActivityTask
+from langboard_shared.tasks.bots import CardBotTask
 from langboard_shared.tasks.notifications import ProjectEmailNotificationTask
 from test_app_card_creation import creation  # noqa: F401
 
@@ -109,9 +111,12 @@ def consent(creation, capabilities, submission_scope=None):
 
 
 @pytest.fixture(autouse=True)
-def no_email_fanout(monkeypatch):
-    """No mail fan-out thread may outlive a test and race the schema drop."""
+def no_background_work(monkeypatch):
+    """No mail fan-out or card-event thread may outlive a test and race its next write or the schema drop."""
     monkeypatch.setattr(ProjectEmailNotificationTask, "fanout_project_activity_email", lambda *args: None)
+    for tasks in (CardActivityTask, CardBotTask):
+        for task in ("card_created", "card_updated", "card_moved"):
+            monkeypatch.setattr(tasks, task, lambda *args, **kwargs: None)
 
 
 @pytest.fixture
@@ -159,8 +164,9 @@ def test_account_without_board_rights_submits_to_an_open_board(creation, monkeyp
         )
     owner = open_app_session(board[1], "example-erp")
     assert [
-        (row["submission_scope"], [item["external_id"] for item in row["resources"]]) for row in owner["boards"]
-    ] == [("members", ["erp-project"])]
+        (row["submission_scope"], row["capabilities"], [item["external_id"] for item in row["resources"]])
+        for row in owner["boards"]
+    ] == [("members", ["cards.create", "cards.presentation", "resources.read"], ["erp-project"])]
 
     declare(creation, CARDS)
     consent(creation, CARDS, "users")
@@ -168,6 +174,7 @@ def test_account_without_board_rights_submits_to_an_open_board(creation, monkeyp
     [listed] = session["boards"]
     assert listed["uid"] == project.get_uid() and listed["title"] == project.title
     assert listed["submission_scope"] == "users" and listed["resources"] == []
+    assert listed["capabilities"] == sorted(CARDS)
     assert listed["card_types"] == ["issue", "task"] and listed["resource_types"] == ["project"]
     again = open_app_session(outsider, "example-erp")
     assert again["connection"]["uid"] == session["connection"]["uid"]
@@ -323,6 +330,55 @@ def test_account_without_board_rights_submits_to_an_open_board(creation, monkeyp
     with TestClient(app) as client:
         reconciled = client.get(receipt_path, params={**receipt_query, "resource_uid": bound_uid}, headers=headers)
         assert reconciled.status_code == 200 and reconciled.json()["receipt"]["card_uid"] == card_uid
+
+
+@pytest.mark.parametrize("board", ["postgresql-test"], indirect=True)
+def test_submission_boards_name_what_each_board_grants(creation, monkeypatch):
+    """A client reads what a board grants before it sends, and a board that cannot take cards is not named."""
+    monkeypatch.setattr(type(Env), "CARD_INTERNAL_ACCESS_MODE", property(lambda _: "scim"))
+    board, _, _, _, resource, *_ = creation
+    project, owner = board[2], board[1]
+
+    # The fixture's board takes cards but no attachments, and only from its members.
+    [listed] = open_app_session(owner, "example-erp")["boards"]
+    assert (listed["submission_scope"], listed["capabilities"]) == (
+        "members",
+        ["cards.create", "cards.presentation", "resources.read"],
+    )
+    # A grant is named only while the app declares the capability.
+    declare(creation, CARDS)
+    [listed] = open_app_session(owner, "example-erp")["boards"]
+    assert (listed["submission_scope"], listed["capabilities"]) == ("members", ["cards.create", "resources.read"])
+    opened = consent(creation, ["cards.create", "resources.read"], "users")
+    assert opened["granted_capabilities"] == ["cards.create", "resources.read"]
+    session = open_app_session(owner, "example-erp")
+    [listed] = session["boards"]
+    assert (listed["submission_scope"], listed["capabilities"]) == ("users", ["cards.create", "resources.read"])
+    created = create_app_card(
+        session["credential"]["token"], project.id, resource.id, "issue-7", "Kept card", card_type="issue"
+    )
+    # The card is created; the upload is what the board did not grant.
+    upload = SimpleNamespace(filename="evidence.txt", file=io.BytesIO(b"evidence"))
+    with pytest.raises(AppGovernanceDenied):
+        upload_app_card_attachment(
+            session["credential"]["token"],
+            project.id,
+            SnowflakeID.from_short_code(created["card_uid"]),
+            "capture:1",
+            sha256(b"evidence").hexdigest(),
+            8,
+            upload,
+        )
+
+    # A board without a grant that card creation needs is not named at all;
+    # opening one without it is refused where the grants are saved.
+    consent(creation, ["cards.create", "cards.read"], "members")
+    assert open_app_session(owner, "example-erp")["boards"] == []
+    with pytest.raises(ValueError):
+        consent(creation, ["cards.read", "resources.read"], "users")
+    consent(creation, CARDS, "users")
+    [listed] = open_app_session(owner, "example-erp")["boards"]
+    assert listed["capabilities"] == sorted(CARDS)
 
 
 @pytest.mark.parametrize("board", ["postgresql-test"], indirect=True)

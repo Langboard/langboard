@@ -169,10 +169,14 @@ signed-in account to the installed app, reusing the account's connected personal
 connection for that app, and returns one short-lived connection credential and
 the boards where the app may create cards for this account: every open board,
 and every other board where the account has the rights and a selected resource
-that unattended creation checks. Each board entry names its submission kind,
-card types, resource types and the connection's selected resources. The
-credential is returned once and is bound to that connection; a client that
-loses it or meets HTTP 401 calls the tool again.
+that unattended creation checks. A board is named only while it grants the app
+`cards.create` and `resources.read`, the two that every card creation needs.
+Each board entry names its submission kind, the capabilities the board grants
+the app, card types, resource types and the connection's selected resources; a
+client reads `capabilities` to tell which of its requests the board would
+accept, such as attachment uploads. The credential is returned once and is
+bound to that connection; a client that loses it or meets HTTP 401 calls the
+tool again.
 
 On an open board the connection's own submission needs neither board membership
 nor the instance's internal access nor a board role:
