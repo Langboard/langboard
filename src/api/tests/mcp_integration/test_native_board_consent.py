@@ -553,6 +553,37 @@ async def test_create_card_accepts_a_card_less_column_under_board_consent(native
         service.close()
 
 
+async def test_savepoints_open_and_roll_back_under_board_consent(native):
+    """A savepoint names no row: it must pass so a unit of work can discard part of itself."""
+    from langboard_shared.core.db import DbSession
+
+    engine, user, _, boards = native
+    connection = connect_native_client(user, "native-savepoint-writer")
+    save_native_board_consent(user, connection.id, 10, ["read", "write"], None)
+    token = mcp_auth_context.set({"transport": "oauth", "user_or_bot": user, "native_connection_id": connection.id})
+    try:
+        async with native_call_boundary("create_card", {"project_uid": boards[0].get_uid()}):
+            with DbSession.atomic() as db:
+                with db.savepoint():
+                    kept = CardComment(card_id=210, user_id=1, content={})
+                    db.insert(kept)
+                with pytest.raises(RuntimeError, match="discard this part"):
+                    with db.savepoint():
+                        discarded = CardComment(card_id=210, user_id=1, content={})
+                        db.insert(discarded)
+                        raise RuntimeError("discard this part")
+                after = CardComment(card_id=210, user_id=1, content={})
+                db.insert(after)
+        with Session(engine) as db:
+            stored = {int(value) for value in db.scalars(select(CardComment.id).where(CardComment.card_id == 210))}
+        # The fixture's own comment on this card makes the third one.
+        assert {int(kept.id), int(after.id)} <= stored
+        assert int(discarded.id) not in stored
+        assert len(stored) == 3
+    finally:
+        mcp_auth_context.reset(token)
+
+
 def test_persistent_own_connections_cas_role_and_membership_revocation(native):
     engine, user, other, boards = native
     a = connect_native_client(user, "native-client-a")
