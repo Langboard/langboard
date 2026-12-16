@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Utils } from "@langboard/core/utils";
 
@@ -17,9 +17,7 @@ const useDeleteProjectColumn = (options?: TMutationOptions<IDeleteProjectColumnF
             project_column_uid: params.project_column_uid,
         });
         const res = await api.delete(url, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

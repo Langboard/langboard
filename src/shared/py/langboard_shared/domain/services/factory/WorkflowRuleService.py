@@ -8,7 +8,6 @@ import inspect
 import json
 import re
 from contextvars import ContextVar
-from datetime import timezone
 from sqlalchemy import delete
 from ....core.db import DbSession, SqlBuilder
 from ....core.types import SafeDateTime
@@ -24,8 +23,6 @@ from ...models import (
     WorkflowRuleRun,
     WorkflowStageDefinition,
 )
-
-
 from ..WorkflowRuleRegistry import (
     ACTION_SPECS,
     COMPACTION_CONDITIONS,
@@ -39,8 +36,7 @@ SUPPORTED_CARD_EVENTS = {event.value for event in DomainEventType if event.value
 UID = re.compile(r"^[A-Za-z0-9]{11}$")
 
 
-def utc(value):
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+utc = SafeDateTime.as_utc
 
 
 def rows(db, model, **filters):

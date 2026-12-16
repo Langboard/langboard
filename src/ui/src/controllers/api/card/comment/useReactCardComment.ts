@@ -1,6 +1,6 @@
 import { TReactionEmoji } from "@/components/ReactionCounter";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Utils } from "@langboard/core/utils";
 
@@ -26,9 +26,7 @@ const useReactCardComment = (options?: TMutationOptions<IReactCardCommentForm>) 
                 reaction: params.reaction,
             },
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
 

@@ -1,3 +1,4 @@
+import { requestEnv } from "../../../core/helpers/RequestEnv.ts";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import vm from "node:vm";
@@ -27,6 +28,7 @@ function setup(transport) {
             },
         },
         "@/core/helpers/Api": {
+            requestEnv,
             api: {
                 get: async (url, options) => {
                     requests.push({ url, signal: options.signal });

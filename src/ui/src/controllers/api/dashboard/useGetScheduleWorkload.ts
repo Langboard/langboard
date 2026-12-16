@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import useAuthStore from "@/core/stores/AuthStore";
 import type { ScheduleRange } from "./useGetScheduleCalendar";
 
@@ -41,7 +41,7 @@ export default function useGetScheduleWorkload(range: ScheduleRange, enabled: bo
             const response = await api.get<ScheduleWorkload>("/dashboard/schedule/workload", {
                 params: { ...range, project_uid: range.scope === "board" ? range.project_uid : undefined },
                 signal,
-                env: { interceptToast: true } as never,
+                env: requestEnv(true),
             });
             if (!isCurrent()) throw new DOMException("Schedule context changed", "AbortError");
             return response.data;

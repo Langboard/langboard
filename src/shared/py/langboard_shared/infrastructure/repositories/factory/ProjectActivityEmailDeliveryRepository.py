@@ -6,6 +6,7 @@ from ....core.types import SafeDateTime, SnowflakeID
 from ....domain.models import ProjectActivity, ProjectActivityEmailDelivery, ProjectWikiActivity
 from ....domain.models.NotificationEmailDelivery import NotificationEmailDeliveryStatus
 from ....domain.services.EmailDigestHelper import is_digest_batch_due
+from .NotificationEmailDeliveryRepository import claim_deliveries, lock_pending_deliveries
 
 
 FANOUT_MARKER_EMAIL = ""
@@ -103,19 +104,7 @@ class ProjectActivityEmailDeliveryRepository(BaseRepository[ProjectActivityEmail
 
     def claim_pending(self, limit: int) -> list[ProjectActivityEmailDelivery]:
         with DbSession.use(readonly=False) as db:
-            deliveries = db.exec(
-                SqlBuilder.select.table(ProjectActivityEmailDelivery)
-                .where(ProjectActivityEmailDelivery.column("status") == NotificationEmailDeliveryStatus.Pending)
-                .order_by(ProjectActivityEmailDelivery.column("created_at"), ProjectActivityEmailDelivery.column("id"))
-                .limit(limit)
-                .with_for_update(skip_locked=True)
-            ).all()
-            claimed_at = SafeDateTime.now()
-            for delivery in deliveries:
-                delivery.status = NotificationEmailDeliveryStatus.Preparing
-                delivery.claimed_at = claimed_at
-                db.update(delivery)
-            return deliveries
+            return claim_deliveries(db, lock_pending_deliveries(db, ProjectActivityEmailDelivery, limit))
 
     def claim_due_pending(
         self,
@@ -128,13 +117,7 @@ class ProjectActivityEmailDeliveryRepository(BaseRepository[ProjectActivityEmail
         if window_seconds <= 0:
             return self.claim_pending(limit)
         with DbSession.use(readonly=False) as db:
-            pending = db.exec(
-                SqlBuilder.select.table(ProjectActivityEmailDelivery)
-                .where(ProjectActivityEmailDelivery.column("status") == NotificationEmailDeliveryStatus.Pending)
-                .order_by(ProjectActivityEmailDelivery.column("created_at"), ProjectActivityEmailDelivery.column("id"))
-                .limit(max(limit * 8, 64))
-                .with_for_update(skip_locked=True)
-            ).all()
+            pending = lock_pending_deliveries(db, ProjectActivityEmailDelivery, limit, digest=True)
             if not pending:
                 return []
             by_recipient: dict[str, list[ProjectActivityEmailDelivery]] = {}
@@ -149,12 +132,7 @@ class ProjectActivityEmailDeliveryRepository(BaseRepository[ProjectActivityEmail
                     max_wait_seconds=max_wait_seconds,
                 ):
                     due.extend(rows)
-            claimed_at = SafeDateTime.now()
-            for delivery in due:
-                delivery.status = NotificationEmailDeliveryStatus.Preparing
-                delivery.claimed_at = claimed_at
-                db.update(delivery)
-            return due
+            return claim_deliveries(db, due)
 
     def accept_one(
         self, activity: ProjectActivity | ProjectWikiActivity, recipient_email: str

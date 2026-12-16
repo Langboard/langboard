@@ -1,6 +1,6 @@
 import { Routing } from "@langboard/core/constants";
 import { Utils } from "@langboard/core/utils";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 
 export interface IAddCardAssignedUserForm {
@@ -23,7 +23,7 @@ const useAddCardAssignedUser = (options?: TMutationOptions<IAddCardAssignedUserF
             assignee_uid: params.assignee_uid,
         });
         const response = await api.put<IAddCardAssignedUserResult>(url, undefined, {
-            env: { interceptToast: options?.interceptToast } as never,
+            env: requestEnv(options?.interceptToast),
         });
         return response.data;
     };

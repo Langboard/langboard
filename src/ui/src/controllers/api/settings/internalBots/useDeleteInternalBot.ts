@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { InternalBotModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -10,9 +10,7 @@ const useDeleteInternalBot = (bot: InternalBotModel.TModel, options?: TMutationO
     const deleteInternalBot = async () => {
         const url = Utils.String.format(Routing.API.SETTINGS.INTERNAL_BOTS.DELETE, { bot_uid: bot.uid });
         const res = await api.delete(url, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

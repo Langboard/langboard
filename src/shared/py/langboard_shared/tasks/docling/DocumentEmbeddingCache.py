@@ -8,7 +8,7 @@ import asyncio
 import re
 import time
 from contextlib import contextmanager
-from datetime import timedelta, timezone
+from datetime import timedelta
 from hashlib import sha256
 from json import dumps
 from math import isfinite
@@ -36,8 +36,7 @@ class EmbeddingInferenceUncertain(EmbeddingCacheUnavailable):
         super().__init__("Inference dispatched or outcome uncertain; automatic resend disabled; reconciliation required")
 
 
-def _utc(value):
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+_utc = SafeDateTime.as_utc
 
 
 def reserve_cache_references(db, *, token, source_tokens, previous_token=None):

@@ -10,6 +10,7 @@ from langboard_shared.domain.services.AppResourceAccess import revoke_connection
 from langboard_shared.domain.services.factory.SecretReferenceService import SecretAuditSource
 from langboard_shared.helpers import InfraHelper
 from langboard_shared.publishers import AppSettingPublisher
+from .ConnectionReadAccess import ConnectionReadAccess
 from .MetadataTransport import MetadataUnavailable, approved_instance, read_json
 
 
@@ -19,6 +20,16 @@ class GlitchTipUnavailable(Exception):
 
 class GlitchTipConflict(Exception):
     pass
+
+
+READ_ACCESS = ConnectionReadAccess(
+    app_key="glitchtip",
+    resource_types=("project",),
+    capabilities=("resources.read", "signals.read"),
+    signal_capabilities=frozenset({"resources.read", "signals.read"}),
+    unavailable=GlitchTipUnavailable,
+    conflict=GlitchTipConflict,
+)
 
 
 def _board(service, actor, project_uid, *, revocation=False):
@@ -399,23 +410,8 @@ def disable_read_access(service, actor, project_uid, connection_uid, expected_re
     with DbSession.atomic() as db:
         board = _board(service, actor, project_uid, revocation=True)
         connection = _connection(db, actor, connection_uid, lock=True, revocation=True)
-        if _revision(connection) != expected_revision:
-            raise GlitchTipConflict()
-        binding = db.exec(SqlBuilder.select.table(BoardAppBinding).where(
-            BoardAppBinding.project_id == board.id, BoardAppBinding.app_key == "glitchtip",
-        ).with_for_update()).first()
-        if binding is None:
-            raise GlitchTipUnavailable()
-        if binding.edit_revision() != expected_binding_revision:
-            raise GlitchTipConflict()
-        binding.granted_capabilities = [grant for grant in binding.granted_capabilities if grant not in {"resources.read", "signals.read"}]
-        if not binding.granted_capabilities:
-            binding.state = "disabled"
-        db.update(binding)
-        if binding.edit_revision() != expected_binding_revision:
-            db.after_commit(AppSettingPublisher.apps_changed)
-        return {"uid": binding.get_uid(), "revision": binding.edit_revision(), "state": binding.state,
-                "granted_capabilities": list(binding.granted_capabilities)}
+        READ_ACCESS.check_revision(connection, expected_revision)
+        return READ_ACCESS.set_enabled(db, board, connection, expected_binding_revision, enabled=False)
 
 
 def enable_read_access(service, actor, project_uid, connection_uid, expected_revision, expected_binding_revision):
@@ -423,42 +419,8 @@ def enable_read_access(service, actor, project_uid, connection_uid, expected_rev
     with DbSession.atomic() as db:
         board = _board(service, actor, project_uid)
         conn = _connection(db, actor, connection_uid, lock=True)
-        if _revision(conn) != expected_revision:
-            raise GlitchTipConflict()
+        READ_ACCESS.check_revision(conn, expected_revision)
         _instance(conn.instance_url)
         _, secret_revision = _credential(service, actor, conn.credential_reference)
         _current(service, actor, project_uid, conn, secret_revision)
-        binding = db.exec(
-            SqlBuilder.select.table(BoardAppBinding)
-            .where(
-                BoardAppBinding.project_id == board.id,
-                BoardAppBinding.app_key == "glitchtip",
-            )
-            .with_for_update()
-        ).first()
-        if binding is None:
-            raise GlitchTipUnavailable()
-        if binding.edit_revision() != expected_binding_revision:
-            raise GlitchTipConflict()
-        selected = db.exec(
-            SqlBuilder.select.table(AppResourceBinding)
-            .where(
-                AppResourceBinding.board_binding_id == binding.id,
-                AppResourceBinding.connection_id == conn.id,
-                AppResourceBinding.is_selected == True,  # noqa: E712
-                AppResourceBinding.access_state == "granted",
-                AppResourceBinding.resource_type == "project",
-            )
-            .limit(1)
-        ).first()
-        if selected is None:
-            raise GlitchTipUnavailable()
-        binding.state = "enabled"
-        binding.granted_capabilities = list(dict.fromkeys([*binding.granted_capabilities, "resources.read", "signals.read"]))
-        db.update(binding)
-        return {
-            "uid": binding.get_uid(),
-            "revision": binding.edit_revision(),
-            "state": binding.state,
-            "granted_capabilities": list(binding.granted_capabilities),
-        }
+        return READ_ACCESS.set_enabled(db, board, conn, expected_binding_revision, enabled=True)

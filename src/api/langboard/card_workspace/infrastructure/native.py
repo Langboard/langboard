@@ -1,10 +1,8 @@
 """Adapter from card workspace ports to Langboard's native domain services."""
 
 from __future__ import annotations
-import inspect
 import json
 from typing import Any
-from unittest.mock import NonCallableMock
 from langboard_shared.core.db import EditorContentModel
 from langboard_shared.core.exceptions.CardDescriptionConflict import CardDescriptionConflict
 from langboard_shared.core.security.CollaborationChannel import CollaborationChannel
@@ -447,23 +445,14 @@ class NativeCardWorkspaceAdapter(CardWorkspaceQueryPort, CardWorkspaceCommandPor
 
     def _save_description(self, project: Any, card: Any, current: str, content: str, operation: str) -> str:
         validate_a2ui_markdown_blocks(content)
-        update_kwargs: dict[str, Any] = {"expected_description": current}
-        update_fn = self._service.card.update
-        if isinstance(update_fn, NonCallableMock):
-            update_kwargs["channel"] = self._channel
-        else:
-            try:
-                if "channel" in inspect.signature(update_fn).parameters:
-                    update_kwargs["channel"] = self._channel
-            except (TypeError, ValueError):
-                pass
         try:
-            result = update_fn(
+            result = self._service.card.update(
                 self._actor,
                 project,
                 card,
                 {"description": EditorContentModel(content=content)},
-                **update_kwargs,
+                expected_description=current,
+                channel=self._channel,
             )
         except CardDescriptionConflict as exc:
             raise DescriptionPatchConflict(str(exc)) from exc

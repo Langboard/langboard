@@ -14,7 +14,7 @@ from langboard_shared.core.db import DbSession, SqlBuilder
 from langboard_shared.core.db.DbEngine import DbEngine
 from langboard_shared.core.routing import AppRouter
 from langboard_shared.core.security import AuthSecurity
-from langboard_shared.domain.models import CardReminderWebPushDelivery, UserNotification, UserWebPushSubscription
+from langboard_shared.domain.models import CardReminderWebPushDelivery, UserWebPushSubscription
 from langboard_shared.Env import Env
 from src.api.tests.native_fixtures import board  # noqa: F401
 
@@ -25,7 +25,6 @@ def test_browser_push_opt_in_and_signout_are_scoped_to_the_refresh_session(board
     with DbEngine.get_main_engine().begin() as connection:
         monkeypatch.setattr(migration, "op", Operations(MigrationContext.configure(connection)))
         migration.upgrade()
-        UserNotification.__table__.create(connection)
         CardReminderWebPushDelivery.__table__.create(connection)
         prefs = import_module("langboard.migrations.versions.20261125203000-ea78603573e6")
         monkeypatch.setattr(prefs, "op", Operations(MigrationContext.configure(connection)))

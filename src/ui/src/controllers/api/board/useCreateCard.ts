@@ -1,6 +1,6 @@
 import type { IEditorContent } from "@/core/models/Base";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Utils } from "@langboard/core/utils";
 import type { TCardPriority } from "@langboard/core/constants";
@@ -35,9 +35,7 @@ const useCreateCard = (options?: TMutationOptions<ICreateCardForm, { uid: string
                 ...(params.priority ? { priority: params.priority } : {}),
             },
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
 

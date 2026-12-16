@@ -12,15 +12,17 @@ run_pytest() {
   uv run --no-sync pytest -q --junitxml="$result_dir/card-workspace-$report_number.xml" "$@"
 }
 
+# Keep public parsing, queue contention and recovery checks on the native database.
+export LANGBOARD_FILE_TEST_DATABASE_URL="${LANGBOARD_FILE_TEST_DATABASE_URL:-$LANGBOARD_TEST_DATABASE_URL}"
+run_pytest src/api/tests/core/test_shared_conversion_contracts.py src/api/tests/runtime/test_order_repository.py \
+  src/api/tests/mcp_integration/test_langboardql.py src/api/tests/notifications/test_email_claims.py \
+  src/api/tests/graph_approvals/test_direct_resolution.py src/api/tests/apps/test_request_middleware.py
 
 # Verify non-destructive title inference through native create/update and both databases.
 run_pytest src/api/tests/contracts/test_title_labels.py src/api/tests/project_labels/test_title_label_integration.py
 
 # Exercise mutation-owner atomicity and relationship ACLs before unrelated suites.
 LANGBOARD_COUNT_TEST_DATABASE_URL="$LANGBOARD_TEST_DATABASE_URL" run_pytest src/api/tests/mcp_integration/test_checklist_update_atomic.py src/api/tests/card_workspace/test_relationship_scope_writes.py
-
-# Verify native attachment authority and real bounded media decoding.
-export LANGBOARD_FILE_TEST_DATABASE_URL="${LANGBOARD_FILE_TEST_DATABASE_URL:-$LANGBOARD_TEST_DATABASE_URL}"
 
 # Exercise typed card actions through native owners and both database boundaries.
 LANGBOARD_COUNT_TEST_DATABASE_URL="$LANGBOARD_TEST_DATABASE_URL" run_pytest \

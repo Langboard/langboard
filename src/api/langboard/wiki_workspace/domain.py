@@ -2,11 +2,11 @@
 
 import json
 from abc import ABC, abstractmethod
-from base64 import urlsafe_b64decode, urlsafe_b64encode
 from dataclasses import dataclass
 from hashlib import sha256
 from typing import Any
 from langboard_shared.core.exceptions.WikiContentConflict import WikiContentConflict
+from langboard_shared.core.schema.Cursor import decode_cursor, encode_cursor
 
 
 class WikiValidationError(ValueError):
@@ -60,7 +60,7 @@ def content_page(snapshot: WikiSnapshot, context: str, cursor: str | None, limit
         if len(cursor) > 2048:
             raise ValueError("Invalid wiki cursor: exceeds 2048 characters")
         try:
-            payload = json.loads(urlsafe_b64decode(cursor.encode()))
+            payload = decode_cursor(cursor, padded=True, strict=False)
             if payload["context"] != context or payload["revision"] != snapshot.revision:
                 raise ValueError("Wiki changed or cursor belongs to another resource; restart reading")
             offset = payload["offset"]
@@ -71,9 +71,9 @@ def content_page(snapshot: WikiSnapshot, context: str, cursor: str | None, limit
     end = min(offset + limit, len(snapshot.content))
     next_cursor = None
     if end < len(snapshot.content):
-        next_cursor = urlsafe_b64encode(
-            json.dumps({"context": context, "revision": snapshot.revision, "offset": end}).encode()
-        ).decode()
+        next_cursor = encode_cursor(
+            {"context": context, "revision": snapshot.revision, "offset": end}, padded=True, compact=False
+        )
     return {
         "wiki_uid": snapshot.uid,
         "title": snapshot.title,

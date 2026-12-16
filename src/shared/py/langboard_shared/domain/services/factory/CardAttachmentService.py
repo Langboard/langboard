@@ -1,13 +1,9 @@
 from json import dumps, loads
 from typing import Any
 from uuid import uuid4
-from sqlalchemy import cast, func, literal_column
-from sqlalchemy.dialects.postgresql import JSONB
 from ....core.broker import Broker
 from ....core.broker.TaskParameters import TaskParameters
 from ....core.db import DbSession, SqlBuilder
-from ....core.db.DbEngine import DbEngine
-from ....core.domain import BaseDomainService
 from ....core.routing import SocketTopic
 from ....core.security.CollaborationChannel import CollaborationChannel
 from ....core.storage import FileModel
@@ -19,8 +15,10 @@ from ....tasks.activities import CardAttachmentActivityTask
 from ....tasks.bots import CardAttachmentBotTask
 from ...models import Bot, Card, CardAttachment, CardMetadata, Project, ProjectColumn, ProjectRole, User
 from ...models.ProjectRole import ProjectRoleAction
+from ..AttachmentIdentity import attachment_identity
 from ..CardAppMutation import guard_card_app_mutation
 from ..CardChangeTransaction import card_change_transaction, dispatch_after_commit
+from ..CardChildService import CardChildService
 from .DoclingMetadataService import DoclingMetadataService
 from .InternalBotService import InternalBotService
 
@@ -28,18 +26,11 @@ from .InternalBotService import InternalBotService
 DOCLING_INDEX_CARD_ATTACHMENT_TASK = "langboard_shared.tasks.docling.DoclingMetadataTask.index_card_attachment"
 
 
-class CardAttachmentService(BaseDomainService):
+class CardAttachmentService(CardChildService):
     @staticmethod
     def name() -> str:
         """DO NOT EDIT THIS METHOD"""
         return "card_attachment"
-
-    def _mark_card_changed_for_unread(self, card, target_type: str, target_id=None) -> None:
-        """Stamp the unread cursor for this card change (lazy import avoids cycles)."""
-        from .CardService import CardService
-
-        card_service = self._get_service(CardService)
-        card_service.mark_card_changed(card, target_type, target_id)
 
     def get_by_id_like(self, attachment: TAttachmentParam | None, *, consistent: bool = False) -> CardAttachment | None:
         if consistent:
@@ -111,26 +102,7 @@ class CardAttachmentService(BaseDomainService):
 
     def resolve_file_owner(self, storage_type: str, storage_name: str, filename: str) -> CardAttachment | None:
         """Find exact committed provenance, rejecting orphaned or ambiguous objects."""
-        dialect = DbEngine.get_main_engine().dialect.name
-        column = CardAttachment.column("file")
-        if dialect == "postgresql":
-            # Match the existing identity indexes in PostgreSQL generic plans.
-            decoded = cast(cast(column, JSONB).op("#>>")(literal_column("ARRAY[]::text[]")), JSONB)
-            def value(key):
-                return decoded.op("->>")(literal_column(f"'{key}'"))
-        elif dialect == "sqlite":
-            def value(key):
-                return func.json_extract(func.json_extract(column, literal_column("'$'")), literal_column(f"'$.{key}'"))
-        elif dialect in {"mysql", "mariadb"}:
-            def value(key):
-                return func.json_unquote(func.json_extract(func.json_unquote(column), f"$.{key}"))
-        else:
-            raise ValueError("Unsupported database dialect for file provenance")
-        identity = (
-            value("storage_type") == storage_type,
-            value("storage_name") == storage_name,
-            value("filename") == filename,
-        )
+        identity = attachment_identity(CardAttachment, storage_type, storage_name, filename)
         with DbSession.use(readonly=False) as db:
             matches = db.exec(SqlBuilder.select.table(CardAttachment).where(*identity).limit(2)).all()
             if matches:
@@ -153,9 +125,7 @@ class CardAttachmentService(BaseDomainService):
                 return None
             # One hop only, and never bypass ambiguity at the active object's key.
             owners = db.exec(SqlBuilder.select.table(CardAttachment).where(
-                value("storage_type") == target.file.storage_type,
-                value("storage_name") == target.file.storage_name,
-                value("filename") == target.file.filename,
+                *attachment_identity(CardAttachment, target.file.storage_type, target.file.storage_name, target.file.filename),
             ).limit(2)).all()
             return target if len(owners) == 1 and owners[0].id == target.id else None
 
@@ -544,7 +514,7 @@ class CardAttachmentService(BaseDomainService):
         with DbSession.atomic():
             docling_metadata.delete_document_by_attachment_uid(CardMetadata, card, card_attachment.get_uid())
             self.repo.card_attachment.delete(card_attachment)
-            self.repo.card_attachment.reoder_after_delete(card, card_attachment.order)
+            self.repo.card_attachment.reorder_after_delete(card, card_attachment.order)
         docling_metadata.publish_update(CardMetadata, card, SocketTopic.BoardCard)
 
         dispatch_after_commit(CardAttachmentPublisher.deleted, card, card_attachment)

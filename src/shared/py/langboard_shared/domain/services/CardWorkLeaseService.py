@@ -3,7 +3,7 @@
 from __future__ import annotations
 import hashlib
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.exc import OperationalError, ProgrammingError
@@ -63,8 +63,7 @@ class CardLeaseInvalidTokenError(CardLeaseError):
     """Raised when a heartbeat/release token is missing, mismatched, or expired."""
 
 
-def _utc(value: datetime) -> datetime:
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+_utc = SafeDateTime.as_utc
 
 
 def _hash_token(token: str) -> str:

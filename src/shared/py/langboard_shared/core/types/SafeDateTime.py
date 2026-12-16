@@ -17,6 +17,11 @@ class SafeDateTime(datetime):
     def __get_pydantic_core_schema__(cls, source_type, handler):
         return handler(datetime)
 
+    @staticmethod
+    def as_utc(value: datetime) -> datetime:
+        """SQLite returns naive UTC while PostgreSQL returns aware timestamps."""
+        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
     @classmethod
     def now(cls, tz=None):
         t = time()

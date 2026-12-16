@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { Routing } from "@langboard/core/constants";
 import { Utils } from "@langboard/core/utils";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { useQueryMutation } from "@/core/helpers/QueryMutation";
 import useAuthStore from "@/core/stores/AuthStore";
 import { isCardLocationUID, parseCardLocation } from "./CardLocationResolver";
@@ -21,7 +21,7 @@ export default function useResolveCardLocation(projectUID: string, cardUID: stri
                 signal,
                 params: { location_only: true },
                 timeout: 15_000,
-                env: { interceptToast: true } as never,
+                env: requestEnv(true),
             });
             signal.throwIfAborted();
             if (response.status !== 200) throw new Error("Invalid card location status");

@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { WebhookModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -30,9 +30,7 @@ const useUpdateWebhook = (webhook: WebhookModel.TModel, options?: TMutationOptio
             payload.is_enabled = params.is_enabled;
         }
         const res = await api.put(url, payload, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         WebhookModel.Model.fromOne(res.data.webhook, true);

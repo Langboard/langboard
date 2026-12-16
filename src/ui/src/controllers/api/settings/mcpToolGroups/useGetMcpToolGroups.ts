@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { McpToolGroup } from "@/core/models";
 
@@ -14,9 +14,7 @@ const useGetMcpToolGroups = (options?: TMutationOptions<IGetMcpToolGroupsForm>) 
         const url =
             params.type === "admin" ? Routing.API.SETTINGS.MCP_TOOL_GROUPS.GET_ADMIN_LIST : Routing.API.SETTINGS.MCP_TOOL_GROUPS.GET_GLOBAL_LIST;
         const res = await api.get(url, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         McpToolGroup.Model.fromArray(res.data.tool_groups, true);

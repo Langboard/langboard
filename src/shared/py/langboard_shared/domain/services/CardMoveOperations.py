@@ -263,7 +263,7 @@ def move_card(
         db.update(card)
         service._get_service(WorkflowStagePolicyService).apply_transition(actor, destination, card, from_column, column)
         service._get_service(DoclingMetadataService).relocate_card_documents(card)
-        service.repo.card.reoder_after_delete(from_column.id, old_order)
+        service.repo.card.reorder_after_delete(from_column.id, old_order)
         CardActivityTask.record_card_cross_board_moved(
             actor,
             source_board,

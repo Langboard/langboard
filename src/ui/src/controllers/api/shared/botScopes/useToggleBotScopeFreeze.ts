@@ -1,6 +1,6 @@
 import { TBotScopeRelatedParams } from "@/controllers/api/shared/botScopes/types";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { BOT_SCOPES } from "@/core/constants/BotRelatedConstants";
 import { TMutationOptions } from "@/core/helpers/QueryMutation";
 import { Utils } from "@langboard/core/utils";
@@ -26,9 +26,7 @@ const useToggleBotScopeFreeze = (params: TUseToggleBotScopeFreezeParams, options
                 is_frozen: form.is_frozen,
             },
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
 

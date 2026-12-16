@@ -1,12 +1,12 @@
 import { useCallback } from "react";
 import { isAxiosError } from "axios";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import type { ICollaborativeRestoreRequest } from "@/components/Editor/collaborativeInitialization";
 
 const useRestoreCollaborativeDraft = () =>
     useCallback(async (request: ICollaborativeRestoreRequest, signal?: AbortSignal): Promise<boolean | "busy"> => {
         try {
-            await api.post("/editor-sync/rich/patch-request", request, { signal, env: { interceptToast: true } as never });
+            await api.post("/editor-sync/rich/patch-request", request, { signal, env: requestEnv(true) });
             return true;
         } catch (error) {
             if (isAxiosError(error) && error.response?.status === 409) {

@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { ProjectCardAttachment } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -52,9 +52,7 @@ const useDeleteCardAttachment = (options?: TMutationOptions<IDeleteCardAttachmen
         });
         const res = await api.delete(url, {
             params: params.force !== undefined ? { force: params.force } : undefined,
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
         void queryClient.invalidateQueries({
             queryKey: ["deleted-card-attachments", params.project_uid, params.card_uid],
@@ -83,9 +81,7 @@ export const useCardAttachmentDeleteImpact = (
             attachment_uid: params.attachment_uid,
         });
         const res = await api.get<ICardAttachmentDeleteImpact>(url, {
-            env: {
-                interceptToast: false,
-            } as never,
+            env: requestEnv(false),
         });
         return res.data;
     };
@@ -113,9 +109,7 @@ export const useDeletedCardAttachments = (
             card_uid: params.card_uid,
         });
         const res = await api.get(url, {
-            env: {
-                interceptToast: false,
-            } as never,
+            env: requestEnv(false),
         });
         const data = res.data;
         if (Array.isArray(data)) {
@@ -153,9 +147,7 @@ export const useRestoreCardAttachment = (options?: TMutationOptions<IRestoreCard
             url,
             {},
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
         const restored = res.data?.attachment ?? res.data;

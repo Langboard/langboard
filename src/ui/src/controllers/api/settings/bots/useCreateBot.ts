@@ -1,7 +1,7 @@
 import { CanceledError } from "axios";
 import useAuthStore, { getAuthStore } from "@/core/stores/AuthStore";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { BotModel } from "@/core/models";
 import { EBotPlatform, EBotPlatformRunningType } from "@langboard/core/ai";
@@ -64,7 +64,7 @@ const useCreateBot = (options?: TMutationOptions<ICreateBotForm, ICreateBotRespo
         try {
             const res = await api.post(Routing.API.SETTINGS.BOTS.CREATE, formData, {
                 // The caller handles errors after checking that this actor still owns the draft.
-                env: { interceptToast: true } as never,
+                env: requestEnv(true),
             });
             if (!isCurrent()) throw new CanceledError("Bot creation authority changed");
             BotModel.Model.fromOne(res.data.bot, true);

@@ -16,7 +16,14 @@ from langgraph.runtime import Runtime
 from langgraph.types import interrupt
 from .agent_loop import invoke_agent_loop
 from .chat_model import create_default_chat_model
-from .context import create_runtime_context_state, resolve_runtime_scope
+from .context import (
+    create_runtime_context_state,
+    get_document_name,
+    get_origin_type,
+    get_rest_data,
+    get_variables,
+    resolve_runtime_scope,
+)
 from .history import create_langboard_history_context_prompt
 from .privacy import redact_graph_credentials
 from .runtime import DefaultGraphContext, invocation_tweaks
@@ -189,7 +196,7 @@ def _apply_approved_api_context(
     if not isinstance(approval_result, dict) or not approval_result.get("approved") or approval_result.get("rejected"):
         return
 
-    variables = _get_variables(tweaks)
+    variables = get_variables(tweaks)
     app_api_token = approval_result.get("app_api_token")
     if isinstance(app_api_token, str) and app_api_token.strip() and app_api_token != REDACTED:
         variables["app_api_token"] = app_api_token
@@ -203,7 +210,7 @@ def _apply_approved_api_context(
         if isinstance(graph_config, dict):
             graph_config["api_approval_policy"] = api_approval_policy
 
-        rest_data = _get_rest_data(variables)
+        rest_data = get_rest_data(variables)
         rest_data["api_approval_policy"] = api_approval_policy
 
 
@@ -218,8 +225,8 @@ def _apply_instruction_api_context(tweaks: dict[str, Any]) -> None:
     if isinstance(graph_config, dict):
         graph_config["api_approval_policy"] = instruction_policy
 
-    variables = _get_variables(tweaks)
-    rest_data = _get_rest_data(variables)
+    variables = get_variables(tweaks)
+    rest_data = get_rest_data(variables)
     rest_data["api_approval_policy"] = instruction_policy
 
 
@@ -249,17 +256,17 @@ def _get_approval_request(tweaks: dict[str, Any], state: DefaultGraphState) -> d
     if approval_request is None:
         return None
 
-    variables = _get_variables(tweaks)
-    rest_data = _get_rest_data(variables)
+    variables = get_variables(tweaks)
+    rest_data = get_rest_data(variables)
     scope_table, scope_uid = resolve_runtime_scope(rest_data, variables)
     base_request = {
         "type": "approval_request",
         "thread_id": state.get("thread_id"),
         "session_id": state.get("session_id"),
-        "origin_type": _get_origin_type(variables, rest_data),
+        "origin_type": get_origin_type(variables, rest_data),
         "scope_table": scope_table,
         "scope_uid": scope_uid,
-        "document_name": _get_document_name(rest_data),
+        "document_name": get_document_name(rest_data),
     }
 
     if isinstance(approval_request, dict):
@@ -284,42 +291,6 @@ def _get_approval_request(tweaks: dict[str, Any], state: DefaultGraphState) -> d
             "preview": {"title": "Approval required", "summary": approval_request},
         }
 
-    return None
-
-
-def _get_variables(tweaks: dict[str, Any]) -> dict[str, Any]:
-    variables = tweaks.get("LangboardCalledVariablesComponent")
-    return variables if isinstance(variables, dict) else {}
-
-
-def _get_rest_data(variables: dict[str, Any]) -> dict[str, Any]:
-    rest_data = variables.get("rest_data")
-    return rest_data if isinstance(rest_data, dict) else {}
-
-
-def _get_origin_type(variables: dict[str, Any], rest_data: dict[str, Any]) -> str:
-    origin_type = rest_data.get("origin_type")
-    if isinstance(origin_type, str) and origin_type:
-        return origin_type
-
-    event = variables.get("event")
-    if event == "chat":
-        return "chat"
-    if event == "bot_cron_scheduled":
-        return "schedule"
-    if event == "bot_mentioned":
-        return "manual_scope_run"
-    if event in {"trigger", "schedule", "editor", "manual_scope_run"}:
-        return str(event)
-    if isinstance(event, str) and event:
-        return "trigger"
-    return "chat"
-
-
-def _get_document_name(rest_data: dict[str, Any]) -> str | None:
-    value = rest_data.get("document_name")
-    if isinstance(value, str) and value:
-        return value
     return None
 
 
@@ -745,7 +716,7 @@ def _get_project_uid_for_tool(tool_args: dict[str, Any], variables: dict[str, An
     if project_arg and isinstance(project_arg[1], str):
         return project_arg[1]
 
-    rest_data = _get_rest_data(variables)
+    rest_data = get_rest_data(variables)
     project_uid = rest_data.get("project_uid") or variables.get("project_uid")
     return project_uid if isinstance(project_uid, str) else ""
 

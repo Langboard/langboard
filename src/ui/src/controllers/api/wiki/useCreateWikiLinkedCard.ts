@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { ProjectCard } from "@/core/models";
 import useAuthStore from "@/core/stores/AuthStore";
@@ -30,7 +30,7 @@ const useCreateWikiLinkedCard = (options?: TMutationOptions<ICreateWikiLinkedCar
         });
         const response = await api.post(url, undefined, {
             ...(form.column_uid ? { params: { column_uid: form.column_uid } } : {}),
-            env: { interceptToast: options?.interceptToast } as never,
+            env: requestEnv(options?.interceptToast),
         });
         const currentAuth = useAuthStore.getState();
         if (currentAuth.currentUser?.uid !== actorUID || currentAuth.getSessionVersion() !== session || currentAuth.getToken() !== token) {

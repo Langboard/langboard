@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Utils } from "@langboard/core/utils";
 
@@ -19,9 +19,7 @@ const useToggleCardCheckitemChecked = (options?: TMutationOptions<IToggleCardChe
             checkitem_uid: params.checkitem_uid,
         });
         const res = await api.put(url, undefined, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

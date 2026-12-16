@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TQueryOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Utils } from "@langboard/core/utils";
 
@@ -17,9 +17,7 @@ const useIsProjectAvailable = (form: IIsProjectAvailableForm, options?: TQueryOp
     const isProjectAvailable = async () => {
         const url = Utils.String.format(Routing.API.BOARD.IS_AVAILABLE, { uid: form.uid });
         const res = await api.post(url, undefined, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

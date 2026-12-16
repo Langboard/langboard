@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 
 export interface IWebhookEventOption {
@@ -12,9 +12,7 @@ const useGetWebhookEvents = (options?: TMutationOptions<{}, IWebhookEventOption[
 
     const getWebhookEvents = async (): Promise<IWebhookEventOption[]> => {
         const res = await api.get(Routing.API.SETTINGS.SCHEMAS.WEBHOOK, {
-            env: {
-                noToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(undefined, { noToast: options?.interceptToast }),
         });
         const schemas = (res.data.components?.schemas ?? {}) as Record<string, { title?: string }>;
 

@@ -1,6 +1,6 @@
 import { Routing } from "@langboard/core/constants";
 import { Utils } from "@langboard/core/utils";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { useQueryMutation } from "@/core/helpers/QueryMutation";
 import { ChatMessageModel } from "@/core/models";
 import { EInternalBotRunStatus } from "@/core/constants/InternalBotRun";
@@ -20,7 +20,7 @@ const useGetProjectChatRun = (projectUID: string) => {
     return mutate<string, IProjectChatRunResponse>([`get-project-chat-run-${projectUID}`], async (taskId) => {
         const url = Utils.String.format(Routing.API.BOARD.CHAT.GET_RUN, { uid: projectUID, task_id: taskId });
         const response = await api.get<IProjectChatRunResponse>(url, {
-            env: { interceptToast: true } as never,
+            env: requestEnv(true),
         });
         return response.data;
     });

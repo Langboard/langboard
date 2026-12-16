@@ -573,6 +573,57 @@ class InternalBotRunRepository(BaseRepository[InternalBotRun]):
             value = interrupt.get("value", interrupt) if isinstance(interrupt, dict) else None
             return run if isinstance(value, dict) and value.get("approval_uid") == approval.get_uid() else None
 
+    @staticmethod
+    def _closable_run_status(status: GraphApprovalStatus):
+        statuses = [InternalBotRunStatus.AwaitingApproval]
+        if status == GraphApprovalStatus.Cancelled:
+            statuses.append(InternalBotRunStatus.Resuming)
+        return InternalBotRun.column("status").in_(statuses)
+
+    def _close_approval(
+        self,
+        db: DbSession,
+        run: InternalBotRun,
+        approval: GraphApprovalRequest,
+        status: GraphApprovalStatus,
+        reason: str,
+        message: ChatHistory | None = None,
+    ) -> GraphApprovalRequest | None:
+        interrupt = (
+            message.message.graph_interrupt if message is not None else run.request_payload.get("graph_interrupt")
+        )
+        if not isinstance(interrupt, dict):
+            return None
+        value = interrupt.get("value", interrupt)
+        if not isinstance(value, dict) or value.get("approval_uid") != approval.get_uid():
+            return None
+        if run.status == InternalBotRunStatus.Resuming and not self._matches_claimed_approval(run, approval, interrupt):
+            return None
+
+        now = SafeDateTime.now()
+        approval.status = status
+        approval.resolved_at = now
+        db.update(approval)
+        resolved_value = {
+            **value,
+            "status": status.value,
+            "resolved_at": now.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+        }
+        saved_interrupt = {**interrupt, "value": resolved_value} if "value" in interrupt else resolved_value
+        if message is None:
+            run.request_payload = {**run.request_payload, "graph_interrupt": saved_interrupt}
+        else:
+            message.message = ChatContentModel(content=message.message.content, graph_interrupt=saved_interrupt)
+            db.update(message)
+        run.status = (
+            InternalBotRunStatus.Failed if status == GraphApprovalStatus.Expired else InternalBotRunStatus.Cancelled
+        )
+        run.error_message = reason[:1000]
+        run.lease_expires_at = None
+        run.finished_at = now
+        db.update(run)
+        return approval
+
     def close_editor_approval(
         self, approval_id: SnowflakeID, status: GraphApprovalStatus, reason: str
     ) -> GraphApprovalRequest | None:
@@ -603,11 +654,7 @@ class InternalBotRunRepository(BaseRepository[InternalBotRun]):
                     & (InternalBotRun.column("user_id") == approval.requested_by_user_id)
                     & (InternalBotRun.column("scope_table") == detail.scope_table)
                     & (InternalBotRun.column("scope_uid") == detail.scope_id.to_short_code())
-                    & InternalBotRun.column("status").in_(
-                        (InternalBotRunStatus.AwaitingApproval, InternalBotRunStatus.Resuming)
-                        if status == GraphApprovalStatus.Cancelled
-                        else (InternalBotRunStatus.AwaitingApproval,)
-                    )
+                    & self._closable_run_status(status)
                     & InternalBotRun.column("kind").in_(
                         (InternalBotRunKind.EditorChat, InternalBotRunKind.EditorCopilot)
                     )
@@ -628,36 +675,30 @@ class InternalBotRunRepository(BaseRepository[InternalBotRun]):
                 or run.request_payload.get("document_name") != detail.document_name
             ):
                 return None
-            interrupt = run.request_payload.get("graph_interrupt")
-            if not isinstance(interrupt, dict):
-                return None
-            value = interrupt.get("value", interrupt)
-            if not isinstance(value, dict) or value.get("approval_uid") != approval.get_uid():
-                return None
-            if run.status == InternalBotRunStatus.Resuming and not self._matches_claimed_approval(
-                run, approval, interrupt
-            ):
-                return None
+            return self._close_approval(db, run, approval, status, reason)
 
-            now = SafeDateTime.now()
-            approval.status = status
-            approval.resolved_at = now
-            db.update(approval)
-            resolved_value = {
-                **value,
-                "status": status.value,
-                "resolved_at": now.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-            }
-            saved_interrupt = {**interrupt, "value": resolved_value} if "value" in interrupt else resolved_value
-            run.request_payload = {**run.request_payload, "graph_interrupt": saved_interrupt}
-            run.status = (
-                InternalBotRunStatus.Failed if status == GraphApprovalStatus.Expired else InternalBotRunStatus.Cancelled
-            )
-            run.error_message = reason[:1000]
-            run.lease_expires_at = None
-            run.finished_at = now
-            db.update(run)
-            return approval
+    @staticmethod
+    def _claim_resume(
+        db: DbSession,
+        run: InternalBotRun,
+        approval: GraphApprovalRequest | None,
+        decision: Mapping[str, bool | str],
+        lease_seconds: int,
+        approver_id: SnowflakeID | None = None,
+    ) -> InternalBotRun:
+        run.status = InternalBotRunStatus.Resuming
+        run.attempt += 1
+        run.lease_expires_at = SafeDateTime.now() + timedelta(seconds=lease_seconds)
+        run.request_payload = {
+            **run.request_payload,
+            "resume": dict(decision),
+            **({"resume_actor_uid": approver_id.to_short_code()} if approver_id is not None else {}),
+            "resume_decision": getattr(approval, "_decision_receipt", None),
+            "resume_execution_plan": approval.execution_plan if approval is not None else None,
+            "resume_approval_uid": approval.get_uid() if approval is not None else None,
+        }
+        db.update(run)
+        return run
 
     def claim_editor_resume(
         self,
@@ -746,21 +787,107 @@ class InternalBotRunRepository(BaseRepository[InternalBotRun]):
             ):
                 return None
 
-            run.status = InternalBotRunStatus.Resuming
-            run.attempt += 1
-            run.lease_expires_at = SafeDateTime.now() + timedelta(seconds=lease_seconds)
-            run.request_payload = {
-                **run.request_payload,
-                "resume": dict(decision),
-                "resume_actor_uid": approver_id.to_short_code(),
-                "resume_decision": approval._decision_receipt
-                if approval_id and hasattr(approval, "_decision_receipt")
-                else None,
-                "resume_execution_plan": approval.execution_plan,
-                "resume_approval_uid": approval.get_uid(),
-            }
-            db.update(run)
-            return run
+            return self._claim_resume(db, run, approval, decision, lease_seconds, approver_id)
+
+    def _rebind_edit(
+        self,
+        db: DbSession,
+        run: InternalBotRun,
+        approval: GraphApprovalRequest,
+        next_approval: GraphApprovalRequest | None,
+    ) -> bool:
+        if next_approval is None or not self._valid_edited_successor(run, approval, next_approval):
+            return False
+        from ....domain.services.DecisionHITL import DecisionHITL
+
+        # Freeze policy and supersession references only after insertion assigns a durable ID.
+        db.insert(next_approval)
+        DecisionHITL.rebind_edit(db, approval, next_approval)
+        db.update(next_approval)
+        return True
+
+    def _completion_approval(
+        self, db: DbSession, run: InternalBotRun, original_interrupt: dict[str, Any], approval_uid: str
+    ) -> GraphApprovalRequest | None:
+        approval_id = SnowflakeID.from_short_code(approval_uid)
+        approval = db.exec(
+            SqlBuilder.select.table(GraphApprovalRequest)
+            .where(
+                (GraphApprovalRequest.column("id") == approval_id)
+                & (GraphApprovalRequest.column("thread_id") == run.graph_thread_id)
+            )
+            .with_for_update()
+        ).first()
+        if (
+            approval is None
+            or (
+                run.kind != InternalBotRunKind.BoardChat
+                and (
+                    approval.request_type != GraphApprovalOriginType.Editor
+                    or approval.requested_by_user_id != run.user_id
+                )
+            )
+            or approval.status != GraphApprovalStatus.Pending
+            or self._approval_expired(approval)
+            or not approval.matches_execution_plan(run, original_interrupt, completing=True, recording_result=True)
+        ):
+            return None
+        return approval
+
+    @staticmethod
+    def _record_resume_resolution(
+        db: DbSession,
+        run: InternalBotRun,
+        original_interrupt: dict[str, Any],
+        resolved_approval: GraphApprovalRequest | None,
+        next_approval: GraphApprovalRequest | None,
+        resolved_status: GraphApprovalStatus,
+        now: SafeDateTime,
+    ) -> dict[str, Any]:
+        is_chat = run.kind == InternalBotRunKind.BoardChat
+        decision = run.request_payload["resume"]
+        original_value = original_interrupt.get("value", original_interrupt)
+        actor_uid = run.user_id.to_short_code() if is_chat else run.request_payload["resume_actor_uid"]
+        edit = {}
+        if "edit" in decision and next_approval is not None:
+            edit = {"resolution": "edited", "superseded_by_approval_uid": next_approval.get_uid()}
+        if resolved_approval is not None:
+            if edit:
+                resolved_approval.preview_payload = {**resolved_approval.preview_payload, **edit}
+            resolved_approval.status = resolved_status
+            resolved_approval.resolved_by_user_id = run.user_id if is_chat else SnowflakeID.from_short_code(actor_uid)
+            resolved_approval.resolved_at = now
+            reason = decision.get("reason")
+            resolved_approval.rejection_reason = (
+                reason if resolved_status == GraphApprovalStatus.Rejected and isinstance(reason, str) else None
+            )
+            db.update(resolved_approval)
+
+        resolved_value = {
+            **original_value,
+            "status": resolved_status.value,
+            **edit,
+            "resolved_by_user_uid": actor_uid,
+            "resolved_at": now.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+        }
+        instruction = decision.get("instruction")
+        if is_chat and isinstance(instruction, str) and instruction:
+            resolved_value["instruction"] = instruction
+        if resolved_approval is not None and resolved_approval.rejection_reason:
+            resolved_value["rejection_reason"] = resolved_approval.rejection_reason
+        return {**original_interrupt, "value": resolved_value} if "value" in original_interrupt else resolved_value
+
+    @staticmethod
+    def _finish_resume(
+        db: DbSession, run: InternalBotRun, response_text: str, next_interrupt: dict[str, Any] | None, now: SafeDateTime
+    ) -> None:
+        run.status = (
+            InternalBotRunStatus.AwaitingApproval if next_interrupt is not None else InternalBotRunStatus.Completed
+        )
+        run.output_text = response_text
+        run.lease_expires_at = None
+        run.finished_at = now if next_interrupt is None else None
+        db.update(run)
 
     def complete_editor_resume(
         self,
@@ -814,35 +941,13 @@ class InternalBotRunRepository(BaseRepository[InternalBotRun]):
                 or not isinstance(original_value.get("approval_uid"), str)
             ):
                 return None
-            approval_id = SnowflakeID.from_short_code(original_value["approval_uid"])
-            approval = db.exec(
-                SqlBuilder.select.table(GraphApprovalRequest)
-                .where(
-                    (GraphApprovalRequest.column("id") == approval_id)
-                    & (GraphApprovalRequest.column("thread_id") == run.graph_thread_id)
-                )
-                .with_for_update()
-            ).first()
-            if (
-                approval is None
-                or approval.request_type != GraphApprovalOriginType.Editor
-                or approval.requested_by_user_id != run.user_id
-                or approval.status != GraphApprovalStatus.Pending
-                or self._approval_expired(approval)
-                or not approval.matches_execution_plan(run, original_interrupt, completing=True, recording_result=True)
-            ):
+            approval = self._completion_approval(db, run, original_interrupt, original_value["approval_uid"])
+            if approval is None:
                 return None
 
             if "edit" in decision:
-                if not self._valid_edited_successor(run, approval, next_approval):
+                if not self._rebind_edit(db, run, approval, next_approval):
                     return None
-                from ....domain.services.DecisionHITL import DecisionHITL
-
-                # DbSession assigns the durable ID during insertion. Freeze policy
-                # and supersession references only after that identity exists.
-                db.insert(next_approval)
-                DecisionHITL.rebind_edit(db, approval, next_approval)
-                db.update(next_approval)
                 resolved_status = GraphApprovalStatus.Resolved
             elif decision.get("approved") is True and decision.get("rejected") is False:
                 resolved_status = GraphApprovalStatus.Approved
@@ -859,36 +964,8 @@ class InternalBotRunRepository(BaseRepository[InternalBotRun]):
                 return None
 
             now = SafeDateTime.now()
-            if "edit" in decision:
-                approval.preview_payload = {
-                    **approval.preview_payload,
-                    "resolution": "edited",
-                    "superseded_by_approval_uid": next_approval.get_uid(),
-                }
-            approval.status = resolved_status
-            approval.resolved_by_user_id = SnowflakeID.from_short_code(actor_uid)
-            approval.resolved_at = now
-            reason = decision.get("reason")
-            approval.rejection_reason = (
-                reason if resolved_status == GraphApprovalStatus.Rejected and isinstance(reason, str) else None
-            )
-            db.update(approval)
-
-            resolved_value = {
-                **original_value,
-                "status": resolved_status.value,
-                **(
-                    {"resolution": "edited", "superseded_by_approval_uid": next_approval.get_uid()}
-                    if "edit" in decision
-                    else {}
-                ),
-                "resolved_by_user_uid": actor_uid,
-                "resolved_at": now.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-            }
-            if approval.rejection_reason:
-                resolved_value["rejection_reason"] = approval.rejection_reason
-            saved_original = (
-                {**original_interrupt, "value": resolved_value} if "value" in original_interrupt else resolved_value
+            saved_original = self._record_resume_resolution(
+                db, run, original_interrupt, approval, next_approval, resolved_status, now
             )
             saved_next = None
             if next_interrupt is not None and next_approval is not None and run.scope_uid:
@@ -911,13 +988,7 @@ class InternalBotRunRepository(BaseRepository[InternalBotRun]):
                 "graph_interrupt": saved_next,
                 "resume_result": {"attempt": attempt, "approval_uid": approval.get_uid()},
             }
-            run.status = (
-                InternalBotRunStatus.AwaitingApproval if saved_next is not None else InternalBotRunStatus.Completed
-            )
-            run.output_text = response_text
-            run.lease_expires_at = None
-            run.finished_at = None if saved_next is not None else now
-            db.update(run)
+            self._finish_resume(db, run, response_text, saved_next, now)
             return EditorResumeResult(run, approval, next_approval, True)
 
     def fail_editor_resume(self, run_id: SnowflakeID, attempt: int, error_message: str) -> EditorResumeFailure | None:
@@ -1011,11 +1082,7 @@ class InternalBotRunRepository(BaseRepository[InternalBotRun]):
                     (InternalBotRun.column("chat_session_id") == detail.chat_session_id)
                     & (InternalBotRun.column("ai_chat_history_id") == detail.chat_history_id)
                     & (InternalBotRun.column("kind") == InternalBotRunKind.BoardChat)
-                    & InternalBotRun.column("status").in_(
-                        (InternalBotRunStatus.AwaitingApproval, InternalBotRunStatus.Resuming)
-                        if status == GraphApprovalStatus.Cancelled
-                        else (InternalBotRunStatus.AwaitingApproval,)
-                    )
+                    & self._closable_run_status(status)
                 )
                 .with_for_update()
             ).first()
@@ -1049,37 +1116,7 @@ class InternalBotRunRepository(BaseRepository[InternalBotRun]):
                 or approval.requested_by_user_id != run.user_id
             ):
                 return None
-            interrupt = message.message.graph_interrupt
-            if not isinstance(interrupt, dict):
-                return None
-            value = interrupt.get("value", interrupt)
-            if not isinstance(value, dict) or value.get("approval_uid") != approval.get_uid():
-                return None
-            if run.status == InternalBotRunStatus.Resuming and not self._matches_claimed_approval(
-                run, approval, interrupt
-            ):
-                return None
-
-            now = SafeDateTime.now()
-            approval.status = status
-            approval.resolved_at = now
-            db.update(approval)
-            resolved_value = {
-                **value,
-                "status": status.value,
-                "resolved_at": now.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-            }
-            saved_interrupt = {**interrupt, "value": resolved_value} if "value" in interrupt else resolved_value
-            message.message = ChatContentModel(content=message.message.content, graph_interrupt=saved_interrupt)
-            db.update(message)
-            run.status = (
-                InternalBotRunStatus.Failed if status == GraphApprovalStatus.Expired else InternalBotRunStatus.Cancelled
-            )
-            run.error_message = reason[:1000]
-            run.lease_expires_at = None
-            run.finished_at = now
-            db.update(run)
-            return approval
+            return self._close_approval(db, run, approval, status, reason, message)
 
     def set_graph_identity(
         self, run_id: SnowflakeID, attempt: int, session_id: str, thread_id: str
@@ -1465,6 +1502,7 @@ class InternalBotRunRepository(BaseRepository[InternalBotRun]):
                 or value.get("session_id") != session_id
             ):
                 return None
+            approval = None
             saved_approval_uid = value.get("approval_uid")
             if value.get("status") not in (None, "pending"):
                 return None
@@ -1502,21 +1540,7 @@ class InternalBotRunRepository(BaseRepository[InternalBotRun]):
                 ):
                     return None
 
-            now = SafeDateTime.now()
-            run.status = InternalBotRunStatus.Resuming
-            run.attempt += 1
-            run.lease_expires_at = now + timedelta(seconds=lease_seconds)
-            run.request_payload = {
-                **run.request_payload,
-                "resume": dict(resume),
-                "resume_decision": approval._decision_receipt
-                if approval_id and hasattr(approval, "_decision_receipt")
-                else None,
-                "resume_execution_plan": approval.execution_plan if approval_id else None,
-                "resume_approval_uid": approval.get_uid() if approval_id else None,
-            }
-            db.update(run)
-            return run
+            return self._claim_resume(db, run, approval, resume, lease_seconds)
 
     def complete_board_chat_resume(
         self,
@@ -1623,33 +1647,14 @@ class InternalBotRunRepository(BaseRepository[InternalBotRun]):
             resolved_approval = None
             approval_uid = original_value.get("approval_uid")
             if isinstance(approval_uid, str):
-                resolved_approval = db.exec(
-                    SqlBuilder.select.table(GraphApprovalRequest)
-                    .where(
-                        (GraphApprovalRequest.column("id") == SnowflakeID.from_short_code(approval_uid))
-                        & (GraphApprovalRequest.column("thread_id") == run.graph_thread_id)
-                    )
-                    .with_for_update()
-                ).first()
-                if (
-                    resolved_approval is None
-                    or resolved_approval.status != GraphApprovalStatus.Pending
-                    or self._approval_expired(resolved_approval)
-                    or not resolved_approval.matches_execution_plan(
-                        run, original_interrupt, completing=True, recording_result=True
-                    )
-                ):
+                resolved_approval = self._completion_approval(db, run, original_interrupt, approval_uid)
+                if resolved_approval is None:
                     return None
 
             now = SafeDateTime.now()
             if "edit" in decision:
-                if resolved_approval is None or not self._valid_edited_successor(run, resolved_approval, next_approval):
+                if resolved_approval is None or not self._rebind_edit(db, run, resolved_approval, next_approval):
                     return None
-                from ....domain.services.DecisionHITL import DecisionHITL
-
-                db.insert(next_approval)
-                DecisionHITL.rebind_edit(db, resolved_approval, next_approval)
-                db.update(next_approval)
                 resolved_status = GraphApprovalStatus.Resolved
             elif decision.get("approved") is True:
                 resolved_status = GraphApprovalStatus.Approved
@@ -1660,40 +1665,8 @@ class InternalBotRunRepository(BaseRepository[InternalBotRun]):
             else:
                 return None
 
-            if resolved_approval is not None:
-                if "edit" in decision:
-                    resolved_approval.preview_payload = {
-                        **resolved_approval.preview_payload,
-                        "resolution": "edited",
-                        "superseded_by_approval_uid": next_approval.get_uid(),
-                    }
-                resolved_approval.status = resolved_status
-                resolved_approval.resolved_by_user_id = run.user_id
-                resolved_approval.resolved_at = now
-                reason = decision.get("reason")
-                resolved_approval.rejection_reason = (
-                    reason if resolved_status == GraphApprovalStatus.Rejected and isinstance(reason, str) else None
-                )
-                db.update(resolved_approval)
-
-            resolved_value = {
-                **original_value,
-                "status": resolved_status.value,
-                **(
-                    {"resolution": "edited", "superseded_by_approval_uid": next_approval.get_uid()}
-                    if "edit" in decision
-                    else {}
-                ),
-                "resolved_by_user_uid": run.user_id.to_short_code(),
-                "resolved_at": now.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-            }
-            instruction = decision.get("instruction")
-            if isinstance(instruction, str) and instruction:
-                resolved_value["instruction"] = instruction
-            if resolved_approval is not None and resolved_approval.rejection_reason:
-                resolved_value["rejection_reason"] = resolved_approval.rejection_reason
-            saved_original_interrupt = (
-                {**original_interrupt, "value": resolved_value} if "value" in original_interrupt else resolved_value
+            saved_original_interrupt = self._record_resume_resolution(
+                db, run, original_interrupt, resolved_approval, next_approval, resolved_status, now
             )
             source.message = ChatContentModel(content=source.message.content, graph_interrupt=saved_original_interrupt)
             db.update(source)
@@ -1728,12 +1701,6 @@ class InternalBotRunRepository(BaseRepository[InternalBotRun]):
                 resumed_message.created_at if resumed_message is not None else source.updated_at
             )
             db.update(chat_session)
-            run.status = (
-                InternalBotRunStatus.AwaitingApproval if next_interrupt is not None else InternalBotRunStatus.Completed
-            )
-            run.output_text = response_text
-            run.lease_expires_at = None
-            run.finished_at = now if next_interrupt is None else None
             run.request_payload = {
                 **run.request_payload,
                 "resume_result": {
@@ -1742,7 +1709,7 @@ class InternalBotRunRepository(BaseRepository[InternalBotRun]):
                     "resumed_message_uid": resumed_message.get_uid() if resumed_message is not None else None,
                 },
             }
-            db.update(run)
+            self._finish_resume(db, run, response_text, next_interrupt, now)
             return BoardChatResumeResult(run, source, resumed_message, resolved_approval, next_approval, True)
 
     @staticmethod

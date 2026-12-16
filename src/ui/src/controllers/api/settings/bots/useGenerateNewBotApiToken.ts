@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { BotModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -15,9 +15,7 @@ const useGenerateNewBotApiToken = (bot: BotModel.TModel, options?: TMutationOpti
     const generateNewBotApiToken = async () => {
         const url = Utils.String.format(Routing.API.SETTINGS.BOTS.GENERATE_NEW_API_TOKEN, { bot_uid: bot.uid });
         const res = await api.put(url, undefined, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return {

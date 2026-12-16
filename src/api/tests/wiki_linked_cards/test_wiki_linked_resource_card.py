@@ -266,7 +266,7 @@ def test_linked_card_deletion_purges_reference_row(monkeypatch: pytest.MonkeyPat
         get_uid=lambda: "card-1",
     )
     project = SimpleNamespace()
-    card_repo = SimpleNamespace(delete=Mock(), reoder_after_delete=Mock())
+    card_repo = SimpleNamespace(delete=Mock(), reorder_after_delete=Mock())
     repo = SimpleNamespace(
         checkitem=SimpleNamespace(get_all_started_checkitem_by_card=Mock(return_value=[])),
         card_assigned_user=SimpleNamespace(delete_all_by_card=Mock()),
@@ -298,7 +298,7 @@ def test_linked_card_deletion_purges_reference_row(monkeypatch: pytest.MonkeyPat
     assert CardService._delete_card(service, object(), project, card) is True
 
     card_repo.delete.assert_called_once_with(card, purge=True)
-    card_repo.reoder_after_delete.assert_called_once_with(20, 4)
+    card_repo.reorder_after_delete.assert_called_once_with(20, 4)
     watched.assert_called_once_with(card.id)
     service.publish_work_states.assert_called_once_with(project, [])
     activity_deleted.assert_not_called()

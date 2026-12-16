@@ -1,6 +1,6 @@
 import { sanitizeEditorValue } from "@/components/Editor/utils";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import type { IStore as ICardStore } from "@/core/models/ProjectCard";
 import type { IEditorContent } from "@/core/models/Base";
@@ -54,9 +54,7 @@ const useChangeCardDetails = (options?: TMutationOptions<TChangeCardDetailsForm,
         }
 
         const res = await api.put<TChangeCardDetailsResponse>(url, details, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
         if ("deadline_at" in details) {
             void client.invalidateQueries({ queryKey: [`get-cards-${params.project_uid}`] });

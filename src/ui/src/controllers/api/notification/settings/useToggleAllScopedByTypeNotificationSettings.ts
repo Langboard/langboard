@@ -1,6 +1,6 @@
 import { toggleAllScopedUnsubscriptions } from "@/controllers/api/notification/settings/utils";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { AuthUser } from "@/core/models";
 import { ENotificationChannel, TNotificationType } from "@/core/models/types/notification.type";
@@ -26,9 +26,7 @@ const useToggleAllScopedByTypeNotificationSettings = (
                 is_unsubscribed: params.is_unsubscribed,
             },
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
 

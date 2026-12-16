@@ -23,6 +23,20 @@ from langboard_shared.infrastructure.repositories.factory.UserRepository import 
 from sqlalchemy import create_engine, event
 
 
+@pytest.fixture(params=["sqlite", "postgresql"])
+def settings_engine(request, tmp_path, monkeypatch):
+    url = os.environ.get("LANGBOARD_FILE_TEST_DATABASE_URL")
+    if request.param == "postgresql" and not url:
+        pytest.skip("LANGBOARD_FILE_TEST_DATABASE_URL unavailable")
+    engine = create_engine(url if request.param == "postgresql" else f"sqlite:///{tmp_path / 'settings.sqlite'}")
+    monkeypatch.setattr(DbEngine, "get_readonly_engine", lambda: engine)
+    monkeypatch.setattr(DbEngine, "get_main_engine", lambda: engine)
+    try:
+        yield engine
+    finally:
+        engine.dispose()
+
+
 def _create_settings_tables(engine, models):
     tables = {model.__table__ for model in models}
     if engine.dialect.name == "postgresql":
@@ -39,15 +53,11 @@ def _create_settings_tables(engine, models):
     return tables
 
 
-@pytest.mark.parametrize("backend", ["sqlite", "postgresql"])
-def test_identity_source_filters_live_links_before_count_and_pagination(tmp_path, monkeypatch, backend):
+def test_identity_source_filters_live_links_before_count_and_pagination(monkeypatch, settings_engine):
     from langboard_shared.domain.models.UserIdentityLink import IdentityProvider
     from sqlalchemy import delete
 
-    database_url = os.environ.get("LANGBOARD_FILE_TEST_DATABASE_URL")
-    if backend == "postgresql" and not database_url:
-        pytest.skip("LANGBOARD_FILE_TEST_DATABASE_URL unavailable")
-    engine = create_engine(database_url if backend == "postgresql" else f"sqlite:///{tmp_path / 'identity.sqlite'}")
+    engine = settings_engine
     tables = _create_settings_tables(
         engine,
         (
@@ -59,8 +69,6 @@ def test_identity_source_filters_live_links_before_count_and_pagination(tmp_path
             ProjectWikiActivity,
         ),
     )
-    monkeypatch.setattr(DbEngine, "get_readonly_engine", lambda: engine)
-    monkeypatch.setattr(DbEngine, "get_main_engine", lambda: engine)
     now = SafeDateTime.now()
     users = []
     try:
@@ -200,20 +208,11 @@ def test_identity_source_filters_live_links_before_count_and_pagination(tmp_path
             service.count_in_settings(identity_provider="local")
     finally:
         User.__table__.metadata.drop_all(engine, tables=list(tables))
-        engine.dispose()
 
 
-@pytest.mark.parametrize("backend", ["sqlite", "postgresql"])
-def test_settings_summary_counts_no_recent_success_without_changing_account_status(tmp_path, monkeypatch, backend):
-    database_url = os.environ.get("LANGBOARD_FILE_TEST_DATABASE_URL")
-    if backend == "postgresql" and not database_url:
-        pytest.skip("LANGBOARD_FILE_TEST_DATABASE_URL unavailable")
-    engine = create_engine(
-        database_url if backend == "postgresql" else f"sqlite:///{tmp_path / 'recent-summary.sqlite'}"
-    )
+def test_settings_summary_counts_no_recent_success_without_changing_account_status(monkeypatch, settings_engine):
+    engine = settings_engine
     tables = _create_settings_tables(engine, (User, UserSignInHistory))
-    monkeypatch.setattr(DbEngine, "get_readonly_engine", lambda: engine)
-    monkeypatch.setattr(DbEngine, "get_main_engine", lambda: engine)
     now = datetime(2026, 11, 1, 12, tzinfo=timezone.utc)
     cutoff = now - timedelta(days=30)
     monkeypatch.setattr(SafeDateTime, "now", lambda: now)
@@ -261,7 +260,6 @@ def test_settings_summary_counts_no_recent_success_without_changing_account_stat
         assert repository.count_by_status_in_settings(query="not-a-user")["no_recent_sign_in"] == 0
     finally:
         User.__table__.metadata.drop_all(engine, tables=list(tables))
-        engine.dispose()
 
 
 def test_settings_login_aggregate_preserves_accounts_without_history(tmp_path, monkeypatch):
@@ -799,16 +797,10 @@ def test_settings_page_http_enforces_current_principal_role_and_query_bounds(tmp
         engine.dispose()
 
 
-@pytest.mark.parametrize("backend", ["sqlite", "postgresql"])
-def test_latest_successful_sign_in_range_filters_before_pagination(tmp_path, monkeypatch, backend):
-    database_url = os.environ.get("LANGBOARD_FILE_TEST_DATABASE_URL")
-    if backend == "postgresql" and not database_url:
-        pytest.skip("LANGBOARD_FILE_TEST_DATABASE_URL unavailable")
-    engine = create_engine(database_url if backend == "postgresql" else f"sqlite:///{tmp_path / 'range.sqlite'}")
+def test_latest_successful_sign_in_range_filters_before_pagination(monkeypatch, settings_engine):
+    engine = settings_engine
     models = (User, UserIdentityLink, UserProfile, UserSignInHistory, ProjectActivity, ProjectWikiActivity)
     tables = _create_settings_tables(engine, models)
-    monkeypatch.setattr(DbEngine, "get_readonly_engine", lambda: engine)
-    monkeypatch.setattr(DbEngine, "get_main_engine", lambda: engine)
     start = datetime(2026, 10, 24, 1, tzinfo=timezone.utc)
     end = start + timedelta(hours=1)
     users = []
@@ -875,11 +867,9 @@ def test_latest_successful_sign_in_range_filters_before_pagination(tmp_path, mon
         assert row["setting_role_actions"] == [] and row["api_key_role_actions"] == [] and row["mcp_role_actions"] == []
     finally:
         User.__table__.metadata.drop_all(engine, tables=list(tables))
-        engine.dispose()
 
 
-@pytest.mark.parametrize("backend", ["sqlite", "postgresql"])
-def test_business_activity_uses_latest_persisted_actor_mutation(tmp_path, monkeypatch, backend):
+def test_business_activity_uses_latest_persisted_actor_mutation(monkeypatch, settings_engine):
     from langboard.routes.settings.UserSettingsApi import get_user_in_settings
     from langboard_shared.domain.models import Bot, Project, ProjectWiki, UserActivity
     from langboard_shared.domain.models.BaseBotModel import BotPlatform, BotPlatformRunningType
@@ -888,10 +878,7 @@ def test_business_activity_uses_latest_persisted_actor_mutation(tmp_path, monkey
     from langboard_shared.domain.models.UserActivity import UserActivityType
     from langboard_shared.tasks.activities.utils.ActivityTaskHelper import ActivityTaskHelper
 
-    database_url = os.environ.get("LANGBOARD_FILE_TEST_DATABASE_URL")
-    if backend == "postgresql" and not database_url:
-        pytest.skip("LANGBOARD_FILE_TEST_DATABASE_URL unavailable")
-    engine = create_engine(database_url if backend == "postgresql" else f"sqlite:///{tmp_path / 'business.sqlite'}")
+    engine = settings_engine
     models = (
         User,
         UserIdentityLink,
@@ -905,8 +892,6 @@ def test_business_activity_uses_latest_persisted_actor_mutation(tmp_path, monkey
         UserActivity,
     )
     tables = _create_settings_tables(engine, models)
-    monkeypatch.setattr(DbEngine, "get_readonly_engine", lambda: engine)
-    monkeypatch.setattr(DbEngine, "get_main_engine", lambda: engine)
     start = datetime(2026, 10, 24, 1, tzinfo=timezone.utc)
     end = start + timedelta(hours=1)
     users = []
@@ -1015,4 +1000,3 @@ def test_business_activity_uses_latest_persisted_actor_mutation(tmp_path, monkey
         )
     finally:
         User.__table__.metadata.drop_all(engine, tables=list(tables))
-        engine.dispose()

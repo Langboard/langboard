@@ -1,14 +1,12 @@
 """Current project authorization and exact file provenance on the primary database."""
 
-from sqlalchemy import Text, cast, func, literal_column
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from ....core.db import DbSession, SqlBuilder
-from ....core.db.DbEngine import DbEngine
 from ....core.domain import BaseDomainService
 from ....core.storage import StorageName
 from ....helpers import InfraHelper
 from ...models import Project, ProjectAssignedUser, ProjectAttachment, ProjectRole, User
 from ...models.ProjectRole import ProjectRoleAction
+from ..AttachmentIdentity import attachment_identity
 
 
 def current_authority(db, user, project):
@@ -54,24 +52,7 @@ def replacement_allowed(authority, attachment):
 
 
 def file_identity(storage_type, storage_name, filename):
-    column = ProjectAttachment.column("file")
-    dialect = DbEngine.get_main_engine().dialect.name
-    if dialect == "postgresql":
-        decoded = cast(cast(column, JSONB).op("#>>")(cast([], ARRAY(Text))), JSONB)
-
-        def value(key):
-            return decoded.op("->>")(literal_column(f"'{key}'"))
-    elif dialect == "sqlite":
-
-        def value(key):
-            return func.json_extract(func.json_extract(column, literal_column("'$'")), literal_column(f"'$.{key}'"))
-    elif dialect in {"mysql", "mariadb"}:
-
-        def value(key):
-            return func.json_unquote(func.json_extract(func.json_unquote(column), f"$.{key}"))
-    else:
-        raise ValueError("Unsupported database dialect for file provenance")
-    return (value("storage_type") == storage_type, value("storage_name") == storage_name, value("filename") == filename)
+    return attachment_identity(ProjectAttachment, storage_type, storage_name, filename)
 
 
 class ProjectAttachmentService(BaseDomainService):

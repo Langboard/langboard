@@ -1,3 +1,4 @@
+import { requestEnv } from "../../../../core/helpers/RequestEnv.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -10,7 +11,7 @@ test("failed history request retries the same page and commits only successful r
     let fail = true;
     const imports = {
         "@langboard/core/constants": { Routing: { API: { BOARD: { CHAT: { GET_MESSAGES: "/board/{uid}/chat/{session_uid}" } } } } },
-        "@/core/helpers/Api": { api: { get: async (_url, { params }) => {
+        "@/core/helpers/Api": { requestEnv, api: { get: async (_url, { params }) => {
             pages.push(params.page);
             if (fail) { fail = false; throw new Error("temporary network failure"); }
             return { data: { histories: [{ uid: "message" }] } };

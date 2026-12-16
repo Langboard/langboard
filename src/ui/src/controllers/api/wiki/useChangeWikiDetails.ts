@@ -1,6 +1,6 @@
 import { sanitizeEditorValue } from "@/components/Editor/utils";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { IEditorContent } from "@/core/models/Base";
 import { Utils } from "@langboard/core/utils";
@@ -37,9 +37,7 @@ const useChangeWikiDetails = <TDetail extends TChangeableDetail>(type: TDetail, 
                 ...(type === "content" ? { editor_generation: params.editor_generation, expected_revision: params.expected_revision } : {}),
             },
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
 

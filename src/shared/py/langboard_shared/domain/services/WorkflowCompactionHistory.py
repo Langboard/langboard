@@ -1,13 +1,11 @@
 """Persist profile receipts in the same transaction as each compaction attempt."""
 
-from datetime import timezone
 from ...core.db import SqlBuilder
 from ...core.types import SafeDateTime
 from ..models import Card, InternalBot, ProjectColumn, WorkflowEffectRun, WorkflowStageDefinition
 
 
-def _utc(value):
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+_utc = SafeDateTime.as_utc
 
 
 def _key(record, attempt):

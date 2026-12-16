@@ -1,6 +1,5 @@
 """Bounded native execution metadata; every detail rechecks its original audience."""
 
-from datetime import timezone
 from sqlalchemy import and_, or_, select
 from ....core.db import DbSession, SqlBuilder
 from ....core.types import SafeDateTime
@@ -174,8 +173,7 @@ def _metadata(model):
     return fields
 
 
-def _utc(value):
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+_utc = SafeDateTime.as_utc
 
 
 def _summary(source, row):

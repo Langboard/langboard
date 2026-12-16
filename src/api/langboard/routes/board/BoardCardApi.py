@@ -1,8 +1,6 @@
-import inspect
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
-from unittest.mock import NonCallableMock
 from fastapi import Body, Request, status
 from langboard_shared.core.db import EditorContentModel
 from langboard_shared.core.exceptions.CardDeleteArchiveRequired import CardDeleteArchiveRequired
@@ -73,15 +71,6 @@ from .forms import (
     UpdateCardLabelsForm,
     UpdateCardRelationshipsForm,
 )
-
-
-def _accepts_update_kwarg(fn: Any, name: str) -> bool:
-    if isinstance(fn, NonCallableMock):
-        return True
-    try:
-        return name in inspect.signature(fn).parameters
-    except (TypeError, ValueError):
-        return False
 
 
 def _attach_delete_capabilities(
@@ -587,11 +576,8 @@ def change_card_details(
     update_kwargs: dict[str, Any] = {}
     if expected_description is not None:
         update_kwargs["expected_description"] = expected_description
-    if _accepts_update_kwarg(service.card.update, "channel"):
-        update_kwargs["channel"] = channel
-
     try:
-        result = service.card.update(user_or_bot, project_uid, card_uid, form_dict, **update_kwargs)
+        result = service.card.update(user_or_bot, project_uid, card_uid, form_dict, channel=channel, **update_kwargs)
     except CardDescriptionConflict as exc:
         raise ApiException.Conflict_409(ApiErrorCode.EX3004) from exc
     if not result:

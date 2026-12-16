@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Utils } from "@langboard/core/utils";
 
@@ -18,9 +18,7 @@ const useChangeProjectInternalBot = (
     const changeProjectInternalBot = async (params: IChangeProjectInternalBotForm) => {
         const url = Utils.String.format(Routing.API.BOARD.SETTINGS.INTERNAL_BOT.CHANGE_BOT, { uid: projectUID });
         const res = await api.put(url, params, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

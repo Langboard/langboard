@@ -1,7 +1,7 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import useAuthStore from "@/core/stores/AuthStore";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { deleteCardModel } from "@/core/helpers/ModelHelper";
 import { TQueryOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { ProjectColumn, ProjectCard, GlobalRelationshipType, MetadataModel, ProjectChecklist } from "@/core/models";
@@ -79,9 +79,7 @@ const useGetCards = (params: IGetCardsForm, options?: TQueryOptions<unknown, IGe
         const res = await api.get(url, {
             signal,
             params: { include_automation: false, include_reminders: true },
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
         assertCurrent(signal);
         const data = res.data;
@@ -164,7 +162,7 @@ const useGetCards = (params: IGetCardsForm, options?: TQueryOptions<unknown, IGe
             const res = await api.get<IGetProjectCardMetadataResponse>(url, {
                 signal,
                 params: { board_visible_only: true },
-                env: { interceptToast: false } as never,
+                env: requestEnv(false),
             });
             assertCurrent(signal);
             if (currentSnapshot.current !== snapshotUpdatedAt) throw new Error("Board metadata snapshot was replaced");

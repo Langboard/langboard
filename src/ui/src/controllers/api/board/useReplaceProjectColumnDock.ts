@@ -1,6 +1,6 @@
 import { Routing } from "@langboard/core/constants";
 import { Utils } from "@langboard/core/utils";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { ProjectDockSnapshot } from "@/core/models/projectDock";
 import applyProjectDockSnapshot from "@/core/helpers/applyProjectDockSnapshot";
@@ -21,7 +21,7 @@ export default function useReplaceProjectColumnDock(options?: TMutationOptions<F
                 url,
                 { column_uids: params.column_uids, expected_revision: params.expected_revision },
                 {
-                    env: { interceptToast: options?.interceptToast } as never,
+                    env: requestEnv(options?.interceptToast),
                 }
             );
             applyProjectDockSnapshot(params.project_uid, res.data);

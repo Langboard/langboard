@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { User } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -23,9 +23,7 @@ const useUpdateUserInSettings = (user: User.TModel, options?: TMutationOptions<I
     const updateUserInSettings = async (params: IUpdateUserInSettingsForm) => {
         const url = Utils.String.format(Routing.API.SETTINGS.USERS.UPDATE, { user_uid: user.uid });
         const res = await api.put(url, params, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

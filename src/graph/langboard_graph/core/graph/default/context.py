@@ -22,9 +22,8 @@ def resolve_runtime_scope(rest_data: dict[str, Any], variables: dict[str, Any]) 
 
 def create_runtime_context_state(tweaks: dict[str, Any]) -> DefaultGraphState:
     tweaks = redact_graph_credentials(tweaks)
-    variables = _get_variables(tweaks)
-    rest_data = variables.get("rest_data")
-    rest_data = rest_data if isinstance(rest_data, dict) else {}
+    variables = get_variables(tweaks)
+    rest_data = get_rest_data(variables)
     related_cards = rest_data.get("related_cards")
     related_cards = related_cards if isinstance(related_cards, dict) else {}
 
@@ -44,9 +43,40 @@ def create_runtime_context_state(tweaks: dict[str, Any]) -> DefaultGraphState:
     }
 
 
-def _get_variables(tweaks: dict[str, Any]) -> dict[str, Any]:
+def get_variables(tweaks: dict[str, Any]) -> dict[str, Any]:
     variables = tweaks.get("LangboardCalledVariablesComponent")
     return variables if isinstance(variables, dict) else {}
+
+
+def get_rest_data(variables: dict[str, Any]) -> dict[str, Any]:
+    rest_data = variables.get("rest_data")
+    return rest_data if isinstance(rest_data, dict) else {}
+
+
+def get_origin_type(variables: dict[str, Any], rest_data: dict[str, Any]) -> str:
+    origin_type = rest_data.get("origin_type")
+    if isinstance(origin_type, str) and origin_type:
+        return origin_type
+
+    event = variables.get("event")
+    if event == "chat":
+        return "chat"
+    if event == "bot_cron_scheduled":
+        return "schedule"
+    if event == "bot_mentioned":
+        return "manual_scope_run"
+    if event in {"trigger", "schedule", "editor", "manual_scope_run"}:
+        return str(event)
+    if isinstance(event, str) and event:
+        return "trigger"
+    return "chat"
+
+
+def get_document_name(rest_data: dict[str, Any]) -> str | None:
+    value = rest_data.get("document_name")
+    if isinstance(value, str) and value:
+        return value
+    return None
 
 
 def _get_related_cards(related_cards: dict[str, Any], key: str) -> list[dict[str, Any]]:

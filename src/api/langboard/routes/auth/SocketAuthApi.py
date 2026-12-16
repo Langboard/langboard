@@ -185,12 +185,9 @@ def authorize_socket_subscriptions(
 
 def _decode_socket_uid(uid: str) -> SnowflakeID:
     try:
-        model_id = SnowflakeID.from_short_code(uid)
+        return SnowflakeID.parse_uid(uid)
     except ValueError as error:
         raise ApiException.Forbidden_403() from error
-    if not model_id:
-        raise ApiException.Forbidden_403()
-    return model_id
 
 
 def _authenticate_internal_socket(request: Request) -> None:
@@ -876,6 +873,53 @@ def _validate_native_argument_edit(approval_id, edit, actor, project, service):
         raise ApiException.UnprocessableContent_422()
 
 
+def _resume_claim_response(
+    claimed: InternalBotRun, requester: User, permission_level: str, graph_resume: dict[str, Any], approved: bool
+) -> JsonResponse:
+    if isinstance(claimed, InternalBotRun) and not InternalBotRunService.validate_policy_credentials(claimed):
+        raise ApiException.Forbidden_403()
+    graph_resume["app_api_token"] = AuthSecurity.create_bot_one_time_token(
+        int(requester.id), permission_level, auth_version=requester.auth_version
+    )
+    if approved:
+        graph_resume.update(
+            api_permission_level="full_access",
+            api_approval_policy={permission.value: "allow" for permission in ApiPermission},
+        )
+    if getattr(claimed, "request_payload", {}).get("resume_execution_plan") is not None:
+        graph_resume.update(
+            execution_plan=claimed.request_payload["resume_execution_plan"],
+            approval_uid=claimed.request_payload["resume_approval_uid"],
+        )
+    return JsonResponse(
+        {
+            "run_uid": claimed.get_uid(),
+            "attempt": claimed.attempt,
+            "thread_id": claimed.graph_thread_id,
+            "session_id": claimed.graph_session_id,
+            "resume": graph_resume,
+        }
+    )
+
+
+def _publish_resume_approvals(
+    service: DomainService,
+    project: Project,
+    resolved_approval: GraphApprovalRequest | None,
+    requested_approval: GraphApprovalRequest | None,
+    origin: str,
+) -> None:
+    for approval, publish in (
+        (resolved_approval, GraphApprovalPublisher.updated),
+        (requested_approval, GraphApprovalPublisher.requested),
+    ):
+        if approval is not None:
+            try:
+                publish(project, service.graph_approval_request.get_api_response(approval))
+            except Exception:
+                Logger.main.exception("Failed to publish a persisted %s Graph approval result", origin)
+
+
 @AppRouter.api.post("/auth/socket/board/{project_uid}/chat/resume/claim", tags=["Auth"])
 def claim_socket_board_chat_resume(
     request: Request,
@@ -930,28 +974,7 @@ def claim_socket_board_chat_resume(
 
     if claimed.user_id != user.id or claimed.project_id != project_id:
         raise ApiException.Forbidden_403()
-    if isinstance(claimed, InternalBotRun) and not InternalBotRunService.validate_policy_credentials(claimed):
-        raise ApiException.Forbidden_403()
-    graph_resume["app_api_token"] = AuthSecurity.create_bot_one_time_token(int(user.id), permission_level, auth_version=user.auth_version)
-    if form.resume.approved:
-        graph_resume.update(
-            api_permission_level="full_access",
-            api_approval_policy={permission.value: "allow" for permission in ApiPermission},
-        )
-    if getattr(claimed, "request_payload", {}).get("resume_execution_plan") is not None:
-        graph_resume.update(
-            execution_plan=claimed.request_payload["resume_execution_plan"],
-            approval_uid=claimed.request_payload["resume_approval_uid"],
-        )
-    return JsonResponse(
-        {
-            "run_uid": claimed.get_uid(),
-            "attempt": claimed.attempt,
-            "thread_id": claimed.graph_thread_id,
-            "session_id": claimed.graph_session_id,
-            "resume": graph_resume,
-        }
-    )
+    return _resume_claim_response(claimed, user, permission_level, graph_resume, form.resume.approved)
 
 
 @AppRouter.api.post("/auth/socket/board/{project_uid}/chat/runs/{run_uid}/resume/result", tags=["Auth"])
@@ -993,15 +1016,7 @@ def complete_socket_board_chat_resume(
         raise ApiException.Conflict_409()
     saved_run, original_message, resumed_message, resolved_approval, requested_approval, newly_applied = result
     if newly_applied:
-        for approval, publish in (
-            (resolved_approval, GraphApprovalPublisher.updated),
-            (requested_approval, GraphApprovalPublisher.requested),
-        ):
-            if approval is not None:
-                try:
-                    publish(project, service.graph_approval_request.get_api_response(approval))
-                except Exception:
-                    Logger.main.exception("Failed to publish a persisted Board chat Graph approval result")
+        _publish_resume_approvals(service, project, resolved_approval, requested_approval, "Board chat")
 
     return JsonResponse(
         {
@@ -1403,28 +1418,7 @@ def claim_socket_editor_resume(
     policy_receipt = getattr(claimed, "request_payload", {}).get("resume_decision")
     if policy_receipt is not None and claimed.user_id != approver.id:
         raise ApiException.Forbidden_403()
-    if isinstance(claimed, InternalBotRun) and not InternalBotRunService.validate_policy_credentials(claimed):
-        raise ApiException.Forbidden_403()
-    graph_resume["app_api_token"] = AuthSecurity.create_bot_one_time_token(int(requester.id), permission_level, auth_version=requester.auth_version)
-    if form.resume.approved:
-        graph_resume.update(
-            api_permission_level="full_access",
-            api_approval_policy={permission.value: "allow" for permission in ApiPermission},
-        )
-    if getattr(claimed, "request_payload", {}).get("resume_execution_plan") is not None:
-        graph_resume.update(
-            execution_plan=claimed.request_payload["resume_execution_plan"],
-            approval_uid=claimed.request_payload["resume_approval_uid"],
-        )
-    return JsonResponse(
-        {
-            "run_uid": claimed.get_uid(),
-            "attempt": claimed.attempt,
-            "thread_id": claimed.graph_thread_id,
-            "session_id": claimed.graph_session_id,
-            "resume": graph_resume,
-        }
-    )
+    return _resume_claim_response(claimed, requester, permission_level, graph_resume, form.resume.approved)
 
 
 @AppRouter.api.post("/auth/socket/editor-ai/runs/{run_uid}/resume/result", tags=["Auth"])
@@ -1460,15 +1454,7 @@ def complete_socket_editor_resume(
     if newly_applied:
         project = service.project.get_by_id_like(run.project_id)
         if project is not None:
-            for approval, publish in (
-                (resolved_approval, GraphApprovalPublisher.updated),
-                (requested_approval, GraphApprovalPublisher.requested),
-            ):
-                if approval is not None:
-                    try:
-                        publish(project, service.graph_approval_request.get_api_response(approval))
-                    except Exception:
-                        Logger.main.exception("Failed to publish a persisted editor Graph approval result")
+            _publish_resume_approvals(service, project, resolved_approval, requested_approval, "editor")
     return JsonResponse(
         {
             "run_uid": run_uid,

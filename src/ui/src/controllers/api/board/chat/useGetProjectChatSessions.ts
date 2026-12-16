@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { ChatSessionModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -10,9 +10,7 @@ const useGetProjectChatSessions = (projectUID: string, options?: TMutationOption
     const getProjectChatSessions = async () => {
         const url = Utils.String.format(Routing.API.BOARD.CHAT.GET_SESSIONS, { uid: projectUID });
         const res = await api.get(url, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         ChatSessionModel.Model.fromArray(res.data.sessions, true);

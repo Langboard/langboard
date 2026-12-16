@@ -1,6 +1,6 @@
 import { QUERY_NAMES } from "@/constants";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { User } from "@/core/models";
 
@@ -39,9 +39,7 @@ const useSignUp = (options?: TMutationOptions<ISignUpForm>) => {
         formData.append("activate_token_query_name", QUERY_NAMES.SIGN_UP_ACTIVATE_TOKEN);
 
         const res = await api.post(Routing.API.AUTH.SIGN_UP.SEND_LINK, formData, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

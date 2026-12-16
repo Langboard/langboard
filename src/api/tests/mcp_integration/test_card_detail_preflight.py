@@ -58,7 +58,8 @@ class CardDetailPreflightTest(unittest.IsolatedAsyncioTestCase):
 
             @server.tool(name="change_card_details")
             def invoke() -> dict:
-                def owner(*args):
+                def owner(*args, channel):
+                    self.assertEqual(channel, CardMcp.CollaborationChannel.Mcp)
                     effects.append("saved")
                     raise ValueError("private-owner-detail")
 
@@ -88,7 +89,8 @@ class CardDetailPreflightTest(unittest.IsolatedAsyncioTestCase):
                 server = FastMCP("card-detail-http")
 
                 def invoke() -> dict:
-                    def owner(*args):
+                    def owner(*args, channel):
+                        self.assertEqual(channel, CardMcp.CollaborationChannel.Mcp)
                         effects.append("saved")
                         raise ValueError("private-owner-detail")
 

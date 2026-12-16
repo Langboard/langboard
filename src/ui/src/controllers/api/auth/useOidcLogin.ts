@@ -1,4 +1,4 @@
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 
 export interface IOidcLoginForm {
@@ -17,9 +17,7 @@ const useOidcLogin = (options?: TMutationOptions<IOidcLoginForm, IOidcLoginRespo
     const oidcLogin = async (params: IOidcLoginForm) => {
         const res = await api.get<IOidcLoginResponse>("/auth/oidc/login", {
             params,
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

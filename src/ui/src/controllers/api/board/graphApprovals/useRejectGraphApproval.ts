@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { GraphApprovalRequestModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -28,9 +28,7 @@ const useRejectGraphApproval = (options?: TMutationOptions<IRejectGraphApprovalF
                 reason: form.reason ?? "",
             },
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
 

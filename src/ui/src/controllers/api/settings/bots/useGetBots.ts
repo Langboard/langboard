@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { BotModel } from "@/core/models";
 
@@ -8,9 +8,7 @@ const useGetBots = (options?: TMutationOptions) => {
 
     const getBots = async () => {
         const res = await api.get(Routing.API.SETTINGS.BOTS.GET_LIST, {
-            env: {
-                noToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(undefined, { noToast: options?.interceptToast }),
         });
 
         BotModel.Model.fromArray(res.data.bots, true);

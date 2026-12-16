@@ -2416,7 +2416,8 @@ def test_board_chat_resume_result_rolls_back_every_record_on_run_failure(
 
 
 @pytest.mark.parametrize("kind", ["editor", "chat"])
-def test_legacy_claimed_approval_lifecycle_cancellation_is_terminal(run_repository, kind):
+@pytest.mark.parametrize("expired", [False, True])
+def test_legacy_claimed_approval_lifecycle_cancellation_is_terminal(run_repository, kind, expired):
     service = GraphApprovalRequestService(lambda _: None, lambda _: None, Mock())
     if kind == "editor":
         run = _claimed_editor(run_repository)
@@ -2446,6 +2447,16 @@ def test_legacy_claimed_approval_lifecycle_cancellation_is_terminal(run_reposito
         close = run_repository.close_board_chat_approval
         complete = run_repository.complete_board_chat_resume
     assert claimed and approval.execution_plan is None
+    assert complete(run.id, claimed.attempt - 1, "stale", None, None) is None
+    if expired:
+        with DbEngine.get_main_engine().begin() as connection:
+            connection.execute(
+                update(GraphApprovalRequest)
+                .where(GraphApprovalRequest.column("id") == approval.id)
+                .values(expires_at=SafeDateTime.now() - timedelta(seconds=1))
+            )
+        assert complete(run.id, claimed.attempt, "expired", None, None) is None
+        assert run_repository.get_by_id(run.id).status == InternalBotRunStatus.Resuming
     assert close(approval.id, GraphApprovalStatus.Expired, "expired") is None
     assert close(approval.id, GraphApprovalStatus.Cancelled, "scope removed")
     saved = run_repository.get_by_id(run.id)

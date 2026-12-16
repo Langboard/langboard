@@ -1,3 +1,4 @@
+import { requestEnv } from "../../../core/helpers/RequestEnv.ts";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import vm from "node:vm";
@@ -17,7 +18,7 @@ function load({ card, wiki, put }) {
         "@langboard/core/utils": {
             Utils: { String: { format: (value, params) => value.replace("{uid}", params.uid).replace("{card_uid}", params.card_uid) } },
         },
-        "@/core/helpers/Api": { api: { put } },
+        "@/core/helpers/Api": { requestEnv, api: { put } },
         "@/core/helpers/QueryMutation": { useQueryMutation: () => ({ mutate: (_, action) => action }) },
         "@/core/models": {
             ProjectCard: { Model: { getModel: (uid) => (card?.uid === uid ? card : undefined) } },

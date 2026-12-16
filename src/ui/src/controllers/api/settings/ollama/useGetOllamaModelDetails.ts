@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { getOllamaModelStore } from "@/core/stores/OllamaModelStore";
 
@@ -15,9 +15,7 @@ const useGetOllamaModelDetails = (options?: TMutationOptions<IGetOllamaModelDeta
             Routing.API.SETTINGS.OLLAMA.GET_DETAILS,
             { model: params.model },
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
 

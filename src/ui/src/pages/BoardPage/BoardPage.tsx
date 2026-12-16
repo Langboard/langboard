@@ -1,43 +1,21 @@
+import useBoardCards from "@/pages/BoardPage/useBoardCards";
 import BoardLoadError from "./BoardLoadError";
 import Box from "@/components/base/Box";
 import Button from "@/components/base/Button";
 import Flex from "@/components/base/Flex";
-import useGetCards from "@/controllers/api/board/useGetCards";
-import setupApiErrorHandler from "@/core/helpers/setupApiErrorHandler";
-import { ROUTES } from "@/core/routing/constants";
 import BoardFilter from "@/pages/BoardPage/components/board/BoardFilter";
 import BoardSort from "@/pages/BoardPage/components/board/BoardSort";
-import { memo, useEffect } from "react";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { BoardProvider } from "@/core/providers/BoardProvider";
 import BoardMemberList from "@/pages/BoardPage/components/board/BoardMemberList";
 import { Project } from "@/core/models";
 import { useBoardController } from "@/core/providers/BoardController";
 import { Board, SkeletonBoard } from "@/pages/BoardPage/components/board/Board";
-import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
-import { EHttpStatus } from "@langboard/core/enums";
 import { IBoardRelatedPageProps } from "@/pages/BoardPage/types";
 
 const BoardPage = memo(({ project, currentUser }: IBoardRelatedPageProps) => {
-    const navigate = usePageNavigateRef();
-    const { data, error, isFetching, refetch } = useGetCards({ project_uid: project.uid });
-
-    useEffect(() => {
-        if (!error) {
-            return;
-        }
-
-        const { handle } = setupApiErrorHandler({
-            [EHttpStatus.HTTP_403_FORBIDDEN]: {
-                after: () => navigate(ROUTES.ERROR(EHttpStatus.HTTP_403_FORBIDDEN), { replace: true }),
-            },
-            [EHttpStatus.HTTP_404_NOT_FOUND]: {
-                after: () => navigate(ROUTES.ERROR(EHttpStatus.HTTP_404_NOT_FOUND), { replace: true }),
-            },
-        });
-
-        handle(error);
-    }, [error]);
+    const { data, error, isFetching, refetch } = useBoardCards(project.uid);
 
     return (
         <>
@@ -61,7 +39,19 @@ const BoardResult = memo(({ project }: { project: Project.TModel }) => {
     return (
         <Flex direction="col" h="full" minH="0">
             {selectCardViewType && (
-                <Flex data-workbench-context="" justify="center" items="center" position="fixed" top="-2" left="0" h="20" w="full" z="50" gap="3" px="1">
+                <Flex
+                    data-workbench-context=""
+                    justify="center"
+                    items="center"
+                    position="fixed"
+                    top="-2"
+                    left="0"
+                    h="20"
+                    w="full"
+                    z="50"
+                    gap="3"
+                    px="1"
+                >
                     <Box position="absolute" top="0" left="0" size="full" className="bg-secondary/70 bg-cover blur-md backdrop-blur-sm" />
                     <Flex wrap position="relative" z="50" textSize={{ initial: "base", sm: "lg" }} weight="semibold" className="text-primary">
                         <Box mr="2">{t(`board.Select ${selectCardViewType === "parents" ? "parent" : "child"} cards`)}</Box>

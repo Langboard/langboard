@@ -1,4 +1,4 @@
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import useAuthStore from "@/core/stores/AuthStore";
 import { isAxiosError } from "axios";
 import { useEffect, useState } from "react";
@@ -31,7 +31,7 @@ export default function useUserSignInHistory(uid: string, page: number, filters:
         api.get<SignInHistoryPage>(`/settings/users/${uid}/sign-in-history`, {
             signal: abort.signal,
             params: { page, limit: 20, ...filters },
-            env: { interceptToast: true } as never,
+            env: requestEnv(true),
         })
             .then(({ data }) => {
                 if (current()) setResult({ identity, data });

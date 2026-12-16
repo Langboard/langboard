@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { ApiComfortToolModel } from "@/core/models";
 
@@ -15,9 +15,7 @@ const useCreateApiComfortTool = (options?: TMutationOptions<ICreateApiComfortToo
 
     const createApiComfortTool = async (params: ICreateApiComfortToolForm) => {
         const res = await api.post(Routing.API.SETTINGS.SCHEMAS.API_COMFORT_TOOLS, params, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         ApiComfortToolModel.Model.fromArray(res.data.api_comfort_tools ?? [], true);

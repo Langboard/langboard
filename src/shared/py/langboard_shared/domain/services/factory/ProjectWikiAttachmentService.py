@@ -1,32 +1,13 @@
 """Native wiki replacement primitive with retained immutable object provenance."""
 
-from sqlalchemy import Text, cast, func, literal_column
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from ....core.db import SqlBuilder
-from ....core.db.DbEngine import DbEngine
 from ....core.types import SafeDateTime
 from ...models import ProjectWikiAttachment
+from ..AttachmentIdentity import attachment_identity
 
 
 def wiki_file_identity(file):
-    column = ProjectWikiAttachment.column("file")
-    dialect = DbEngine.get_main_engine().dialect.name
-    if dialect == "postgresql":
-        decoded = cast(cast(column, JSONB).op("#>>")(cast([], ARRAY(Text))), JSONB)
-
-        def value(key):
-            return decoded.op("->>")(literal_column(f"'{key}'"))
-    elif dialect == "sqlite":
-
-        def value(key):
-            return func.json_extract(func.json_extract(column, literal_column("'$'")), literal_column(f"'$.{key}'"))
-    elif dialect in {"mysql", "mariadb"}:
-
-        def value(key):
-            return func.json_unquote(func.json_extract(func.json_unquote(column), f"$.{key}"))
-    else:
-        raise ValueError("Unsupported database dialect for file provenance")
-    return tuple(value(key) == getattr(file, key) for key in ("storage_type", "storage_name", "filename"))
+    return attachment_identity(ProjectWikiAttachment, file.storage_type, file.storage_name, file.filename)
 
 
 def replace_attachment(db, documents, target, filename, content_hash, stored, *, same_content):

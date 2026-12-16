@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { UserGroup } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -12,9 +12,7 @@ const useDeleteUserGroup = (group: UserGroup.TModel, options?: TMutationOptions)
             group_uid: group.uid,
         });
         const res = await api.delete(url, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         UserGroup.Model.deleteModel(group.uid);

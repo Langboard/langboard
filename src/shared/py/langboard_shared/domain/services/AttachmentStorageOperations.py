@@ -12,8 +12,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import SpooledTemporaryFile
 from uuid import uuid4
-from sqlalchemy import Text, cast, func, literal_column, select, text, update
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy import func, literal_column, select, text, update
 from ...core.db import DbSession, SqlBuilder
 from ...core.db.DbEngine import DbEngine
 from ...core.storage.FileModel import FileModel
@@ -21,6 +20,7 @@ from ...core.types import SnowflakeID
 from ...core.utils.Encryptor import Encryptor
 from ...Env import Env
 from ..models.AttachmentStorageObject import AttachmentStorageObject, AttachmentStorageReference
+from .AttachmentIdentity import attachment_identity
 
 
 class _PhysicalNamespace(Enum):
@@ -275,23 +275,8 @@ def _native_reference_retained(db, file):
         present = db.exec(select(func.to_regclass(model.__tablename__))).first()[0]
     if not present:
         return False
-    column = model.column("file")
-    if engine.dialect.name == "postgresql":
-        decoded = cast(cast(column, JSONB).op("#>>")(cast([], ARRAY(Text))), JSONB)
-
-        def value(key):
-            return decoded.op("->>")(literal_column(f"'{key}'"))
-    else:
-
-        def value(key):
-            return func.json_extract(func.json_extract(column, literal_column("'$'")), literal_column(f"'$.{key}'"))
-
     return db.exec(
         SqlBuilder.select.table(model, with_deleted=True)
-        .where(
-            value("storage_type") == file.storage_type,
-            value("storage_name") == file.storage_name,
-            value("filename") == file.filename,
-        )
+        .where(*attachment_identity(model, file.storage_type, file.storage_name, file.filename))
         .limit(1)
     ).first() is not None

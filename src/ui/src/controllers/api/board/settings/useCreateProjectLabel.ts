@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { ProjectLabel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -30,9 +30,7 @@ const useCreateProjectLabel = (options?: TMutationOptions<ICreateProjectLabelFor
                 description: params.description,
             },
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
 

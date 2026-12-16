@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { ApiKeySettingModel } from "@/core/models";
 
@@ -20,9 +20,7 @@ const useCreateApiKey = (options?: TMutationOptions<ICreateApiKeyForm, ICreateAp
 
     const createApiKey = async (params: ICreateApiKeyForm) => {
         const res = await api.post(Routing.API.SETTINGS.API_KEYS.CREATE, params, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
         ApiKeySettingModel.Model.fromOne(res.data.api_key, true);
 

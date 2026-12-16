@@ -615,7 +615,7 @@ def test_native_description_patch_compares_before_updating() -> None:
     assert result == "before new after"
     assert updates[0][1:3] == (project, card)
     assert updates[0][3]["description"].content == "before new after"
-    assert updates[0][4] == {"expected_description": "before old after"}
+    assert updates[0][4] == {"expected_description": "before old after", "channel": native_module.CollaborationChannel.Mcp}
 
 
 @pytest.mark.parametrize(("before", "after"), [("", "first body"), ("existing", "")])
@@ -639,7 +639,7 @@ def test_native_description_replacement_supports_empty_bodies(before: str, after
 
     assert result == after
     assert updates[0][3]["description"].content == after
-    assert updates[0][4] == {"expected_description": before}
+    assert updates[0][4] == {"expected_description": before, "channel": native_module.CollaborationChannel.Mcp}
 
 
 def test_native_description_replacement_rejects_stale_revision_before_write() -> None:

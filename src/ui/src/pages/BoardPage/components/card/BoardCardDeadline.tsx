@@ -1,10 +1,8 @@
+import DeadlinePicker from "./DeadlinePicker";
 import { flipDraftKey, useCardFlipDraftStore } from "./CardFlipDraftStore";
 import BoardCardInlineDeadline from "@/pages/BoardPage/components/card/BoardCardInlineDeadline";
-import Button from "@/components/base/Button";
 import { useCollaborativeText } from "@/components/Collaborative/useCollaborativeText";
-import DateTimePicker from "@/components/base/DateTimePicker";
 import Flex from "@/components/base/Flex";
-import IconComponent from "@/components/base/IconComponent";
 import Skeleton from "@/components/base/Skeleton";
 import { ProjectRole } from "@/core/models/roles";
 import { useBoardCard } from "@/core/providers/BoardCardProvider";
@@ -216,46 +214,12 @@ const BoardCardDeadlineDraft = memo(() => {
                 </span>
             ) : (
                 <Flex items="center">
-                    <DateTimePicker
-                        value={draftDeadline}
-                        disabled={isWaitingForSync}
-                        min={new Date(new Date().setMinutes(new Date().getMinutes() + 30))}
+                    <DeadlinePicker
+                        draftDeadline={draftDeadline}
+                        isWaitingForSync={isWaitingForSync}
                         onChange={handleChange}
-                        timePicker={{
-                            hour: true,
-                            minute: true,
-                            second: false,
-                        }}
-                        renderTrigger={() => (
-                            <Button
-                                type="button"
-                                variant={draftDeadline ? "default" : "outline"}
-                                className={cn("h-8 gap-2 px-3 lg:h-10", draftDeadline && "rounded-r-none")}
-                                title={t("card.Set deadline")}
-                                disabled={isWaitingForSync}
-                            >
-                                <IconComponent icon="calendar" size="4" />
-                                {isWaitingForSync
-                                    ? t("common.Syncing draft...")
-                                    : draftDeadline
-                                      ? Utils.String.formatDateLocale(draftDeadline)
-                                      : t("card.Set deadline")}
-                            </Button>
-                        )}
+                        onClear={handleClearDeadline}
                     />
-                    {draftDeadline && (
-                        <Button
-                            type="button"
-                            title={t("card.Remove deadline")}
-                            aria-label={t("card.Remove deadline")}
-                            variant="default"
-                            className="h-8 gap-2 rounded-l-none border-l border-l-secondary/70 px-2 lg:h-10"
-                            onClick={handleClearDeadline}
-                            disabled={isWaitingForSync}
-                        >
-                            <IconComponent icon="trash-2" size="4" />
-                        </Button>
-                    )}
                 </Flex>
             )}
         </>

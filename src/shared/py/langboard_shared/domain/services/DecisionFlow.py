@@ -14,7 +14,6 @@ Coarse native transaction locks also fence noncooperating ACL and card writers.
 
 import hashlib
 import json
-import re
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
@@ -23,7 +22,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from ...core.db import DbSession, EditorContentModel, SqlBuilder
 from ...core.db.DbEngine import DbEngine
 from ...core.security.CollaborationChannel import CollaborationChannel
-from ...core.types import SafeDateTime
+from ...core.types import SafeDateTime, SnowflakeID
 from ...helpers import InfraHelper
 from ...publishers import CardCommentPublisher
 from ..models import Card, CardComment, DecisionCase, DecisionOption, DecisionResponse, Project, ProjectRole, User
@@ -63,9 +62,9 @@ def _hash(value) -> str:
 
 
 def _uid(value: str):
-    if type(value) is not str or not re.fullmatch(r"[0-9A-Za-z]{11}", value):
+    if type(value) is not str:
         raise ValueError("Invalid UID")
-    return InfraHelper.convert_id(value)
+    return SnowflakeID.parse_uid(value)
 
 
 def _uuid(value: str) -> str:
@@ -75,11 +74,7 @@ def _uuid(value: str) -> str:
 
 
 def _aware(value):
-    if value is None:
-        return None
-    if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
+    return None if value is None else SafeDateTime.as_utc(value)
 
 
 def card_target_revision(card) -> str:

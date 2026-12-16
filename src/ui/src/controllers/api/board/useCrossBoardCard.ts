@@ -1,4 +1,4 @@
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import useAuthStore from "@/core/stores/AuthStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { registerMoveReadback } from "@/controllers/api/board/CrossBoardMoveReadback";
@@ -53,7 +53,7 @@ export default function useCrossBoardCard(projectUID: string, onMoveCommitted?: 
             const response = await api.post<unknown>(`/board/${encodeURIComponent(projectUID)}/card/cross-board`, request, {
                 signal,
                 validateStatus: (status) => (status >= 200 && status < 300) || status === 409,
-                env: { interceptToast: true } as never,
+                env: requestEnv(true),
             });
             signal.throwIfAborted();
             const current = useAuthStore.getState();

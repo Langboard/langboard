@@ -1,3 +1,4 @@
+import { requestEnv } from "../../../core/helpers/RequestEnv.ts";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -97,6 +98,7 @@ for (const legacy of [false, true]) {
                 .replace(/export interface /g, "interface ")
                 .replace("export default useGetWikis;", "return useGetWikis;");
             const readerDependencies = {
+                requestEnv,
                 useAuthStore: {getState: () => ({})}, workspaceSummaryAuthScope: () => "actor:1:1",
                 Routing: {API: {BOARD: {WIKI: {GET_ALL: "/board/{uid}/wikis"}}}},
                 Utils: {String: {format: () => "/board/board/wikis"}},

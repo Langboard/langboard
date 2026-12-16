@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 
 export interface IRecoveryPasswordForm {
@@ -12,9 +12,7 @@ const useRecoveryPassword = (options?: TMutationOptions<IRecoveryPasswordForm>) 
 
     const recoveryPassword = async (params: IRecoveryPasswordForm) => {
         const res = await api.post(Routing.API.AUTH.RECOVERY.RESET, params, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

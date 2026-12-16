@@ -1,6 +1,6 @@
 import { TBotLogRelatedParams } from "@/controllers/api/shared/botLogs/types";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { ProjectCard, ProjectColumn, BotLogModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -58,9 +58,7 @@ const useGetBotLogs = (botUID: string, params: TUseGetBotLogsForm, limit: number
                     page: nextPage,
                     limit,
                 },
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             });
 
             switch (params.target_table as TBotRelatedTargetTable) {

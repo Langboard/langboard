@@ -1,6 +1,5 @@
 from typing import Any
 from ....core.db import DbSession
-from ....core.domain import BaseDomainService
 from ....core.types import SafeDateTime
 from ....core.types.ParamTypes import TCardParam, TChecklistParam, TProjectParam, TUserOrBot
 from ....helpers import InfraHelper
@@ -11,23 +10,17 @@ from ...models import Card, Checklist, Project
 from ...models.Checkitem import CheckitemStatus
 from ..CardAppMutation import guard_card_app_mutation
 from ..CardChangeTransaction import card_change_transaction, dispatch_after_commit
+from ..CardChildService import CardChildService
 from ..CardVisibilityPolicy import CardVisibilityContext
 from .CheckitemService import CheckitemService
 from .NotificationService import NotificationService
 
 
-class ChecklistService(BaseDomainService):
+class ChecklistService(CardChildService):
     @staticmethod
     def name() -> str:
         """DO NOT EDIT THIS METHOD"""
         return "checklist"
-
-    def _mark_card_changed_for_unread(self, card, target_type: str, target_id=None) -> None:
-        """Stamp the unread cursor for this card change (lazy import avoids cycles)."""
-        from .CardService import CardService
-
-        card_service = self._get_service(CardService)
-        card_service.mark_card_changed(card, target_type, target_id)
 
     def get_by_id_like(self, checklist: TChecklistParam | None) -> Checklist | None:
         checklist = InfraHelper.get_by_id_like(Checklist, checklist)

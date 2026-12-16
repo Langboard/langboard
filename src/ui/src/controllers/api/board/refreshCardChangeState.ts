@@ -1,4 +1,4 @@
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { queryClient } from "@/core/helpers/QueryClient";
 import { ProjectCard } from "@/core/models";
 import useAuthStore from "@/core/stores/AuthStore";
@@ -39,7 +39,7 @@ export async function refreshCardChangeState(projectUID: string, cardUID: string
                     >;
                 }>(`/board/${encodeURIComponent(projectUID)}/card/${encodeURIComponent(cardUID)}/read-state`, {
                     signal,
-                    env: { interceptToast: true } as never,
+                    env: requestEnv(true),
                 });
                 signal.throwIfAborted();
                 const state = response.data?.change_state;

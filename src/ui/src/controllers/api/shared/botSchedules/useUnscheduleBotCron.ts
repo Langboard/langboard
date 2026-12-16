@@ -1,6 +1,6 @@
 import { TBotScheduleRelatedParams } from "@/controllers/api/shared/botSchedules/types";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Utils } from "@langboard/core/utils";
 import { BOT_SCHEDULES } from "@/core/constants/BotRelatedConstants";
@@ -36,9 +36,7 @@ const useUnscheduleBotCron = (params: TUnscheduleBotCronParams, options?: TMutat
                 target_uid: params.target_uid,
                 project_uid: params.project_uid,
             },
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         const targetModel = BOT_SCHEDULES[params.target_table];

@@ -283,43 +283,21 @@ class GraphApprovalRequestService(BaseDomainService):
     def approve(
         self, approval_uid: str, user: User, project: TProjectParam | None = None
     ) -> GraphApprovalRequest | None:
-        approval = self.repo.graph_approval_request.get_by_id_like(approval_uid)
-        if project and approval and self.__get_project_id(approval) != InfraHelper.convert_id(project):
-            return None
-        if (
-            not approval
-            or approval.status != GraphApprovalStatus.Pending
-            or self.__has_durable_run(approval)
-            or approval.execution_plan is not None
-            or approval.decision_case_id is not None
-        ):
-            return None
-        project_obj = project if isinstance(project, Project) else self.__get_project(approval)
-        if self.__expire_if_needed(approval, project_obj):
-            return None
-
-        resume_result = self.__resume_graph(approval, {"approved": True, "rejected": False})
-        approval.status = GraphApprovalStatus.Approved
-        approval.resolved_by_user_id = user.id
-        approval.resolved_at = SafeDateTime.now()
-        approval.rejection_reason = None
-        self.repo.graph_approval_request.update(approval)
-        self.__append_bot_log(
-            approval,
-            f"Graph approval approved by {user.email}",
-            project=project_obj,
-        )
-        self.__append_bot_log(
-            approval,
-            self.__get_resume_log_message(resume_result, "Graph resumed after approval"),
-            log_type=BotLogType.Success,
-            project=project_obj,
-        )
-        self.__acknowledge_graph(approval, resume_result)
-        return approval
+        return self.__resolve_direct(approval_uid, user, project, approved=True)
 
     def reject(
         self, approval_uid: str, user: User, reason: str | None = None, project: TProjectParam | None = None
+    ) -> GraphApprovalRequest | None:
+        return self.__resolve_direct(approval_uid, user, project, approved=False, reason=reason)
+
+    def __resolve_direct(
+        self,
+        approval_uid: str,
+        user: User,
+        project: TProjectParam | None,
+        *,
+        approved: bool,
+        reason: str | None = None,
     ) -> GraphApprovalRequest | None:
         approval = self.repo.graph_approval_request.get_by_id_like(approval_uid)
         if project and approval and self.__get_project_id(approval) != InfraHelper.convert_id(project):
@@ -336,21 +314,26 @@ class GraphApprovalRequestService(BaseDomainService):
         if self.__expire_if_needed(approval, project_obj):
             return None
 
-        resume_result = self.__resume_graph(approval, {"approved": False, "rejected": True, "reason": reason or ""})
-        approval.status = GraphApprovalStatus.Rejected
+        resume: dict[str, Any] = {"approved": approved, "rejected": not approved}
+        if not approved:
+            resume["reason"] = reason or ""
+        resume_result = self.__resume_graph(approval, resume)
+        approval.status = GraphApprovalStatus.Approved if approved else GraphApprovalStatus.Rejected
         approval.resolved_by_user_id = user.id
         approval.resolved_at = SafeDateTime.now()
         approval.rejection_reason = reason
         self.repo.graph_approval_request.update(approval)
         self.__append_bot_log(
             approval,
-            f"Graph approval rejected by {user.email}",
+            f"Graph approval {approval.status.value} by {user.email}",
             project=project_obj,
         )
         self.__append_bot_log(
             approval,
-            self.__get_resume_log_message(resume_result, "Graph resumed after rejection"),
-            log_type=BotLogType.Info,
+            self.__get_resume_log_message(
+                resume_result, "Graph resumed after approval" if approved else "Graph resumed after rejection"
+            ),
+            log_type=BotLogType.Success if approved else BotLogType.Info,
             project=project_obj,
         )
         self.__acknowledge_graph(approval, resume_result)

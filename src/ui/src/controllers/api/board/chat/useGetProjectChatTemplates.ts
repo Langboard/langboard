@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { ChatTemplateModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -16,9 +16,7 @@ const useGetProjectChatTemplates = (options?: TMutationOptions) => {
             uid: params.project_uid,
         });
         const res = await api.get(url, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         ChatTemplateModel.Model.fromArray(res.data.templates, true);

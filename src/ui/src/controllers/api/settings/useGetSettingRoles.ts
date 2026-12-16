@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TQueryOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { SettingRole, ApiKeyRole, McpRole } from "@/core/models/roles";
 
@@ -15,9 +15,7 @@ const useGetSettingRoles = (options?: TQueryOptions<unknown, IGetSettingRolesRes
     const getSettingRoles = async () => {
         const res = await api.post(Routing.API.SETTINGS.GET_SETTING_ROLES, undefined, {
             timeout: 30000,
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

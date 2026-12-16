@@ -49,7 +49,7 @@ def notification_dispatch_context(
     notification_uid: str, user: User = Auth.scope("user"), service: DomainService = DomainService.scope(),
 ) -> JsonResponse:
     try:
-        notification_id = SnowflakeID.from_short_code(notification_uid)
+        notification_id = SnowflakeID.parse_uid(notification_uid)
     except (TypeError, ValueError):
         return JsonResponse(content={"allowed": False})
     context = service.notification.get_dispatch_context(user, notification_id)
@@ -92,13 +92,9 @@ def socket_card_dispatch_context(
 
 def _parse_notification_uid(notification_uid: str) -> SnowflakeID:
     try:
-        notification_id = SnowflakeID.from_short_code(notification_uid)
+        return SnowflakeID.parse_uid(notification_uid)
     except ValueError as error:
         raise ApiException.BadRequest_400(ApiErrorCode.VA0000) from error
-
-    if notification_id <= 0:
-        raise ApiException.BadRequest_400(ApiErrorCode.VA0000)
-    return notification_id
 
 
 @AppRouter.api.get("/notifications/inbox", tags=["Notification"])

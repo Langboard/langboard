@@ -9,7 +9,6 @@ intent and inbox receipts are not stored. Recorded attempt associations are coun
 No resource links are emitted: mail configuration authority grants no board access.
 """
 
-import base64
 import binascii
 import hashlib
 import json
@@ -18,6 +17,7 @@ from typing import get_args
 from sqlalchemy import and_, func, or_, select, tuple_
 from ...core.db import DbSession, SqlBuilder
 from ...core.resources.locales.EmailTemplateNames import TEmailTemplateName
+from ...core.schema.Cursor import decode_cursor, encode_cursor
 from ...core.types import SnowflakeID
 from ..models import NotificationEmailDelivery, ProjectActivityEmailDelivery
 from ..models.MailDeliveryAttempt import MailDeliveryAttempt
@@ -89,7 +89,7 @@ class MailDeliveryHistory:
             try:
                 if len(cursor) > 512:
                     raise ValueError("Invalid cursor")
-                data = json.loads(base64.b64decode(cursor, altchars=b"-_", validate=True))
+                data = decode_cursor(cursor, padded=True)
                 if (
                     not isinstance(data, list)
                     or len(data) != 5
@@ -152,7 +152,7 @@ class MailDeliveryHistory:
         next_cursor = None
         if len(found) > limit:
             at, rank, identifier, _, _ = selected[-1]
-            next_cursor = base64.urlsafe_b64encode(json.dumps([2, fingerprint, at, rank, identifier]).encode()).decode()
+            next_cursor = encode_cursor([2, fingerprint, at, rank, identifier], padded=True, compact=False)
         return {
             "items": items,
             "next_cursor": next_cursor,

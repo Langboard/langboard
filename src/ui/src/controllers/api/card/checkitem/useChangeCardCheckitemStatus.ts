@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { ProjectCheckitem } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -28,9 +28,7 @@ const useChangeCardCheckitemStatus = (options?: TMutationOptions<IChangeCardChec
                 replace_active: params.replace_active ?? false,
             },
             {
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             }
         );
 

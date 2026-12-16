@@ -44,6 +44,12 @@ test("viewer keyboard focus stays inside and returns to its thumbnail after Esca
 for (const dismissal of ["button", "Escape", "backdrop"]) {
     test(`viewer wheel zoom preserves the background scroll through ${dismissal} dismissal`, async ({ page }) => {
         const thumbnail = page.getByRole("button", { name: "Generic evidence", exact: true });
+        // Both thumbnails affect the scroll offset. Measure only after their placeholders are gone.
+        for (const name of ["Native evidence", "Generic evidence"]) {
+            const image = page.getByRole("button", { name, exact: true }).locator("img");
+            await expect(image).toBeVisible();
+            await image.evaluate((element: HTMLImageElement) => element.decode());
+        }
         await thumbnail.evaluate((button) => {
             document.body.style.minHeight = "3000px";
             const spacer = document.createElement("div");

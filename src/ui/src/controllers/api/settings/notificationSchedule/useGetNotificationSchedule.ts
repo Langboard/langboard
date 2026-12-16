@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { NotificationScheduleRuleModel } from "@/core/models";
 import { subscribeModelSocketTopic } from "@/core/models/base/socketSubscriptions";
@@ -14,9 +14,7 @@ const useGetNotificationSchedule = (options?: TMutationOptions) => {
 
     const getNotificationSchedule = async () => {
         const res = await api.get(Routing.API.SETTINGS.NOTIFICATION_SCHEDULE, {
-            env: {
-                noToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(undefined, { noToast: options?.interceptToast }),
         });
 
         NotificationScheduleRuleModel.Model.fromArray(res.data.notification_rules, true);

@@ -10,9 +10,7 @@ import json
 import re
 from datetime import datetime, timezone
 from langboard_shared.core.db import DbSession, SqlBuilder
-from langboard_shared.domain.models import AppResourceBinding, AppSignal, BoardAppBinding
-from langboard_shared.domain.services.AppRegistry import signal_app_allowed
-from langboard_shared.helpers import InfraHelper
+from langboard_shared.domain.models import AppSignal
 from langboard_shared.publishers import CardPublisher
 from sqlalchemy import func, select
 from . import GlitchTipConnection as connection
@@ -74,35 +72,9 @@ def normalize_issue(row, project_id, project_slug, observed_at):
 
 
 def _scope(service, actor, project_uid, connection_uid, resource_uid, *, lock=False):
-    board = connection._board(service, actor, project_uid)
-    with DbSession.use(readonly=False) as db:
-        if not signal_app_allowed(db, "glitchtip", lock=lock):
-            raise connection.GlitchTipUnavailable()
-        conn = connection._connection(db, actor, connection_uid, lock=lock)
-        connection._access(db, actor, board, conn)
-        query = SqlBuilder.select.table(BoardAppBinding).where(
-            BoardAppBinding.project_id == board.id,
-            BoardAppBinding.app_key == "glitchtip",
-        )
-        binding = db.exec(query.with_for_update() if lock else query).first()
-        if (
-            binding is None
-            or binding.state not in {"enabled", "needs_attention"}
-            or not {"resources.read", "signals.read"}.issubset(binding.granted_capabilities)
-        ):
-            raise connection.GlitchTipUnavailable()
-        query = SqlBuilder.select.table(AppResourceBinding).where(
-            AppResourceBinding.id == InfraHelper.convert_id(resource_uid),
-            AppResourceBinding.board_binding_id == binding.id,
-            AppResourceBinding.connection_id == conn.id,
-            AppResourceBinding.resource_type == "project",
-            AppResourceBinding.is_selected == True,  # noqa: E712
-            AppResourceBinding.access_state == "granted",
-        )
-        resource = db.exec(query.with_for_update() if lock else query).first()
-        if resource is None:
-            raise connection.GlitchTipUnavailable()
-    return conn, binding.edit_revision(), resource
+    return connection.READ_ACCESS.signal_scope(
+        connection, service, actor, project_uid, connection_uid, resource_uid, lock=lock
+    )
 
 
 def _watermark(db, resource_id):

@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { BotModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -14,9 +14,7 @@ const useCopyBot = (bot: BotModel.TModel, options?: TMutationOptions<unknown, IC
     const copyBot = async () => {
         const url = Utils.String.format(Routing.API.SETTINGS.BOTS.COPY, { bot_uid: bot.uid });
         const res = await api.post(url, undefined, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         BotModel.Model.fromOne(res.data.bot, true);

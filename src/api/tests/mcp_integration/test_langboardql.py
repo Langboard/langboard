@@ -222,3 +222,38 @@ def test_relationships_batch_terminates_cycles_and_enforces_customer_isolation()
     assert edges_for_a[0]["hop"] == 1
     assert edges_for_a[0]["semantic"] == "blocks"
     assert edges_for_a[0]["card"]["title"] == "Shared Card C"
+
+
+def test_uid_parser_rejects_invalid_or_zero_values_and_round_trips():
+    from langboard.routes.auth.SocketAuthApi import _decode_socket_uid
+    from langboard.routes.notification.NotificationApi import _parse_notification_uid
+    from langboard_shared.core.routing import ApiException
+    from langboard_shared.domain.services.LangboardQL import _parse_uid
+
+    for raw in (
+        "abc",
+        "!" * 11,
+        SnowflakeID(0).to_short_code(),
+        SnowflakeID(SnowflakeID.MAX_VALUE + 1).to_short_code(),
+    ):
+        with pytest.raises(ApiException.Forbidden_403):
+            _decode_socket_uid(raw)
+        with pytest.raises(ApiException.BadRequest_400):
+            _parse_notification_uid(raw)
+        with pytest.raises(LangboardQLError) as error:
+            _parse_uid(raw, "card")
+        assert error.value.code == "INVALID_ARGUMENT"
+    for uid in (1, 42, SnowflakeID.MAX_VALUE):
+        assert _parse_uid(f" {SnowflakeID(uid).to_short_code()} ", "card") == uid
+        assert _decode_socket_uid(SnowflakeID(uid).to_short_code()) == uid
+        assert _parse_notification_uid(SnowflakeID(uid).to_short_code()) == uid
+
+
+def test_offset_cursor_is_backward_compatible_and_rejects_negative_offsets():
+    from langboard_shared.domain.services.LangboardQL import _decode_cursor, _encode_cursor
+
+    assert _encode_cursor(17) == "eyJvIjoxN30"
+    assert _decode_cursor("eyJvIjoxN30") == 17
+    with pytest.raises(LangboardQLError) as error:
+        _decode_cursor(_encode_cursor(-1))
+    assert error.value.code == "INVALID_CURSOR"

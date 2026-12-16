@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { InternalBotModel } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -14,9 +14,7 @@ const useChangeInternalBotDefault = (bot: InternalBotModel.TModel, options?: TMu
 
         const url = Utils.String.format(Routing.API.SETTINGS.INTERNAL_BOTS.CHANGE_DEFAULT, { bot_uid: bot.uid });
         const res = await api.put(url, undefined, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

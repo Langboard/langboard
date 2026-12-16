@@ -1,3 +1,4 @@
+import { requestEnv } from '../../../core/helpers/RequestEnv.ts';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
@@ -17,7 +18,7 @@ function load(dock, { client, transport, writes = [] } = {}) {
     }]));
     const dependencies = {
         '@langboard/core/constants': { Routing: { API: { BOARD: { DETAILS: '/board/{uid}/details' } } } },
-        '@/core/helpers/Api': { api: { get: transport ?? (async () => ({ data: { project: {}, cards: [], columns: [], internal_bots: [], chat_templates: [] } })) } },
+        '@/core/helpers/Api': { requestEnv, api: { get: transport ?? (async () => ({ data: { project: {}, cards: [], columns: [], internal_bots: [], chat_templates: [] } })) } },
         '@/core/helpers/QueryMutation': { useQueryMutation: () => ({ query: (queryKey, queryFn, options) => client
             ? client.fetchQuery({ ...options, queryKey, queryFn })
             : () => queryFn({ signal: new AbortController().signal }) }) },

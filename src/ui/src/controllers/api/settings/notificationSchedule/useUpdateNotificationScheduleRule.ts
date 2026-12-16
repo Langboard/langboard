@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { NotificationScheduleRuleModel } from "@/core/models";
 import { IBaseModel } from "@/core/models/Base";
@@ -19,9 +19,7 @@ const useUpdateNotificationScheduleRule = (
 
     const updateNotificationScheduleRule = async (params: IUpdateNotificationScheduleRuleForm) => {
         const res = await api.put(Utils.String.format(Routing.API.SETTINGS.NOTIFICATION_SCHEDULE_RULE.UPDATE, { rule_uid: rule.uid }), params, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         NotificationScheduleRuleModel.Model.fromOne(res.data.notification_rule, true);

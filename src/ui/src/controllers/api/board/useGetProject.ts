@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import useAuthStore from "@/core/stores/AuthStore";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TQueryOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Project } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -30,9 +30,7 @@ const useGetProject = (form: IGetProjectForm, options?: TQueryOptions<unknown, I
             signal,
             params: { include_automation: false, record_visit: false },
             timeout: 15_000,
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         signal.throwIfAborted();
@@ -55,7 +53,7 @@ const useGetProject = (form: IGetProjectForm, options?: TQueryOptions<unknown, I
             .post(`${url}/visit`, undefined, {
                 signal,
                 timeout: 15_000,
-                env: { interceptToast: true } as never,
+                env: requestEnv(true),
             })
             .catch((error) => setupApiErrorHandler({}).handle(error));
 

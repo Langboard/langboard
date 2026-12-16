@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TQueryOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { ProjectWiki, User } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
@@ -25,9 +25,7 @@ const useGetWikis = (params: IGetWikisForm, options?: TQueryOptions<unknown, IGe
         const res = await api.get(url, {
             signal,
             timeout: 15_000,
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         if (signal.aborted || workspaceSummaryAuthScope(useAuthStore.getState()) !== authScope) {

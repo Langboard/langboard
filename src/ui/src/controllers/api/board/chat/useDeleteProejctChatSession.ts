@@ -1,5 +1,5 @@
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Utils } from "@langboard/core/utils";
 
@@ -14,9 +14,7 @@ const useDeleteProjectChatSession = (options?: TMutationOptions<IDeleteProjectCh
     const deleteProjectChatSession = async (params: IDeleteProjectChatSessionForm) => {
         const url = Utils.String.format(Routing.API.BOARD.CHAT.DELETE_SESSION, { uid: params.uid, session_uid: params.session_uid });
         const res = await api.delete(url, {
-            env: {
-                interceptToast: options?.interceptToast,
-            } as never,
+            env: requestEnv(options?.interceptToast),
         });
 
         return res.data;

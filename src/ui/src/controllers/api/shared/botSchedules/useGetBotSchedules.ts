@@ -1,6 +1,6 @@
 import { TBotScheduleRelatedParams } from "@/controllers/api/shared/botSchedules/types";
 import { Routing } from "@langboard/core/constants";
-import { api } from "@/core/helpers/Api";
+import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
 import { Utils } from "@langboard/core/utils";
 import { useEffect, useRef, useState } from "react";
@@ -58,9 +58,7 @@ const useGetBotSchedules = (botUID: string, params: TUseGetBotSchedulesForm, lim
                     page: nextPage,
                     limit,
                 },
-                env: {
-                    interceptToast: options?.interceptToast,
-                } as never,
+                env: requestEnv(options?.interceptToast),
             });
 
             const targetModel = BOT_TARGET_MODELS[params.target_table as TBotRelatedTargetTable];
