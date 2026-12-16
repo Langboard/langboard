@@ -45,6 +45,7 @@ import ReminderSnoozeMenu from "@/components/NotificationSetting/ReminderSnoozeM
 import { useSnoozeReminder } from "@/controllers/api/notification/useNotificationInbox";
 import { captureCardOrigin } from "@/pages/BoardPage/components/board/CardAnimation";
 import CardTimestamps from "@/pages/BoardPage/components/card/CardTimestamps";
+import { CardLeaseBadge } from "./BoardCardWorkState";
 import BoardActiveWorkerAvatar from "@/pages/BoardPage/components/board/BoardActiveWorkerAvatar";
 import BoardMemberDrag from "@/pages/BoardPage/components/board/BoardMemberDrag";
 import { getCardVisualSignals } from "./CardVisualSignals";
@@ -464,6 +465,7 @@ function BoardColumnTaskCard({ isDragging, compact = false }: IBoardColumnCardCo
                                     {title}
                                 </button>
                             </Card.Title>
+                            {workState?.active_lease && <CardLeaseBadge lease={workState.active_lease} />}
                         </div>
                     </Card.Header>
                     <Collapsible.Content

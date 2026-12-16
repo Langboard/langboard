@@ -211,3 +211,15 @@ test("automatic sort permits desktop column changes but blocks same-column order
     expect(await receipts(page)).toContainEqual(expect.objectContaining({ parentUID: "destination" }));
     await context.close();
 });
+
+test("work slot shows its owner and disappears at expiry without a page reload", async ({ page }) => {
+    await page.clock.install();
+    await open(page, "?lease=1");
+    const badge = card(page).locator("[data-agent-lease-badge]");
+    await expect(badge).toBeVisible();
+    await expect(badge).toContainText("QA Worker");
+    await expect(badge.locator('[data-agent-slot-glyph="orbit"]')).toBeVisible();
+    await expect(card(page, 1).locator("[data-agent-lease-badge]")).toHaveCount(0);
+    await page.clock.fastForward(121_000);
+    await expect(badge).toHaveCount(0);
+});
