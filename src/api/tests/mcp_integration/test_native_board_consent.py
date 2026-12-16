@@ -1,5 +1,6 @@
 """Persistent native client consent intersects primary board authority at SQL boundary."""
 
+import base64
 import importlib
 import json
 import os
@@ -48,7 +49,8 @@ from langboard_shared.domain.services.NativeMcpConsent import (
     save_native_board_consent,
 )
 from langboard_shared.Env import Env
-from sqlalchemy import bindparam, create_engine, func, insert, select, text, update
+from sqlalchemy import bindparam, create_engine, func, insert, make_url, select, text, update
+from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session, aliased
 from sqlalchemy.pool import StaticPool
 
@@ -1228,3 +1230,209 @@ async def test_actual_wiki_create_handler_persists_with_defaults_and_denies_read
             assert db.scalar(select(func.count()).select_from(ProjectWiki).where(ProjectWiki.title == "Denied")) == 0
     finally:
         mcp_auth_context.reset(token)
+
+
+# A 2x2 picture as an encoder writes it; the upload and image tools treat it as a JPEG.
+_FIRST_CARD_JPEG = base64.b64decode(
+    "/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAAqAD"
+    "AAQAAAABAAAAAgAAAAD/7QA4UGhvdG9zaG9wIDMuMAA4QklNBAQAAAAAAAA4QklNBCUAAAAAABDUHYzZjwCyBOmACZjs+EJ+/8AAEQgAAgACAwEi"
+    "AAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGh"
+    "CCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqi"
+    "o6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYH"
+    "CAkKC//EALURAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpD"
+    "REVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ"
+    "2uLj5OXm5+jp6vLz9PX29/j5+v/bAEMAAQEBAQEBAgEBAgMCAgIDBAMDAwMEBQQEBAQEBQYFBQUFBQUGBgYGBgYGBgcHBwcHBwgICAgICQkJCQkJ"
+    "CQkJCf/bAEMBAQEBAgICBAICBAkGBQYJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCf/dAAQAAf/aAAwD"
+    "AQACEQMRAD8A+R6KKK/2oP8AI8//2Q=="
+)
+
+
+@pytest.fixture
+def first_card_database(monkeypatch, tmp_path):
+    """One PostgreSQL database migrated to head, local object storage and nobody in an employee group.
+
+    Six tables exist only in migrations, so models alone cannot build what production runs. A schema
+    beside another would answer to that schema's `alembic_version` and run nothing, so the schema is
+    a database of its own.
+    """
+    from pathlib import Path
+    from alembic import command
+    from alembic.config import Config
+    from langboard_shared.core.caching import Cache
+    from langboard_shared.core.caching.InMemoryCache import InMemoryCache
+    from langboard_shared.core.storage import Storage
+    from langboard_shared.core.storage.LocalStorage import LocalStorage
+
+    url = os.environ.get("LANGBOARD_FILE_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("Set LANGBOARD_FILE_TEST_DATABASE_URL to a disposable PostgreSQL database")
+    url = make_url(url)
+    name = "first_card_" + uuid4().hex[:12]
+    admin = create_engine(url, isolation_level="AUTOCOMMIT")
+    try:
+        with admin.connect() as db:
+            db.execute(text(f'CREATE DATABASE "{name}"'))
+    except ProgrammingError as error:
+        admin.dispose()
+        if getattr(error.orig, "sqlstate", None) == "42501":
+            pytest.skip("Creating a database requires CREATEDB on the test server")
+        raise
+    engine = create_engine(url.set(database=name))
+    migrations = Config()
+    migrations.set_main_option("script_location", str(Path(__file__).resolve().parents[2] / "langboard/migrations"))
+    try:
+        with engine.connect() as db:
+            migrations.attributes["connection"] = db
+            command.upgrade(migrations, "head")
+        monkeypatch.setattr(DbEngine, "get_main_engine", lambda: engine)
+        monkeypatch.setattr(DbEngine, "get_readonly_engine", lambda: engine)
+        monkeypatch.setattr(type(Env), "CACHE_DIR", property(lambda _: tmp_path / "cache"))
+        monkeypatch.setattr(Cache, "_cache", InMemoryCache())
+        monkeypatch.setattr(type(Env), "CARD_INTERNAL_ACCESS_MODE", property(lambda _: "project_members"))
+        monkeypatch.setattr(type(Env), "MCP_EMPLOYEE_GROUP_IDS", property(lambda _: []))
+        monkeypatch.setattr(type(Env), "LOCAL_STORAGE_DIR", property(lambda _: tmp_path / "objects"))
+        monkeypatch.setattr(Storage, "_storages", {"local": LocalStorage()})
+        yield engine
+    finally:
+        engine.dispose()
+        with admin.connect() as db:
+            db.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        admin.dispose()
+
+
+async def test_postgresql_external_member_finishes_a_first_card_through_every_real_tool(first_card_database):
+    """Each real tool an outside member uses for a first card stays inside board consent.
+
+    Creation, storage, revision-bound body edits, public metadata, image readback and archival each
+    run side effects of their own; one unattributed statement anywhere refuses its step.
+    """
+    from langboard.mcp_integration.Server import McpServer
+    from langboard.mcp_tools import CardActionsMcp, CardImagesMcp, CardMcp
+    from langboard_shared.core.db import DbSession
+    from langboard_shared.domain.models import CardAttachment
+
+    async def invoke(name, handler, **arguments):
+        return await McpServer._wrap_tool(name, handler)(**arguments)
+
+    engine = first_card_database
+    with DbSession.use(readonly=False) as db:
+        owner = User(
+            firstname="Board",
+            lastname="Owner",
+            email="first-card-owner@example.invalid",
+            password="test",
+            activated_at=SafeDateTime.now(),
+            is_admin=True,
+        )
+        member = User(
+            firstname="Outside",
+            lastname="Member",
+            email="first-card-member@example.invalid",
+            password="test",
+            activated_at=SafeDateTime.now(),
+        )
+        db.insert(owner)
+        db.insert(member)
+        board = Project(title="First card board", owner_id=owner.id)
+        db.insert(board)
+        column = ProjectColumn(project_id=board.id, name="Inbox", order=0)
+        db.insert(column)
+    board_uid, column_uid = board.get_uid(), column.get_uid()
+    with DbSession.use(readonly=False) as db:
+        db.insert(ProjectAssignedUser(project_id=board.id, user_id=member.id))
+        db.insert(ProjectRole(project_id=board.id, user_id=member.id, actions=["read", "card_write"]))
+    connection = connect_native_client(member, "native-first-card")
+    save_native_board_consent(member, connection.id, board.id, ["read", "write"], None)
+    token = mcp_auth_context.set({"transport": "oauth", "user_or_bot": member, "native_connection_id": connection.id})
+    upload = dict(
+        project_uid=board_uid,
+        card_uid=None,
+        filename="tweezer-1-01.jpg",
+        file_data_base64=base64.b64encode(_FIRST_CARD_JPEG).decode("ascii"),
+        request_uid=str(uuid4()),
+    )
+    try:
+        request = dict(
+            project_uid=board_uid,
+            column_uid=column_uid,
+            title="First card",
+            description="Body before files",
+            request_uuid=str(uuid4()),
+        )
+        card = await invoke("create_card", CardMcp.create_card, **request)
+        assert card["description"]["content"] == "Body before files"
+        assert await invoke("create_card", CardMcp.create_card, **request) == {
+            "uid": card["uid"],
+            "project_uid": board_uid,
+            "replayed": True,
+        }
+        upload["card_uid"] = card["uid"]
+        # Consent to change the board does not lend the board's own card-update permission.
+        with pytest.raises(AuthorizationError, match="Insufficient permissions"):
+            await invoke("upload_card_attachment", CardMcp.upload_card_attachment, **upload)
+    finally:
+        mcp_auth_context.reset(token)
+    with Session(engine) as db:
+        db.execute(
+            update(ProjectRole)
+            .where(ProjectRole.project_id == board.id)
+            .values(actions=["read", "card_write", "card_update"])
+        )
+        db.commit()
+    token = mcp_auth_context.set({"transport": "oauth", "user_or_bot": member, "native_connection_id": connection.id})
+    try:
+        uploaded = await invoke("upload_card_attachment", CardMcp.upload_card_attachment, **upload)
+        assert uploaded["card_uid"] == card["uid"] and uploaded["is_image"] and uploaded["inline_url"]
+        bundle = await invoke(
+            "get_card_bundle",
+            CardMcp.get_card_bundle,
+            project_uid=board_uid,
+            card_uid=card["uid"],
+            include=["description", "attachments"],
+        )
+        revision = bundle.card.core["description"]["revision"]
+        assert [item["uid"] for item in bundle.card.attachments.items] == [uploaded["uid"]]
+        body = "Body after files\n\n![crop](" + uploaded["inline_url"] + ")"
+        replaced = await invoke(
+            "update_card",
+            CardActionsMcp.update_card,
+            project_uid=board_uid,
+            card_uid=card["uid"],
+            change=CardActionsMcp.ReplaceCardDescription(
+                action="description_replace", description=body, expected_revision=revision
+            ),
+        )
+        assert replaced["changed"] is True and replaced["description_chars"] == len(body)
+        assert replaced["description_revision"] != revision
+        entry = dict(project_uid=board_uid, card_uid=card["uid"], key="tweezer.source", value="tweezer-chrome/0.5.1")
+        saved = {"key": "tweezer.source", "value": "tweezer-chrome/0.5.1", "total_chars": 20, "truncated": False}
+        assert await invoke("save_public_card_metadata", CardMcp.save_public_card_metadata, **entry) == saved
+        assert await invoke("save_public_card_metadata", CardMcp.save_public_card_metadata, **entry) == saved
+        public = await invoke(
+            "get_public_card_metadata", CardMcp.get_public_card_metadata, project_uid=board_uid, card_uid=card["uid"]
+        )
+        assert [(item["key"], item["value"]) for item in public.items] == [("tweezer.source", "tweezer-chrome/0.5.1")]
+        images = await invoke(
+            "read_card_images",
+            CardImagesMcp.read_card_images,
+            project_uid=board_uid,
+            card_uid=card["uid"],
+            include_attachment_uids=[uploaded["uid"]],
+        )
+        report = images.structured_content
+        # A host without an image decoder reports the picture instead of returning it.
+        pictures = [item["attachment_uid"] for item in report["included"]]
+        reasons = [item["reason"] for item in report["omitted"]]
+        assert pictures == [uploaded["uid"]] or (not pictures and reasons == ["unsupported_type"])
+        assert await invoke("archive_card", CardMcp.archive_card, project_uid=board_uid, card_uid=card["uid"]) == {
+            "message": "Archived"
+        }
+    finally:
+        mcp_auth_context.reset(token)
+    with Session(engine) as db:
+        stored = db.scalar(select(Card).where(Card.project_id == board.id))
+        assert stored.archived_at is not None and stored.description.content == body
+        assert db.scalar(select(func.count()).select_from(Card).where(Card.project_id == board.id)) == 1
+        assert (
+            db.scalar(select(func.count()).select_from(CardAttachment).where(CardAttachment.card_id == stored.id)) == 1
+        )
