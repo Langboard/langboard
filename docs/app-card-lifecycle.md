@@ -170,7 +170,10 @@ connection for that app, and returns one short-lived connection credential and
 the boards where the app may create cards for this account: every open board,
 and every other board where the account has the rights and a selected resource
 that unattended creation checks. A board is named only while it grants the app
-`cards.create` and `resources.read`, the two that every card creation needs.
+`cards.create` and `resources.read`, the two that every card creation needs, and
+while it maps the backlog stage to one of its own columns, where card creation
+lands: such a board is usually one whose managers saved its consent before its
+workflow mapping, and it refuses every card until the mapping is saved.
 Each board entry names its submission kind, the capabilities the board grants
 the app, card types, resource types and the connection's selected resources; a
 client reads `capabilities` to tell which of its requests the board would
