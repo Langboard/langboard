@@ -262,6 +262,7 @@ function FixtureViewer() {
             }, 0);
         };
     }, [cardUID]);
+    if (projectUID !== boardUID) return <output>Other board</output>;
     if (!cardUID) return <Link to="/board/different">Switch board</Link>;
     return (
         <div data-card-viewer="" className="fixed inset-12 z-[110] bg-background p-8 shadow-lg">

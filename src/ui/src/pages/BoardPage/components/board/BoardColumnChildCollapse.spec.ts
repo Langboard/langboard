@@ -412,7 +412,8 @@ test.describe("relationship overlay", () => {
         await badge.click();
         await expect(page.locator(preview)).toBeVisible();
         await page.getByText("Switch board").click();
-        await expect(page.locator(portal)).toHaveCount(0, { timeout: 200 });
+        await expect(page.getByText("Other board", { exact: true })).toBeVisible();
+        expect(await page.locator(portal).count()).toBe(0);
     });
 
     test("preview traversal, Escape, physical drag and offscreen navigation still work", async ({ page }) => {
