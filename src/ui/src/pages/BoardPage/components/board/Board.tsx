@@ -1,4 +1,4 @@
-("use client");
+"use client";
 
 import Toast from "@/components/base/Toast";
 import { isAxiosError } from "axios";
@@ -30,6 +30,8 @@ import BoardMinimap from "@/pages/BoardPage/components/board/BoardMinimap";
 import useBoardPanning from "./useBoardPanning";
 import useBoardSplit from "@/core/hooks/useBoardSplit";
 import BoardSplitChooser from "@/pages/BoardPage/BoardSplitChooser";
+import { usePageLocation } from "@/core/hooks/usePageLocation";
+import { ROUTES } from "@/core/routing/constants";
 import { usePageSearchParams } from "@/core/hooks/usePageSearchParams";
 import { ProjectRole } from "@/core/models/roles";
 import Button from "@/components/base/Button";
@@ -132,6 +134,7 @@ function BoardDisplay({
     const { chatResizableSidebar } = useBoardController();
     const [t] = useTranslation();
     const { project, columns: flatColumns, cardsMap, socket, canDragAndDrop, canDragCards, hasRoleAction, navigateWithFilters } = useBoard();
+    const { pathname } = usePageLocation();
     const [, setSearchParams] = usePageSearchParams();
     const canCreate = hasRoleAction(ProjectRole.EAction.CardWrite);
     const compose = useCallback(() => {
@@ -238,7 +241,8 @@ function BoardDisplay({
     return (
         <>
             <CardFamilyMoveConfirmation {...confirmation} />
-            <BoardCardRelationshipOverlay scrollable={scrollable} />
+            {/* The board stays mounted behind the card viewer. Its hover session must not. */}
+            {pathname.replace(/\/$/, "") === ROUTES.BOARD.MAIN(project.uid) && <BoardCardRelationshipOverlay scrollable={scrollable} />}
             {columns.map((column) => (
                 <BoardColumn
                     key={`board-columnr-${column.uid}`}
