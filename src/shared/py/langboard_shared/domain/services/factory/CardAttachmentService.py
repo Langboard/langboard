@@ -610,7 +610,7 @@ class CardAttachmentService(CardChildService):
         total_references = description_references + len(comment_references)
         return {
             "attachment_uid": attachment_uid,
-            "attachment_name": card_attachment.name,
+            "attachment_name": card_attachment.filename,
             "referenced": total_references > 0,
             "total_references": total_references,
             "description_references": description_references,
