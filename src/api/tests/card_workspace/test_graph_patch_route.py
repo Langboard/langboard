@@ -38,7 +38,7 @@ def test_graph_patch_route_uses_native_owner_without_workspace_adapter(monkeypat
 
 
 @pytest.mark.parametrize("operation", ["patch", "replace"])
-@pytest.mark.parametrize("denial", ["cycle", "ownership"])
+@pytest.mark.parametrize("denial", ["cycle", "ownership", "archived"])
 def test_known_domain_denial_maps_to_native_http_status(operation, denial):
     from langboard.routes.board.BoardCardApi import update_card_relationships
     from langboard.routes.board.forms import UpdateCardRelationshipsForm
@@ -47,12 +47,14 @@ def test_known_domain_denial_maps_to_native_http_status(operation, denial):
     from langboard_shared.domain.services.AppGovernance import AppGovernanceDenied
 
     error = RelationshipCycle("Relationship would create a blocks cycle") if denial == "cycle" else AppGovernanceDenied()
+    if denial == "archived":
+        error = ValueError("Cannot link an archived card")
     reject = Mock(side_effect=error)
     service = SimpleNamespace(card_relationship=SimpleNamespace(apply_graph_patch=reject, update=reject),
                               card=SimpleNamespace(resolve_readable_card=Mock(return_value=(object(), object(), object()))))
     request = SimpleNamespace(scope={})
     actor = User.model_construct(id=1)
-    exception = ApiException.BadRequest_400 if denial == "cycle" else ApiException.Forbidden_403
+    exception = ApiException.BadRequest_400 if denial != "ownership" else ApiException.Forbidden_403
     with pytest.raises(exception) as failure:
         if operation == "patch":
             form = PatchCardGraphForm(
@@ -62,5 +64,5 @@ def test_known_domain_denial_maps_to_native_http_status(operation, denial):
         else:
             form = UpdateCardRelationshipsForm(is_parent=False, relationships=[("child", "blocks")])
             update_card_relationships("project", "root", request, form, actor, service)
-    assert failure.value.status_code == (400 if denial == "cycle" else 403)
+    assert failure.value.status_code == (403 if denial == "ownership" else 400)
     assert reject.call_count == 1

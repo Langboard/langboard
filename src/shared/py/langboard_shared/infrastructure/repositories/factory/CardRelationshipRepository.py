@@ -208,26 +208,6 @@ class CardRelationshipRepository(BaseRepository[CardRelationship]):
 
         return records
 
-    def get_all_related_card_ids(self, project: TProjectParam, cards: Sequence[TCardParam] | None = None):
-        project_id = InfraHelper.convert_id(project)
-        query = (
-            SqlBuilder.select.column(Card.id)
-            .where(Card.column("project_id") == project_id)
-            .where(Card.column("source_type").is_(None))
-        )
-
-        if cards is not None:
-            if not isinstance(cards, Sequence) or isinstance(cards, str):
-                cards = [cards]
-            converted_ids = [InfraHelper.convert_id(card) for card in cards]
-            query = query.where(Card.column("id").in_(converted_ids))
-
-        card_ids = set()
-        with DbSession.use(readonly=True) as db:
-            result = db.exec(query)
-            card_ids = set(result.all())
-        return list(card_ids)
-
     def get_global_relationship_types_map(self, relationship_types: Sequence[TGlobalCardRelationshipTypeParam]):
         converted_ids = [InfraHelper.convert_id(relationship_type) for relationship_type in relationship_types]
         types_map = {}

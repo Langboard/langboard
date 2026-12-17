@@ -223,6 +223,7 @@ class CardRelationshipService(CardChildService):
         )
         old_relationship_ids = [relationship.id for relationship, _, _ in old_relationships]
 
+        retained = {(related.id, edge.relationship_type_id): edge for edge, _, related in old_relationships}
         converted_related_card_ids: set[SnowflakeID] = set()
         relationship_type_ids: set[SnowflakeID] = set()
         converted_relationships: list[tuple[SnowflakeID, SnowflakeID]] = []
@@ -233,15 +234,9 @@ class CardRelationshipService(CardChildService):
             relationship_type_ids.add(relationship_type_id)
             converted_relationships.append((related_card_id, relationship_type_id))
 
-        related_card_ids = self.repo.card_relationship.get_all_related_card_ids(
-            project, list(converted_related_card_ids)
-        )
-
+        related_cards = self._lock_project_cards(db, project, converted_related_card_ids | {card.id})
+        card = related_cards.pop(card.id)
         relationship_types = self.repo.card_relationship.get_global_relationship_types_map(list(relationship_type_ids))
-        related_cards = {
-            row.id: row
-            for row in db.exec(SqlBuilder.select.table(Card).where(Card.id.in_(related_card_ids))).all()
-        }
 
         candidates = []
         seen_related_ids = set()
@@ -249,6 +244,8 @@ class CardRelationshipService(CardChildService):
             relation_type = relationship_types.get(relationship_type_id)
             if related_card_id not in related_cards or relation_type is None:
                 raise ValueError("Related card or relationship type is unavailable")
+            if (related_card_id, relationship_type_id) not in retained:
+                self._require_active_endpoints(card, related_cards[related_card_id])
             self._require_relationship_scope(card, related_cards[related_card_id])
             if related_card_id == card.id or not relation_type.is_active:
                 raise ValueError("Self relationships and inactive relationship types are not allowed")
@@ -256,7 +253,7 @@ class CardRelationshipService(CardChildService):
                 raise ValueError("Duplicate related card")
             seen_related_ids.add(related_card_id)
             candidates.append((related_card_id, relationship_type_id))
-        affected_ids = {related.id for _, _, related in old_relationships} | set(related_card_ids)
+        affected_ids = {related.id for _, _, related in old_relationships} | set(related_cards)
         for affected_id in sorted(affected_ids):
             require_card_app_mutation(db, user_or_bot, affected_id, project)
         edges = {
@@ -271,7 +268,6 @@ class CardRelationshipService(CardChildService):
             self._validate_blocking_edge(edges, parent, child, relationship_types[type_id].machine_semantic)
         with execution_readiness_uow() as execution:
             execution.watch([card.id] if is_parent else affected_ids)
-            retained = {(related.id, edge.relationship_type_id): edge for edge, _, related in old_relationships}
             desired = set(candidates)
             removed_ids = [edge.id for key, edge in retained.items() if key not in desired]
             if removed_ids:
@@ -321,6 +317,24 @@ class CardRelationshipService(CardChildService):
         )
         if include_bot:
             CardBotTask.card_relationship_updated(user_or_bot, project, card)
+
+    @staticmethod
+    def _lock_project_cards(db, project, ids):
+        rows = db.exec(
+            SqlBuilder.select.table(Card)
+            .where(Card.project_id == project.id, Card.id.in_(ids), Card.column("source_type").is_(None))
+            .order_by(Card.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).all()
+        if len(rows) != len(ids):
+            raise ValueError("Related card is unavailable")
+        return {row.id: row for row in rows}
+
+    @staticmethod
+    def _require_active_endpoints(source: Card, target: Card) -> None:
+        if source.archived_at or target.archived_at:
+            raise ValueError("Cannot link an archived card")
 
     @staticmethod
     def _require_relationship_scope(source: Card, target: Card) -> None:
@@ -407,13 +421,11 @@ class CardRelationshipService(CardChildService):
                 raise ValueError(f"Unknown new card reference: {unknown_new_refs[0]}")
 
             existing_refs = {ref for ref in referenced if not ref.startswith("new:")}
-            existing_refs.add(anchor_card.get_uid())
-            existing_cards: dict[str, Card] = {}
-            for card_uid in existing_refs:
-                card = InfraHelper.get_by_id_like(Card, card_uid)
-                if not card or card.project_id != project.id:
-                    raise ValueError(f"Unknown project card: {card_uid}")
-                existing_cards[card_uid] = card
+            existing_refs.discard(anchor_card.get_uid())
+            existing_ids = {SnowflakeID.parse_uid(uid) for uid in existing_refs}
+            current = self._lock_project_cards(db, project, existing_ids) if existing_ids else {}
+            existing_cards = {row.get_uid(): row for row in current.values()}
+            existing_cards[anchor_card.get_uid()] = anchor_card
 
             graph_snapshot = self.repo.card_relationship.get_graph_snapshot(project)
             relationship_by_uid = {
@@ -464,10 +476,10 @@ class CardRelationshipService(CardChildService):
             }
             for parent_ref, child_ref, type_uid in add_edges:
                 # New cards inherit the anchor scope. Legacy incompatible edges can still be removed.
-                self._require_relationship_scope(
-                    anchor_card if parent_ref in new_refs else existing_cards[parent_ref],
-                    anchor_card if child_ref in new_refs else existing_cards[child_ref],
-                )
+                source = anchor_card if parent_ref in new_refs else existing_cards[parent_ref]
+                target = anchor_card if child_ref in new_refs else existing_cards[child_ref]
+                self._require_active_endpoints(source, target)
+                self._require_relationship_scope(source, target)
                 parent: str | int = parent_ref if parent_ref in new_refs else ref_ids[parent_ref]
                 child: str | int = child_ref if child_ref in new_refs else ref_ids[child_ref]
                 if parent == child:

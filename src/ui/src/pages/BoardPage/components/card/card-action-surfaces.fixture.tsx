@@ -4,10 +4,13 @@ import { MemoryRouter } from "react-router";
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AuthUser, Project, ProjectCard, User } from "@/core/models";
+import { BoardController, useBoardController } from "@/core/providers/BoardController";
+import RelationshipTypePicker from "../board/RelationshipTypePicker";
+import { AuthUser, GlobalRelationshipType, Project, ProjectCard, User } from "@/core/models";
 import useAuthStore from "@/core/stores/AuthStore";
 import { api } from "@/core/helpers/Api";
 import { AxiosError } from "axios";
+import Toast from "@/components/base/Toast";
 import Dialog from "@/components/base/Dialog";
 import BoardCard from "./BoardCard";
 import { BoardCardSectionSaveProvider } from "./BoardCardSectionSaveProvider";
@@ -21,6 +24,45 @@ Object.assign(window, { managerCalls: calls });
 const now = new Date();
 const user = AuthUser.Model.fromOne({ uid: "action-user", created_at: now, updated_at: now });
 useAuthStore.setState({ state: "loaded", pageLoaded: true, currentUser: user });
+const relationshipUI = params.has("relationships");
+const edges = params.has("unloaded")
+    ? [{ uid: "older", parent_card_uid: "action-card", child_card_uid: "unloaded-card", relationship_type_uid: "contains" }]
+    : [];
+if (relationshipUI) {
+    const saved = sessionStorage.getItem("saved-relationship");
+    if (saved) edges.push(JSON.parse(saved));
+    GlobalRelationshipType.Model.fromOne({
+        uid: "blocks",
+        parent_name: "Prerequisite",
+        child_name: "Dependent",
+        machine_semantic: "blocks",
+        is_active: true,
+        created_at: now,
+        updated_at: now,
+    });
+    GlobalRelationshipType.Model.fromOne({
+        uid: "contains",
+        parent_name: "Parent",
+        child_name: "Child",
+        machine_semantic: "contains",
+        is_active: true,
+        created_at: now,
+        updated_at: now,
+    });
+    if (params.has("cycle"))
+        edges.push({ uid: "reverse", parent_card_uid: "action-other", child_card_uid: "action-card", relationship_type_uid: "blocks" });
+    Object.assign(window, {
+        relationshipState: () => ["action-card", "action-other"].map((uid) => ProjectCard.Model.getModel(uid)?.relationships.map((edge) => edge.uid)),
+    });
+    ProjectCard.Model.fromOne({
+        uid: "action-other",
+        title: "Other card",
+        project_uid: "action-project",
+        created_at: now,
+        updated_at: now,
+        archived_at: params.has("archived") ? now : undefined,
+    });
+}
 const privateUI = params.has("private-ui");
 const reviewEvidence = params.has("review-evidence");
 const reviewCheckitemTitle = "Run smoke <QA> & verify {{target}}";
@@ -102,6 +144,25 @@ api.defaults.adapter = async (config) => {
     const url = config.url ?? "";
     const data = config.data ? JSON.parse(config.data) : null;
     calls.push({ url, method: config.method, data, sections: config.params?.sections });
+    if (relationshipUI && url.endsWith("/relationships/patch")) {
+        const response = { config, status: 200, statusText: "OK", headers: {} };
+        const [{ parent_ref, child_ref, relationship_type_uid }] = data.add_edges;
+        if (params.has("cycle")) {
+            throw new AxiosError("Cycle", undefined, config, undefined, { ...response, status: 400, data: { code: "VA0000" } });
+        }
+        const edge = { uid: "saved", parent_card_uid: parent_ref, child_card_uid: child_ref, relationship_type_uid };
+        edges.push(edge);
+        sessionStorage.setItem("saved-relationship", JSON.stringify(edge));
+        return {
+            ...response,
+            data: { anchor_card_uid: "action-card", created_relationships: [edge], created_cards: [], removed_relationship_uids: [] },
+        };
+    }
+    if (relationshipUI && config.method === "put" && url.endsWith("/relationships")) {
+        edges.splice(0);
+        sessionStorage.removeItem("saved-relationship");
+        return { config, status: 200, statusText: "OK", headers: {}, data: { relationships: [] } };
+    }
     if (params.has("reminder-conflict") && /\/reminders(?:\/reminder-fixture)?$/.test(url)) {
         const response = { config, status: 200, statusText: "OK", headers: {} };
         const reject = (status: number) =>
@@ -171,7 +232,10 @@ api.defaults.adapter = async (config) => {
             card: {
                 uid: url.split("/").at(-1),
                 project_uid: "action-project",
-                title: "Native action card",
+                title: relationshipUI && url.endsWith("/action-other") ? "Other card" : "Native action card",
+                ...(relationshipUI
+                    ? { relationships: edges.filter((edge) => [edge.parent_card_uid, edge.child_card_uid].includes(url.split("/").at(-1)!)) }
+                    : {}),
                 created_at: now,
                 updated_at: now,
                 visibility: params.has("private") || privateUI ? "PRIVATE" : "PROJECT",
@@ -316,6 +380,22 @@ api.defaults.adapter = async (config) => {
         result = { items: [{ request_uid: "runtime", app_key: "sample", generation: 7, state: runtimeState }], next_cursor: null };
     return { config, data: result, status: 200, statusText: "OK", headers: {} };
 };
+function RelationshipSelection() {
+    const { selectCardViewType, setCardSelection, selectedRelationshipUIDs, saveCardSelection } = useBoardController();
+    if (!selectCardViewType) return null;
+    const selected = selectedRelationshipUIDs.find(([uid]) => uid === "action-other")?.[1];
+    return (
+        <div className="fixed left-2 top-2 z-[9999] bg-background">
+            <RelationshipTypePicker
+                types={GlobalRelationshipType.Model.getModels(() => true)}
+                selectedUid={selected}
+                isParent={selectCardViewType === "parents"}
+                onSelect={(uid) => setCardSelection("action-other", selected === uid ? undefined : uid)}
+            />
+            <button onClick={saveCardSelection}>Save selection</button>
+        </div>
+    );
+}
 function Fixture() {
     const ref = useRef<HTMLDivElement>(null);
     const [cardUID, setCardUID] = useState("action-card");
@@ -344,7 +424,15 @@ createRoot(document.getElementById("root")!).render(
         <MemoryRouter>
             <QueryClientProvider client={new QueryClient()}>
                 <DndProvider backend={HTML5Backend}>
-                    <Fixture />
+                    {relationshipUI ? (
+                        <BoardController projectUID="action-project">
+                            <RelationshipSelection />
+                            <Fixture />
+                            <Toast.Area />
+                        </BoardController>
+                    ) : (
+                        <Fixture />
+                    )}
                 </DndProvider>
             </QueryClientProvider>
         </MemoryRouter>

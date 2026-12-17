@@ -187,9 +187,6 @@ def graph_service(monkeypatch: pytest.MonkeyPatch):
                     for edge_id, parent, child, type_id in self.get_graph_snapshot(project)
                 ]
 
-            def get_all_related_card_ids(self, project, requested):
-                return [card_id for card_id in requested if card_id in cards]
-
             def delete(self, edge):
                 with DbSession.use(readonly=False) as db:
                     db.exec(text("DELETE FROM card_relationship WHERE id = :id"), params={"id": edge.id})
@@ -439,6 +436,8 @@ def test_direct_edit_preserves_unchanged_relationship_identity(graph_service):
             "INSERT INTO card_relationship (card_id_parent, card_id_child, relationship_type_id) "
             "VALUES (10, 20, 2) RETURNING id"
         )).scalar_one()
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE card SET archived_at = now() WHERE id = 20"))
     service.update(User.model_construct(id=1), PROJECT_UID, cards[10].get_uid(), False, [
         (cards[20].get_uid(), SnowflakeID(2).to_short_code()),
         (cards[30].get_uid(), SnowflakeID(3).to_short_code()),
@@ -453,3 +452,24 @@ def test_direct_edit_preserves_unchanged_relationship_identity(graph_service):
     ])
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM card_relationship")).scalar_one() == original_id
+
+
+@pytest.mark.parametrize("archived_id", [10, 20])
+@pytest.mark.parametrize("operation", ["replace", "patch"])
+def test_archived_relationship_endpoint_rejected_before_writes(graph_service, archived_id, operation):
+    service, cards, engine = graph_service
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE card SET archived_at = now() WHERE id = :id"), {"id": archived_id})
+        connection.execute(text(
+            "INSERT INTO card_relationship (card_id_parent, card_id_child, relationship_type_id) VALUES (10, 30, 2)"
+        ))
+    actor = User.model_construct(id=1)
+    source, target = cards[10].get_uid(), cards[20].get_uid()
+    kind = SnowflakeID(2).to_short_code()
+    with pytest.raises(ValueError, match="archived"):
+        if operation == "replace":
+            service.update(actor, PROJECT_UID, source, False, [(target, kind)])
+        else:
+            service.apply_graph_patch(actor, PROJECT_UID, source, [], [(source, target, kind)], [], dispatch_effects=False)
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT card_id_parent, card_id_child FROM card_relationship")).all() == [(10, 30)]

@@ -1,7 +1,15 @@
 import { Routing } from "@langboard/core/constants";
 import { api, requestEnv } from "@/core/helpers/Api";
 import { TMutationOptions, useQueryMutation } from "@/core/helpers/QueryMutation";
+import { addCardRelationships } from "@/controllers/socket/card/syncCardRelationships";
+import type { ProjectCardRelationship } from "@/core/models";
 import { Utils } from "@langboard/core/utils";
+
+export const MAX_GRAPH_EDGE_CHANGES = 25;
+
+interface IPatchCardRelationshipsResponse {
+    created_relationships: ProjectCardRelationship.Interface[];
+}
 
 export interface ICardGraphEdge {
     parent_ref: string;
@@ -22,7 +30,7 @@ const usePatchCardRelationships = (options?: TMutationOptions<IPatchCardRelation
             uid: params.project_uid,
             card_uid: params.card_uid,
         });
-        const response = await api.post(
+        const response = await api.post<IPatchCardRelationshipsResponse>(
             url,
             {
                 new_cards: [],
@@ -31,6 +39,8 @@ const usePatchCardRelationships = (options?: TMutationOptions<IPatchCardRelation
             },
             { env: requestEnv(options?.interceptToast) }
         );
+        // A patch returns only the new edges, never the full incident graph.
+        addCardRelationships(response.data.created_relationships);
         return response.data;
     };
 

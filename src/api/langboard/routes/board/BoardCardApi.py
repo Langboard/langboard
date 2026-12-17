@@ -862,7 +862,7 @@ def patch_card_relationships(
         result = service.card_relationship.apply_graph_patch(user_or_bot, *patch)
     except AppGovernanceDenied as exc:
         raise ApiException.Forbidden_403() from exc
-    except RelationshipCycle as exc:
+    except ValueError as exc:
         raise ApiException.BadRequest_400(ApiErrorCode.VA0000) from exc
     if result is None:
         raise ValueError("Anchor card not found in project")
