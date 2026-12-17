@@ -375,3 +375,71 @@ test("desktop card drag reaches the move API while the Explorer backend is mount
     await expect(target.locator("#board-card-unrelated")).toBeVisible();
     await expect(page.locator("body")).toHaveAttribute("data-card-move-request", JSON.stringify({ parent_uid: "other-column", order: 0 }));
 });
+
+test.describe("relationship overlay", () => {
+    const portal = "#board-relationship-arrow, [data-board-relationship-preview]";
+    const preview = '[data-board-relationship-preview] button[aria-label^="unrelated-39 "]';
+    test.beforeEach(async ({ page }) => {
+        await page.route("**/notification/settings/project/board/columns/activity", (route) => route.fulfill({ json: {} }));
+        await page.route("**/board/board/settings/apps", (route) => route.fulfill({ json: { apps: [] } }));
+        await page.goto(`${fixture}?overlay`);
+    });
+
+    test("detail entry, card changes and restored opener focus end the board session", async ({ page }) => {
+        const source = row(page, "root").locator("[data-board-card-open]");
+        const viewer = page.locator("[data-card-viewer]");
+        const badge = row(page, "root").locator("[data-relationship-navigation-side]");
+        await source.hover();
+        await expect(page.locator("path[marker-end]")).toHaveCount(2);
+        await expect(page.locator(preview)).toBeVisible();
+        await page.mouse.move(930, 720);
+        await expect(page.locator(portal)).toHaveCount(0, { timeout: 500 });
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+            await badge.click();
+            await expect(page.locator(preview)).toBeVisible();
+            await row(page, "unrelated-1").locator("[data-board-card-open]").click();
+            await expect(viewer).toBeVisible();
+            expect(await page.locator(portal).count()).toBe(0);
+            await viewer.getByText("Open parent").click();
+            await expect(viewer).toContainText("Card detail · root");
+            await badge.dispatchEvent("board-card-relationship-preview");
+            await viewer.getByText("Close viewer").click();
+            await expect(source).toBeFocused();
+            expect(await page.locator(portal).count()).toBe(0);
+        }
+        await badge.click();
+        await expect(page.locator(preview)).toBeVisible();
+        await page.getByText("Switch board").click();
+        await expect(page.locator(portal)).toHaveCount(0, { timeout: 200 });
+    });
+
+    test("preview traversal, Escape, physical drag and offscreen navigation still work", async ({ page }) => {
+        const source = row(page, "root").locator("[data-board-card-open]");
+        const badge = row(page, "root").locator("[data-relationship-navigation-side]");
+        await badge.click();
+        await expect(page.locator(preview)).toBeVisible();
+        await source.focus();
+        await page.keyboard.press("Tab");
+        await expect(page.locator(preview)).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(source).toBeFocused();
+        await expect(page.locator(portal)).toHaveCount(0);
+
+        await badge.click();
+        await expect(page.locator(preview)).toBeVisible();
+        const bounds = (await page.locator("#board-card-root").boundingBox())!;
+        await page.mouse.move(bounds.x + bounds.width - 28, bounds.y + 20);
+        await page.mouse.down();
+        await page.mouse.move(bounds.x + bounds.width + 50, bounds.y + 30, { steps: 8 });
+        await expect(page.locator(portal)).toHaveCount(0, { timeout: 200 });
+        await page.keyboard.press("Escape");
+        await page.mouse.up();
+
+        await badge.click();
+        await page.locator(preview).hover();
+        await page.locator(preview).click({ delay: 350 });
+        await expect(row(page, "unrelated-39")).toBeInViewport();
+        await expect(page.locator(portal)).toHaveCount(0);
+    });
+});

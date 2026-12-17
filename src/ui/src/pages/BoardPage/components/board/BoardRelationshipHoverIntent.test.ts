@@ -51,8 +51,9 @@ test("pointer dwell opens only after two continuous seconds", () => {
     assert.deepEqual(opened, ["card-a"]);
 });
 
-test("an opened shortcut remains for three seconds and re-entry cancels closing", () => {
+test("brief preview handoff allows re-entry to cancel closing", () => {
     const clock = createClock();
+    assert.ok(RELATIONSHIP_HOVER_CLOSE_DELAY_MS <= 300);
     let closed = 0;
     const intent = createRelationshipHoverIntent({ onOpen() {}, onClose: () => closed++, ...clock });
 
@@ -81,4 +82,36 @@ test("keyboard focus opens immediately and explicit close cancels every timer", 
     intent.close();
     clock.advance(RELATIONSHIP_HOVER_CLOSE_DELAY_MS);
     assert.equal(closed, 1);
+});
+
+test("crossing cards cannot extend the previous overlay or cancel the next dwell", () => {
+    const clock = createClock();
+    const events: string[] = [];
+    const intent = createRelationshipHoverIntent({ onOpen: (card: string) => events.push(card), onClose: () => events.push("close"), ...clock });
+    intent.openImmediately("a");
+    intent.pointerLeave();
+    intent.pointerEnter("b");
+    clock.advance(100);
+    intent.pointerLeave();
+    intent.pointerEnter("c");
+    clock.advance(RELATIONSHIP_HOVER_CLOSE_DELAY_MS - 100);
+    assert.deepEqual(events, ["a", "close"]);
+    clock.advance(RELATIONSHIP_HOVER_OPEN_DELAY_MS);
+    assert.deepEqual(events, ["a", "close", "c"]);
+});
+
+test("preview handoff and disposal cancel delayed work for intervening cards", () => {
+    const clock = createClock();
+    const events: string[] = [];
+    const intent = createRelationshipHoverIntent({ onOpen: (card: string) => events.push(card), onClose: () => events.push("close"), ...clock });
+    intent.openImmediately("a");
+    intent.pointerLeave();
+    intent.pointerEnter("b");
+    intent.keepOpen();
+    clock.advance(RELATIONSHIP_HOVER_OPEN_DELAY_MS);
+    intent.pointerLeave();
+    intent.pointerEnter("c");
+    intent.dispose();
+    clock.advance(RELATIONSHIP_HOVER_OPEN_DELAY_MS);
+    assert.deepEqual(events, ["a"]);
 });

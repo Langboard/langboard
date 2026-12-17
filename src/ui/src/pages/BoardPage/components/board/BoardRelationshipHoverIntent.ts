@@ -1,5 +1,5 @@
 export const RELATIONSHIP_HOVER_OPEN_DELAY_MS = 2_000;
-export const RELATIONSHIP_HOVER_CLOSE_DELAY_MS = 3_000;
+export const RELATIONSHIP_HOVER_CLOSE_DELAY_MS = 250;
 
 interface IRelationshipHoverIntentOptions<T> {
     onOpen: (target: T) => void;
@@ -22,21 +22,29 @@ export const createRelationshipHoverIntent = <T>({
         if (pendingOpen !== undefined) cancel(pendingOpen);
         pendingOpen = undefined;
     };
-    const keepOpen = () => {
+    const cancelClose = () => {
         if (pendingClose !== undefined) cancel(pendingClose);
         pendingClose = undefined;
     };
-    const close = () => {
+    const cancelPending = () => {
         cancelOpen();
-        keepOpen();
+        cancelClose();
+    };
+    const dismiss = () => {
+        pendingClose = undefined;
         activeTarget = undefined;
         onClose();
     };
 
+    const close = () => {
+        cancelPending();
+        dismiss();
+    };
+
     return {
         pointerEnter(target: T) {
-            keepOpen();
-            if (activeTarget === target) return;
+            if (activeTarget === target) return cancelPending();
+            // Crossing another card en route to a preview must not extend the old session.
             cancelOpen();
             pendingOpen = schedule(() => {
                 pendingOpen = undefined;
@@ -46,21 +54,19 @@ export const createRelationshipHoverIntent = <T>({
         },
         pointerLeave() {
             cancelOpen();
-            if (activeTarget === undefined) return;
-            keepOpen();
-            pendingClose = schedule(close, RELATIONSHIP_HOVER_CLOSE_DELAY_MS);
+            if (activeTarget === undefined || pendingClose !== undefined) return;
+            pendingClose = schedule(dismiss, RELATIONSHIP_HOVER_CLOSE_DELAY_MS);
         },
         openImmediately(target: T) {
-            cancelOpen();
-            keepOpen();
+            cancelPending();
             activeTarget = target;
             onOpen(target);
         },
-        keepOpen,
+        keepOpen: cancelPending,
         close,
         dispose() {
-            cancelOpen();
-            keepOpen();
+            cancelPending();
+            activeTarget = undefined;
         },
     };
 };

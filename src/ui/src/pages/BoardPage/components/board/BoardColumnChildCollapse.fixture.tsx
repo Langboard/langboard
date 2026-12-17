@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Link, MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AuthUser, Project, ProjectCard, ProjectColumn } from "@/core/models";
+import { AuthUser, GlobalRelationshipType, Project, ProjectCard, ProjectColumn } from "@/core/models";
 import { usePageLocation } from "@/core/hooks/usePageLocation";
 import { PageNavigationScope } from "@/core/providers/PageNavigationScope";
 import { AuthProvider, useAuth } from "@/core/providers/AuthProvider";
@@ -28,7 +28,8 @@ import { BOARD_CARD_FOCUS_EVENT, BOARD_CARD_LOCATION_EVENT } from "./BoardConsta
 // Local model/provider fixture. No authenticated server or canary session is represented.
 const params = new URLSearchParams(location.search);
 const boardUID = params.get("board") ?? "board";
-const extraCardUIDs = params.has("long") ? Array.from({ length: 40 }, (_, index) => `unrelated-${index}`) : [];
+const overlay = params.has("overlay");
+const extraCardUIDs = params.has("long") || overlay ? Array.from({ length: 40 }, (_, index) => `unrelated-${index}`) : [];
 const base = { created_at: new Date(), updated_at: new Date() };
 const user = AuthUser.Model.fromOne({
     ...base,
@@ -73,18 +74,26 @@ const otherColumn = ProjectColumn.Model.fromOne({
     is_archive: false,
     count: 0,
 });
-const edges = [
-    ["root", "child"],
-    ["child", "grandchild"],
-    ["root", "sibling"],
-    ["sibling", "cousin"],
-];
+const edges = overlay
+    ? [
+          ["root", "unrelated-0"],
+          ["root", "unrelated-39"],
+      ]
+    : [
+          ["root", "child"],
+          ["child", "grandchild"],
+          ["root", "sibling"],
+          ["sibling", "cousin"],
+      ];
+if (overlay) {
+    GlobalRelationshipType.Model.fromOne({ ...base, uid: "contains", parent_name: "Parent", child_name: "Child", machine_semantic: "contains" });
+}
 ProjectCard.Model.fromArray(
     ["root", "child", "grandchild", "sibling", "cousin", "unrelated", ...extraCardUIDs].map((uid, order) => ({
         ...base,
         uid,
         project_uid: boardUID,
-        project_column_uid: "column",
+        project_column_uid: overlay && uid.startsWith("unrelated-") ? "other-column" : "column",
         title: uid.startsWith("unrelated-") ? `${uid} ${"Retain measured variable-height row content. ".repeat(6)}` : uid,
         order,
         description: { content: ["grandchild", "cousin"].includes(uid) ? "" : "keep Parent body retained", type: "text" },
@@ -95,6 +104,7 @@ ProjectCard.Model.fromArray(
             .filter(([parent, child]) => parent === uid || child === uid)
             .map(([parent, child]) => ({
                 uid: `${parent}-${child}`,
+                ...(overlay && { relationship_type_uid: "contains" }),
                 parent_card_uid: parent,
                 child_card_uid: child,
                 machine_semantic: "contains",
@@ -223,11 +233,35 @@ function ExplorerDragSource() {
     drag(ref);
     return <div ref={ref}>Explorer drag source</div>;
 }
+// Stand in for the viewer while keeping the real board mounted, including opener focus restoration.
+function FixtureViewer() {
+    const [, , projectUID, cardUID] = usePageLocation().pathname.split("/");
+    useEffect(() => {
+        if (!cardUID) return;
+        return () => {
+            window.setTimeout(() => {
+                if (!document.querySelector("[data-card-viewer]")) {
+                    document.querySelector<HTMLButtonElement>(`#board-card-${cardUID} [data-board-card-open]`)?.focus({ preventScroll: true });
+                }
+            }, 0);
+        };
+    }, [cardUID]);
+    if (!cardUID) return <Link to="/board/different">Switch board</Link>;
+    return (
+        <div data-card-viewer="" className="fixed inset-12 z-[110] bg-background p-8 shadow-lg">
+            <h1>Card detail · {cardUID}</h1>
+            <input aria-label="Due date" autoFocus />
+            <Link to={`/board/${projectUID}/root`}>Open parent</Link>
+            <Link to={`/board/${projectUID}`}>Close viewer</Link>
+        </div>
+    );
+}
 function Fixture() {
     const { currentUser } = useAuth();
     return (
         <BoardProvider project={project} currentUser={currentUser!}>
-            {params.has("nativeDrag") ? (
+            {overlay && <FixtureViewer />}
+            {params.has("nativeDrag") || overlay ? (
                 <>
                     <SharedDndProvider>
                         <ExplorerDragSource />

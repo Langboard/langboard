@@ -69,6 +69,8 @@ const BoardCardRelationshipOverlay = memo(({ scrollable }: IBoardCardRelationshi
     const [hoveredElement, setHoveredElement] = useState<HTMLElement | null>(null);
     const hoveredCardUID = hoveredElement?.getAttribute(BOARD_CARD_TOUCH_DND_ATTR);
     const hoverIntent = useMemo(() => createRelationshipHoverIntent({ onOpen: setHoveredElement, onClose: () => setHoveredElement(null) }), []);
+    // Rebinding listeners on a board data refresh must not cancel pending leave timers.
+    useEffect(() => hoverIntent.dispose, [hoverIntent]);
     const keepOpen = hoverIntent.keepOpen;
     const scheduleClose = hoverIntent.pointerLeave;
     const [layout, setLayout] = useState<IOverlayLayout>({ edges: [], previews: [] });
@@ -87,12 +89,13 @@ const BoardCardRelationshipOverlay = memo(({ scrollable }: IBoardCardRelationshi
             if (action === "first") buttons[0]?.focus({ preventScroll: true });
             else {
                 source.focus({ preventScroll: true });
-                if (action !== "source") setHoveredElement(null);
+                if (action !== "source") hoverIntent.close();
             }
         };
-        window.addEventListener("keydown", onKeyDown);
-        return () => window.removeEventListener("keydown", onKeyDown);
-    }, [hoveredElement, layout.previews.length]);
+        // Restore preview focus before the general Escape handler removes the portal.
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => window.removeEventListener("keydown", onKeyDown, true);
+    }, [hoveredElement, layout.previews.length, hoverIntent]);
 
     useEffect(() => {
         if (!scrollable) {
@@ -109,7 +112,11 @@ const BoardCardRelationshipOverlay = memo(({ scrollable }: IBoardCardRelationshi
             const cardElement = (event.target as Element).closest<HTMLElement>(`[${BOARD_CARD_TOUCH_DND_ATTR}]`);
             if (cardElement) hoverIntent.pointerEnter(cardElement);
         };
+        let tabbing = false;
         const onFocusIn = (event: FocusEvent) => {
+            // The viewer restores focus to its opener after unmount. Only a fresh
+            // keyboard traversal should open a preview from an unfocused document.
+            if (!event.relatedTarget && !tabbing) return;
             const cardUID = getCardUID(event.target);
             if (!cardUID || cardUID === getCardUID(event.relatedTarget) || !cardsMap[cardUID]?.relationships.length) return;
             const cardElement = (event.target as Element).closest<HTMLElement>(`[${BOARD_CARD_TOUCH_DND_ATTR}]`);
@@ -139,17 +146,22 @@ const BoardCardRelationshipOverlay = memo(({ scrollable }: IBoardCardRelationshi
         scrollable.addEventListener("focusout", onPointerOut);
         const close = hoverIntent.close;
         const onKeyDown = (event: KeyboardEvent) => {
+            tabbing = event.key === "Tab";
             if (event.key === "Escape") close();
         };
+        const onKeyUp = () => {
+            tabbing = false;
+        };
+        window.addEventListener("keyup", onKeyUp);
         scrollable.addEventListener("dragstart", close);
         window.addEventListener("keydown", onKeyDown);
         return () => {
-            hoverIntent.dispose();
             scrollable.removeEventListener("pointerover", onPointerOver);
             scrollable.removeEventListener("pointerout", onPointerOut);
             scrollable.removeEventListener("focusin", onFocusIn);
             scrollable.removeEventListener(BOARD_CARD_RELATIONSHIP_PREVIEW_EVENT, onPreviewRequested);
             scrollable.removeEventListener("focusout", onPointerOut);
+            window.removeEventListener("keyup", onKeyUp);
             scrollable.removeEventListener("dragstart", close);
             window.removeEventListener("keydown", onKeyDown);
         };
@@ -320,7 +332,7 @@ const BoardCardRelationshipOverlay = memo(({ scrollable }: IBoardCardRelationshi
     }, [cardsMap, columnsMap, filters, hoveredCardUID, hoveredElement, scrollable]);
 
     const focusPreview = (preview: IPreviewTarget, focus: boolean) => {
-        keepOpen();
+        hoverIntent.close();
         const columnElement = document.querySelector<HTMLElement>(`[${BOARD_COLUMN_TOUCH_DND_ATTR}="${CSS.escape(preview.columnUID)}"]`);
         const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
         columnElement?.scrollIntoView({ behavior, block: "nearest", inline: "center" });
@@ -329,7 +341,6 @@ const BoardCardRelationshipOverlay = memo(({ scrollable }: IBoardCardRelationshi
                 detail: { cardUID: preview.cardUID, columnUID: preview.columnUID, focus },
             })
         );
-        setHoveredElement(null);
     };
 
     if (!hoveredCardUID || (!layout.edges.length && !layout.previews.length)) {
