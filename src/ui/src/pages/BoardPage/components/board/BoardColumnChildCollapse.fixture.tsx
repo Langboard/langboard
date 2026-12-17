@@ -94,7 +94,7 @@ ProjectCard.Model.fromArray(
         uid,
         project_uid: boardUID,
         project_column_uid: overlay && uid.startsWith("unrelated-") ? "other-column" : "column",
-        title: uid.startsWith("unrelated-") ? `${uid} ${"Retain measured variable-height row content. ".repeat(6)}` : uid,
+        title: uid.startsWith("unrelated-") ? `${uid} ${"Retain measured variable-height row content. ".repeat(6)}` : (params.get(uid) ?? uid),
         order,
         description: { content: ["grandchild", "cousin"].includes(uid) ? "" : "keep Parent body retained", type: "text" },
         has_description: true,
@@ -123,6 +123,22 @@ const emit = (event: string, data: unknown) =>
     ).emitNativeSummaryEvent(ESocketTopic.Board, boardUID, event, data);
 Object.assign(window, {
     collapseUpdates: {
+        setLease: (uid: string, holder: string | null, minutes: number) => {
+            const card = ProjectCard.Model.getModel(uid)!;
+            card.work_state = {
+                ...card.work_state,
+                execution_state: holder ? "agent_active" : "idle",
+                active_lease: holder
+                    ? {
+                          lease_uid: "slot",
+                          holder_name: holder,
+                          slot_index: 1,
+                          glyph_id: "orbit",
+                          expires_at: new Date(Date.now() + minutes * 60_000).toISOString(),
+                      }
+                    : null,
+            } as ProjectCard.IWorkState;
+        },
         order: (columnUID: string, data: TRowOrderChangedResponse) => emit(`board:card:order:changed:${columnUID}`, data),
         relationships: (data: ICardRelationshipsUpdatedRawResponse) => emit(`board:card:relationships:updated:${boardUID}`, data),
         snapshot: () =>
