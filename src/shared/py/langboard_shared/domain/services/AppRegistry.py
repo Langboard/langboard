@@ -1,5 +1,6 @@
 """Persistent external app approval. Current primary admin authority on every edit."""
 
+import re
 from contextlib import ExitStack
 from dataclasses import replace
 from langboard_sdk.definition import validate_app_definition
@@ -155,8 +156,23 @@ def disable_definition(actor, key, expected_revision):
         return row.registry_response()
 
 
+def _served_without_archive(declaration):
+    """Leave the installed archive out of a package panel address.
+
+    The host rewrites a package panel URL to a content address that names the
+    installed archive and serves only the archive installed under that key, so
+    the origin, the key and the panel path are the trust target, not its version.
+    """
+    panel = declaration.get("panel")
+    if not isinstance(panel, dict) or not isinstance(panel.get("url"), str):
+        return declaration
+    address = re.compile(rf"(/apps/packages/{re.escape(declaration['key'])}/)[0-9a-f]{{64}}/")
+    return {**declaration, "panel": {**panel, "url": address.sub(r"\1", panel["url"])}}
+
+
 def _update_bindings(db, key, previous, current):
     """Keep existing consent only across updates to the same trust targets."""
+    previous, current = _served_without_archive(previous), _served_without_archive(current)
     trust_changed = update_consent(previous, current, [])["trust_changed"]
     # Withdraw affected connection scopes durably: returning to an older tool
     # set must not resurrect consent without another explicit owner approval.
