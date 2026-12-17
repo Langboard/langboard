@@ -94,6 +94,7 @@ Object.assign(window, {
         pendingAgentRead = undefined;
     },
 });
+let deletedAttachment = params.has("deleted-attachment");
 let reminderRevision = 1;
 let reminderAnchor = "2031-01-01T09:00:00Z";
 let failNextReminderRead = false;
@@ -140,7 +141,21 @@ api.defaults.adapter = async (config) => {
     if (config.params?.sections?.includes("agent_execution")) await pendingAgentRead;
     if (params.has("error") && config.method !== "get") throw new Error("Synthetic manager write failure");
     let result: unknown = { records: [], items: [], next_cursor: null };
-    if (url.endsWith("/unlink")) {
+    if (url.endsWith("/card/action-card/attachments/deleted")) {
+        result = { items: deletedAttachment ? [{ uid: "last-file", name: "last-file.txt" }] : [] };
+    } else if (config.method === "post" && url.endsWith("/card/action-card/attachment/last-file/restore")) {
+        deletedAttachment = false;
+        // The restore endpoint returns a flat attachment before the socket supplies its user.
+        result = {
+            uid: "last-file",
+            card_uid: "action-card",
+            name: "last-file.txt",
+            url: "/last-file.txt",
+            order: 0,
+            created_at: now,
+            updated_at: now,
+        };
+    } else if (url.endsWith("/unlink")) {
         linked = false;
         revision++;
     } else if (config.method === "post" && url.endsWith("/signals")) {
@@ -164,7 +179,7 @@ api.defaults.adapter = async (config) => {
                 current_auth_role_actions: params.has("readonly") ? [] : ["update", "card_update"],
                 count_comment: 0,
                 last_change_seq: 7,
-                description: { content: privateUI ? "Native private card body" : "" },
+                description: { content: privateUI ? "Native private card body" : params.has("with-body") ? "Card body" : "" },
                 work_state: {
                     ...(reviewEvidence
                         ? {

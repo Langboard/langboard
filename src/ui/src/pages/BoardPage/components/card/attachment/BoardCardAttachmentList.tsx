@@ -6,7 +6,7 @@ import IconComponent from "@/components/base/IconComponent";
 import Toast from "@/components/base/Toast";
 import ImagePreviewDialog from "@/components/ImagePreviewDialog";
 import useChangeCardAttachmentOrder from "@/controllers/api/card/attachment/useChangeCardAttachmentOrder";
-import { useDeletedCardAttachments, useRestoreCardAttachment } from "@/controllers/api/card/attachment/useDeleteCardAttachment";
+import { type IDeletedCardAttachment, useRestoreCardAttachment } from "@/controllers/api/card/attachment/useDeleteCardAttachment";
 import { singleDndHelpers } from "@/core/helpers/dnd";
 import setupApiErrorHandler, { createApiErrorMessageHandler } from "@/core/helpers/setupApiErrorHandler";
 import useColumnReordered from "@/core/hooks/useColumnReordered";
@@ -34,12 +34,16 @@ export function SkeletonBoardCardAttachmentList() {
     );
 }
 
-function BoardCardAttachmentList(): React.JSX.Element {
+interface IBoardCardAttachmentListProps {
+    flatAttachments: ProjectCardAttachment.TModel[];
+    deletedAttachments: IDeletedCardAttachment[];
+}
+
+function BoardCardAttachmentList({ flatAttachments, deletedAttachments }: IBoardCardAttachmentListProps): React.JSX.Element {
     const [t] = useTranslation();
     const { projectUID, card, currentUser, socket, viewportRef } = useBoardCard();
     const { mutate: changeCardAttachmentOrderMutate } = useChangeCardAttachmentOrder();
     const updater = useReducer((x) => x + 1, 0);
-    const flatAttachments = ProjectCardAttachment.Model.useModels((model) => model.card_uid === card.uid, [card]);
     const attachmentsMap = useMemo<Record<string, ProjectCardAttachment.TModel>>(() => {
         const map: Record<string, ProjectCardAttachment.TModel> = {};
         flatAttachments.forEach((attachment) => {
@@ -57,15 +61,7 @@ function BoardCardAttachmentList(): React.JSX.Element {
     const [isOpened, setIsOpened] = useState(false);
     const [isDeletedOpened, setIsDeletedOpened] = useState(false);
     const [restoringUID, setRestoringUID] = useState<string | null>(null);
-    const { data: deletedAttachments = [], refetch: refetchDeletedAttachments } = useDeletedCardAttachments({
-        project_uid: projectUID,
-        card_uid: card.uid,
-    });
     const { mutateAsync: restoreCardAttachmentMutateAsync } = useRestoreCardAttachment({ interceptToast: true });
-
-    useEffect(() => {
-        void refetchDeletedAttachments();
-    }, [flatAttachments.length, refetchDeletedAttachments]);
 
     const handleRestoreAttachment = (attachmentUID: string) => {
         setRestoringUID(attachmentUID);
@@ -100,6 +96,7 @@ function BoardCardAttachmentList(): React.JSX.Element {
     };
 
     useEffect(() => {
+        if (!flatAttachments.length) return;
         const scrollable = viewportRef.current;
         invariant(scrollable);
 
@@ -130,7 +127,7 @@ function BoardCardAttachmentList(): React.JSX.Element {
                 );
             },
         });
-    }, [attachmentsMap, card, changeCardAttachmentOrderMutate, projectUID]);
+    }, [attachmentsMap, card, changeCardAttachmentOrderMutate, flatAttachments.length, projectUID, viewportRef]);
 
     return (
         <>

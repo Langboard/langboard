@@ -1,3 +1,4 @@
+import { useDeletedCardAttachments } from "@/controllers/api/card/attachment/useDeleteCardAttachment";
 import { refreshCardChecklistProgress } from "@/controllers/api/card/refreshCardChecklistProgress";
 import { DecisionProvider } from "./decision/DecisionContext";
 import BoardCardDecisionGroup from "./decision/BoardCardDecisionGroup";
@@ -435,7 +436,6 @@ function BoardTaskCardContent({
     const { boardChat } = useBoardController();
     const { cancelSections } = useBoardCardSectionSaveActions();
     const [t] = useTranslation();
-    const attachments = ProjectCardAttachment.Model.useModels((model) => model.card_uid === card.uid, [card]);
     const checklists = ProjectChecklist.Model.useModels((model) => model.card_uid === card.uid, [card]);
     const title = card.useField("title");
     const description = card.useField("description");
@@ -793,17 +793,9 @@ function BoardTaskCardContent({
                                                                     <BoardCardChecklistGroup key={`board-card-checklist-${card.uid}`} />
                                                                 </BoardCardSection>
                                                             )}
-                                                            {attachments.length > 0 && (
-                                                                <BoardCardSection
-                                                                    title="card.Attached files"
-                                                                    data-card-outline-section="attachments"
-                                                                    tabIndex={-1}
-                                                                >
-                                                                    <BoardCardAttachmentList key={`board-card-attachment-list-${card.uid}`} />
-                                                                </BoardCardSection>
-                                                            )}
                                                         </>
                                                     )}
+                                                    <BoardCardAttachmentSection key={card.uid} />
                                                     {whispersAllowed && visibility !== "PRIVATE" && <BoardCardWhispers />}
                                                     <BoardCardMobileComments scrollableRef={contentViewportRef} />
                                                 </>
@@ -1207,6 +1199,29 @@ export function BoardCardFloatingNav({ isExpanded, sectionLoading }: { isExpande
                 ]}
             />
         </>
+    );
+}
+
+function BoardCardAttachmentSection() {
+    const { card, projectUID } = useBoardCard();
+    const attachments = ProjectCardAttachment.Model.useModels((model) => model.card_uid === card.uid, [card]);
+    const { data: deletedAttachments = [], refetch } = useDeletedCardAttachments({ project_uid: projectUID, card_uid: card.uid });
+
+    const previousCount = useRef(attachments.length);
+
+    // Socket updates can remove the last active file without a local delete mutation.
+    useEffect(() => {
+        if (previousCount.current === attachments.length) return;
+        previousCount.current = attachments.length;
+        void refetch();
+    }, [attachments.length, refetch]);
+
+    if (!attachments.length && !deletedAttachments.length) return null;
+
+    return (
+        <BoardCardSection title="card.Attached files" data-card-outline-section="attachments" tabIndex={-1}>
+            <BoardCardAttachmentList flatAttachments={attachments} deletedAttachments={deletedAttachments} />
+        </BoardCardSection>
     );
 }
 

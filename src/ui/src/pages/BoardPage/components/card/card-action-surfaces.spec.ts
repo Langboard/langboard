@@ -15,6 +15,35 @@ async function fixture(page: Page, query = "") {
     await page.goto(`/card-action-surfaces-test.html${query}`);
     await expect(page.getByRole("region", { name: "Native action card", exact: true })).toBeVisible();
 }
+for (const [width, body] of [
+    [390, false],
+    [1440, true],
+] as const)
+    test(`restore the last deleted attachment on a card with no active files at ${width}`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await fixture(page, body ? "?deleted-attachment&with-body" : "?deleted-attachment");
+        const section = page.locator('[data-card-outline-section="attachments"]');
+        const deleted = section.getByRole("button", { name: /Deleted files/ });
+        await deleted.click();
+        await expect(section.getByTitle("last-file.txt")).toBeVisible();
+        await section.getByRole("button", { name: "Restore", exact: true }).click();
+        await expect(deleted).toHaveCount(0);
+        await expect(section.getByText("last-file.txt", { exact: true })).toBeVisible();
+        await page
+            .getByRole("button", { name: "Switch identity", exact: true, includeHidden: true })
+            .evaluate((button) => (button as HTMLButtonElement).click());
+        await expect
+            .poll(() =>
+                page.evaluate(() =>
+                    (window as unknown as { managerCalls: { url: string }[] }).managerCalls.some((call) =>
+                        call.url.endsWith("/card/action-other/attachments/deleted")
+                    )
+                )
+            )
+            .toBe(true);
+        await expect(section).toHaveCount(0);
+    });
+
 async function managerCalls(page: Page) {
     return page.evaluate(() =>
         (window as unknown as { managerCalls: { url: string; method: string; data: unknown }[] }).managerCalls.filter((call) =>

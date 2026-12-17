@@ -100,7 +100,7 @@ const BoardCardAttachmentDisplay = memo(({ attachment, canReorder, draggableRef,
     const name = attachment.useField("name");
     const url = attachment.useField("url");
     const mimeType = mimeTypes.lookup(url) || "file";
-    const canEdit = currentUser.uid === attachment.user.uid || canReorder;
+    const canEdit = canReorder || currentUser.uid === attachment.user?.uid;
     const representativeExtension = name.split(".").at(-1)?.toUpperCase() ?? "FILE";
 
     return (
