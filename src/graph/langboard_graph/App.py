@@ -14,7 +14,7 @@ class App:
     def __init__(self):
         self.app_config = FastAPIAppConfig(APP_CONFIG_FILE)
         self.config = self.app_config.load()
-        self.api = FastAPI(debug=True, lifespan=self._lifespan)
+        self.api = FastAPI(debug=False, lifespan=self._lifespan)
         self._init_api_middlewares()
         self._init_api_routes()
 
