@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from langboard.middlewares.ApiAuthMiddleware import ApiAuthMiddleware
-from langboard_shared.core.db import DbSession
+from langboard_shared.core.db import DbSession, SqlBuilder
 from langboard_shared.core.db.DbEngine import DbEngine
 from langboard_shared.core.routing import AppRouter
 from langboard_shared.core.security import AuthSecurity
@@ -100,6 +100,56 @@ def test_install_revision_update_disable_and_revocation(board, monkeypatch, tmp_
             db.update(actor)
         denied = client.post("/settings/apps/packages/upload", files={"file": ("app.zip", changed)}, headers=headers)
         assert denied.status_code == 403
+
+
+@pytest.mark.parametrize("board", ["sqlite-http", "postgresql-test"], indirect=True)
+def test_package_update_keeps_board_grants_until_the_publisher_changes(board, monkeypatch, tmp_path):
+    from langboard_shared.domain.models import AppConnection, BoardAppBinding
+    from langboard_shared.publishers import AppSettingPublisher
+
+    monkeypatch.setattr(AppSettingPublisher, "apps_changed", lambda: None)
+    monkeypatch.setattr(DbEngine, "get_readonly_engine", DbEngine.get_main_engine)
+    monkeypatch.setattr(type(Env), "API_URL", property(lambda _: "https://api.example.invalid"))
+    monkeypatch.setattr(type(Env), "PUBLIC_UI_URL", property(lambda _: "https://host.example.invalid"))
+    monkeypatch.setattr(type(Env), "LOCAL_STORAGE_DIR", property(lambda _: tmp_path / "files"))
+    actor = board[1]
+    with DbSession.use(readonly=False) as db:
+        actor.is_admin = True
+        db.update(actor)
+    app = FastAPI()
+    app.include_router(AppRouter.api)
+    app.add_middleware(ApiAuthMiddleware, routes=AppRouter.api.routes)
+    access, refresh = AuthSecurity.authenticate(actor.id)
+    headers = {"Authorization": f"Bearer {access}"}
+
+    def upload(declaration, revision):
+        data = {} if revision is None else {"expected_revision": revision}
+        response = client.post("/settings/apps/packages/upload", files={"file": ("app.zip", bundle(declaration=declaration))}, data=data, headers=headers)
+        assert response.status_code == 200, response.text
+        return response.json()["app"]
+
+    with TestClient(app) as client:
+        client.cookies.set(Env.REFRESH_TOKEN_NAME, refresh)
+        installed = upload(DECLARATION, None)
+        with DbSession.use(readonly=False) as db:
+            binding = BoardAppBinding(project_id=board[2].id, app_key="github-panel", state="enabled", granted_capabilities=["panels.render"])
+            connection = AppConnection(app_key="github-panel", owner_id=actor.id, state="connected")
+            db.insert(binding)
+            db.insert(connection)
+            binding_id, connection_id = binding.id, connection.id
+        updated = upload({**DECLARATION, "version": "1.1.0"}, installed["revision"])
+        # The new archive is served from its own content address.
+        assert updated["declaration"]["panel"]["url"] != installed["declaration"]["panel"]["url"]
+        with DbSession.use(readonly=False) as db:
+            current = db.exec(SqlBuilder.select.table(BoardAppBinding).where(BoardAppBinding.id == binding_id)).first()
+            assert current.state == "enabled" and current.granted_capabilities == ["panels.render"]
+            assert db.exec(SqlBuilder.select.table(AppConnection).where(AppConnection.id == connection_id)).first().state == "connected"
+        republished = upload({**DECLARATION, "version": "1.2.0", "publisher": "New Publisher"}, updated["revision"])
+        assert republished["declaration"]["version"] == "1.2.0"
+        with DbSession.use(readonly=False) as db:
+            current = db.exec(SqlBuilder.select.table(BoardAppBinding).where(BoardAppBinding.id == binding_id)).first()
+            assert current.state == "needs_attention" and current.granted_capabilities == []
+            assert db.exec(SqlBuilder.select.table(AppConnection).where(AppConnection.id == connection_id)).first().state == "revoked"
 
 
 @pytest.mark.parametrize("board", ["sqlite-http", "postgresql-test"], indirect=True)

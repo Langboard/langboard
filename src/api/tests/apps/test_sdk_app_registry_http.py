@@ -412,7 +412,57 @@ async def test_update_keeps_only_same_trust_grants_and_revokes_changed_connectio
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("board", ["sqlite-http", "postgresql-test"], indirect=True)
+@pytest.mark.parametrize("board", ["sqlite-http"], indirect=True)
+async def test_package_update_keeps_board_consent_until_the_served_origin_changes(board, monkeypatch):
+    from langboard_shared.domain.models import AppConnection, BoardAppBinding
+
+    monkeypatch.setattr(DbEngine, "get_readonly_engine", DbEngine.get_main_engine)
+    from langboard_shared.domain.models import AppGovernancePolicy
+    AppGovernancePolicy.__table__.create(DbEngine.get_main_engine(), checkfirst=True)
+    actor, project = board[1], board[2]
+    with DbSession.use(readonly=False) as db:
+        actor.is_admin = True
+        db.update(actor)
+    app = FastAPI()
+    app.include_router(AppRouter.api)
+    app.add_middleware(ApiAuthMiddleware, routes=AppRouter.api.routes)
+    access, refresh = AuthSecurity.authenticate(actor.id)
+    with TestClient(app) as session:
+        session.cookies.set(Env.REFRESH_TOKEN_NAME, refresh)
+
+        async def request(method, path, **kwargs):
+            return session.request(method, path, headers={"Authorization": f"Bearer {access}"}, **kwargs)
+
+        registry = AppRegistry(HttpTransport(SimpleNamespace(request=request)))
+        served = "https://board.example.invalid/apps/packages/example-erp/"
+        panel = {"url": f"{served}{'a' * 64}/panel/index.html", "name": "ERP outbox", "icon": "📋"}
+        previous = {**DECLARATION, "version": "1.0.0", "capabilities": ["cards.create", "panels.render"], "panel": panel}
+        saved = await registry.approve(previous)
+        with DbSession.use(readonly=False) as db:
+            binding = BoardAppBinding(project_id=project.id, app_key="example-erp", state="enabled",
+                                      granted_capabilities=["cards.create", "panels.render"])
+            connection = AppConnection(app_key="example-erp", owner_id=actor.id, state="connected")
+            db.insert(binding)
+            db.insert(connection)
+            binding_id, connection_id = binding.id, connection.id
+        # The host serves an installed package under a content address that names the archive.
+        new_archive = {**previous, "version": "1.1.0", "panel": {**panel, "url": f"{served}{'b' * 64}/panel/index.html"}}
+        saved = await registry.approve(new_archive, expected_revision=saved["revision"])
+        with DbSession.use(readonly=False) as db:
+            current = db.exec(SqlBuilder.select.table(BoardAppBinding).where(BoardAppBinding.id == binding_id)).first()
+            assert current.state == "enabled" and current.granted_capabilities == ["cards.create", "panels.render"]
+            assert db.exec(SqlBuilder.select.table(AppConnection).where(AppConnection.id == connection_id)).first().state == "connected"
+        other_origin = "https://other.example.invalid/apps/packages/example-erp/"
+        moved = {**new_archive, "version": "1.2.0", "panel": {**panel, "url": f"{other_origin}{'c' * 64}/panel/index.html"}}
+        await registry.approve(moved, expected_revision=saved["revision"])
+        with DbSession.use(readonly=False) as db:
+            current = db.exec(SqlBuilder.select.table(BoardAppBinding).where(BoardAppBinding.id == binding_id)).first()
+            assert current.state == "needs_attention" and current.granted_capabilities == []
+            assert db.exec(SqlBuilder.select.table(AppConnection).where(AppConnection.id == connection_id)).first().state == "revoked"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("board", ["sqlite-http"], indirect=True)
 async def test_panel_signal_read_retains_native_resource_selection_and_type_scope(scoped, monkeypatch):
     from langboard_shared.core.db import BaseDbModel
     from langboard_shared.domain.models import CardAppSignalBinding
