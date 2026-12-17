@@ -21,6 +21,45 @@ Invocation rechecks availability and permission; a search result does not reserv
 access. Canonical core tools and recursive discovery calls cannot be invoked
 through the separate Raw transport's proxy.
 
+## Compound reads
+
+Start with `query_langboard` for related cards, status, assignees and counts.
+Reuse known board IDs. Select the fields needed for the answer and request
+`pageInfo { totalCount }` alone for counts. See the
+[bounded examples](../src/api/langboard/mcp_integration/skills/langboard/references/langboardql.md).
+For simple reads or unsupported fields, OAuth clients can look up a specific
+command such as `^list_project_cards\b` with `search_raw_tools` and invoke it
+via `call_raw_tool`. Stop on access denial. Reduce page size or depth on
+complexity errors. Work plans, approvals, leases and write receipts still apply.
+
+### Reproducing the comparison
+
+Run `LANGBOARD_QL_BENCHMARK=1 python -m pytest -s src/api/tests/mcp_integration/test_langboardql_cost.py`
+with the API test dependencies and optional tiktoken installed. The in-process
+FastMCP agent client on SQLite compares board identity, a filtered search and
+three scoped bundles with a single query. The test compares ordered results
+including relationships and assignees, then alternates paths for 20 warm rounds.
+
+| Local sample | Separate reads | LangboardQL |
+| --- | ---: | ---: |
+| Calls | 5 | 1 |
+| Physical SQL statements | 214 | 17 |
+| Request / response bytes | 566 / 11857 | 338 / 688 |
+| Estimated tokens at four characters each | 143 / 2967 | 85 / 172 |
+| Local o200k_base tokens | 164 / 3229 | 113 / 245 |
+| p50 / p95 milliseconds | 70.73 / 78.98 | 8.99 / 10.12 |
+
+Bytes and tokens cover compact JSON arguments with command names and structured
+responses from the final sample. Timings exclude network latency. Generated
+IDs and timing vary. The SQL counter includes driver statements, while query
+metadata counts logical operations. One and three cards both used 17 statements
+in this fixture. A second relationship hop can require another authorized batch.
+
+The initial native OAuth catalog on FastMCP 4.0.10 went from 30 to 24 definitions,
+55710 to 48849 UTF-8 bytes and 13940 to 12249 local o200k_base tokens using compact
+sorted JSON for the tool array. These figures exclude ChatGPT context injection,
+caching and billing.
+
 ## Authorization and compatibility
 
 Profiles control discovery, not permission. Authentication, current board/card

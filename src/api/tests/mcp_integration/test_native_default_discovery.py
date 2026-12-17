@@ -1,6 +1,8 @@
 """Default native discovery retains callable commands and canonical authorization."""
 
 import json
+import re
+from pathlib import Path
 import pytest
 from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
@@ -69,6 +71,16 @@ async def test_native_default_search_and_direct_calls_preserve_acl(monkeypatch, 
         mcp_auth_context.reset(token)
 
 
+def test_langboardql_skill_examples_fit_the_live_query_budget():
+    from langboard_shared.domain.services.LangboardQL import _validate_and_score_query, parse_langboardql
+
+    guide = Path(__file__).parents[2] / "langboard/mcp_integration/skills/langboard/references/langboardql.md"
+    examples = re.findall(r"```graphql\n(.*?)```", guide.read_text(), re.DOTALL)
+    assert len(examples) >= 3
+    for query in examples:
+        _validate_and_score_query(parse_langboardql(query), {"boardUid": "board"})
+
+
 async def test_real_native_catalog_keeps_every_core_tool_and_reduces_initial_definitions():
     ModuleLoader.load("mcp_tools", "Mcp", log=False)
     token = mcp_auth_context.set({"transport": "oauth", "user_or_bot": object()})
@@ -84,11 +96,27 @@ async def test_real_native_catalog_keeps_every_core_tool_and_reduces_initial_def
             server.add_provider(provider)
             async with Client(server) as client:
                 tools = await client.list_tools()
+                if default:
+                    focused = [
+                        "list_project_cards",
+                        "search_project_cards",
+                        "get_card_timeline",
+                        "get_project_label_catalog",
+                        "list_my_work",
+                        "list_project_members",
+                    ]
+                    for name in focused:
+                        assert name not in {tool.name for tool in tools}
+                        result = await client.call_tool("search_raw_tools", {"pattern": rf"^{name}\b"})
+                        (definition,) = json.loads(result.content[0].text)
+                        assert definition["name"] == name
+                        assert definition["inputSchema"] == catalogs[0][name]["inputSchema"]
                 catalogs.append(
                     {tool.name: tool.model_dump(mode="json", by_alias=True, exclude_none=True) for tool in tools}
                 )
         full, initial = catalogs
         assert set(initial) == (set(full) & OAUTH_DISCOVERY_TOOLS) | {"search_raw_tools", "call_raw_tool"}
+        assert initial["query_langboard"]["annotations"]["readOnlyHint"]
         assert OAUTH_DISCOVERY_TOOLS < AGENT_CORE_TOOLS
         from langboard.mcp_tools.ChecklistActionsMcp import CHECKLIST_ACTION_COMMANDS
 
@@ -117,6 +145,7 @@ async def test_real_native_catalog_keeps_every_core_tool_and_reduces_initial_def
         "create_card_checkitem",
         "update_card_checkitem",
         "get_card_delta",
+        "search_project_cards",
     ],
 )
 @pytest.mark.parametrize("denied", [False, True])
