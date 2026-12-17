@@ -60,6 +60,7 @@ def test_symlink_and_compression_bomb_rejected():
 @pytest.mark.parametrize("key,repository,asset_name", [
     ("github-panel", "yamonco/langboard-app-github", "langboard-app-github.zip"),
     ("devtron-panel", "yamonco/langboard-app-devtron", "langboard-app-devtron.zip"),
+    ("tweezer", "yamonco/tweezer-langboard-app", "langboard-app-tweezer.zip"),
 ])
 def test_official_download_checks_pinned_repository_release_digest_and_manifest(key, repository, asset_name):
     body = bundle(declaration={**DECLARATION, "key": key})
