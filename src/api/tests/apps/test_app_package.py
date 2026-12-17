@@ -146,7 +146,8 @@ def test_store_icons_must_be_packaged_and_version_must_not_be_boolean():
     body = bundle()
     with ZipFile(BytesIO(body)) as source:
         manifest = json.loads(source.read("manifest.json"))
-    for metadata in [{"icon": "https://remote.example/icon.svg"}, {"icon": "panel/missing.svg"}, {"screenshots": ["panel/index.html"]}]:
+    for metadata in [{"icon": "https://remote.example/icon.svg"}, {"icon": "panel/missing.svg"}, {"screenshots": ["panel/index.html"]},
+                     {"rail_icon": "panel/missing.svg"}, {"rail_icon": "panel/index.html"}, {"rail_icon_dark": "panel/icon.svg"}]:
         output = BytesIO()
         with ZipFile(output, "w") as target:
             manifest["store"] = metadata
@@ -154,6 +155,11 @@ def test_store_icons_must_be_packaged_and_version_must_not_be_boolean():
             target.writestr("panel/index.html", "Panel")
         with pytest.raises(ValueError):
             validate_package(output.getvalue())
+
+
+def test_rail_icon_is_a_packaged_image_the_catalog_passes_through():
+    assert validate_package(bundle([("panel/icon.svg", "<svg/>")], store={"icon": "panel/icon.svg", "rail_icon": "panel/icon.svg"}))["store"] == {
+        "icon": "panel/icon.svg", "rail_icon": "panel/icon.svg"}
 
 
 def test_package_migration_keeps_registry_and_refuses_installed_downgrade():

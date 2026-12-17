@@ -218,7 +218,7 @@ def _entry(row, catalog_categories):
     installation = None
     if source != "registered" and re.fullmatch(r"[0-9a-f]{64}", package.get("sha256", "")):
         installation = {"kind": source, "sha256": package["sha256"],
-                        "store": {key: store[key] for key in ("icon", "icon_dark", "screenshots") if key in store}}
+                        "store": {key: store[key] for key in ("icon", "icon_dark", "rail_icon", "screenshots") if key in store}}
     panel = normalize_panel_declaration(row.declaration.get("panel"))
     app_kind = row.declaration.get("app_kind") or resolve_app_kind(row.declaration["capabilities"], panel)
     return {"key": row.key, "name": row.declaration["name"], "version": row.declaration["version"],

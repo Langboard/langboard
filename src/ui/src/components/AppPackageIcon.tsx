@@ -7,7 +7,7 @@ export interface PackageInstallation {
     sha256: string;
     repository?: string;
     tag?: string;
-    store?: { icon?: string; icon_dark?: string; screenshots?: string[] };
+    store?: { icon?: string; icon_dark?: string; rail_icon?: string; screenshots?: string[] };
 }
 
 export function packageAsset(key: string, installation?: PackageInstallation | null, asset?: string) {
