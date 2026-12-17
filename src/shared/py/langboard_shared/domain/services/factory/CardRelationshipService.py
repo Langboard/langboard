@@ -230,6 +230,8 @@ class CardRelationshipService(CardChildService):
         for related_card_uid, relationship_type_uid in relationships:
             related_card_id = SnowflakeID.from_short_code(related_card_uid)
             relationship_type_id = SnowflakeID.from_short_code(relationship_type_uid)
+            if related_card_id == card.id:
+                raise ValueError("Self relationships are not allowed")
             converted_related_card_ids.add(related_card_id)
             relationship_type_ids.add(relationship_type_id)
             converted_relationships.append((related_card_id, relationship_type_id))
@@ -247,7 +249,7 @@ class CardRelationshipService(CardChildService):
             if (related_card_id, relationship_type_id) not in retained:
                 self._require_active_endpoints(card, related_cards[related_card_id])
             self._require_relationship_scope(card, related_cards[related_card_id])
-            if related_card_id == card.id or not relation_type.is_active:
+            if not relation_type.is_active:
                 raise ValueError("Self relationships and inactive relationship types are not allowed")
             if related_card_id in seen_related_ids:
                 raise ValueError("Duplicate related card")
@@ -328,7 +330,7 @@ class CardRelationshipService(CardChildService):
             .execution_options(populate_existing=True)
         ).all()
         if len(rows) != len(ids):
-            raise ValueError("Related card is unavailable")
+            raise ValueError("Related card or relationship type is unavailable")
         return {row.id: row for row in rows}
 
     @staticmethod
