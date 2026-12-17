@@ -186,8 +186,8 @@ def test_relationships_batch_terminates_cycles_and_enforces_customer_isolation()
     qctx = MagicMock()
     qctx.exec_readonly.side_effect = [
         hop1_edges,
-        hop2_edges,
         [card_b_internal, card_c_shared],
+        hop2_edges,
     ]
 
     parsed = parse_langboardql(

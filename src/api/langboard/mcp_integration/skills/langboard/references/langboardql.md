@@ -45,7 +45,8 @@ query ($boardUid: ID!) {
 Only `blocks` relationships affect blocker/readiness state; `references` and `contains` do not.
 ```graphql
 query ($boardUid: ID!) {
-  cards(boardUid: $boardUid, filter: { blockerState: BLOCKED }, first: 10) {
+  cards(boardUid: $boardUid, filter: { blockerState: BLOCKED }, first: 3) {
+    pageInfo { hasNextPage endCursor }
     nodes {
       uid title priority
       workState { workflowStage blockerState directBlockerUids }
@@ -62,7 +63,7 @@ query ($boardUid: ID!) {
 ```graphql
 {
   myWork(filter: { includeClosed: false }, first: 15) {
-    pageInfo { totalCount hasNextPage }
+    pageInfo { totalCount hasNextPage endCursor }
     nodes {
       uid boardUid title priority deadlineAt url
       column { name workflowStage }
@@ -76,6 +77,8 @@ query ($boardUid: ID!) {
 ## Guardrails & performance tips
 
 - **Hard limits**: read-only, max query depth `5`, max `first` `25`, max `relationships.depth` `2`, max complexity `220`, max response size `32 KB`.
-- **Omit `description` in list queries** unless explicitly needed; keep `first` small (`10`–`15`) when including `relationships`.
+- **Omit `description` in list queries** unless explicitly needed; start with `first: 3` for relationships. Pass `endCursor` as `after` with the same filter and order while more results are needed. Request only `pageInfo { totalCount }` for a count.
+- Report the error code. On cost or size errors, reduce page size, selection or depth once. For unsupported fields, find one focused tool with `search_raw_tools` (e.g. pattern `^list_project_cards\b`) and pass its validated arguments to `call_raw_tool`. Preserve filters and report any missing coverage. Never retry authorization failures through another tool or fetch the full catalog.
+- Before writes, read the current revision and workflow with the normal card tools. All lease, preview, approval and idempotency rules still apply.
 - **Permissions**: every root and nested relationship enforces native visibility (`PRIVATE` / `INTERNAL` / `SHARED` and external customer scope). Hidden cards are omitted silently.
 - **Workflow stages**: filter by `workflowStages` / `workState.workflowStage`, never by display column names.

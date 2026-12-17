@@ -104,6 +104,13 @@ AGENT_CORE_TOOLS = frozenset(
 # Keep uncommon administration, history, wiki, breakdown, and specialized entry points
 # searchable via search_raw_tools without sending their schemas on every OAuth connection.
 OAUTH_DISCOVERY_TOOLS = AGENT_CORE_TOOLS - {
+    # Compound reads start with query_langboard. Keep focused alternatives searchable.
+    "list_project_cards",
+    "search_project_cards",
+    "get_card_timeline",
+    "get_project_label_catalog",
+    "list_my_work",
+    "list_project_members",
     "create_project",
     "get_connection_context",
     "get_card_delta",

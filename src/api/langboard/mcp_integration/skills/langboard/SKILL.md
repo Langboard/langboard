@@ -16,7 +16,8 @@ description: "Use Langboard for permission-scoped cards, people, task breakdown,
 
 | Task | Tool |
 | --- | --- |
-| Find board / cards | `get_projects(query)` → `query_langboard` (preferred for filtered lists, `workState`, and 1–2 hop relationships in one call) or `list_project_cards` / `search_project_cards` (open by default; `include_closed=true` for history) |
+| Compound reads | Start with [`query_langboard`](references/langboardql.md) for cards, assignees, workflow, relationships and counts. Reuse known board IDs. Resolve missing IDs with `get_projects(query)`. Filter and project only needed fields. |
+| Simple reads or unsupported fields | Use a focused tool. If hidden, find that name via `search_raw_tools` then `call_raw_tool`. Report errors, shrink expensive queries and stop on access denial. |
 | Inspect card | `get_card_bundle(profile=execute/review/triage/full)` |
 | Perform card work | On native OAuth use `claim_card_slot` → `heartbeat_card_slot` → `release_card_slot` ([work](references/work.md)). Stop on conflict. Reads, search and creation alone need no slot. |
 | Board context | `get_project_identity` (optional `include=members/connections`) |

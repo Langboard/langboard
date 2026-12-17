@@ -850,10 +850,9 @@ def _resolve_card_root(
     project_id = _parse_uid(args.get("boardUid"), "boardUid")
     card_id = _parse_uid(args.get("cardUid"), "cardUid")
     _, visibility_ctx = qctx.get_project_and_visibility(project_id)
-    need_desc = _needs_description(node.selections)
     cards = qctx.exec_readonly(
         SqlBuilder.select.table(Card)
-        .options(_card_load_only(include_description=need_desc))
+        .options(_card_load_only(node.selections))
         .where(
             Card.column("project_id") == project_id,
             Card.column("id") == card_id,
@@ -889,10 +888,10 @@ def _resolve_cards_root(
     if not isinstance(card_filter, dict):
         raise LangboardQLError("Argument 'filter' must be an input object.", code="INVALID_ARGUMENT")
 
-    nodes_field = next((c for c in node.selections if c.name == "nodes"), None)
-    page_info_field = next((c for c in node.selections if c.name == "pageInfo"), None)
-    need_total_count = bool(page_info_field and any(f.name == "totalCount" for f in page_info_field.selections))
-    need_desc = _needs_description(nodes_field.selections) if nodes_field else False
+    fields = tuple(f for child in node.selections if child.name == "nodes" for f in child.selections)
+    need_total_count = any(
+        f.name == "totalCount" for child in node.selections if child.name == "pageInfo" for f in child.selections
+    )
 
     conditions = [
         Card.column("project_id") == project_id,
@@ -916,25 +915,24 @@ def _resolve_cards_root(
         page_rows: list[Card] = (
             qctx.exec_readonly(
                 SqlBuilder.select.table(Card)
-                .options(_card_load_only(include_description=need_desc))
+                .options(_card_load_only(fields))
                 .where(*conditions)
                 .order_by(*order_clauses)
                 .offset(offset)
-                .limit(first + 1)
+                .limit(first if need_total_count else first + 1)
             )
-            if nodes_field is not None or (page_info_field is not None and not need_total_count)
+            if fields or not need_total_count
             else []
         )
-        has_next_page = len(page_rows) > first
         page_cards = page_rows[:first]
         if total_count is None:
-            total_count = offset + len(page_cards) + (1 if has_next_page else 0)
+            total_count = offset + len(page_rows)
         return _project_connection_page(
             qctx,
             node,
             page_cards,
             total_count=total_count,
-            has_next_page=has_next_page,
+            first=first,
             offset=offset,
             visibility_map=visibility_map,
             precomputed_work_states=None,
@@ -944,7 +942,7 @@ def _resolve_cards_root(
 
     all_matching: list[Card] = qctx.exec_readonly(
         SqlBuilder.select.table(Card)
-        .options(_card_load_only(include_description=need_desc))
+        .options(_card_load_only(fields, work_state=True))
         .where(*conditions)
         .order_by(*order_clauses)
     )
@@ -984,8 +982,7 @@ def _resolve_my_work_root(
     )
     assigned_card_ids = {row.card_id for row in assigned_rows}
 
-    nodes_field = next((c for c in node.selections if c.name == "nodes"), None)
-    need_desc = _needs_description(nodes_field.selections) if nodes_field else False
+    fields = tuple(f for child in node.selections if child.name == "nodes" for f in child.selections)
 
     ownership_clause = (
         or_(Card.column("id").in_(assigned_card_ids), Card.column("owner_user_id") == qctx.user.id)
@@ -1002,7 +999,7 @@ def _resolve_my_work_root(
 
     raw_cards: list[Card] = qctx.exec_readonly(
         SqlBuilder.select.table(Card)
-        .options(_card_load_only(include_description=need_desc))
+        .options(_card_load_only(fields, work_state=bool(card_filter.get("blockerState")), my_work=True))
         .where(*conditions)
         .order_by(*order_clauses)
     )
@@ -1046,14 +1043,17 @@ def _project_connection_page(
     page_cards: list[Card],
     *,
     total_count: int,
-    has_next_page: bool,
+    first: int,
     offset: int,
     visibility_map: dict[int, CardVisibilityContext],
     precomputed_work_states: dict[int, dict[str, Any]] | None,
     variables: dict[str, Any],
     defaults: dict[str, Any],
 ) -> dict[str, Any]:
-    end_cursor = _encode_cursor(offset + len(page_cards)) if page_cards else None
+    # A count-only connection needs no card rows to compute its cursor.
+    page_end = min(offset + first, total_count)
+    end_cursor = _encode_cursor(page_end) if page_end > offset else None
+    has_next_page = page_end < total_count
 
     out: dict[str, Any] = {}
     for child in conn_node.selections:
@@ -1094,13 +1094,12 @@ def _paginate_and_project_connection(
 ) -> dict[str, Any]:
     total_count = len(cards)
     page_cards = cards[offset : offset + first]
-    has_next_page = (offset + first) < total_count
     return _project_connection_page(
         qctx,
         conn_node,
         page_cards,
         total_count=total_count,
-        has_next_page=has_next_page,
+        first=first,
         offset=offset,
         visibility_map=visibility_map,
         precomputed_work_states=precomputed_work_states,
@@ -1265,31 +1264,36 @@ def _apply_post_filters(
 # Batched card projection (zero N+1)
 # ---------------------------------------------------------------------------
 
-def _needs_description(selections: tuple[FieldNode, ...]) -> bool:
-    return any(f.name == "description" for f in selections)
-
-
-def _card_load_only(*, include_description: bool):
-    cols = [
-        Card.id,
-        Card.project_id,
-        Card.project_column_id,
-        Card.owner_user_id,
-        Card.visibility,
-        Card.title,
-        Card.priority,
-        Card.order,
-        Card.deadline_at,
-        Card.created_at,
-        Card.updated_at,
-        Card.archived_at,
-        Card.source_type,
-        Card.source_uid,
-        Card.last_change_seq,
-    ]
-    if include_description:
-        cols.append(Card.description)
-    return load_only(*cols, raiseload=True)
+def _card_load_only(
+    fields: tuple[FieldNode, ...], *, check_visibility: bool = False, work_state: bool = False, my_work: bool = False
+):
+    """Include selected fields and dependencies required by native policy and work state."""
+    names = {field.name for field in fields}
+    columns = [Card.id, Card.project_id]
+    check_visibility = check_visibility or my_work
+    if check_visibility:
+        columns.append(Card.owner_user_id)
+    if check_visibility or "visibility" in names:
+        columns.append(Card.visibility)
+    work_state = work_state or "workState" in names
+    if my_work or work_state or "column" in names:
+        columns.append(Card.project_column_id)
+    if work_state:
+        columns.extend((Card.source_type, Card.source_uid, Card.last_change_seq))
+        names.add("archivedAt")
+    for name, column in (
+        ("title", Card.title),
+        ("priority", Card.priority),
+        ("order", Card.order),
+        ("deadlineAt", Card.deadline_at),
+        ("createdAt", Card.created_at),
+        ("updatedAt", Card.updated_at),
+        ("archivedAt", Card.archived_at),
+        ("description", Card.description),
+    ):
+        if name in names:
+            columns.append(column)
+    return load_only(*columns, raiseload=True)
 
 
 def _load_work_states_grouped(
@@ -1351,12 +1355,15 @@ def _project_cards_batch(
     # 2. Assignees (batched)
     assignees_by_card: dict[int, list[User]] = {}
     if "assignees" in requested_names:
+        user_columns = [User.id]
+        if any(sf.name == "name" for f in selections if f.name == "assignees" for sf in f.selections):
+            user_columns.extend((User.firstname, User.lastname))
         rows = qctx.exec_readonly(
             SqlBuilder.select.tables(CardAssignedUser, User)
             .join(User, CardAssignedUser.user_id == User.id)
             .options(
-                load_only(CardAssignedUser.card_id, CardAssignedUser.user_id, raiseload=True),
-                load_only(User.id, User.firstname, User.lastname, raiseload=True),
+                load_only(CardAssignedUser.card_id, raiseload=True),
+                load_only(*user_columns, raiseload=True),
             )
             .where(CardAssignedUser.column("card_id").in_(card_ids))
         )
@@ -1434,28 +1441,26 @@ def _project_cards_batch(
             )
             .subquery()
         )
+        comment_names = {sf.name for cf in comment_fields for sf in cf.selections}
+        comment_columns = [CardComment.id, CardComment.card_id]
+        if "authorName" in comment_names:
+            comment_columns.extend((CardComment.user_id, CardComment.bot_id))
+        if "content" in comment_names:
+            comment_columns.append(CardComment.content)
+        if "createdAt" in comment_names:
+            comment_columns.append(CardComment.created_at)
+        if "updatedAt" in comment_names:
+            comment_columns.append(CardComment.updated_at)
         recent_comments: list[CardComment] = qctx.exec_readonly(
             SqlBuilder.select.table(CardComment)
             .join(ranked_subq, CardComment.id == ranked_subq.c.cid)
-            .options(
-                load_only(
-                    CardComment.id,
-                    CardComment.card_id,
-                    CardComment.user_id,
-                    CardComment.bot_id,
-                    CardComment.content,
-                    CardComment.created_at,
-                    CardComment.updated_at,
-                    raiseload=True,
-                )
-            )
+            .options(load_only(*comment_columns, raiseload=True))
             .where(ranked_subq.c.rn <= max_last)
             .order_by(CardComment.column("created_at").desc())
         )
         author_names_by_user: dict[int, str] = {}
         author_names_by_bot: dict[int, str] = {}
-        need_author = any(any(sf.name == "authorName" for sf in cf.selections) for cf in comment_fields)
-        if need_author and recent_comments:
+        if "authorName" in comment_names and recent_comments:
             u_ids = {c.user_id for c in recent_comments if c.user_id is not None}
             if u_ids:
                 u_rows = qctx.exec_readonly(
@@ -1622,7 +1627,11 @@ def _load_relationships_batch(
 
     # Collected raw edges per root_card_id: list of dicts before projecting neighbor Card objects
     raw_edges_by_root: dict[int, list[dict[str, Any]]] = {rid: [] for rid in root_ids}
-    all_neighbor_ids: set[int] = set()
+    card_sub_field = next((f for f in rel_field.selections if f.name == "card"), None)
+    neighbor_fields = card_sub_field.selections if card_sub_field else ()
+    full_vis_map = dict(visibility_map)
+    checked_ids: set[int] = set()
+    readable: dict[int, Card] = {}
 
     for hop in range(1, max_depth + 1):
         if not frontier:
@@ -1661,6 +1670,7 @@ def _load_relationships_batch(
         )
 
         next_frontier: dict[int, set[int]] = {}
+        neighbor_ids: set[int] = set()
         for rel_row, rel_type in edge_rows:
             semantic = (rel_type.machine_semantic or "custom").lower()
             if type_filter is not None:
@@ -1687,7 +1697,7 @@ def _load_relationships_batch(
                     if neighbor_id in visited_by_root[rid]:
                         continue
                     visited_by_root[rid].add(neighbor_id)
-                    all_neighbor_ids.add(neighbor_id)
+                    neighbor_ids.add(neighbor_id)
                     raw_edges_by_root[rid].append(
                         {
                             "hop": hop,
@@ -1701,38 +1711,33 @@ def _load_relationships_batch(
                     )
                     if hop < max_depth:
                         next_frontier.setdefault(neighbor_id, set()).add(rid)
-        frontier = next_frontier
 
-    if not all_neighbor_ids:
-        return {rid: [] for rid in root_ids}
-
-    # Batch-fetch all neighbor cards and enforce visibility strictly on EVERY neighbor!
-    neighbor_cards: list[Card] = qctx.exec_readonly(
-        SqlBuilder.select.table(Card)
-        .options(_card_load_only(include_description=False))
-        .where(
-            Card.column("id").in_([SnowflakeID(nid) for nid in all_neighbor_ids]),
-            Card.column("deleted_at").is_(None),
-        )
-    )
-    neighbor_project_ids = {int(c.project_id) for c in neighbor_cards}
-    full_vis_map = dict(visibility_map)
-    missing_pids = neighbor_project_ids - set(full_vis_map.keys())
-    if missing_pids:
-        full_vis_map.update(qctx.resolve_visibility_map(missing_pids))
-
-    readable_neighbors = [
-        card
-        for card in neighbor_cards
-        if (ctx := full_vis_map.get(int(card.project_id))) is not None
-        and ctx.can_read_card(CardVisibility(card.visibility), owner_user_id=card.owner_user_id)
-    ]
-    readable_neighbor_ids = {int(c.id) for c in readable_neighbors}
+        # Check each hop in one batch before expanding it. Filtering only the final
+        # neighbors exposes a hidden intermediate card through viaCardUid.
+        unseen = neighbor_ids - checked_ids
+        if unseen:
+            neighbors = qctx.exec_readonly(
+                SqlBuilder.select.table(Card)
+                .options(_card_load_only(neighbor_fields, check_visibility=True))
+                .where(
+                    Card.column("id").in_([SnowflakeID(nid) for nid in unseen]),
+                    Card.column("deleted_at").is_(None),
+                )
+            )
+            checked_ids.update(unseen)
+            missing_pids = {int(card.project_id) for card in neighbors} - full_vis_map.keys()
+            if missing_pids:
+                full_vis_map.update(qctx.resolve_visibility_map(missing_pids))
+            for card in neighbors:
+                ctx = full_vis_map.get(int(card.project_id))
+                if ctx and ctx.can_read_card(CardVisibility(card.visibility), owner_user_id=card.owner_user_id):
+                    readable[int(card.id)] = card
+        frontier = {cid: roots for cid, roots in next_frontier.items() if cid in readable}
 
     # Batch-project neighbor cards if `card { ... }` was selected
-    card_sub_field = next((f for f in rel_field.selections if f.name == "card"), None)
     projected_neighbors: dict[int, dict[str, Any]] = {}
-    if card_sub_field is not None and readable_neighbors:
+    if card_sub_field is not None and readable:
+        readable_neighbors = list(readable.values())
         projected_list = _project_cards_batch(
             qctx,
             readable_neighbors,
@@ -1750,7 +1755,7 @@ def _load_relationships_batch(
         items: list[dict[str, Any]] = []
         for edge in raw_edges_by_root[rid]:
             nid = edge["neighbor_id"]
-            if nid not in readable_neighbor_ids:
+            if nid not in readable:
                 continue
             entry: dict[str, Any] = {}
             for rf in rel_field.selections:
@@ -1784,13 +1789,12 @@ def _project_column(col: ProjectColumn, selections: tuple[FieldNode, ...]) -> di
 
 
 def _project_assignee(user: User, selections: tuple[FieldNode, ...]) -> dict[str, Any]:
-    full_name = f"{user.firstname or ''} {user.lastname or ''}".strip() or user.get_uid()
     out: dict[str, Any] = {}
     for f in selections:
         if f.name == "uid":
             out[f.output_key] = user.get_uid()
         elif f.name == "name":
-            out[f.output_key] = full_name
+            out[f.output_key] = f"{user.firstname or ''} {user.lastname or ''}".strip() or user.get_uid()
     return out
 
 
