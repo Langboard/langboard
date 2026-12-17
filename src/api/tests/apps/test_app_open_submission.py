@@ -382,6 +382,34 @@ def test_submission_boards_name_what_each_board_grants(creation, monkeypatch):
 
 
 @pytest.mark.parametrize("board", ["postgresql-test"], indirect=True)
+def test_a_board_without_a_backlog_column_is_not_named(open_board):
+    """Card creation lands in the mapped backlog column; a board without one refuses every card."""
+    board, *_ = open_board
+    project, owner = board[2], board[1]
+
+    def map_again(mapping):
+        with DbSession.atomic() as db:
+            binding = db.exec(
+                SqlBuilder.select.table(BoardAppBinding).where(BoardAppBinding.project_id == project.id)
+            ).first()
+            kept = binding.workflow_mapping
+            binding.workflow_mapping = mapping
+            db.update(binding)
+            return kept
+
+    assert [row["uid"] for row in open_app_session(owner, "example-erp")["boards"]] == [project.get_uid()]
+    mapping = map_again({})
+    session = open_app_session(owner, "example-erp")
+    assert session["boards"] == []
+    with pytest.raises(AppGovernanceDenied):
+        create_app_card(
+            session["credential"]["token"], project.id, None, "issue-8", "Unmapped board", card_type="issue", **IDENTITY
+        )
+    map_again(mapping)
+    assert [row["uid"] for row in open_app_session(owner, "example-erp")["boards"]] == [project.get_uid()]
+
+
+@pytest.mark.parametrize("board", ["postgresql-test"], indirect=True)
 def test_two_accounts_on_an_open_board_keep_their_own_cards(open_board):
     board, *_ = open_board
     project = board[2]

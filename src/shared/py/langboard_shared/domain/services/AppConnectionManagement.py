@@ -6,7 +6,7 @@ from hashlib import sha256
 from secrets import token_urlsafe
 from sqlalchemy import or_, update
 from ...core.db import DbSession, SqlBuilder
-from ...core.types import SafeDateTime
+from ...core.types import SafeDateTime, SnowflakeID
 from ...publishers import AppSettingPublisher
 from ..models import (
     AppConnection,
@@ -16,6 +16,8 @@ from ..models import (
     AppResourceBinding,
     BoardAppBinding,
     Project,
+    ProjectColumn,
+    WorkflowStageDefinition,
 )
 from ..models.ProjectRole import ProjectRoleAction
 from .AppConnectionAuthentication import _identity_hash, _manage, is_native_inbound_connection
@@ -333,6 +335,25 @@ def _granted_resources(db, binding, connection, definition):
     return db.exec(statement.order_by(AppResourceBinding.id)).all()
 
 
+def _takes_cards(db, binding, project):
+    """Card creation lands in the column the binding maps to the backlog stage.
+
+    A board without such a column of its own refuses every card, open or not.
+    """
+    column = db.exec(
+        SqlBuilder.select.table(ProjectColumn).where(
+            ProjectColumn.id == SnowflakeID.from_short_code(binding.workflow_mapping.get("backlog", ""))
+        )
+    ).first()
+    return (
+        column is not None
+        and column.project_id == project.id
+        and not column.deleted_at
+        and not column.is_archive
+        and column.workflow_stage == "backlog"
+    )
+
+
 def _submission_boards(db, actor, definition, connection):
     """Name every board where this account's connection may create the app's cards.
 
@@ -340,10 +361,17 @@ def _submission_boards(db, actor, definition, connection):
     other board needs the rights that unattended card creation checks, and a
     resource the board managers already selected for this connection. Each
     entry names the capabilities the board grants the app, so a client can
-    tell which of its requests the board would accept.
+    tell which of its requests the board would accept. A board that has not
+    mapped the backlog stage to one of its columns is left out: card creation
+    lands there, so such a board refuses every card.
     """
     from .DomainService import DomainService
 
+    stage = db.exec(
+        SqlBuilder.select.table(WorkflowStageDefinition).where(WorkflowStageDefinition.key == "backlog")
+    ).first()
+    if stage is None or not stage.is_builtin or not stage.is_active:
+        return []
     rows = db.exec(
         SqlBuilder.select.tables(BoardAppBinding, Project)
         .join(Project, Project.id == BoardAppBinding.project_id)
@@ -363,6 +391,8 @@ def _submission_boards(db, actor, definition, connection):
             # Creating a card needs these two grants everywhere, so a board
             # without them cannot take this connection's cards at all.
             if not {"cards.create", "resources.read"}.issubset(granted):
+                continue
+            if not _takes_cards(db, binding, project):
                 continue
             opened = binding.submission_scope == "users"
             try:
