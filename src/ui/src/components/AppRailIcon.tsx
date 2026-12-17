@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { packageAsset, type PackageInstallation } from "@/components/AppPackageIcon";
 import { cn } from "@/core/utils/ComponentUtils";
 
@@ -79,15 +79,6 @@ function BuiltinEcosystemGlyph({ appKey, className }: { appKey: string; classNam
         );
     }
 
-    if (key.includes("twiz") || key.includes("twee")) {
-        return (
-            <svg {...common}>
-                <path d="m4.5 4.5 6.8 15.2 2.4-5.7 5.8-2.4L4.5 4.5Z" />
-                <circle cx="17.5" cy="17.5" r="2.25" />
-            </svg>
-        );
-    }
-
     return null;
 }
 
@@ -102,6 +93,29 @@ export default function AppRailIcon({
     const [failed, setFailed] = useState<Set<string>>(() => new Set());
     const source = packageAsset(appKey, installation, installation?.store?.icon) ?? fallbackUrl;
     const darkSource = packageAsset(appKey, installation, installation?.store?.icon_dark) ?? fallbackDarkUrl;
+    // A package rail icon is a shape, not a picture: the rail fills it with its own text color,
+    // so one glyph drawn for `currentColor` reads in both themes.
+    const rail = packageAsset(appKey, installation, installation?.store?.rail_icon);
+
+    useEffect(() => {
+        if (!rail) return;
+        // A mask that fails to load hides its element instead of failing like an image does.
+        const image = new Image();
+        image.onerror = () => setFailed((prev) => new Set([...prev, rail]));
+        image.src = rail;
+    }, [rail]);
+
+    if (rail && !failed.has(rail)) {
+        const mask = {
+            maskImage: `url("${rail}")`,
+            maskRepeat: "no-repeat",
+            maskSize: "100% 100%",
+            WebkitMaskImage: `url("${rail}")`,
+            WebkitMaskRepeat: "no-repeat",
+            WebkitMaskSize: "100% 100%",
+        };
+        return <span aria-hidden="true" className={cn("inline-block size-5 shrink-0 bg-current", className)} style={mask} />;
+    }
 
     const hasLight = !!source && !failed.has(source);
     const hasDark = !!darkSource && !failed.has(darkSource);

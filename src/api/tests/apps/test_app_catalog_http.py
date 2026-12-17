@@ -36,7 +36,7 @@ def test_user_catalog_is_paged_sanitized_current_and_not_an_install_grant(board,
                 "trust": {"data_origins": ["https://private.example.invalid"]},
                 "panel": {"url": "https://panel.example.invalid/panel"},
             }, package={"storage": {"secret": "private-storage-locator"}, "kind": "manual", "sha256": "a" * 64,
-                        "store": {"icon": "panel/icon.svg", "icon_dark": "panel/icon-dark.svg", "internal": "private-metadata",
+                        "store": {"icon": "panel/icon.svg", "icon_dark": "panel/icon-dark.svg", "rail_icon": "panel/rail.svg", "internal": "private-metadata",
                                   **({"category": "operations"} if key in ("beta", "disabled") else {})}}))
         alpha_revision = db.exec(SqlBuilder.select.table(AppDefinition).where(AppDefinition.key == "alpha")).first().edit_revision()
     app = FastAPI()
@@ -61,7 +61,7 @@ def test_user_catalog_is_paged_sanitized_current_and_not_an_install_grant(board,
             "panel": {"url": "https://panel.example.invalid/panel", "mode": "iframe", "supports_drag_to_board": False},
             "description": "Public summary", "capabilities": ["panels.render"],
             "resource_types": [], "is_installed": True, "source": "manual", "installation": {"kind": "manual", "sha256": "a" * 64,
-            "store": {"icon": "panel/icon.svg", "icon_dark": "panel/icon-dark.svg"}}}
+            "store": {"icon": "panel/icon.svg", "icon_dark": "panel/icon-dark.svg", "rail_icon": "panel/rail.svg"}}}
         assert len(first["official"]) == 5
         devtron = next(item for item in first["official"] if item["key"] == "devtron-panel")
         assert devtron["name"] == "Devtron"

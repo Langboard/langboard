@@ -579,8 +579,10 @@ connections and resource selections remain separate explicit steps.
 
 A ZIP contains `manifest.json` and optional public static files under `panel/`.
 The manifest has `package_version: 1`, `declaration`, optional `panel_entry` and optional
-`store` metadata. `store.icon`, `store.icon_dark` and up to five
-`store.screenshots` reference images in the package. An optional `store.category`
+`store` metadata. `store.icon`, `store.icon_dark`, `store.rail_icon` and up to
+five `store.screenshots` reference images in the package. `store.rail_icon` is the
+monochrome glyph the Activity Rail fills with its own text color; a host from
+before it refuses the package. An optional `store.category`
 (`development`, `collaboration`, or `operations`) helps people find the app in
 the catalog. Listed official apps use the host's catalog category. Panel ESM imports must use
 relative paths. The host serves content-addressed assets and supplies
@@ -646,7 +648,7 @@ board consent fences continue to apply independently.
 
 ## App Icon Specification & Style Guide
 
-Every Langboard App MUST ship a distinct icon matching Langboard's Activity Rail visual language (`24×24` viewBox, `1.75` stroke weight, `currentColor` monochrome-first for rail icons, with optional `store.icon_dark` for dark mode). Generic puzzle icons are not permitted. See [App Icon Style Guide](./app-icon-style-guide.md) for the full manifest and visual specification.
+Every Langboard App MUST ship a distinct icon matching Langboard's Activity Rail visual language (`24×24` viewBox, `1.75` stroke weight, `store.rail_icon` as a `currentColor` monochrome glyph for the Activity Rail, with optional `store.icon_dark` for dark mode). Generic puzzle icons are not permitted. See [App Icon Style Guide](./app-icon-style-guide.md) for the full manifest and visual specification.
 
 ## Panel-to-Board Drag & Drop (App-Owned Card Creation)
 

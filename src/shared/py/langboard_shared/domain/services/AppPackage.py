@@ -60,14 +60,14 @@ def validate_package(body: bytes) -> dict:
             elif entry is not None:
                 raise ValueError("Panel entry requires a panel declaration")
             store = package.get("store", {})
-            if not isinstance(store, dict) or set(store) - {"icon", "icon_dark", "screenshots", "category"}:
+            if not isinstance(store, dict) or set(store) - {"icon", "icon_dark", "rail_icon", "screenshots", "category"}:
                 raise ValueError("Invalid package store metadata")
             if "category" in store and store["category"] not in APP_STORE_CATEGORIES:
                 raise ValueError("Invalid package store category")
             images = store.get("screenshots", [])
             if not isinstance(images, list) or len(images) > 5:
                 raise ValueError("Invalid package screenshots")
-            for image in [store[key] for key in ("icon", "icon_dark") if key in store] + images:
+            for image in [store[key] for key in ("icon", "icon_dark", "rail_icon") if key in store] + images:
                 if (not isinstance(image, str) or not image.startswith("panel/")
                     or PurePosixPath(image).suffix.lower() not in {".svg", ".png", ".jpg", ".jpeg", ".webp"}
                     or image.casefold() not in files or files[image.casefold()].filename != image

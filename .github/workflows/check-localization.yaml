@@ -237,6 +237,10 @@ jobs:
         if: matrix.suite == 'locale'
         run: node scripts/run-store-tests.mjs /src/components/Editor/plugins/markdown/escape-angles.test.ts /src/components/Editor/plugins/markdown/escape.test.ts
         working-directory: src/ui
+      - name: Verify the activity rail draws a package rail icon in its own text color
+        if: matrix.suite == 'locale'
+        run: node scripts/run-store-tests.mjs /src/components/AppRailIcon.test.tsx
+        working-directory: src/ui
       - name: Verify board filters, deadline calendar and warning policies
         if: matrix.suite == 'locale'
         run: node --experimental-strip-types --test src/pages/BoardPage/components/board/BoardDeadlineFilter.test.ts src/pages/BoardPage/components/board/BoardColumnCardStatus.test.ts src/pages/BoardPage/components/board/useBoardFilterPreferences.test.ts src/pages/DashboardPage/components/ProjectWorkload.test.ts src/core/stores/UserSettingsStore.fixtureIsolation.test.ts src/core/stores/UserSettingsStore.contextOpen.test.ts
