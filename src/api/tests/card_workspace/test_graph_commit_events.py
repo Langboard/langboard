@@ -8,7 +8,7 @@ import pytest
 from langboard_shared.core.db import DbSession
 from langboard_shared.core.db.DbEngine import DbEngine
 from langboard_shared.core.types import SnowflakeID
-from langboard_shared.domain.models import Card, Project, ProjectColumn
+from langboard_shared.domain.models import Card, Project, ProjectColumn, User
 from langboard_shared.domain.services.factory.CardRelationshipService import CardRelationshipService
 from langboard_shared.helpers import InfraHelper
 from langboard_shared.publishers import CardRelationshipPublisher
@@ -31,6 +31,13 @@ def test_graph_events_follow_outer_commit(monkeypatch, mode):
     column = ProjectColumn(id=3, project_id=1, name="Backlog", order=0)
     anchor = Card(id=1, project_id=1, project_column_id=3, title="Anchor", order=0)
     child = Card(id=2, project_id=1, project_column_id=3, title="Child", order=1)
+    Card.__table__.create(engine)
+    with engine.begin() as connection:
+        connection.execute(Card.__table__.insert(), [
+            {"id": card.id, "project_id": project.id, "project_column_id": column.id,
+             "title": card.title, "order": card.order, "description": card.description}
+            for card in (anchor, child)
+        ])
     monkeypatch.setattr(InfraHelper, "get_records_with_foreign_by_params", lambda *_: (project, anchor))
     monkeypatch.setattr(
         InfraHelper,
@@ -72,7 +79,7 @@ def test_graph_events_follow_outer_commit(monkeypatch, mode):
             method = service.preview_graph_patch if mode == "preview" else service.apply_graph_patch
             extra = {} if mode == "preview" else {"dispatch_effects": mode != "silent"}
             result = method(
-                None,
+                User.model_construct(id=1),
                 project,
                 anchor,
                 [],

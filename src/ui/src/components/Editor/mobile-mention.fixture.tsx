@@ -20,10 +20,18 @@ const people = [
 function Fixture() {
     const editorRef = useRef<TEditor>(null);
     const [content, setContent] = useState(new URLSearchParams(window.location.search).get("content") ?? "Draft before mention ");
+    const [submissions, setSubmissions] = useState(0);
     const [nodes, setNodes] = useState("");
     return (
         <main className="mx-auto max-w-2xl px-3" style={{ paddingTop: "min(45vh, 360px)" }}>
-            <div data-testid="editor-boundary" className="rounded-md border bg-background">
+            <form
+                data-testid="editor-boundary"
+                className="rounded-md border bg-background"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    setSubmissions((count) => count + 1);
+                }}
+            >
                 <PlateEditor
                     editorType="view"
                     currentUser={author}
@@ -38,7 +46,9 @@ function Fixture() {
                     className="min-h-24 px-3 py-2"
                     placeholder="Mention fixture"
                 />
-            </div>
+                <button type="submit">Save</button>
+            </form>
+            <output data-testid="submissions">{submissions}</output>
             <button onClick={() => setNodes(JSON.stringify(editorRef.current?.children))}>Inspect document</button>
             <output data-testid="serialized">{content}</output>
             <output data-testid="nodes" className="block break-all">

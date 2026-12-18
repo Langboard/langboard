@@ -2,10 +2,11 @@ import CardCompactLabels from "@/components/LabelBadge/CardCompactLabels";
 import Button from "@/components/base/Button";
 import Flex from "@/components/base/Flex";
 import { usePageNavigateRef } from "@/core/hooks/usePageNavigate";
-import { ProjectCard, ProjectCardRelationship } from "@/core/models";
+import { GlobalRelationshipType, ProjectCard, ProjectCardRelationship } from "@/core/models";
 import { useBoardCard } from "@/core/providers/BoardCardProvider";
 import { ROUTES } from "@/core/routing/constants";
 import { memo } from "react";
+import { useTranslation } from "react-i18next";
 
 export interface IBoardCardActionRelationshipItemProps {
     type: ProjectCardRelationship.TRelationship;
@@ -13,17 +14,34 @@ export interface IBoardCardActionRelationshipItemProps {
 }
 
 const BoardCardActionRelationshipItem = memo(({ type, relationship }: IBoardCardActionRelationshipItemProps) => {
+    const { projectUID } = useBoardCard();
+    const [t] = useTranslation();
+    const targetCardUID = type === "parents" ? relationship.parent_card_uid : relationship.child_card_uid;
+    const targetCard = ProjectCard.Model.useModel(targetCardUID);
+    const relationshipType = GlobalRelationshipType.Model.useModel(relationship.relationship_type_uid);
+    if (!targetCard || targetCard.project_uid !== projectUID || !relationshipType) {
+        return <span className="border-b p-2 text-muted-foreground">{t("card.Could not load card")}</span>;
+    }
+    return <LoadedRelationship type={type} targetCard={targetCard} relationshipType={relationshipType} />;
+});
+
+function LoadedRelationship({
+    type,
+    targetCard,
+    relationshipType,
+}: {
+    type: ProjectCardRelationship.TRelationship;
+    targetCard: ProjectCard.TModel;
+    relationshipType: GlobalRelationshipType.TModel;
+}) {
     const navigate = usePageNavigateRef();
-    const { projectUID, card } = useBoardCard();
+    const { projectUID } = useBoardCard();
     const isParent = type === "parents";
-    const relationshipType = relationship.relationship_type;
-    const targetCardUID = relationship.parent_card_uid === card.uid ? relationship.child_card_uid : relationship.parent_card_uid;
-    const targetCard = ProjectCard.Model.getModel(targetCardUID)!;
     const targetCardTitle = targetCard.useField("title");
     const name = relationshipType.useField(isParent ? "parent_name" : "child_name");
 
     const toRelatedCard = () => {
-        navigate(ROUTES.BOARD.CARD(projectUID, targetCardUID));
+        navigate(ROUTES.BOARD.CARD(projectUID, targetCard.uid));
     };
 
     return (
@@ -44,6 +62,6 @@ const BoardCardActionRelationshipItem = memo(({ type, relationship }: IBoardCard
             <CardCompactLabels card={targetCard} />
         </Flex>
     );
-});
+}
 
 export default BoardCardActionRelationshipItem;

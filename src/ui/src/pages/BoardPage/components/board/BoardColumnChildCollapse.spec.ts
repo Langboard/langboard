@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import koCard from "../../../../assets/locales/ko-KR/card.json" with { type: "json" };
 const fixture = "/src/pages/BoardPage/components/board/BoardColumnChildCollapse.fixture.html";
 const row = (page: import("@playwright/test").Page, uid: string) => page.locator(`[data-board-card-touch-dnd-uid="${uid}"]`);
 const control = (page: import("@playwright/test").Page, uid: string) => row(page, uid).getByRole("button", { name: /child cards/ });
@@ -411,7 +412,8 @@ test.describe("relationship overlay", () => {
         await badge.click();
         await expect(page.locator(preview)).toBeVisible();
         await page.getByText("Switch board").click();
-        await expect(page.locator(portal)).toHaveCount(0, { timeout: 200 });
+        await expect(page.getByText("Other board", { exact: true })).toBeVisible();
+        expect(await page.locator(portal).count()).toBe(0);
     });
 
     test("preview traversal, Escape, physical drag and offscreen navigation still work", async ({ page }) => {
@@ -443,3 +445,63 @@ test.describe("relationship overlay", () => {
         await expect(page.locator(portal)).toHaveCount(0);
     });
 });
+
+for (const [uid, title, width] of [
+    ["root", koCard["Attachment upload failed. Retry the same file or cancel."], 1000],
+    ["child", "Prevent InternalServerErrorWhenRemovingAttachments on mobile devices", 390],
+] as const) {
+    test(`active lease preserves the ${uid} title at ${width}px`, async ({ page }, testInfo) => {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(`${fixture}?${uid}=${encodeURIComponent(title)}`);
+        const card = page.locator(`#board-card-${uid}`);
+        const open = card.getByRole("button", { name: title });
+        const badge = card.locator("[data-agent-lease-badge]");
+        const holder = "Hydralisk · LangboardQL Attachment";
+        const setLease = (holder: string | null, minutes = 54) =>
+            page.evaluate(
+                ({ uid, holder, minutes }) =>
+                    (
+                        window as unknown as { collapseUpdates: { setLease: (uid: string, holder: string | null, minutes: number) => void } }
+                    ).collapseUpdates.setLease(uid, holder, minutes),
+                { uid, holder, minutes }
+            );
+
+        await expect(open).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        for (const zoom of [1, 0.8, 1.25]) {
+            await page.getByTestId("scrollport").evaluate((node, zoom) => {
+                node.style.zoom = String(zoom);
+                node.style.width = zoom === 1 ? "320px" : "280px";
+                document.documentElement.classList.toggle("dark", zoom !== 1);
+            }, zoom);
+            const before = (await open.boundingBox())!;
+            // Relationship handles extend beyond the card edge even without a lease.
+            const cardWidth = await card.evaluate((node) => node.scrollWidth);
+            await setLease(holder);
+            await expect(badge).toBeVisible();
+            await expect(badge).toHaveAttribute("aria-label", `${holder} · #1 (54m)`);
+            await expect(badge).toHaveAttribute("title", `${holder} · #1 (54m)`);
+            await expect(badge.locator("bdi")).toBeVisible();
+            await expect(badge.getByText("54m")).toBeVisible();
+            const after = (await open.boundingBox())!;
+            const slot = (await badge.boundingBox())!;
+            await card.screenshot({ path: testInfo.outputPath(`${uid}-${zoom}.png`) });
+            expect(after.width).toBeCloseTo(before.width, 0);
+            expect(after.height).toBeCloseTo(before.height, 0);
+            expect(slot.y).toBeGreaterThanOrEqual(after.y + after.height);
+            expect(await card.evaluate((node) => node.scrollWidth)).toBe(cardWidth);
+            for (const element of [open, badge]) {
+                expect(await element.evaluate((node) => node.scrollWidth - node.clientWidth), String(element)).toBeLessThanOrEqual(0);
+            }
+            await setLease(holder, 60);
+            await expect(badge.getByText("60m")).toBeVisible();
+            await setLease(null);
+            await expect(badge).toHaveCount(0);
+        }
+        await setLease(holder);
+        await expect(badge).toBeVisible();
+        if (uid === "root") await open.click();
+        else await badge.tap();
+        await expect(page.getByTestId("location")).toHaveText(`/board/board/${uid}`);
+    });
+}
