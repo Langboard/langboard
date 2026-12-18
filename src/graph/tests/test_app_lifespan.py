@@ -75,3 +75,17 @@ def test_health_survives_repeated_sentry_instrumentation(graph_app):
                 response = client.get("/health")
                 assert response.status_code == 200, request_number
                 assert response.json() == {"status": "ok", "runtime": "graph"}
+
+
+@pytest.mark.parametrize("accept", ["text/plain", "text/html"])
+def test_unhandled_error_does_not_expose_traceback(graph_app, accept):
+    @graph_app.get("/test-error")
+    async def test_error():
+        raise RuntimeError("private exception detail")
+
+    with TestClient(graph_app, raise_server_exceptions=False) as client:
+        response = client.get("/test-error", headers={"Accept": accept})
+        assert response.status_code == 500
+        assert "private exception detail" not in response.text
+        assert "Traceback" not in response.text
+        assert graph_app.debug is False
