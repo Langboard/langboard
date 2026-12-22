@@ -23,7 +23,12 @@ ENGINE_ALIASES = {
     "Flowchart": "flowchart",
 }
 
-FENCED_CODE_PATTERN = re.compile(r"```([\w+#.-]*)[ \t]*\n([\s\S]*?)```", re.MULTILINE)
+# A fence is closed by a fence of its own: a line of backticks, as many as opened it or more.
+# Three backticks inside the block — in a line of JSON, or in a longer fence's code — do not close it.
+FENCED_CODE_PATTERN = re.compile(
+    r"(?P<fence>`{3,})(?P<language>[\w+#.-]*)[ \t]*\n(?P<source>[\s\S]*?)^[ \t]*(?P=fence)`*[ \t]*\r?(?=\n|$)",
+    re.MULTILINE,
+)
 CODE_DRAWING_PATTERN = re.compile(r"\$\$(Mermaid|PlantUml|Graphviz|Flowchart)\b([^\n]*)\n([\s\S]*?)\$\$", re.MULTILINE)
 
 
@@ -75,12 +80,12 @@ def extract_legacy_blocks(markdown: str) -> list[dict]:
     segments: list[tuple[int, int, dict]] = []
 
     for match in FENCED_CODE_PATTERN.finditer(markdown):
-        language = (match.group(1) or "text").strip() or "text"
+        language = (match.group("language") or "text").strip() or "text"
         segments.append(
             (
                 match.start(),
                 match.end(),
-                {"block_type": "code", "payload": {"language": language, "source": match.group(2) or ""}},
+                {"block_type": "code", "payload": {"language": language, "source": match.group("source") or ""}},
             )
         )
 
