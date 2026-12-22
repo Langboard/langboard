@@ -70,6 +70,26 @@ class TestExtractLegacyBlocks:
         assert blocks[1]["payload"]["source"] == "print('sync')\n"
         assert blocks[2]["payload"]["engine"] == "mermaid"
 
+    def test_backticks_inside_a_fence_do_not_close_it(self):
+        """A line of JSON that holds three backticks is still inside the block."""
+        blocks = extract_legacy_blocks('```a2ui\n[{"text":"a```b"}]\n```\n\nafter')
+        assert [b["block_type"] for b in blocks] == ["code", "rich_text"]
+        assert blocks[0]["payload"]["language"] == "a2ui"
+        assert blocks[0]["payload"]["source"] == '[{"text":"a```b"}]\n'
+        assert blocks[1]["payload"]["text"] == "after"
+
+    def test_longer_fence_closes_on_as_many_backticks(self):
+        blocks = extract_legacy_blocks("````\na ```\nb\n```\nc\n````\n\nout")
+        assert [b["block_type"] for b in blocks] == ["code", "rich_text"]
+        assert blocks[0]["payload"]["source"] == "a ```\nb\n```\nc\n"
+        assert blocks[1]["payload"]["text"] == "out"
+
+    def test_fence_indented_with_its_list_item(self):
+        blocks = extract_legacy_blocks("- item\n\n    ```js\n    code\n    ```\n\nafter")
+        assert [b["block_type"] for b in blocks] == ["rich_text", "code", "rich_text"]
+        assert blocks[1]["payload"]["source"] == "    code\n"
+        assert blocks[2]["payload"]["text"] == "after"
+
 
 class TestPersistableDescriptionBlocks:
     def test_valid_source_at_limit_keeps_structured_reader(self):

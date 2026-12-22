@@ -20,7 +20,9 @@ const ENGINE_ALIASES: Record<string, string> = {
     Flowchart: "flowchart",
 };
 
-const FENCED_CODE = /```([\w+#.-]*)[ \t]*\n([\s\S]*?)```/g;
+// A fence is closed by a fence of its own: a line of backticks, as many as opened it or more.
+// Three backticks inside the block — in a line of JSON, or in a longer fence's code — do not close it.
+const FENCED_CODE = /(?<fence>`{3,})(?<language>[\w+#.-]*)[ \t]*\n(?<source>[\s\S]*?)^[ \t]*\k<fence>`*[ \t]*\r?(?=\n|$)/gm;
 const CODE_DRAWING = /\$\$(Mermaid|PlantUml|Graphviz|Flowchart)\b([^\n]*)\n([\s\S]*?)\$\$/g;
 
 function normalizeEngine(token: string | undefined): string | null {
@@ -39,8 +41,8 @@ export function extractContentBlocks(markdown: string): ISerializedBlock[] {
     const segments: Array<{ kind: "text" | "code" | "diagram"; start: number; end: number; block: ISerializedBlock }> = [];
 
     for (const match of markdown.matchAll(FENCED_CODE)) {
-        const language = (match[1] || "text").trim() || "text";
-        const source = match[2] ?? "";
+        const language = (match.groups?.language || "text").trim() || "text";
+        const source = match.groups?.source ?? "";
         segments.push({
             kind: "code",
             start: match.index ?? 0,
