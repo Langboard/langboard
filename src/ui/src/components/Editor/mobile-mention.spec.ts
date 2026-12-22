@@ -146,3 +146,28 @@ test("mobile viewport resize, composition filtering, and keyboard selection reta
     await expect(page.getByTestId("serialized")).toContainText("@no-match");
     await expect(page.getByTestId("serialized")).toContainText("mention-bob");
 });
+
+test("unmatched mention Enter preserves the draft without submitting its form", async ({ page }) => {
+    await page.goto("/src/components/Editor/mobile-mention.fixture.html");
+    const editor = page.locator("[data-slate-editor]");
+    await editor.click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type(" @");
+    const input = page.getByRole("combobox");
+    await input.fill("no-match");
+    await expect(page.getByRole("option")).toHaveCount(0);
+    await input.press("Enter");
+    await expect(page.getByTestId("submissions")).toHaveText("0");
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("no-match");
+    await expect(editor).toContainText("Draft before mention");
+
+    await input.fill("ali");
+    await expect(page.getByRole("option")).toHaveCount(1);
+    await input.press("Enter");
+    await expect(page.getByTestId("serialized")).toContainText("mention-alice");
+    await expect(page.getByTestId("serialized")).toContainText("Draft before mention");
+    await expect(page.getByTestId("submissions")).toHaveText("0");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByTestId("submissions")).toHaveText("1");
+});

@@ -29,6 +29,10 @@ const syncCardRelationships = ({ card_uid, relationships: rawRelationships }: IC
         removeCardRelationshipEdges(card);
     }
 
+    addCardRelationships(rawRelationships);
+};
+
+export const addCardRelationships = (rawRelationships: ProjectCardRelationship.Interface[]) => {
     const relationships = ProjectCardRelationship.Model.fromArray(rawRelationships, true);
     relationships.forEach((relationship) => {
         const parentCard = ProjectCard.Model.getModel(relationship.parent_card_uid);

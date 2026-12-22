@@ -532,3 +532,92 @@ test("reminder conflict preserves the draft when refreshing the latest revision 
             [2, "2031-01-04T11:00:00.000Z"],
         ]);
 });
+
+async function selectRelationship(page: Page, side: "Parent" | "Child", option: string = side) {
+    const section = page.getByRole("region", { name: side + " cards", exact: true });
+    await section.getByRole("button", { name: "Select cards" }).click();
+    await page.getByRole("button", { name: option, exact: true }).click();
+    await page.getByRole("button", { name: "Save selection" }).click();
+    await expect(section).toBeVisible();
+    return section;
+}
+
+const relationshipState = (page: Page) => page.evaluate(() => (window as unknown as { relationshipState: () => string[][] }).relationshipState());
+const relationshipCalls = (page: Page) =>
+    page.evaluate(() =>
+        (window as unknown as { managerCalls: { url: string; method: string; data: unknown }[] }).managerCalls.filter((call) =>
+            call.url.includes("/relationships")
+        )
+    );
+
+for (const side of ["Child", "Parent"] as const) {
+    test(`existing card relationship from ${side} selection`, async ({ page }) => {
+        test.slow(); // Reload the full card fixture and read both endpoints.
+        await fixture(page, "?relationships" + (side === "Child" ? "&unloaded" : ""));
+        await page.getByRole("button", { name: "Relationships", exact: true }).click();
+        const section = await selectRelationship(page, side);
+        await expect(section.getByRole("button", { name: side + " > Other card" })).toBeVisible();
+        if (side === "Child") await expect(section.getByText("Could not load card")).toBeVisible();
+        const edge = {
+            parent_ref: side === "Child" ? "action-card" : "action-other",
+            child_ref: side === "Child" ? "action-other" : "action-card",
+            relationship_type_uid: "contains",
+        };
+        expect(await relationshipState(page)).toEqual([side === "Child" ? ["older", "saved"] : ["saved"], ["saved"]]);
+        // Saving an unchanged selection must not create another edge.
+        await section.getByRole("button", { name: "Select cards" }).click();
+        await page.getByRole("button", { name: "Save selection" }).click();
+        await expect(section).toBeVisible();
+        expect(await relationshipCalls(page)).toEqual([
+            {
+                method: "post",
+                url: "/board/action-project/card/action-card/relationships/patch",
+                data: { new_cards: [], add_edges: [edge], remove_relationship_uids: [] },
+            },
+        ]);
+        await page.reload();
+        await page.getByRole("button", { name: "Relationships", exact: true }).click();
+        await expect(section.getByRole("button", { name: side + " > Other card" })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: "Switch identity", includeHidden: true }).evaluate((button) => (button as HTMLButtonElement).click());
+        await expect(page.getByRole("region", { name: "Other card", exact: true })).toBeVisible();
+        await page.getByRole("button", { name: "Relationships", exact: true }).click();
+        const inverse = side === "Child" ? "Parent" : "Child";
+        await expect(
+            page.getByRole("region", { name: inverse + " cards" }).getByRole("button", { name: inverse + " > Native action card" })
+        ).toBeVisible();
+    });
+}
+test("existing card relationship rejects archive without a write", async ({ page }) => {
+    await fixture(page, "?relationships&archived");
+    await page.getByRole("button", { name: "Relationships", exact: true }).click();
+    await selectRelationship(page, "Child");
+    await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+    expect(await relationshipCalls(page)).toHaveLength(0);
+    expect(await relationshipState(page)).toEqual([[], []]);
+});
+test("existing card relationship preserves edges on denied blocking cycle", async ({ page }) => {
+    await fixture(page, "?relationships&cycle");
+    await page.getByRole("button", { name: "Relationships", exact: true }).click();
+    const before = await relationshipState(page);
+    await selectRelationship(page, "Child", "Dependent");
+    await expect(page.getByText("Invalid request.", { exact: true })).toBeVisible();
+    expect(await relationshipCalls(page)).toHaveLength(1);
+    expect(await relationshipState(page)).toEqual(before);
+});
+
+test("existing card relationship still supports removal", async ({ page }) => {
+    await fixture(page, "?relationships");
+    await page.getByRole("button", { name: "Relationships", exact: true }).click();
+    const section = await selectRelationship(page, "Child");
+    const target = section.getByRole("button", { name: "Child > Other card" });
+    await expect(target).toBeVisible();
+    await selectRelationship(page, "Child");
+    await expect(target).toHaveCount(0);
+    expect((await relationshipCalls(page)).at(-1)).toEqual({
+        method: "put",
+        url: "/board/action-project/card/action-card/relationships",
+        data: { is_parent: false, relationships: [] },
+    });
+    expect(await relationshipState(page)).toEqual([[], []]);
+});

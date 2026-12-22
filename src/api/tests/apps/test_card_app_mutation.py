@@ -16,13 +16,18 @@ from langboard_shared.domain.models import (
     CardAppOwnership,
     CardAppOwnershipAudit,
     CardAssignedUser,
-    GraphApprovalRequest,
+    DirectoryGroupEdge,
     EmployeeMembershipPolicy,
+    GraphApprovalRequest,
+    IdentityConnection,
     InternalBot,
     ManualScopeRunGraphApprovalRequest,
     ProjectAssignedUser,
-    UserCardNotificationPreference,
+    ScimGroup,
+    ScimGroupMember,
     User,
+    UserCardNotificationPreference,
+    UserIdentityLink,
 )
 from langboard_shared.domain.services import DomainService
 from langboard_shared.domain.services.AppGovernance import AppGovernanceDenied
@@ -52,7 +57,8 @@ def native_assignment(board, monkeypatch):
     engine = DbEngine.get_main_engine()
     CardAssignedUser.__table__.create(engine)
     Bot.__table__.create(engine)
-    EmployeeMembershipPolicy.__table__.create(engine)
+    for model in (EmployeeMembershipPolicy, ScimGroup, ScimGroupMember, UserIdentityLink, IdentityConnection, DirectoryGroupEdge):
+        model.__table__.create(engine)
     UserCardNotificationPreference.__table__.create(engine)
     monkeypatch.setattr(DbEngine, "get_readonly_engine", lambda: engine)
     with DbSession.atomic() as db:
@@ -400,7 +406,6 @@ def test_relationship_fence_covers_owned_endpoints_before_graph_writes(board, mo
     old = SimpleNamespace(id=relationship_id, relationship_type_id=type_id)
     repo = Mock()
     repo.get_all_by_card_and_relation.return_value = [(old, object(), owned)] if mode == "remove" else []
-    repo.get_all_related_card_ids.return_value = [owned.id] if mode == "add" else []
     repo.get_graph_snapshot.return_value = [(relationship_id, anchor.id, owned.id, type_id)]
     monkeypatch.setattr(service, "repo", SimpleNamespace(card_relationship=repo), raising=False)
     def call():

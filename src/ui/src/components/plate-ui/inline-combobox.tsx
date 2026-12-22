@@ -217,6 +217,12 @@ const InlineComboboxInput = React.forwardRef<HTMLInputElement, React.HTMLAttribu
                         const { contentElement } = store.getState();
                         // The rendered result can be available before Ariakit registers it as active.
                         const options = contentElement?.querySelectorAll<HTMLElement>('[role="option"]:not([aria-disabled="true"])');
+                        // Unmatched mentions must not implicitly submit the surrounding form.
+                        if (trigger === "@" && !options?.length) {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            return;
+                        }
                         if (options?.length !== 1) return;
 
                         event.preventDefault();

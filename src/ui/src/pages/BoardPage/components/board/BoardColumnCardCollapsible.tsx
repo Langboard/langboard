@@ -448,7 +448,7 @@ function BoardColumnTaskCard({ isDragging, compact = false }: IBoardColumnCardCo
                             )}
                             <Card.Title
                                 className={cn(
-                                    "min-w-0 flex-1 break-all leading-tight",
+                                    "min-w-0 flex-1 break-words leading-tight",
                                     compact && "text-sm font-medium text-muted-foreground",
                                     completed && "line-through opacity-60"
                                 )}
@@ -465,8 +465,8 @@ function BoardColumnTaskCard({ isDragging, compact = false }: IBoardColumnCardCo
                                     {title}
                                 </button>
                             </Card.Title>
-                            {workState?.active_lease && <CardLeaseBadge lease={workState.active_lease} />}
                         </div>
+                        {workState?.active_lease && <CardLeaseBadge lease={workState.active_lease} />}
                     </Card.Header>
                     <Collapsible.Content
                         className={cn(
